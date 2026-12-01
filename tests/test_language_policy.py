@@ -67,6 +67,7 @@ class LanguagePolicyTests(unittest.TestCase):
                 CREATE TABLE workflow_runs(id INTEGER PRIMARY KEY, task_id INTEGER, state TEXT, snapshot_json TEXT);
                 CREATE TABLE tasks(id INTEGER PRIMARY KEY, payload_json TEXT, title TEXT);
                 CREATE TABLE chats(id INTEGER PRIMARY KEY, context_json TEXT);
+                CREATE TABLE device_settings(key TEXT PRIMARY KEY, value TEXT);
                 CREATE TABLE employee_runs(id INTEGER PRIMARY KEY, workflow_run_id INTEGER, position_key TEXT,
                     employee_release_id INTEGER, attempt INTEGER, state TEXT, input_json TEXT, output_json TEXT, created_at TEXT, updated_at TEXT);
             """)
@@ -78,6 +79,11 @@ class LanguagePolicyTests(unittest.TestCase):
             connection.execute('INSERT INTO chats VALUES(3,?)', ('{}',))
             core = MagicMock();core.root = Path(directory)
             core.repository.connect.side_effect = lambda: nullcontext(connection)
+            core.repository.read_snapshot.side_effect = lambda: nullcontext(connection)
+            def create_chat(package, *, work_context, **kwargs):
+                connection.execute('UPDATE chats SET context_json=? WHERE id=3',
+                                   (json.dumps(work_context),))
+                return 3
             def execute(chat_id, prompt, *_):
                 self.assertEqual(prompt, objective)
                 context = json.loads(connection.execute('SELECT context_json FROM chats WHERE id=?', (chat_id,)).fetchone()[0])
@@ -85,9 +91,8 @@ class LanguagePolicyTests(unittest.TestCase):
                 return 'completed', 'Finished'
             core.chat_executor = execute
             with patch('runteams_core.employees.source_employee_runtime.validate'), \
-                 patch('runteams_core.employees.source_employee_runtime.create_chat', return_value=3), \
+                 patch('runteams_core.employees.source_employee_runtime.create_chat', side_effect=create_chat), \
                  patch('runteams_core.storage.device_data.connect', side_effect=lambda **kw: nullcontext(connection)), \
-                 patch('runteams_core.storage.product_store.get_chat', return_value={'context': {}}), \
                  patch('runteams_core.employees.employee_workspaces.workspace', return_value=Path(directory)), \
                  patch('runteams_core.conversations.conversation_folders.runtime', return_value=directory), \
                  patch('runteams_core.work.task_inputs.materialize', return_value=[]), \
