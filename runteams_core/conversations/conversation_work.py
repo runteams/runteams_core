@@ -22,7 +22,7 @@ def conversation_work(repository, chat_id=None, employee_id=None):
     if chat_id is None and employee_id is None:
         return {'schema': 'runteams.conversation-work/v1', 'work': []}
     cards = []
-    with repository.connect() as c:
+    with repository.read_snapshot() as c:
         # Source ownership also recovers old dispatches whose messages only
         # stored a prose acknowledgement. Pending work is owned by the latest
         # employee run, so automation and pipeline work need no chat message.

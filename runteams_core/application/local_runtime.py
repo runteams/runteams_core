@@ -32,6 +32,7 @@ class LocalInputError(ValueError):
 
 
 from runteams_core.application.local_host_lock import RuntimeBusy
+from runteams_core.storage.local_read_errors import sqlite_busy
 
 
 class LocalRuntime:
@@ -232,7 +233,12 @@ class LocalRuntime:
                             with core.repository.audit_context(actor_id=self.app.binding.library_id,source='executor'):
                                 retried_deadline = None
                                 while not self.closing:
-                                    claimed=core.claim_workflow(identifier)
+                                    try:
+                                        claimed = core.claim_workflow(identifier)
+                                    except sqlite3.OperationalError as error:
+                                        if not sqlite_busy(error):
+                                            raise
+                                        continue
                                     if claimed is None:
                                         # An edited queued card keeps a short grace period. Keep
                                         # its existing worker wake until due; never claim it early.

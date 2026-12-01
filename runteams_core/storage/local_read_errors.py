@@ -1,4 +1,4 @@
-"""Public, bounded storage failures for local reads; never expose SQLite details."""
+"""Local SQLite error classification and public read failures."""
 import sqlite3
 
 
@@ -11,3 +11,9 @@ def read_failure(error):
                 'code': 'local_storage_full'}, 507
     return {'error': '暂时无法读取本机资料。请检查磁盘空间和文件访问权限后重试。',
             'code': 'local_storage_read_failed'}, 503
+
+
+def sqlite_busy(error):
+    code = getattr(error, 'sqlite_errorcode', None)
+    return (isinstance(error, sqlite3.OperationalError) and isinstance(code, int)
+            and code & 0xff == sqlite3.SQLITE_BUSY)

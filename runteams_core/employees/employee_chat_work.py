@@ -11,15 +11,17 @@ from runteams_core.employees import employee_acquisition_refs
 from runteams_core.assets import rented_references
 import json
 from pathlib import Path
+import sqlite3
 
 from runteams_core.storage import device_data
+from runteams_core.storage.local_read_errors import sqlite_busy
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.employees.employee_references import checked_reference, same
 from runteams_core.storage.repository import utc_now
 
 
 def snapshot(core, identifier, *, include_native=False):
-    with core.repository.connect() as c:
+    with core.repository.read_snapshot() as c:
         row = c.execute('SELECT snapshot_json FROM workflow_runs WHERE id=?', (identifier,)).fetchone()
     value = json.loads(row[0]) if row else {}
     return value if include_native or value.get('schema') == employee_work_contracts.SCHEMA else None
@@ -195,7 +197,12 @@ def execute(core, identifier, frozen, runtime=None):
     # block the admitted work; an already sent/unknown turn is never replayed.
     from runteams_core.pipelines import source_pipeline_control as control
     from runteams_core.pipelines.source_pipeline_flow import RecoveryPending
-    token = control.begin_execution(core, identifier)
+    try:
+        token = control.begin_execution(core, identifier)
+    except sqlite3.OperationalError as error:
+        if not sqlite_busy(error):
+            raise
+        token = control.begin_execution(core, identifier)
     if token is None:
         control.settle_pause(core, frozen['pipeline_work']['reference'])
         return core.workflow(identifier)['state']
@@ -205,11 +212,24 @@ def execute(core, identifier, frozen, runtime=None):
         if frozen.get('configuration') is not None:
             from runteams_core.configuration.employee_configuration import validate_snapshot
             validate_snapshot(frozen['package'], frozen['configuration'])
-        return _execute(core, identifier, frozen, runtime)
+        try:
+            return _execute(core, identifier, frozen, runtime)
+        except sqlite3.OperationalError as error:
+            if not sqlite_busy(error):
+                raise
+            with core.repository.read_snapshot() as connection:
+                row = connection.execute('SELECT state,snapshot_json FROM workflow_runs WHERE id=?',
+                                         (identifier,)).fetchone()
+            current = json.loads(row['snapshot_json'])
+            if (row['state'] != 'running' or current.get('send_admitted')
+                    or current['pipeline_visit'] != frozen['pipeline_visit']
+                    or (current.get('pipeline_execution') or {}).get('token') != token):
+                raise
+            return _execute(core, identifier, current, runtime)
     except RecoveryPending:
         return core.workflow(identifier)['state']
     except Exception as error:
-        with core.repository.connect() as connection:
+        with core.repository.read_snapshot() as connection:
             row = connection.execute('SELECT state,snapshot_json FROM workflow_runs WHERE id=?', (identifier,)).fetchone()
         if row['state'] in ('completed', 'failed', 'canceled'):
             return row['state']
@@ -228,9 +248,50 @@ def execute(core, identifier, frozen, runtime=None):
         control.end_execution(core, identifier, token)
 
 
+def _prepare_chat(identifier, row, frozen, payload):
+    from runteams_core.authoring.creator_contracts import digest
+    from runteams_core.employees.source_employee_runtime import create_chat
+    from runteams_core.storage import product_store
+
+    work_context = {'employee_work': {'workflow_id': identifier, 'task_id': row['task_id']},
+                    'language_policy': frozen['language_policy']}
+    if frozen.get('pipeline_work'):
+        work_context.update(pipeline_work=frozen['pipeline_work'],
+                            pipeline_generation=frozen['pipeline_generation'])
+    # A retry must reuse the chat even if the personal commit succeeded
+    # and the work ledger could not save its chat ID.
+    key = 'employee-prepared-chat:' + digest([identifier, row['task_id'],
+        frozen.get('pipeline_visit'), frozen['package'], work_context,
+        frozen.get('configuration'), payload.get('skill_key')])
+    with device_data.connect() as connection:
+        if chat_id := frozen.get('work_chat_id'):
+            session = product_store.get_chat(chat_id, include_messages=False)
+            if frozen.get('pipeline_work'):
+                employee_work_contracts.verify_prepared_session(frozen, session, identifier, row['task_id'])
+            context = {**session['context'], **work_context}
+            if context != session['context']:
+                connection.execute('UPDATE chats SET context_json=? WHERE id=?',
+                                   (json.dumps(context), chat_id))
+            return chat_id
+        receipt = connection.execute('SELECT value FROM device_settings WHERE key=?', (key,)).fetchone()
+        if receipt:
+            chat_id = int(receipt[0])
+            session = product_store.get_chat(chat_id, include_messages=False)
+            context = (session or {}).get('context', {})
+            if (context.get('local_employee_package') == frozen['package']
+                    and context.get('employee_configuration_snapshot') == frozen.get('configuration')
+                    and all(context.get(name) == value for name, value in work_context.items())):
+                return chat_id
+        chat_id = create_chat(frozen['package'], title=row['title'], preferred_skill=payload.get('skill_key'),
+                              configuration_snapshot=frozen.get('configuration'), work_context=work_context)
+        connection.execute('INSERT INTO device_settings(key,value) VALUES(?,?) '
+                           'ON CONFLICT(key) DO UPDATE SET value=excluded.value', (key, str(chat_id)))
+        return chat_id
+
+
 def _execute(core, identifier, frozen, runtime=None):
     """One admitted send through the original handler; no model retry engine."""
-    from runteams_core.employees.source_employee_runtime import validate, create_chat
+    from runteams_core.employees.source_employee_runtime import validate
     validate(frozen['package'])
     executor = getattr(core, 'chat_executor', None)
     if not callable(executor):
@@ -244,48 +305,39 @@ def _execute(core, identifier, frozen, runtime=None):
     if frozen.get('pipeline_work') and frozen.get('pipeline_result_correction'):
         from runteams_core.pipelines.source_pipeline_flow import correct_rejected_result
         return correct_rejected_result(core,identifier,executor)
-    with core.repository.connect() as c:
+    with core.repository.read_snapshot() as c:
         row = c.execute('SELECT wr.*,t.payload_json,t.title FROM workflow_runs wr '
             'JOIN tasks t ON t.id=wr.task_id WHERE wr.id=?', (identifier,)).fetchone()
-        frozen = json.loads(row['snapshot_json'])
-        # The admission is committed BEFORE sending. Any pre-existing admission
-        # represents an unknown/started effect and must not trigger another send.
-        if row['state']!='running':return row['state']
-        if frozen.get('send_admitted'):
-            return finish(core, identifier, 'interrupted',
-                '原工作结果需要核对，请查看工作记录。' if frozen.get('pipeline_work') else '原工作结果需要核对，请查看工作对话。',visit=frozen.get('pipeline_visit'))
-        if frozen.get('pipeline_work') and 'configuration' not in frozen:
-            from runteams_core.configuration.employee_configuration import validate_snapshot
-            from runteams_core.pipelines.source_pipeline_control import member_configuration_snapshot
-            configuration = member_configuration_snapshot(frozen['package'], frozen['pipeline_work'])
-            if configuration is not None:
-                if frozen.get('work_chat_id'):
-                    raise ContractError('原工作对话缺少已冻结的岗位配置，请核对原工作。')
-                validate_snapshot(frozen['package'], configuration)
-                frozen['configuration'] = configuration
-        from runteams_core.agents.language_policy import snapshot as language_snapshot
-        frozen['language_policy'] = language_snapshot(frozen.get('language_policy') or {'communication_language': 'zh-CN'})
-        payload = json.loads(row['payload_json'])
-        work_context={'employee_work':{'workflow_id':identifier,'task_id':row['task_id']},
-            'pipeline_work':frozen['pipeline_work'],'pipeline_generation':frozen['pipeline_generation'],'language_policy':frozen['language_policy']} if frozen.get('pipeline_work') else None
-        chat_id = frozen.get('work_chat_id') or create_chat(frozen['package'], title=row['title'],preferred_skill=payload.get('skill_key'),
-            configuration_snapshot=frozen.get('configuration'),**({'work_context':work_context} if work_context else {}))
+    frozen = json.loads(row['snapshot_json'])
+    # The admission is committed BEFORE sending. Any pre-existing admission
+    # represents an unknown/started effect and must not trigger another send.
+    if row['state']!='running':return row['state']
+    if frozen.get('send_admitted'):
+        return finish(core, identifier, 'interrupted',
+            '原工作结果需要核对，请查看工作记录。' if frozen.get('pipeline_work') else '原工作结果需要核对，请查看工作对话。',visit=frozen.get('pipeline_visit'))
+    if frozen.get('pipeline_work') and 'configuration' not in frozen:
+        from runteams_core.configuration.employee_configuration import validate_snapshot
+        from runteams_core.pipelines.source_pipeline_control import member_configuration_snapshot
+        configuration = member_configuration_snapshot(frozen['package'], frozen['pipeline_work'])
+        if configuration is not None:
+            if frozen.get('work_chat_id'):
+                raise ContractError('原工作对话缺少已冻结的岗位配置，请核对原工作。')
+            validate_snapshot(frozen['package'], configuration)
+            frozen['configuration'] = configuration
+    from runteams_core.agents.language_policy import snapshot as language_snapshot
+    frozen['language_policy'] = language_snapshot(frozen.get('language_policy') or {'communication_language': 'zh-CN'})
+    payload = json.loads(row['payload_json'])
+    chat_id = _prepare_chat(identifier, row, frozen, payload)
+    with core.repository.connect() as connection:
+        current = connection.execute('SELECT state,snapshot_json FROM workflow_runs WHERE id=?',
+                                     (identifier,)).fetchone()
+        if current['state'] != 'running' or current['snapshot_json'] != row['snapshot_json']:
+            return current['state']
         frozen['work_chat_id'] = chat_id
-        c.execute('UPDATE workflow_runs SET snapshot_json=? WHERE id=?', (json.dumps(frozen), identifier))
+        connection.execute('UPDATE workflow_runs SET snapshot_json=? WHERE id=?', (json.dumps(frozen), identifier))
     if frozen.get('work_folder'):
         from runteams_core.conversations.conversation_folders import inherit
         inherit(chat_id, frozen['work_folder'])
-    from runteams_core.storage import product_store
-    with device_data.connect() as connection:
-        session=product_store.get_chat(chat_id,include_messages=False)
-        if frozen.get('pipeline_work'):
-            employee_work_contracts.verify_prepared_session(frozen,session,identifier,row['task_id'])
-        context=session['context'];context['language_policy']=frozen['language_policy'];context['employee_work']={'workflow_id':identifier,'task_id':row['task_id']}
-        if frozen.get('pipeline_work'):
-            context['pipeline_work'] = frozen['pipeline_work']
-            context['pipeline_generation'] = frozen.get('pipeline_generation')
-        connection.execute('UPDATE chats SET context_json=? WHERE id=?',(json.dumps(context),chat_id))
-    payload = json.loads(row['payload_json'])
     if frozen.get('pipeline_work'):
         from runteams_core.employees.employee_context import current as employee_context
         try:employee_context().prepare_work(core,chat_id,frozen)
@@ -300,7 +352,6 @@ def _execute(core, identifier, frozen, runtime=None):
                     waiting['pipeline_setup_required']['reason']=error.reason
                 connection.execute('UPDATE workflow_runs SET snapshot_json=? WHERE id=?',(json.dumps(waiting),identifier))
             raise
-        frozen.pop('pipeline_setup_required',None)
     from runteams_core.employees.employee_workspaces import workspace
     from runteams_core.work import task_inputs
     from runteams_core.conversations.conversation_folders import runtime as folder_runtime
@@ -324,8 +375,13 @@ def _execute(core, identifier, frozen, runtime=None):
         if not connection.in_transaction:
             connection.execute('BEGIN IMMEDIATE')
         current = connection.execute('SELECT state,snapshot_json FROM workflow_runs WHERE id=?', (identifier,)).fetchone()
-        if current['state'] != 'running' or json.loads(current['snapshot_json']).get('send_admitted'):
+        current_frozen = json.loads(current['snapshot_json'])
+        if (current['state'] != 'running' or current_frozen.get('send_admitted')
+                or current_frozen.get('pipeline_visit') != frozen.get('pipeline_visit')
+                or current_frozen.get('work_chat_id') != chat_id):
             return current['state']
+        current_frozen.pop('pipeline_setup_required', None)
+        frozen = current_frozen
         if frozen.get('pipeline_work'):
             from runteams_core.pipelines.source_pipeline_flow import add_approval_history, stage_assignment, stage_prompt
             stage = payload['context']['pipeline_stage']
