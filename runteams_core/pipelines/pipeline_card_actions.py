@@ -8,17 +8,49 @@ from runteams_core.authoring.creator_contracts import canonical, digest
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.pipelines import pipeline_references, source_pipeline_control as control
 from runteams_core.pipelines import source_pipeline_work as work
+from runteams_core.pipelines.pipeline_stop_details import NEW_EXECUTION, current_stop_event
 from runteams_core.storage.repository import utc_now
 
 
-def capabilities(row, frozen, active_ids=()):
+def _visit_limit_stop(connection, row, frozen):
     state = row['state']
+    stopped_at_limit = state == 'canceled' and (frozen.get('pipeline_card_stop') or {}).get('previous_state') == 'blocked'
+    if connection is None or (state != 'blocked' and not stopped_at_limit) or any(frozen.get(key) for key in (
+            'employee_run_id', 'send_admitted', 'pipeline_unresolved', 'pipeline_submission', 'pipeline_applied_result',
+            'pipeline_waiting', 'pipeline_handoff', 'pipeline_setup_required', 'pipeline_result_correction',
+            'pipeline_card_pause')):
+        return False
+    cursor = row['cursor_key']
+    stage = frozen['pipeline_work']
+    if cursor != stage['position_key'] or not any(
+            p['key'] == cursor and p['kind'] == 'employee' for p in stage['asset']['pipeline']['positions']):
+        return False
+    types = sorted(NEW_EXECUTION | {'workflow.blocked', 'workflow.loop_guarded'})
+    placeholders = ','.join('?' for _ in types)
+    records = connection.execute(f"SELECT type,data_json FROM events WHERE stream=? AND type IN ({placeholders}) ORDER BY id DESC",
+                                 ('workflow_run:' + str(row['id']), *types))
+    event = current_stop_event('blocked', cursor, frozen['pipeline_visit'],
+                               ({'type': item[0], 'data_json': json.loads(item[1])} for item in records))
+    return bool(event and event['type'] == 'workflow.loop_guarded' and type(event['data_json'].get('limit')) is int)
+
+
+def capabilities(row, frozen, active_ids=(), *, connection=None):
+    state = row['state']
+    interrupting = (frozen.get('pipeline_pause') or {}).get('requested_while_running')
     live = (state == 'running' or bool(frozen.get('pipeline_recovery_pending')) or
             bool((frozen.get('pipeline_execution') or {}).get('active')) or
-            row['id'] in active_ids and state not in ('ready', 'waiting_retry', 'paused'))
+            row['id'] in active_ids and (interrupting or state not in ('ready', 'waiting_retry', 'paused')))
+    can_resume = False
+    if not live and not row['trashed_at']:
+        if state == 'canceled':
+            can_resume = not any(column['key'] == row['cursor_key'] and column['kind'] == 'dropped'
+                                 for column in frozen['pipeline_work']['asset']['pipeline'].get('states', ()))
+        else:
+            can_resume = (state == 'paused' and bool(frozen.get('pipeline_card_pause'))
+                          or _visit_limit_stop(connection, row, frozen))
     return {'edit': state in ('ready', 'waiting_retry', 'paused') and not live,
             'pause': state in ('ready', 'waiting_retry') and not live,
-            'resume': (state == 'canceled' or state == 'paused' and bool(frozen.get('pipeline_card_pause'))) and not live and not row['trashed_at'],
+            'resume': can_resume,
             'settling': state == 'canceled' and live,
             'stop': state not in control.TERMINAL and not row['trashed_at'],
             'trash': state != 'running' and not live,
@@ -208,7 +240,7 @@ def command(core, data, active_ids=(), *, read_only=False, guard=None, chat_fing
         else:
             if guard is not None:
                 guard(row, frozen)
-            action = request['action']; caps = capabilities(row, frozen, active_ids)
+            action = request['action']; caps = capabilities(row, frozen, active_ids, connection=connection)
             if frozen['pipeline_visit'] != request['expected_visit']:
                 raise ContractError('任务已流转，请查看当前状态后重试。')
             if bool(row['trashed_at']) != (action == 'restore'):
@@ -218,12 +250,22 @@ def command(core, data, active_ids=(), *, read_only=False, guard=None, chat_fing
             if action == 'pause':
                 if not caps['pause']:
                     raise ContractError('任务已经开始或状态已改变，不能暂停排队。')
-                frozen['pipeline_card_pause'] = {'previous_state': row['state'], 'available_at': row['available_at']}
+                frozen['pipeline_card_pause'] = {'previous_state': row['state'], 'available_at': row['available_at'],
+                                                 'reason': 'user_paused'}
                 _save(core, connection, row, frozen, 'paused')
             elif action == 'resume':
                 if not caps['resume'] or control.read(core, ref, connection)['status'] != 'running':
                     raise ContractError('请先启动智能体团队，并等待原任务停止收尾后再开始。')
-                if row['state'] == 'canceled':
+                if row['state'] == 'blocked' or _visit_limit_stop(connection, row, frozen):
+                    control.bundle_for_work(core, connection, frozen)
+                    frozen.pop('pipeline_card_stop', None)
+                    frozen.pop('pipeline_pause', None)
+                    core.repository.event('workflow_run:' + str(identifier), 'workflow.resumed_after_visit_limit',
+                                          {'position_key': row['cursor_key'], 'visit': frozen['pipeline_visit'],
+                                           'previous_visits': core._workflow_visit_count(identifier)},
+                                          connection=connection)
+                    paused, state = {}, 'ready'
+                elif row['state'] == 'canceled':
                     paused = frozen.pop('pipeline_card_stop', {})
                     state = _restart_state(frozen, paused)
                     frozen.pop('pipeline_card_pause', None)
@@ -282,7 +324,8 @@ def command(core, data, active_ids=(), *, read_only=False, guard=None, chat_fing
                     prior = (frozen.get('pipeline_card_pause') or {}).get('previous_state', row['state'])
                     if frozen.get('send_admitted') or frozen.get('pipeline_unresolved'):
                         prior = 'interrupted'
-                    frozen['pipeline_card_pause'] = {'previous_state': prior, 'available_at': None}
+                    frozen['pipeline_card_pause'] = {'previous_state': prior, 'available_at': None,
+                                                     'reason': 'restored_from_trash'}
                     _save(core, connection, row, frozen, 'paused')
                 connection.execute('UPDATE tasks SET trashed_at=NULL,updated_at=? WHERE id=?', (utc_now(), row['task_id']))
             receipt = {'request_sha256': digest(request), 'action': action, 'workflow_id': identifier}
@@ -293,7 +336,8 @@ def command(core, data, active_ids=(), *, read_only=False, guard=None, chat_fing
         row, frozen = _row(connection, ref, identifier)
         return {'operation_id': request['operation_id'], 'status': 'committed', 'receipt': receipt,
                 'workflow': {'id': identifier, 'state': row['state'], 'title': row['title'],
-                             'trashed_at': row['trashed_at'], 'card_actions': capabilities(row, frozen, active_ids)}}
+                             'trashed_at': row['trashed_at'],
+                             'card_actions': capabilities(row, frozen, active_ids, connection=connection)}}
 
 
 def trash_catalog(core):

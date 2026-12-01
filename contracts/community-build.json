@@ -302,6 +302,7 @@
     "runteams_core/pipelines/pipeline_signing_assistance.py",
     "runteams_core/pipelines/pipeline_task_configuration.py",
     "runteams_core/pipelines/pipeline_task_report.py",
+    "runteams_core/pipelines/pipeline_result_checks.py",
     "runteams_core/pipelines/pipeline_work_access.py",
     "runteams_core/pipelines/portable_pipeline.py",
     "runteams_core/pipelines/scheduled_followup.py",

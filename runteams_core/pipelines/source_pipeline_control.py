@@ -1,8 +1,8 @@
 """Local pause/apply/start for source pipelines, using the existing work ledger.
 
 Commands, applied employee/configuration snapshots and receipts share the normal
-event transaction. A pause drains admitted turns; it never kills an independent
-employee or replays an uncertain external effect.
+event transaction. A pause parks the team's work and interrupts its active turns.
+Admitted results remain in the ledger for settlement or reconciliation.
 """
 from runteams_core.foundation.contracts import PIPELINE_FLOW_ORDER, effective_edges
 from runteams_core.assets import rented_references
@@ -260,14 +260,31 @@ def prepare_bundle(ref, operation_id, revision):
 
 
 def _park(core, connection, row):
-    if row['state'] in TERMINAL or row['state'] in ('paused', 'running'):
+    if row['state'] in TERMINAL or row['state'] == 'paused':
         return
     frozen = json.loads(row['snapshot_json'])
-    frozen['pipeline_pause'] = {'previous_state': row['state']}
+    pause = {'previous_state': row['state']}
+    if row['state'] == 'running':
+        pause = {'previous_state': 'interrupted' if frozen.get('send_admitted') else 'ready',
+                 'requested_while_running': True}
+    frozen['pipeline_pause'] = pause
     connection.execute("UPDATE workflow_runs SET state='paused',snapshot_json=?,updated_at=? WHERE id=?",
         (canonical(frozen).decode(), utc_now(), row['id']))
     connection.execute("UPDATE tasks SET state='paused',updated_at=? WHERE id=?", (utc_now(), row['task_id']))
     core.repository.event('workflow_run:' + str(row['id']), 'workflow.paused', {'previous_state': row['state']}, connection=connection)
+
+
+def _interrupt_paused_turns(core, ref, revision):
+    # Signal only after the pause commits, under the same writer fence used by
+    # claims. Replaying an old receipt cannot interrupt a newer execution.
+    with core.repository.connect() as connection:
+        saved = read(core, ref, connection)
+        if saved['status'] != 'paused' or saved['revision'] != revision or saved['quiesced_revision'] == revision:
+            return
+        for row in _rows(connection, ref):
+            frozen = json.loads(row['snapshot_json'])
+            if row['state'] == 'paused' and (frozen.get('pipeline_pause') or {}).get('requested_while_running'):
+                core._cancel_event(row['id']).set()
 
 
 def _program_chats(rows):
@@ -490,7 +507,9 @@ def command(core, data, active_ids=()):
     with core.repository.read_snapshot() as connection:
         receipt = _receipt(connection, key, request)
     if receipt:
-        if action == 'pause': settle_pause(core, ref)
+        if action == 'pause':
+            _interrupt_paused_turns(core, ref, receipt['revision'])
+            settle_pause(core, ref)
         return _project(core, data, active_ids)
     if action=='pause' and read(core,ref)['revision']==0:
         _owned_entry(ref)
@@ -615,7 +634,9 @@ def command(core, data, active_ids=()):
             receipt = {'action': action, 'revision': saved['revision']}
             core.repository.event('source-pipeline-control:' + key, 'pipeline.control_committed',
                 {'request_sha256': digest(request), 'receipt': receipt}, connection=connection)
-    if action == 'pause': settle_pause(core, ref)
+    if action == 'pause':
+        _interrupt_paused_turns(core, ref, receipt['revision'])
+        settle_pause(core, ref)
     return _project(core, data, active_ids)
 
 
@@ -640,10 +661,17 @@ def begin_execution(core, identifier):
         row = connection.execute('SELECT * FROM workflow_runs WHERE id=?', (identifier,)).fetchone()
         frozen = json.loads(row['snapshot_json']); ref = frozen['pipeline_work']['reference']; saved = read(core, ref, connection)
         if row['state'] != 'running': return None
-        if core._workflow_visit_count(identifier)>=workflow_policy.MAX_VISITS:
+        reset = connection.execute(
+            "SELECT json_extract(data_json,'$.previous_visits') FROM events "
+            "WHERE stream=? AND type='workflow.resumed_after_visit_limit' ORDER BY id DESC LIMIT 1",
+            ('workflow_run:' + str(identifier),)).fetchone()
+        previous_visits = reset[0] if reset else 0
+        if core._workflow_visit_count(identifier) - previous_visits >= workflow_policy.MAX_VISITS:
             from runteams_core.pipelines.source_pipeline_flow import _save
             _save(core,connection,row,frozen,'blocked')
-            core.repository.event('workflow_run:'+str(identifier),'workflow.loop_guarded',{'limit':workflow_policy.MAX_VISITS},connection=connection)
+            core.repository.event('workflow_run:'+str(identifier), 'workflow.loop_guarded',
+                {'limit': workflow_policy.MAX_VISITS, 'position_key': row['cursor_key'],
+                 'visit': frozen['pipeline_visit']}, connection=connection)
             return None
         if saved['status'] != 'running':
             frozen['pipeline_pause'] = {'previous_state': 'interrupted' if frozen.get('send_admitted') else 'ready'}

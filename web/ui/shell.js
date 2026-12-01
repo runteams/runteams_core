@@ -188,12 +188,19 @@
 
   let tabsObserver, tabsScroller, tabsScrollState;
   let restoredActiveTab = false;
+  const tabDisplayKey = tab => tab?.dataset?.workspaceDisplayKey || tab?.dataset?.workspaceKey;
   function scrollWindowTabs(event) {
     const scroller = event.currentTarget;
-    if (event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY || scroller.scrollWidth <= scroller.clientWidth) return;
-    const before = scroller.scrollLeft;
-    scroller.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? scroller.clientWidth : 1);
-    if (scroller.scrollLeft !== before) event.preventDefault();
+    const delta = event.deltaX || event.deltaY;
+    if (event.ctrlKey || !delta) return;
+    const horizontal = Boolean(event.deltaX || event.shiftKey);
+    const maxScroll = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? scroller.clientWidth : 1;
+    const nextScroll = Math.max(0, Math.min(maxScroll, scroller.scrollLeft + delta * unit));
+    // Keep horizontal gestures within the tab strip even at its boundaries.
+    if (horizontal && nextScroll > 0 && nextScroll < maxScroll) return;
+    if (horizontal || nextScroll !== scroller.scrollLeft) event.preventDefault();
+    if (nextScroll !== scroller.scrollLeft) scroller.scrollLeft = nextScroll;
   }
 
   function syncTabOpening(scroller) {
@@ -211,14 +218,22 @@
     tabsScroller = scroller;
     tabsObserver?.disconnect();
     if (!scroller) return;
-    const activeKey = (scroller.querySelector('.workspace-tab.on')?.dataset?.workspaceDisplayKey||scroller.querySelector('.workspace-tab.on')?.dataset?.workspaceKey);
-    // Selecting a window already in the header must retain the user's scroll.
+    const activeKey = tabDisplayKey(scroller.querySelector('.workspace-tab.on'));
     const preserveScroll = prior && (prior.activeKey === activeKey || prior.keys.includes(activeKey));
+    // Start from the saved offset. A selection change reveals its tab when
+    // the prior window is still open, while closing a tab keeps the offset.
+    const switchedWindow = preserveScroll && prior.activeKey !== activeKey &&
+      [...scroller.querySelectorAll('.workspace-tab')].some(tab => tabDisplayKey(tab) === prior.activeKey);
     if (preserveScroll) scroller.scrollLeft = prior.left;
     const labels = [...scroller.querySelectorAll('.workspace-tab-label')];
     const syncLabels = () => labels.forEach(label => {
       label.classList.toggle('is-overflowing', label.scrollWidth > label.clientWidth);
     });
+    const syncEdges = () => {
+      const {scrollLeft, clientWidth, scrollWidth} = scroller;
+      scroller.toggleAttribute('data-overflow-left', scrollLeft > 1);
+      scroller.toggleAttribute('data-overflow-right', scrollWidth - clientWidth - scrollLeft > 1);
+    };
     const revealActive = () => {
       const tab = scroller.querySelector('.workspace-tab.on');
       if (!tab) return;
@@ -231,10 +246,15 @@
     };
     syncLabels();
     syncTabOpening(scroller);
-    if (!restoredActiveTab || !preserveScroll) revealActive();
+    if (!restoredActiveTab || !preserveScroll || switchedWindow) revealActive();
+    scroller.onscroll = syncEdges;
+    syncEdges();
     let viewportWidth = scroller.clientWidth;
     global.document.fonts?.ready.then(() => {
-      if (tabsScroller === scroller) syncLabels();
+      if (tabsScroller === scroller) {
+        syncLabels();
+        syncEdges();
+      }
     });
     if (global.ResizeObserver) {
       tabsObserver = new ResizeObserver(entries => {
@@ -244,6 +264,7 @@
           viewportWidth = scroller.clientWidth;
           if (!restoredActiveTab || !preserveScroll) revealActive();
         }
+        syncEdges();
       });
       tabsObserver.observe(scroller);
       labels.forEach(label => tabsObserver.observe(label));
@@ -259,8 +280,8 @@
     if (priorScroller && (priorScroller === tabsScroller || !tabsScrollState)) {
       tabsScrollState = {
         left: priorScroller.scrollLeft,
-        activeKey: (priorScroller.querySelector('.workspace-tab.on')?.dataset?.workspaceDisplayKey||priorScroller.querySelector('.workspace-tab.on')?.dataset?.workspaceKey),
-        keys: [...priorScroller.querySelectorAll('.workspace-tab')].map(tab => tab.dataset.workspaceDisplayKey||tab.dataset.workspaceKey)
+        activeKey: tabDisplayKey(priorScroller.querySelector('.workspace-tab.on')),
+        keys: [...priorScroller.querySelectorAll('.workspace-tab')].map(tabDisplayKey)
       };
     }
     if (global.requestAnimationFrame) global.requestAnimationFrame(() => {
@@ -291,7 +312,7 @@
     // Membership/order changes use the existing scroll restoration path. A
     // selection or metadata update keeps the scroller, buttons and images alive.
     if (!current || !incoming || current.length !== incoming.length ||
-        current.some((tab, i) => (tab.dataset.workspaceDisplayKey||tab.dataset.workspaceKey) !== (incoming[i].dataset.workspaceDisplayKey||incoming[i].dataset.workspaceKey))) {
+        current.some((tab, i) => tabDisplayKey(tab) !== tabDisplayKey(incoming[i]))) {
       const focused = host.ownerDocument.activeElement;
       const restoreFocus = host.contains(focused);
       const focusedKey = focused?.closest('.workspace-tab')?.dataset.workspaceKey;

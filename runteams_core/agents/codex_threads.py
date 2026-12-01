@@ -208,7 +208,8 @@ def run_turn(channel, thread_id, message, developer_instructions, *, model="", e
     # Persistent user-facing conversations now return ordinary text. Product
     # interactions travel through native tool calls instead of a JSON wrapper.
     reply_stream = agent_stream.ReplyDeltaStream(on_activity)
-    agent_message_phases, work_buffers = {}, {}
+    commentary_stream = agent_stream.CodexCommentaryStream(on_activity)
+    agent_message_phases = {}
     tool_failures = {}
 
     class DeferredQuestion(Exception):
@@ -232,15 +233,8 @@ def run_turn(channel, thread_id, message, developer_instructions, *, model="", e
             'user_input', '用户已回答，请依据这些答案继续当前工作。', answer)) if entry['dynamic'] else answer
 
     def emit_work(item_id, value, complete=False):
-        key = str(item_id or "commentary")
-        text = str(value or "")
-        previous = work_buffers.get(key, "")
-        delta = text[len(previous):] if complete and text.startswith(previous) else text
-        if not delta:
-            return
-        timings.setdefault('first_output_ms', round((time.monotonic()-started)*1000))
-        work_buffers[key] = text if complete else previous + delta
-        agent_stream.emit(on_activity, {"kind": "work_delta", "id": key, "delta": delta})
+        if commentary_stream.feed(item_id, value, complete=complete):
+            timings.setdefault('first_output_ms', round((time.monotonic()-started)*1000))
 
     def send(payload):
         process.stdin.write(json.dumps(payload, ensure_ascii=False) + "\n")

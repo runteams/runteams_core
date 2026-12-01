@@ -7,6 +7,7 @@ from runteams_core.assets import local_references
 import copy
 import hashlib
 import json
+from pathlib import PurePosixPath
 import uuid
 
 from runteams_core.storage import device_data
@@ -16,6 +17,13 @@ from runteams_core.foundation.contracts import ContractError
 
 READ_TOOL = 'runteams_pipeline_workspace'
 PROPOSE_TOOL = 'runteams_propose_pipeline_work'
+PROJECT_GUIDANCE_REVISION = 3
+PROJECT_GUIDANCE = (
+    f'用户委托团队检查、梳理或处理一个项目时，先用 {READ_TOOL} 读取 contract，'
+    '按其中的 intake_guidance（如有）理解项目范围。团队提供只读审计工单时，用户交办项目检查即可提交该工单。'
+    '只读检查交实查结果，实施工作须有用户明确委托。'
+    f'交办使用 {PROPOSE_TOOL}，按原受理回执说明进度。'
+)
 READ_SCHEMA = {'type':'object','properties':{
     'operation':{'type':'string','enum':['list','read','read_report','contract','receipt']},
     'workflow_id':{'type':'integer','minimum':1}, 'report_id':{'type':'integer','minimum':1},
@@ -27,6 +35,21 @@ PROPOSE_SCHEMA = {'type':'object','properties':{
     'title':{'type':'string','minLength':1,'maxLength':200},
     'payload':{'type':'object'},'start_column_key':{'type':'string'}},
     'required':['operation_id','title','payload'],'additionalProperties':False}
+INTAKE_SCHEMA = {'type': 'object', 'properties': {
+    'operation_id': PROPOSE_SCHEMA['properties']['operation_id'],
+    'start_column_key': PROPOSE_SCHEMA['properties']['start_column_key'],
+    'cards': {'type': 'array', 'minItems': 1, 'maxItems': 32, 'items': {
+        'type': 'object', 'properties': {
+            'title': PROPOSE_SCHEMA['properties']['title'],
+            'objective': {'type': 'string', 'minLength': 1, 'maxLength': 8000},
+            'parameters': {'type': 'object', 'description': 'Only the user input fields in the dispatch contract.'},
+            'inputs': {'type': 'array', 'items': {'type': 'object'}},
+            'asset_bindings': {'type': 'object', 'additionalProperties': {'type': 'string'}},
+            'write_keys': {'type': 'array', 'uniqueItems': True, 'maxItems': 512, 'items': {
+                'type': 'string', 'maxLength': 400, 'pattern': r'^\S(?:[^\r\n]*\S)?::\S(?:[^\r\n]*\S)?$'}},
+        }, 'required': ['title', 'objective', 'parameters', 'write_keys'], 'additionalProperties': False}},
+}, 'required': ['operation_id', 'cards'], 'additionalProperties': False}
+CONVERSATION_PROPOSE_SCHEMA = {'type': 'object', 'oneOf': [PROPOSE_SCHEMA, INTAKE_SCHEMA]}
 
 
 def bound(chat_id, actor_id=None):
@@ -115,12 +138,19 @@ def read(core, chat_id, arguments, *, actor_id=None):
         contract=control.dispatch_contract(core,ref,arguments.get('start_column_key'))
         result={**contract,'generation':(saved['bundle'] or {}).get('generation',0),'source_revision':revision,
             'status':saved['status'],'positions':[{k:p[k] for k in ('key','name','kind')} for p in asset['pipeline']['positions']]}
+        if intake_guidance := asset['pipeline'].get('intake_guidance'):
+            result['intake_guidance'] = intake_guidance
     elif operation=='receipt':
         operation_id=_admission_id(chat_id,arguments['operation_id'])
         with core.repository.connect() as connection:
+            batch = connection.execute("SELECT data_json FROM events WHERE stream=? AND type='pipeline.workspace_batch_admitted'",
+                ('source-pipeline-workspace-operation:' + operation_id,)).fetchone()
             row=connection.execute("SELECT data_json FROM events WHERE stream=? AND type='pipeline.work_admitted' ORDER BY id DESC LIMIT 1",
                 ('source-pipeline-operation:'+operation_id,)).fetchone()
-            if row:
+            if batch:
+                items = [_summary(*_row(connection, ref, card['workflow_id'])) for card in json.loads(batch[0])['run_cards']]
+                result = {'status': 'committed', 'operation_id': arguments['operation_id'], 'works': items}
+            elif row:
                 identifier=json.loads(row[0])['workflow_id'];current,frozen=_row(connection,ref,identifier)
                 result={'status':'committed','operation_id':arguments['operation_id'],'work':_summary(current,frozen)}
             else:result={'status':'unknown','operation_id':arguments['operation_id']}
@@ -241,6 +271,59 @@ def proposal(core, chat_id, arguments, *, actor_id=None, composer=True):
     return {'summary':'交给「'+asset['pipeline']['name']+'」处理「'+arguments['title']+'」','actions':[action],'count':1}
 
 
+def _intake_requests(arguments):
+    _validate(INTAKE_SCHEMA, arguments)
+    try:
+        batch_id = uuid.UUID(arguments['operation_id'])
+        if str(batch_id) != arguments['operation_id']:
+            raise ValueError
+    except ValueError:
+        raise ContractError('请保留原工作操作编号。') from None
+    titles, owners = set(), {}
+    requests = []
+    for index, card in enumerate(arguments['cards']):
+        title = card['title'].strip()
+        if title in titles:
+            raise ContractError('接单计划里的任务卡名称必须不同。')
+        titles.add(title)
+        for key in card['write_keys']:
+            path, _, _ = key.partition('::')
+            resource = PurePosixPath(path)
+            if (resource.is_absolute() or resource.as_posix() != path or resource == PurePosixPath('.')
+                    or '..' in resource.parts or '\\' in path or ':' in path):
+                raise ContractError(f'资源键「{key}」须使用项目内的规范相对路径。')
+            if key in owners:
+                raise ContractError(f'资源键「{key}」只能由一张卡负责，已分给「{owners[key]}」。')
+            owners[key] = title
+        payload = {'schema': 'runteams.task-input/v2', 'objective': card['objective'],
+            'parameters': copy.deepcopy(card['parameters']), 'context': {'intake_write_keys': card['write_keys'].copy()},
+            'inputs': copy.deepcopy(card.get('inputs', [])), 'module_bindings': {},
+            'asset_bindings': copy.deepcopy(card.get('asset_bindings', {}))}
+        requests.append({'operation_id': str(uuid.uuid5(batch_id, str(index))), 'title': title, 'payload': payload,
+            **({'start_column_key': arguments['start_column_key']} if 'start_column_key' in arguments else {})})
+    return requests
+
+
+def conversation_proposal(core, chat_id, arguments, *, actor_id=None):
+    _validate(CONVERSATION_PROPOSE_SCHEMA, arguments)
+    ref = bound(chat_id, actor_id)
+    saved, asset, revision = _asset(core, ref)
+    guidance = asset['pipeline'].get('intake_guidance')
+    if not guidance and 'cards' not in arguments:
+        if 'intake_write_keys' in (arguments['payload'].get('context') or {}):
+            raise ContractError('请通过任务卡的 write_keys 提供资源键写入归属。')
+        return proposal(core, chat_id, arguments, actor_id=actor_id)
+    if not guidance or 'cards' not in arguments:
+        raise ContractError('请先读取团队接单合同，按合同一次提交同一委托的全部任务卡。')
+    requests = _intake_requests(arguments)
+    for request in requests:
+        proposal(core, chat_id, request, actor_id=actor_id)
+    action = {'op': 'create_pipeline_work', 'reference': ref, 'source_revision': revision,
+        'generation': (saved['bundle'] or {}).get('generation', 0), **copy.deepcopy(arguments)}
+    return {'summary': f'交给「{asset["pipeline"]["name"]}」处理 {len(requests)} 张任务卡',
+        'actions': [action], 'count': len(requests)}
+
+
 def committed(core, chat_id, arguments):
     """Recover the original admission even while paused; never starts work."""
     ref=bound(chat_id);_validate(PROPOSE_SCHEMA,arguments)
@@ -266,8 +349,17 @@ def dispatch_app(core, chat_id, action, guard, notify=None):
     return read(core,chat_id,{'operation':'receipt','operation_id':action['operation_id']})
 
 
-def apply_action(core, action, source):
-    """Called only by the original authorized action transaction, never Apps."""
+def _authorization(connection, chat_id, source):
+    event = connection.execute('SELECT type,data_json FROM events WHERE id=?',
+        (source.get('dispatch_authorization_event_id'),)).fetchone()
+    grant = json.loads(event['data_json']) if event else {}
+    if (not event or event['type'] != 'task.dispatch_authorized' or grant.get('chat_id') != chat_id
+            or grant.get('device_chat_identity') != device_data.epoch(chat_id)):
+        raise PermissionError('请通过原用户交办或确认入口受理。')
+    return grant
+
+
+def _apply_card(core, action, source):
     chat_id=(source or {}).get('chat_id');ref=bound(chat_id)
     allowed={'op','operation_id','reference','title','payload','source_revision','generation','start_column_key'}
     if (not isinstance(action,dict) or set(action)-allowed or not (allowed-{'start_column_key'})<=set(action)
@@ -277,11 +369,7 @@ def apply_action(core, action, source):
     request['operation_id']=_admission_id(chat_id,action['operation_id'])
     key,normalized=work._request(request)
     with core.repository.connect() as connection:
-        authorization=connection.execute('SELECT type,data_json FROM events WHERE id=?',((source or {}).get('dispatch_authorization_event_id'),)).fetchone()
-        grant=json.loads(authorization['data_json']) if authorization else {}
-        if (not authorization or authorization['type']!='task.dispatch_authorized' or grant.get('chat_id')!=chat_id
-                or grant.get('device_chat_identity')!=device_data.epoch(chat_id)):
-            raise PermissionError('请通过原用户交办或确认入口受理。')
+        grant = _authorization(connection, chat_id, source)
         previous=work._receipt(core,key,normalized,connection)
         if previous is None:
             saved,_,revision=_asset(core,ref)
@@ -291,7 +379,7 @@ def apply_action(core, action, source):
             # professional conclusion, bypass pause, or approve an edge.
             proposal(core,chat_id,{k:action[k] for k in ('operation_id','title','payload','start_column_key') if k in action},
                 composer=grant.get('surface')!='pipeline-app')
-        result=work.create(core,request)
+        result=work.create(core,request,expected_revision=action['source_revision'])
         stream='source-pipeline-workspace-operation:'+key
         if not connection.execute("SELECT 1 FROM events WHERE stream=? AND type='pipeline.workspace_admitted'",(stream,)).fetchone():
             core.repository.event(stream,'pipeline.workspace_admitted',{'chat_identity':device_data.epoch(chat_id),
@@ -299,3 +387,43 @@ def apply_action(core, action, source):
     workflow=result['workflow']
     return '已受理「'+action['title']+'」',{'run_card':{'workflow_id':workflow['id'],'task_id':workflow['task_id'],
         'title':action['title'],'state':workflow['state'],'pipeline_reference':ref,'storage_scope':'device'}}
+
+
+def apply_action(core, action, source):
+    """Apply a single card or a complete intake under the original authorization."""
+    if 'cards' not in action:
+        return _apply_card(core, action, source)
+    chat_id = source.get('chat_id')
+    ref = bound(chat_id)
+    request = {key: action[key] for key in INTAKE_SCHEMA['properties'] if key in action}
+    fields = {'op', 'reference', 'source_revision', 'generation'}
+    if set(action) != fields | request.keys() or action['reference'] != ref:
+        raise PermissionError('交办事项不属于当前智能体团队。')
+    requests = _intake_requests(request)
+    stream = 'source-pipeline-workspace-operation:' + _admission_id(chat_id, request['operation_id'])
+    with core.repository.connect() as connection:
+        _authorization(connection, chat_id, source)
+        row = connection.execute("SELECT data_json FROM events WHERE stream=? AND type='pipeline.workspace_batch_admitted'",
+            (stream,)).fetchone()
+        if row:
+            saved_receipt = json.loads(row[0])
+            if saved_receipt['request_sha256'] != digest(request):
+                raise ContractError('原操作编号已用于其他接单内容。')
+            receipts = saved_receipt['run_cards']
+            return f'已受理 {len(receipts)} 张任务卡', {'run_cards': receipts}
+        saved, asset, revision = _asset(core, ref)
+        generation = (saved['bundle'] or {}).get('generation', 0)
+        if (not asset['pipeline'].get('intake_guidance') or action['source_revision'] != revision
+                or action['generation'] != generation):
+            raise ContractError('智能体团队已更新，请按当前接单合同重新核对。')
+        receipts = []
+        for card in requests:
+            _, effect = _apply_card(core, {**card, 'op': action['op'], 'reference': ref,
+                'source_revision': revision, 'generation': generation}, source)
+            receipts.append(effect['run_card'])
+            # Admitting the first card can install this source revision. The
+            # other cards must use the newly installed generation in this transaction.
+            generation = (control.read(core, ref, connection)['bundle'] or {}).get('generation', 0)
+        core.repository.event(stream, 'pipeline.workspace_batch_admitted',
+            {'request_sha256': digest(request), 'run_cards': receipts}, connection=connection)
+    return f'已受理 {len(receipts)} 张任务卡', {'run_cards': receipts}

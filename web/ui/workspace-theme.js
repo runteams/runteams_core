@@ -20,7 +20,7 @@
   const maxImageSourceLength = Math.ceil(5 * 1024 * 1024 / 3) * 4 + 'data:image/jpeg;base64,'.length;
   const paletteTint = 0.42;
   const paletteProperties = ['--workspace-palette-tint', '--workspace-palette-seed', '--workspace-palette-ink',
-    '--workspace-palette-paper', '--workspace-palette-scrim'];
+    '--workspace-palette-paper'];
   const artworkOnlySelector = '#rgRail, #rgMid';
   const wallpaperFailureSelector = '#rgMid :is(.rail-assistant-input, .rail-assistant-scroll):has(> .rt-load-failure)';
   const contrastSelector = [
@@ -229,7 +229,7 @@
       if (region.matches(artworkSelector)) {
         let backdrop = averageColor(pixels);
         if (region.id === 'rgRail') {
-          backdrop = mix(mix(backdrop, paletteSeed, paletteTint), workspacePalette.paper, workspacePalette.opacity);
+          backdrop = workspacePalette.paper;
         } else if (surface || region.matches('.right-detail-drawer, ' + wallpaperFailureSelector)) {
           backdrop = mix(backdrop, tone.wash, tone.opacity);
         }
@@ -283,7 +283,7 @@
   function paintPalette(shell, palette) {
     shell.toggleAttribute('data-workspace-palette', !!palette);
     const colors = palette && [rgb(paletteSeed, paletteTint), rgb(paletteSeed), rgb(palette.ink),
-      rgb(palette.paper), rgb(palette.paper, palette.opacity)];
+      rgb(palette.paper)];
     paletteProperties.forEach((property, index) => {
       if (colors) shell.style.setProperty(property, colors[index]);
       else shell.style.removeProperty(property);

@@ -10,14 +10,17 @@ function fixture() {
     esc: value => String(value ?? ''), ICON: () => '', renderMarkdown: String,
     workspaceAccountCacheToken: () => 'owner', _workspaceBusinessGeneration: 1, workspaceDeviceStorageScope: () => 'library',
     workRecordStateCopy: value => ({key: 'state.' + value, label: value}), coreWorkflowStateClass: value => value,
-    detailDrawerHeading: (title, description, metadata) => `<h2>${title}</h2>${metadata}`,
+    detailDrawerHeading: (title, description, metadata, details) => `<h2>${title}</h2>${metadata}${details}`,
     RunTeamsAssetOverview: {backMarkup: () => ''},
     detailDrawerHeader: (heading, className, actions, back) => heading + back + actions,
     detailDrawerShell: options => options, detailDrawerActions: actions => `<actions>${actions}</actions>`,
     RunTeamsSkeletons: {drawerHeading: () => 'loading title', region: () => 'loading body'},
     RunTeamsEmployeeDrawerHeader: {section: options => `<section id="${options.id}">${options.title}${options.body}</section>`},
+    ResizeObserver: class {},
     RunTeamsLoadFailure: {markup: options => 'retry:' + options.retry},
   });
+  vm.runInContext(fs.readFileSync('web/ui/employee-drawer-header.js', 'utf8'), context);
+  context.RunTeamsEmployeeDrawerHeader = {...context.window.RunTeamsEmployeeDrawerHeader,...context.RunTeamsEmployeeDrawerHeader};
   vm.runInContext(fs.readFileSync('web/ui/work-records.js', 'utf8'), context);
   return {context, ui: context.window.RunTeamsWorkRecords};
 }
@@ -64,7 +67,7 @@ test('when a running execution moves into history, focus follows its row or the 
   const control = () => ({visible: true, getClientRects() { return this.visible ? [1] : []; },
     focus() { doc.activeElement = this; }});
   const row = control(), earlier = control(), heading = control();
-  row.closest = () => ({querySelector: selector => selector === '[data-execution-count]' ? earlier : heading});
+  row.closest = () => ({querySelector: selector => selector === '[data-execution-toggle]' ? earlier : heading});
   doc.querySelector = selector => selector.endsWith('[data-attempt-id="7"]') ? row : null;
   context.S = {sel: {workflow: {id: 42}}}; context.CSS = {escape: String}; doc.body = {};
   for (const target of [row, earlier, heading]) {
@@ -102,8 +105,56 @@ test('a completed independent task shows the latest result with no conversation 
   const view = ui.employeeTaskDrawer(selection);
   assert.match(view.className, /unified-task-detail-drawer/);
   assert.match(view.body, /source-work-context.*Current result/);
-  assert.match(view.body, /pipelineWork.objective/);
+  assert.match(view.header, /class="detail-drawer-identity-icon"[^]*<h2 title="Original task">Original task<\/h2>[^]*class="detail-drawer-identity-meta detail-drawer-inline-row"[^]*class="work-record-meta source-work-progress"[^]*<\/div><button[^>]*aria-expanded="false" aria-controls="task-description-42"/);
+  assert.match(view.header, /aria-label="任务说明" title="任务说明"/);
+  assert.doesNotMatch(view.header, /<span data-app-i18n="pipelineWork.objective"/);
+  assert.match(view.header, /id="task-description-42" hidden[^]*Original instructions/);
+  assert.doesNotMatch(view.body, /pipelineWork.objective|Original instructions/);
+  selection.workSections = {objective:true};
+  const expanded = ui.employeeTaskDrawer(selection);
+  assert.match(expanded.header, /aria-expanded="true" aria-controls="task-description-42"/);
+  assert.doesNotMatch(expanded.header, /id="task-description-42" hidden/);
+  delete selection.workflow.task.payload_json.objective;
+  assert.doesNotMatch(ui.employeeTaskDrawer(selection).header, /task-description-42/);
   assert.doesNotMatch(view.body, /查看对话|继续处理|确认并继续|continueEmployeeTask/);
+});
+
+test('running task drawers reuse the header activity indicator beside the status label', () => {
+  const {context, ui} = fixture();
+  context.window.matchMedia = () => ({matches: false, addEventListener() {}});
+  vm.runInContext(fs.readFileSync('web/ui/header-status.js', 'utf8'), context);
+  const header = context.window.RunTeamsHeaderStatus;
+  const indicator = header.indicator('running');
+  assert.equal((indicator.match(/<circle /g) || []).length, 9);
+  assert.match(indicator, /aria-hidden="true"/);
+  assert.ok(header.markup('team', [{state: 'running', text: 'Review'}]).includes(indicator));
+  assert.ok(ui.employeeTaskDrawer(task('running')).header.includes(indicator));
+  assert.ok(!ui.employeeTaskDrawer(task('paused')).header.includes(indicator));
+
+  const panels = fs.readFileSync('web/ui/source-pipeline-panels.js', 'utf8');
+  context.RunTeamsWorkRecords = ui;
+  context.workLabel = (_key, fallback) => fallback;
+  vm.runInContext(panels.slice(panels.indexOf('function workProgress('), panels.indexOf('function taskReportDelivery(')), context);
+  const pipeline = {positions: [{key: 'review', name: 'Review'}]};
+  const workflow = {state: 'running', cursor_key: 'review'};
+  const metadata = context.workProgress(workflow, pipeline, pipeline, null, null);
+  assert.ok(metadata.includes(indicator));
+  assert.ok(metadata.includes('data-app-i18n="state.running">running</span>'+indicator));
+  assert.ok(!context.workProgress({...workflow, state: 'completed'}, pipeline, pipeline, null, null).includes(indicator));
+});
+
+test('task progress shows employee updates and questions without appending tool status', () => {
+  const {context, ui} = fixture();
+  context.agentWorkTextVisible = () => true;
+  context.window.RunTeamsLocale = {t: (_key, vars, fallback) => fallback.replace('{step}', vars.step ?? '')};
+  const run = {state: 'running', live_activity: {notes: ['正在复核样本。'],
+    steps: [{kind: 'command', status: 'running'}, {kind: 'search', status: 'completed'}]}};
+  assert.equal(ui.liveActivityMarkup(run, true), '<p>正在复核样本。</p>');
+  assert.match(ui.liveActivityMarkup(run), /命令进行中/);
+  run.live_activity.notes = [];
+  assert.equal(ui.liveActivityMarkup(run, true), '');
+  run.live_activity.questions = ['要复核哪一个样本？'];
+  assert.equal(ui.liveActivityMarkup(run, true), '<p>要复核哪一个样本？</p>');
 });
 
 test('failed execution rows preserve diagnostic identifiers and Windows filenames in the preview and tooltip', () => {
@@ -112,6 +163,47 @@ test('failed execution rows preserve diagnostic identifiers and Windows filename
   const run = {id: 17, state: 'failed', failure_reason: reason};
   const row = ui.attemptsMarkup({snapshot_json: {}}, [run]);
   assert.ok(row.includes(`title="${reason}">${reason}</span>`));
+});
+
+test('interrupted execution rows show the detail empty state or the saved report description', () => {
+  const {context, ui} = fixture();
+  const work = {id: 42, snapshot_json: {}};
+  const run = {id: 17, state: 'interrupted', output_json: {summary: ''}};
+  assert.match(ui.attemptsMarkup(work, [run]), /result-delivery-conclusion[^>]*>这项工作还没有汇报。<\/span>/);
+  context.window.RunTeamsLocale = {t: (key, vars, fallback) => key === 'workRecordDetail.noReport' ? 'There’s no report for this work yet.' : fallback};
+  assert.match(ui.attemptsMarkup(work, [run]), /result-delivery-conclusion[^>]*>There’s no report for this work yet\.<\/span>/);
+  const report = {id: 3, purpose: 'document', name: '审计汇报', meta_json: {work_report: {workflow_id: 42, employee_run_id: 17}}};
+  assert.match(ui.attemptsMarkup(work, [{...run, artifacts: [report]}]), /result-delivery-conclusion[^>]*>审计汇报<\/span>/);
+});
+
+test('execution badges follow the current team’s position names and preserve retired positions', () => {
+  const {context, ui} = fixture();
+  const reference = {source_id: 'audit-team'};
+  const original = [{key: 'review', name: '旧复核岗位'}, {key: 'audit', name: '旧审计岗位'}];
+  const work = {id: 42, snapshot_json: {pipeline_work: {reference, asset: {pipeline: {positions: original}}}},
+    events: [{type: 'workflow.routed', data_json: {employee_run_id: 17, from: 'review', to: 'audit', when: 'revise'}}]};
+  const run = {id: 17, position_key: 'review', state: 'completed', employee_name: '复核员工',
+    input_json: {pipeline_work: work.snapshot_json.pipeline_work}, output_json: {title: '复核完成'}};
+  const workspace = {reference, data: {pipeline: {positions: [
+    {key: 'review', name: '审计独立复核'}, {key: 'audit', name: '本地化审计'},
+  ]}}};
+  context.window.RunTeamsSourcePipelines = {taskWorkspace: () => workspace, referenceKey: ref => ref?.source_id};
+
+  const row = ui.attemptsMarkup(work, [run]);
+  assert.match(row, /work-record-role" title="审计独立复核">审计独立复核/);
+  assert.match(row, /已退回本地化审计/);
+  assert.doesNotMatch(row, /旧复核岗位|复核员工/);
+  const overview = {execution_position: {key: 'review', name: '旧复核岗位'}};
+  assert.equal(ui.overviewExecutionRole(overview, reference), '审计独立复核');
+  assert.equal(ui.overviewExecutionRole({contributions:[run]},reference), '审计独立复核');
+  assert.equal(ui.overviewExecutionRole({contributions:[]}), '');
+  workspace.data.pipeline.positions.shift();
+  assert.match(ui.attemptsMarkup(work, [run]), /work-record-role" title="旧复核岗位"/);
+  assert.equal(ui.overviewExecutionRole(overview, reference), '旧复核岗位');
+  workspace.reference = {source_id: 'other-team'};
+  assert.match(ui.attemptsMarkup(work, [run]), /已退回旧审计岗位/);
+  assert.doesNotMatch(ui.attemptsMarkup(work, [{...run, position_key: 'missing', input_json: {}}]), /复核员工/);
+  assert.match(ui.attemptsMarkup({snapshot_json: {}}, [{...run, input_json: {}}]), /work-record-role" title="复核员工"/);
 });
 
 test('failed task diagnostics preserve literal text instead of passing paths through Markdown', () => {
@@ -165,8 +257,7 @@ test('running and waiting independent tasks expose only their actual supported a
   const {ui} = fixture();
   const running = ui.employeeTaskDrawer(task('running', [{id: 1, state: 'running', output_json: {}}]));
   assert.match(running.body, /cancelCoreWorkflow\(42/);
-  assert.match(running.body, /等待员工发出首条工作进展/);
-  assert.doesNotMatch(running.body, /continueEmployeeTask|确认并继续/);
+  assert.doesNotMatch(running.body, /等待员工发出首条工作进展|等待员工开始工作|continueEmployeeTask|确认并继续/);
   const waiting = ui.employeeTaskDrawer(task('needs_human', [{id: 1, state: 'needs_human', output_json: {issues: ['Need source material']}}]));
   assert.match(waiting.body, /Need source material/);
   assert.match(waiting.body, /continueEmployeeTask/);

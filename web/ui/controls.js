@@ -60,6 +60,7 @@ function openChildDialog(opts){
   document.body.appendChild(host);
   if(opts.manageFocus){
     host._returnFocus=document.activeElement;
+    host._resolveReturnFocus=opts.returnFocus;
     const focusable=()=>[...host.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]')].filter(e=>e.getClientRects().length);
     host.addEventListener('keydown',event=>{if(event.key!=="Tab")return;const items=focusable(),first=items[0],last=items[items.length-1];if(!first)return;if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}});
     focusable()[0]?.focus();
@@ -71,7 +72,14 @@ function openChildDialog(opts){
 function replaceChildDialog(opts){closeTransientMenus();const host=document.getElementById("childModalHost");if(host)host.innerHTML=childDialogMarkup(opts);return host;}
 
 /* module-function:closeChildDialog */
-function closeChildDialog(){const host=document.getElementById("childModalHost");if(!host)return;if(window.RunTeamsResourceViewer)host.querySelectorAll("[data-extension-resource-viewer]").forEach(viewer=>{try{window.RunTeamsResourceViewer.unmount(viewer);}catch(error){}});const returnFocus=host._returnFocus;host.remove();if(returnFocus?.isConnected)returnFocus.focus();}
+function closeChildDialog(){
+  const host=document.getElementById("childModalHost");if(!host)return;
+  if(window.RunTeamsResourceViewer)host.querySelectorAll("[data-extension-resource-viewer]").forEach(viewer=>{try{window.RunTeamsResourceViewer.unmount(viewer);}catch(error){}});
+  host.querySelectorAll('.result-evidence-preview-content video,.result-evidence-preview-content audio').forEach(player=>player.pause());
+  host.remove();
+  const prior=host._returnFocus,returnFocus=prior?.isConnected?prior:host._resolveReturnFocus?.();
+  if(returnFocus?.isConnected)returnFocus.focus();
+}
 
 /* module-function:closeModal */
 function closeModal(){

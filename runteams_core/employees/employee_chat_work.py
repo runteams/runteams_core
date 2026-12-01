@@ -353,11 +353,17 @@ def _execute(core, identifier, frozen, runtime=None):
         prompt = stage_prompt(payload['context']['pipeline_stage'])
     operation = 'employee-work:' + str(identifier)
     if followup:
-        operation += ':followup:' + followup['operation_id']
+        # Pipeline hosts authorize the send against the original work ID.
+        # The pipeline visit and follow-up receipt identify the new attempt.
+        if not frozen.get('pipeline_work'):
+            operation += ':followup:' + followup['operation_id']
         if followup['action'] == 'continue_work':
             prompt = ('继续同一份原工单。先核对这个工作对话中已完成的步骤和实际结果，只处理剩余工作；'
                       '已经确认完成的操作不可重做，结果不明的操作先核对。'
                       '\n\n原工单目标：\n' + prompt)
+            if frozen.get('pipeline_work'):
+                prompt = ('如果中断前的提交、发布或其他外部操作仍无法确认是否生效，不得再次执行该操作。'
+                          '需要用户确认时，请说明具体操作和待确认的结果。\n\n' + prompt)
             if followup['response']:
                 prompt += '\n\n本次用户补充：\n' + followup['response']
     details = {key: value for key, value in payload.items() if key not in ('schema', 'objective') and value}
@@ -485,8 +491,13 @@ def detail(core, identifier, *, read_documents=None):
         attempts=connection.execute('SELECT * FROM employee_runs WHERE workflow_run_id=? ORDER BY id DESC',(identifier,)).fetchall()
     frozen=json.loads(run['snapshot_json'])
     if frozen.get('schema')!=employee_work_contracts.SCHEMA:return core.workflow(identifier)
+    delivery_files = []
     if read_documents is None:
         read_documents = _document_reader(core, [identifier])
+        if not frozen.get('pipeline_work'):
+            from runteams_core.pipelines.pipeline_task_delivery import files_for_task
+            with core.repository.connect() as connection:
+                delivery_files = files_for_task(core, connection, identifier, frozen, run['state'], run['cursor_key'])
     artifacts=read_documents(frozen['employee_reference'],identifier)
     owned={canonical_reference(frozen['employee_reference']):artifacts}
     if frozen.get('pipeline_work'):
@@ -511,7 +522,8 @@ def detail(core, identifier, *, read_documents=None):
             if activity:item['live_activity']=activity
         decoded.append(item)
     return {**dict(run),'snapshot_json':frozen,'task':{**dict(task),'payload_json':json.loads(task['payload_json'])},
-        'employee_runs':decoded,'artifacts':artifacts,'team_parameters':{},'events':core.repository.events('workflow_run:'+str(identifier)),'storage_scope':'device'}
+        'employee_runs':decoded,'artifacts':artifacts,'delivery_files':delivery_files,'team_parameters':{},
+        'events':core.repository.events('workflow_run:'+str(identifier)),'storage_scope':'device'}
 
 
 def canonical_reference(reference):

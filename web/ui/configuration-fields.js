@@ -48,6 +48,7 @@ window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon:
  function information(help,content,name,labelKey=""){
   return '<span class="credential-info"><button type="button" class="credential-info-trigger" aria-label="'+esc(name)+'"'+(labelKey?' data-app-i18n-aria-label="'+esc(labelKey)+'"':'')+' aria-describedby="'+help+'">'+ICON("info-compact")+'</button><span class="credential-tooltip" role="tooltip" id="'+help+'">'+content+'</span></span>';
  }
+ const requiredMark=f=>f.required||f.required_when?'<span class="required-mark" aria-hidden="true">*</span><span class="sr-only">'+(f.required?label("required","必填"):label("conditionalRequired","按使用场景必填"))+'</span>':'';
  function field(field,v,error=""){
   const f={helpTooltip:true,...field,...field.constraints,options:(field.options||[]).map(o=>Array.isArray(o)?o:[o.value,o.label])};
   const id=idPrefix+f.key,help=id+"-help",err=id+"-error",disabled=f.disabled?"disabled":"";
@@ -57,7 +58,7 @@ window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon:
   const requiredHint=f.required_when?esc(f.required_when):f.required&&f.showRequiredHint!==false?label("required","必填"):"";
   const limitHints=[f.min_length!=null?text("minLength","最少 {count} 个字符").replace('{count}',f.min_length):'',f.max_length!=null?text("maxLength","最多 {count} 个字符").replace('{count}',f.max_length):'',f.min!=null?text("minimum","最小值 {count}").replace('{count}',f.min):'',f.max!=null?text("maximum","最大值 {count}").replace('{count}',f.max):'',f.step!=null?text("step","步长 {count}").replace('{count}',f.step):''].filter(Boolean).map(esc).join('；');
   const hint=[requiredHint,esc(f.note),limitHints,helpCopy].filter(Boolean).join(" ");
-  const requiredMark=f.required||f.required_when?'<span class="required-mark" aria-hidden="true">*</span><span class="sr-only">'+(f.required?label("required","必填"):label("conditionalRequired","按使用场景必填"))+'</span>':'';
+  const mark=requiredMark(f),labelClass=f.labelInSection?' class="sr-only"':'';
   const descriptions=[f.type==="resource"||hint||credential?help:"",error?err:""].filter(Boolean).join(" ");
   const descriptionAttr=descriptions?' aria-describedby="'+descriptions+'"':"";
   const attrs='id="'+id+'" data-key="'+esc(f.key)+'" '+disabled+descriptionAttr+' '+(f.required?'aria-required="true"':'')+' '+(error?'aria-invalid="true"':"")+' '+(f.min_length!=null?'minlength="'+f.min_length+'"':'')+' '+(f.max_length!=null?'maxlength="'+f.max_length+'"':'')+' '+(f.pattern?'pattern="'+esc(f.pattern)+'"':'');
@@ -90,7 +91,7 @@ window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon:
    const pipelineName=credential.pipelineName;
    const scope=pipelineName?localized('employeeSettings.pipelineScope','仅用于「'+pipelineName+'」。',{name:pipelineName}):'';
    const info=information(help,[requiredHint,esc(f.note),label('localCredential','凭据仅保存在这台电脑上，不会加入对话、作品或便携备份。'),(file?label('credentialFileAutosave','选择文件后自动保存。'):label('credentialAutosave','离开输入框或按回车后自动保存。')),scope].filter(Boolean).join(' '),text('credentialInfo','凭据说明'),'configurationField.credentialInfo');
-   return '<div class="field credential-field'+(file?' credential-file-field':'')+'" data-field="'+esc(f.key)+'"><div class="credential-heading"><label for="'+id+'">'+esc(f.label)+requiredMark+'</label>'+info+'</div>'+control+
+   return '<div class="field credential-field'+(file?' credential-file-field':'')+'" data-field="'+esc(f.key)+'"><div class="credential-heading"><label'+labelClass+' for="'+id+'">'+esc(f.label)+mark+'</label>'+info+'</div>'+control+
     (error?'<p class="error" role="alert" id="'+err+'">'+renderError(error)+'</p>':'')+'</div>';
   }
   const placeholder=f.placeholder?' placeholder="'+esc(f.placeholder)+'"':'';
@@ -110,7 +111,7 @@ window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon:
    control=control.replace('data-menu-trigger="field"','data-menu-trigger="field" data-key="'+esc(f.key)+'" aria-labelledby="'+id+'-label"'+descriptionAttr+' '+(error?'aria-invalid="true"':""));
   }
   else if(["multiselect","checklist"].includes(f.type))control='<div class="choices '+(f.type==="checklist"?"vertical":"")+'" role="group" aria-labelledby="'+id+'-label">'+(f.options||[]).map(o=>'<label><input type="checkbox" data-key="'+esc(f.key)+'" value="'+esc(o[0])+'" '+((v||[]).includes(o[0])?"checked":"")+' '+disabled+descriptionAttr+' '+(error?'aria-invalid="true"':"")+'>'+esc(o[1])+'</label>').join("")+'</div>';
-  else if(f.type==="checkbox")control='<label class="check"><input '+attrs+' type="checkbox" '+(v?"checked":"")+'><span>'+esc(f.label)+requiredMark+'</span></label>';
+  else if(f.type==="checkbox")control='<label class="check"><input '+attrs+' type="checkbox" '+(v?"checked":"")+'><span'+labelClass+'>'+esc(f.label)+mark+'</span></label>';
   else if(f.type==="resource"){
    const expired=f.state==="expired";
    const access=f.resourceAccess==="view"?label("viewAccess","仅查看"):f.resourceAccess==="edit"?label("editAccess","查看、添加和更新"):f.resourceAccess==="copy"?label("copyAccess","仅查看副本"):esc(f.access);
@@ -122,7 +123,7 @@ window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon:
   }
   else if(f.type==="connection")control='<div class="binding"><div><strong class="'+(v==="expired"?"warning":"")+'">'+(f.localService&&v==="missing"?label("noServiceSelected","尚未选择服务"):f.connectionStatus?esc(f.connectionStatus):statuses[v])+'</strong><small>'+(f.localService?esc(f.account)+' · '+label("access","使用权限：")+(f.serviceScopes.length?esc(f.serviceScopes.join(', ')):label("noExtraAccess","无额外权限")):esc(v==='connected'||v==='expired'?f.account+' · '+f.access:f.access))+'</small></div><button type="button" data-connect="'+esc(f.key)+'" '+disabled+'>'+(f.localService?(v==="selected"?label("deselectService","取消选择"):label("selectService","选择服务")):f.connectionAction||(v==="connected"?label("manage","管理"):v==="expired"?label("reconnect","重新连接"):label("connect","连接")))+'</button></div>';
   else if(f.type==="runtime")control='<div class="binding"><div><strong>'+statuses[v]+'</strong><small>'+(v==="unknown"?label("unknownRuntime","无法读取运行状态。"):v==="ready"?label("readyRuntime","运行条件已满足。"):v==="unavailable"?label("unavailableRuntime","请检查运行条件。"):label("pendingRuntime","正在核对运行条件…"))+'</small></div><button type="button" data-check="'+esc(f.key)+'" '+(v==="checking"||f.disabled?"disabled":"")+'>'+label("checkAgain","重新检查")+'</button></div>';
-  const title=f.type==="checkbox"?"":'<label id="'+id+'-label" '+(["multiselect","checklist","resource","connection","runtime"].includes(f.type)?"":'for="'+id+'"')+'>'+esc(f.label)+requiredMark+'</label>';
+  const title=f.type==="checkbox"?"":'<label'+labelClass+' id="'+id+'-label" '+(["multiselect","checklist","resource","connection","runtime"].includes(f.type)?"":'for="'+id+'"')+'>'+esc(f.label)+mark+'</label>';
   const info=f.helpTooltip&&hint?information(help,hint,f.label+' '+text("fieldInfo","填写说明")):'';
   return '<div class="field'+(info?' configuration-help-field':'')+'" data-field="'+esc(f.key)+'">'+(info?'<div class="credential-heading">'+(f.type==='checkbox'?control:title)+info+'</div>':title)+(info&&f.type==='checkbox'?'':control)+(!info&&hint?'<p class="help" id="'+help+'">'+hint+'</p>':'')+(error?'<p class="error" role="alert" id="'+err+'">'+renderError(error)+'</p>':"")+'</div>';
 
@@ -139,7 +140,7 @@ window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon:
   }
   return values;
  }
- return {field,collect};
+ return {field,collect,requiredMark};
 }};
 const credentialReaders=[];
 const pendingCredentials=new WeakMap(),originalCredentials=new WeakMap();

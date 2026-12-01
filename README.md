@@ -20,33 +20,41 @@
 
 This repository contains **RunTeams Local**, the free desktop workspace you can run from source without a RunTeams account. Its source is public. The SDK runtime, view, and UI libraries are open source under Apache 2.0.
 
-![RunTeams Local workspace showing a sample launch brief with a workflow and a review checklist](docs/images/local-workspace.png)
-
-*A sample launch brief open in the RunTeams Local workspace.*
-
 ## Give repeatable work a home
 
-Imagine preparing a release brief every week. A researcher collects the changes, a writer turns them into a draft, and a reviewer checks the result. In RunTeams, those roles and handoffs can live in a pipeline you use again next week.
-
-- **Give an agent a role.** Define its responsibilities, instructions, and skills. RunTeams calls a reusable role an *employee*.
-- **Connect roles in a pipeline.** Pass work between steps and review results before they move on.
-- **Keep the work together.** Return to the conversations, documents, and work records behind a result in your local library.
-
 RunTeams saves the workspace on your computer. Your configured CLI and model provider handle model requests.
+
+### Give an agent a role
+
+An *employee* is a reusable role with its own instructions and skills. In this sample workspace, a Release Notes Editor turns a list of changes into a draft and flags a question for the maintainer.
+
+![RunTeams Local employee conversation in English showing a release-notes request, the draft, and a question for the maintainer](docs/images/employee-release-notes-en.jpg)
+
+### Hand work from one role to the next
+
+A *pipeline* gives repeatable work a sequence of handoffs. In the app, you manage it as an **Agent Team**. The sample Release Brief pipeline assigns research, writing, and review to three employees. Its board shows which tasks are ready to publish. The local library keeps the conversations, documents, and work records behind each result.
+
+![RunTeams Local pipeline board in English with Researcher, Writer, Reviewer, and Ready to publish stages](docs/images/pipeline-release-brief-en.jpg)
 
 ## Run locally
 
 Use Python 3.12 and a browser.
 
 ```sh
-git clone https://github.com/paliacci/runteams.git
-cd runteams
+git clone https://github.com/runteams/runteams_core.git
+cd runteams_core
 python3.12 -m venv .venv
 .venv/bin/python -m pip install .
 .venv/bin/runteams-community --port 8792 --open
 ```
 
-RunTeams opens at `http://127.0.0.1:8792`. Open the model channels section in Settings and connect your installed Codex CLI or Claude Code. Start with one employee and a task you expect to do again.
+RunTeams opens at `http://127.0.0.1:8792`. Open the model channels section in Settings and connect your installed Codex CLI or Claude Code.
+
+To try the example, choose **Create Employee** and describe a release notes editor that summarizes confirmed changes and flags open questions. Once the employee is ready, open its conversation and send this sample task.
+
+> Draft release notes for this update. We added keyboard navigation to the pipeline board, improved document search, and fixed duplicate task cards. Group the changes by impact and flag anything that needs human confirmation.
+
+Review the draft for the three supplied changes and any question that needs a decision. Use the same employee with the next release's changelog.
 
 RunTeams stores your library separately from the installation. Use `--data-dir /absolute/path/to/library` to choose a different library. Reinstall the package after editing the source. To build the standalone macOS app for Apple silicon, see the [desktop build guide](docs/releasing.md).
 
@@ -66,9 +74,9 @@ Use the SDK to add tools and interactive work views with MCP Apps, or package an
 - [Development guide](docs/development.md) and [tool inventory](tooling/commands.json) for running checks and preparing the SDK.
 - [Contributing](CONTRIBUTING.md), [security reporting](SECURITY.md), and [changelog](CHANGELOG.md) for working with the project.
 
-See the [build and install checks](https://github.com/paliacci/runteams/actions/workflows/core.yml) for platform-specific status.
+See the [build and install checks](https://github.com/runteams/runteams_core/actions/workflows/core.yml) for platform-specific status.
 
-Ask a question or share feedback in [GitHub Discussions](https://github.com/paliacci/runteams/discussions). Report a reproducible problem in [Issues](https://github.com/paliacci/runteams/issues/new/choose).
+Ask a question or share feedback in [GitHub Discussions](https://github.com/paliacci/runteams/discussions). Report a reproducible problem in [Issues](https://github.com/runteams/runteams_core/issues/new/choose).
 
 ## License
 

@@ -52,10 +52,12 @@ def author_schema(kind, *, version='3'):
                 'configuration': definitions['employee_configuration']}}
     if kind == 'pipeline':
         from runteams_core.pipelines.pipeline_dependency_contracts import schema as dependency_schema
+        from runteams_core.pipelines.portable_pipeline import quick_questions_schema
         schema = catalog['extensions']['marketplace_pipeline']
         graph = schema['$defs']['pipeline']
         fields = graph['properties']
-        draft_graph = {**graph, 'properties': {**fields, 'positions': {**fields['positions'], 'minItems': 0}}}
+        draft_graph = {**graph, 'properties': {**fields, 'positions': {**fields['positions'], 'minItems': 0},
+            'quick_questions': quick_questions_schema()}}
         return {'$schema': schema['$schema'], '$defs': schema['$defs'],
             'type': 'object', 'additionalProperties': False,
             'required': ['schema', 'pipeline', 'employees'], 'properties': {

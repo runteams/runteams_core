@@ -81,10 +81,10 @@ function region(kind,count,labelKey){
    body=repeat(kind==='overview-knowledge'?(count??3):2,`<div class="overview-delivery-skeleton" data-skeleton-row>${line('delivery-icon')}${line('name')}${line('meta')}</div>`);break;
   case 'overview-activity':{
    const record=`<div class="result-delivery-summary" data-skeleton-row>
-    <div class="result-delivery-title overview-sk-title">${line('name')}${line('meta')}<span class="skeleton-block i"></span></div>
+    <div class="result-delivery-title overview-sk-title">${line('name')}${line('meta')}</div>
     <div class="result-delivery-line overview-sk-detail">${line('short')}${line('meta')}</div>
    </div>`;
-   body=`<div class="work-record-list overview-records overview-activity-rows">${repeat(2,record)}</div>`;break;
+   body=`<div class="work-record-list overview-activity-rows">${repeat(2,record)}</div>`;break;
   }
   case 'overview-automation':
    body=repeat(2,`<div class="employee-automation-row" data-skeleton-row>

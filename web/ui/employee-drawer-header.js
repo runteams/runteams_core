@@ -121,15 +121,27 @@
    animation.cancel();
   };
  }
- function section({id,title,body,footer='',headerActions='',collapsedSections,stateKey=id,action,heading='h3',className=''}){
+ function section({id,title,body,footer='',headerActions='',collapsedSections,stateKey=id,action,heading='h3',className='',showChevron=true}){
   const collapsed=collapsedSections?.has(stateKey);
   const button=`<button type="button" class="settings-section-toggle" aria-expanded="${!collapsed}" aria-controls="${esc(id)}" data-settings-section-key="${esc(stateKey)}" onclick="${action}(this)">
-   <span class="settings-section-title">${title}</span>${ICON('chev')}
+   <span class="settings-section-title">${title}</span>${showChevron?ICON('chev'):''}
   </button>`;
   return `<section class="drawer-settings-section ${className}">
    ${headerActions?'<div class="settings-section-bar">':''}<${heading} class="settings-section-heading">${button}</${heading}>${headerActions?headerActions+'</div>':''}
    <div class="settings-section-body" id="${esc(id)}"${collapsed?' hidden':''}><div class="settings-section-content">${body}${footer}</div></div>
   </section>`;
+ }
+ function inlineToggle({id,label,labelKey,action,expanded=false,disabled=false,stateKey=id,className=''}){
+  const caption=esc(window.RunTeamsLocale?.t(labelKey,{},label)??label);
+  return `<button type="button" class="detail-drawer-inline-toggle${className?' '+className:''}" aria-label="${caption}" title="${caption}" data-app-i18n-aria-label="${labelKey}" data-app-i18n-title="${labelKey}" aria-expanded="${expanded}" aria-controls="${esc(id)}" data-settings-section-key="${esc(stateKey)}"${disabled?' disabled':''} onclick="${action}(this)">${ICON('chev')}</button>`;
+ }
+ function identity({title='',titleKey,avatar,description='',descriptionControl='',runtime='',descriptionDetails='',namePlaceholder=''}){
+  return `<header class="detail-drawer-identity">
+   <span class="detail-drawer-identity-icon" aria-hidden="true">${avatar}</span>
+   <h2 title="${esc(title)}"${titleKey?` data-app-i18n="${esc(titleKey)}" data-app-i18n-title="${esc(titleKey)}"`:''}>${title?esc(title):namePlaceholder}</h2>
+   <div class="detail-drawer-identity-action">${runtime}</div>
+   ${description||descriptionControl?`<div class="detail-drawer-identity-meta detail-drawer-inline-row"${description?` title="${esc(description)}"`:''}>${descriptionControl||`<span>${esc(description)}</span>`}</div>`:''}
+   ${descriptionDetails}</header>`;
  }
  function toggleSection(button,collapsedSections){
   const body=document.getElementById(button.getAttribute('aria-controls'));
@@ -140,7 +152,23 @@
   if(collapsed)collapsedSections.add(key);else collapsedSections.delete(key);
   animateSection(body,collapsed);
  }
- window.RunTeamsEmployeeDrawerHeader=Object.freeze({create,markup,mount,decorate,section,toggleSection});
+ function sectionAction({label,action,disabled=false,className='',attributes=''}){
+  return `<button type="button" class="settings-section-action${className?' '+className:''}"${attributes?' '+attributes:''}${disabled?' disabled':''} onclick="${action}">${label}</button>`;
+ }
+ const listLabel=expanded=>expanded?['workRecords.hideEarlierExecutions','收起']:['workRecords.showAllExecutions','查看全部'];
+ function listToggle({expanded,controls,action,disabled=false,attributes=''}){
+  const [key,fallback]=listLabel(expanded);
+  const label=window.RunTeamsLocale?.t(key,{},fallback)??fallback;
+  return sectionAction({label:esc(label),action,disabled,className:'settings-section-footer-action',
+   attributes:`aria-expanded="${!!expanded}" aria-controls="${esc(controls)}" data-app-i18n="${key}"${attributes?' '+attributes:''}`});
+ }
+ function updateListToggle(button,expanded){
+  const [key,fallback]=listLabel(expanded);
+  button.setAttribute('aria-expanded',String(expanded));
+  button.setAttribute('data-app-i18n',key);
+  button.textContent=window.RunTeamsLocale?.t(key,{},fallback)??fallback;
+ }
+ window.RunTeamsEmployeeDrawerHeader=Object.freeze({create,markup,mount,decorate,identity,section,inlineToggle,toggleSection,sectionAction,listToggle,updateListToggle});
  window.addEventListener('runteams-ui-ready',decorate);
  for(const event of ['runteams:business-scope-will-change','pagehide'])window.addEventListener(event,()=>{for(const entry of mounts.values())entry.view.dispose();mounts.clear();});
 })();

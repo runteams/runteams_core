@@ -435,6 +435,12 @@ class AssetMemoryTests(TestCase):
             self.assertEqual(fresh['id'], open_chat(discussion_id=token)['id'])
             self.assertNotEqual(fresh['id'], open_chat(discussion_id=str(uuid4()))['id'])
             self.assertEqual(fresh['context']['source_pipeline_workspace'], self.team)
+            from runteams_core.storage import device_data
+            with device_data.connect(readonly=True) as connection:
+                discussions = workspace._discussion_summaries(connection, self.team)
+            self.assertEqual(len(discussions), 2)
+            self.assertIn(fresh['id'], [row['id'] for row in discussions])
+            self.assertNotIn(board['id'], [row['id'] for row in discussions])
 
     def test_chat_directory_lists_visible_discussions_under_their_team(self):
         from runteams_core.conversations.page_paths import page_id

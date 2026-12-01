@@ -9,23 +9,65 @@ function fixture(){
  const state={reference:{},data:{ui:{mode:'installed'},runtime:{status:'running'},workflows:[]}};
  const context=vm.createContext({S:{sel:null},current:()=>state,captureComposer(){},
   RunTeamsSourcePipelinePanels:{columns:()=>columns,columnAvatar:()=>''},
-  boardWorkflows:()=>[],boardEmpty:()=>'',esc:String,ICON:()=>'',coreWorkflowCard:()=>'',
+  boardWorkflows:()=>state.data.workflows,boardEmpty:()=>'',esc:String,ICON:kind=>`<svg data-icon="${kind}"></svg>`,coreWorkflowCard:()=>'<article class="card"></article>',
   composeCard:(_s,c)=>`<section data-compose="${c.key}"></section>`,queuedComposeCard:()=>''});
  vm.runInContext(recovery+source.slice(source.indexOf(' function board(){'),source.indexOf(' function workspace(){')),context);
  return {context,state,columns};
 }
-test('all visible board positions offer task creation and preserve state styling',()=>{
- const {context,columns}=fixture();const html=context.board();
- assert.equal((html.match(/class="addcard core-add-task"/g)||[]).length,5);
- for(const column of columns)assert.ok(html.includes(`class="addcard core-add-task" data-position="${column.key}"`));
+test('board columns omit the creation button and still render an opened inline draft',()=>{
+ const {context,state}=fixture();const html=context.board();
+ assert.doesNotMatch(html,/core-add-task|pipelineBoard\.newTask/);
  assert.equal((html.match(/column-status core-state-column/g)||[]).length,3);
+ state.composer={position:'employee'};
+ assert.match(context.board(),/data-node-id="employee"><section data-compose="employee"/);
 });
-test('paused boards disable creation; pending state admission keeps recovery on the same column',()=>{
+
+test('the compact role status appears only in columns without a task, draft or recovery action',()=>{
+ const {context,state}=fixture();
+ const count=()=>[...context.board().matchAll(/class="source-pipeline-column-empty"/g)].length;
+ assert.equal(count(),2);
+ assert.match(context.board(),/<p class="source-pipeline-column-empty" data-app-i18n="pipelineBoard\.emptyRole">暂无任务<\/p>/);
+ state.data.workflows=[{cursor_key:'approval'}];
+ assert.equal(count(),1);
+ state.pending={start_column_key:'employee'};
+ assert.equal(count(),0);
+ delete state.pending;
+ state.composer={position:'employee'};
+ assert.equal(count(),0);
+});
+test('pending state admission keeps one recovery action on the original column while paused',()=>{
  const {context,state}=fixture();state.data.runtime.status='paused';
- assert.equal((context.board().match(/ disabled>/g)||[]).length,5);
+ assert.doesNotMatch(context.board(),/core-add-task/);
  state.pending={start_column_key:'done'};const html=context.board();
- assert.equal((html.match(/ disabled>/g)||[]).length,4);
- assert.match(html,/data-position="done" onclick="RunTeamsSourcePipelines.compose\(this.dataset.position\)" ><span data-app-i18n="pipelineBoard.checkTask"/);
+ assert.equal((html.match(/core-add-task/g)||[]).length,1);
+ assert.match(html,/data-position="done" onclick="RunTeamsSourcePipelines\.compose\(this\.dataset\.position\)"><svg data-icon="check"><\/svg><span data-app-i18n="pipelineBoard\.checkTask"/);
+});
+
+test('column menu opens the original inline draft only while creation is available',async()=>{
+ const panels=fs.readFileSync('web/ui/source-pipeline-panels.js','utf8');
+ const column={key:'done',kind:'done'};
+ const state={data:{ui:{mode:'installed'},runtime:{status:'running'}}};
+ let menu,detail=false;
+ const created=[];
+ const context=vm.createContext({
+  S:{},current:()=>state,owned:s=>s===state,columns:()=>[column],
+  RunTeamsSourcePipelines:{compose:key=>created.push(key)},
+  document:{getElementById:()=>null},COLUMN_COLOR_OPTIONS:[],
+  openMenu:(_anchor,items)=>{menu=items;},
+ });
+ vm.runInContext(panels.slice(panels.indexOf('async function columnMenu('),panels.indexOf('async function removePosition(')),context);
+ const event={preventDefault(){},stopPropagation(){},currentTarget:{closest:()=>detail}};
+ const creation=()=>menu.find(item=>item.labelKey==='pipelineBoard.newTask');
+ await context.columnMenu(event,'done');creation().fn();
+ assert.deepEqual(created,['done']);
+ state.pending={};creation().fn();
+ assert.deepEqual(created,['done']);
+ await context.columnMenu(event,'done');assert.equal(creation(),undefined);
+ delete state.pending;
+ state.data.runtime.status='paused';
+ await context.columnMenu(event,'done');assert.equal(creation(),undefined);
+ state.data.runtime.status='running';detail=true;
+ await context.columnMenu(event,'done');assert.equal(creation(),undefined);
 });
 
 test('the board opens before local action recovery and only sends writes after recovery succeeds', async () => {

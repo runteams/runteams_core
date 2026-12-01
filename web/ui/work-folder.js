@@ -56,10 +56,10 @@
   const f=s.folder,selected=f?.custom===true,disabled=busy||s.picking||!!s.pending&&!f;
   const hint=selected?esc(f.path):s.error?'无法读取工作文件夹。请重试。':'选择工作文件夹';
   const hintKey=selected?'':` data-app-i18n-title="workFolder.${s.error?'readFailed':'choose'}"`;
-  const label=selected?`<span>${esc(f.name)}</span>`:'<span data-app-i18n="workFolder.unselected">未选工作区</span>';
+  const label=selected?`<span>${esc(f.name)}</span>`:'<span data-app-i18n="workFolder.unselected">工作区</span>';
   const unavailable=selected&&!f.available;
   const access=unavailable?` aria-label="工作文件夹“${esc(f.name)}”不可用" data-app-i18n-aria-label="workFolder.selectedUnavailable" data-app-i18n-vars="${esc(JSON.stringify({name:f.name}))}"`:'';
-  return `<span class="conversation-folder-control"><button type="button" data-work-folder="${surface}" class="conversation-folder-trigger${unavailable?' is-unavailable':''}" ${selected?'data-menu-trigger="quiet" aria-haspopup="menu" aria-expanded="false"':''} ${disabled?'disabled':''} ${s.pending?'aria-busy="true"':''} title="${hint}"${hintKey}${access} onclick="RunTeamsWorkFolders.menu(event,'${surface}')">${ICON('folder')}${label}</button>${selected?`<button type="button" class="conversation-folder-clear" aria-label="清除工作文件夹" title="清除工作文件夹" data-app-i18n-aria-label="workFolder.clear" data-app-i18n-title="workFolder.clear" ${disabled?'disabled':''} onclick="RunTeamsWorkFolders.clear(event,'${surface}')">${ICON('x')}</button>`:''}</span>`;
+  return `<span class="conversation-folder-control"><button type="button" data-work-folder="${surface}" class="conversation-folder-trigger${unavailable?' is-unavailable':''}" ${selected?'data-menu-trigger="quiet" aria-haspopup="menu" aria-expanded="false"':''} ${disabled?'disabled':''} ${s.pending?'aria-busy="true"':''} title="${hint}"${hintKey}${access} onclick="RunTeamsWorkFolders.menu(event,'${surface}')">${label}</button>${selected?`<button type="button" class="conversation-folder-clear" aria-label="清除工作文件夹" title="清除工作文件夹" data-app-i18n-aria-label="workFolder.clear" data-app-i18n-title="workFolder.clear" ${disabled?'disabled':''} onclick="RunTeamsWorkFolders.clear(event,'${surface}')">${ICON('x')}</button>`:''}</span>`;
  }
  async function menu(event,surface){
   const anchor=event.currentTarget,s=state(surface),p=owner(surface);
@@ -98,7 +98,27 @@
  async function open(surface,s,p){if(!current(surface,s,p))return;try{const result=await api('/api/work-folders/open','POST',{chat_id:chatId(surface),selection_id:s.folder.id});if(result.error)throw Error(result.error);}catch{if(current(surface,s,p)){await ensure(surface,true);if(current(surface,s,p))toast('无法打开工作文件夹。','err','workFolder.openFailed');}}}
  async function clear(event,surface){event.preventDefault();event.stopPropagation();const s=state(surface),p=owner(surface);if(!s||!s.folder?.custom||(surface==='panel'?p.busy:S.chatBusy))return;closePop();await pick(surface,s,p,true);}
  async function pick(surface,s,p,clearing=false){if(!current(surface,s,p)||s.picking)return;if(surface==='panel'?p.editRewind:S.chatRewind){toast('请先完成或取消消息编辑，再更换文件夹。','info','workFolder.finishEditing');return;}const draft=conversationDraftValue(surface),attachments=conversationAttachments(surface),capabilities=conversationCapabilities(surface);s.picking=true;paint(surface);try{const result=await api('/api/work-folders/'+(clearing?'clear':'pick'),'POST',{chat_id:chatId(surface),...(clearing?{selection_id:s.folder.id}:{})});if(!current(surface,s,p)||result.cancelled)return;if(result.error)throw Object.assign(Error(result.error),{code:result.code});const folder=validate(result.folder);
- if(result.new_conversation){if(surface==='panel'&&RunTeamsEmployeeDirectory.employeePanel(p)){const entry=RunTeamsEmployeeDirectory.forPanel(p);if(!entry){toast('请先恢复员工资产，再开始新对话。','err','workFolder.employeeUnavailable');return;}await RunTeamsEmployeeDirectory.newSession(entry.key);}else await newRailChat({draft});if(scope()!==s.scope)return;const next=owner('panel');if(next===p){toast('无法打开新对话。请重试。','err','workFolder.conversationFailed');return;}next.input=draft;next.attachments=attachments;next.capabilities=capabilities;const nextState=state('panel');if(nextState){nextState.folder=clearing?null:folder;nextState.error='';}render();if(clearing)await ensure('panel',true);return;}
+ if(result.new_conversation){
+  let next;
+  if(surface==='panel'&&p.context?.source_pipeline_workspace){
+   if(RunTeamsSourcePipelines.dockPanel()!==p)return;
+   next=await RunTeamsSourcePipelines.newDiscussion();
+   if(!next||owner('panel')!==next)return;
+  }else if(surface==='panel'&&RunTeamsEmployeeDirectory.employeePanel(p)){
+   const entry=RunTeamsEmployeeDirectory.forPanel(p);
+   if(!entry){toast('请先恢复员工资产，再开始新对话。','err','workFolder.employeeUnavailable');return;}
+   await RunTeamsEmployeeDirectory.newSession(entry.key);
+  }else await newRailChat({draft});
+  if(scope()!==s.scope)return;
+  next??=owner('panel');
+  if(!next||next===p){toast('无法打开新对话。请重试。','err','workFolder.conversationFailed');return;}
+  next.input=draft;next.attachments=attachments;next.capabilities=capabilities;
+  const nextState=state('panel');
+  if(nextState){nextState.folder=clearing?null:folder;nextState.error='';}
+  render();
+  if(clearing)await ensure('panel',true);
+  return;
+ }
  s.folder=folder;s.error='';
  }catch(error){
   if(current(surface,s,p)){

@@ -310,16 +310,25 @@ def work(core, ref, identifier):
                     attempt['failure_reason'] = reason
         from runteams_core.pipelines.pipeline_input_contracts import task_input_contract
         from runteams_core.pipelines.pipeline_task_configuration import project
-        from runteams_core.pipelines.source_pipeline_flow import feedback_request, launch_failure, retry_mode, signing_setup
+        from runteams_core.pipelines.source_pipeline_flow import (
+            can_continue_execution, feedback_request, launch_failure, retry_mode, signing_setup,
+        )
         from runteams_core.pipelines.source_pipeline_control import read
         bundle = read(core,ref,connection)['bundle']
         error = launch_failure(connection, result, frozen)
         result['retry_mode'] = retry_mode(result['state'],result['cursor_key'],frozen,
                                           bundle['roles'] if bundle else {}, launch_error=error)
+        result['can_continue_execution'] = can_continue_execution(
+            result['state'], result['cursor_key'], frozen, bundle['roles'] if bundle else {})
         if error:
             result['state'] = 'blocked'
             result['launch_error'] = error
+        from runteams_core.pipelines.pipeline_stop_details import project as project_stop
+        if stop_detail := project_stop(result):
+            result['stop_detail'] = stop_detail
         needs_feedback = result['state'] in ('blocked', 'needs_human')
+        from runteams_core.pipelines.pipeline_task_delivery import files_for_task
+        result['delivery_files'] = files_for_task(core, connection, identifier, frozen, result['state'], result['cursor_key'])
         signing = signing_setup(frozen) if needs_feedback else None
         waiting = frozen.get('pipeline_waiting') or {}
         return {'pipeline_reference': ref, 'position_key': result['cursor_key'],

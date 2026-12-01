@@ -30,6 +30,37 @@ def pipeline_schema():
     return copy.deepcopy(_schema())
 
 
+def quick_questions_schema():
+    """Inline the shared example contract for standalone author and tool schemas."""
+    definitions = contract_catalog()['definitions']['$defs']
+    example = definitions['work_example']
+    translations = definitions['work_example_translations']
+    field = _schema()['$defs']['pipeline']['properties']['quick_questions']
+    return {**field, 'items': {**example, 'required': [*example['required'], *field['items']['required']],
+        'properties': {**example['properties'], 'translations': {**translations, 'properties': {
+            language: copy.deepcopy(definitions['work_example_text']) for language in translations['properties']}}}}}
+
+
+@lru_cache(maxsize=1)
+def _quick_questions_validator():
+    return Draft202012Validator(quick_questions_schema())
+
+
+def validate_quick_questions(questions):
+    if not _quick_questions_validator().is_valid(questions):
+        raise ContractError('请为流水线提供 2–3 个快捷问题，每项包含标题、完整提问和另一种语言的译文。')
+    for index, question in enumerate(questions, 1):
+        text = (question['title'].strip(), question['prompt'].strip())
+        if all((copy['title'].strip(), copy['prompt'].strip()) == text for copy in question['translations'].values()):
+            raise ContractError(f'第 {index} 个快捷问题需要不同于原文的译文。')
+    for key in ('title', 'prompt'):
+        for language in ('zh-CN', 'en'):
+            localized = {question['translations'].get(language, question)[key].strip() for question in questions}
+            if len(localized) != len(questions):
+                raise ContractError('快捷问题的标题和提问内容在同一种语言中不能重复。')
+    return copy.deepcopy(questions)
+
+
 @lru_cache(maxsize=1)
 def _validator():
     schema = _schema()
@@ -165,7 +196,7 @@ def localize_pipeline(asset, employee_ids, skill_maps):
 
 def portable_definition(pipeline, employee_refs):
     """Map a trusted frozen local definition; assets are attached by the exporter."""
-    if set(pipeline)-{'schema','name','origin','positions','edges','states','parameters','team_standard','board_order','routing_policy','delivery'}:
+    if set(pipeline)-{'schema','name','origin','positions','edges','states','parameters','team_standard','intake_guidance','board_order','routing_policy','delivery','quick_questions'}:
         raise ContractError('智能体团队包含未知导出字段')
     result = copy.deepcopy(pipeline)
     result.pop('schema',None);result.pop('origin',None)

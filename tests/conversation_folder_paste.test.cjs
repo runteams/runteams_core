@@ -54,14 +54,14 @@ function setup({surface = 'chat', worker = false, native, result = {folder_paths
   for (const name of ['addConversationPickedAttachments', 'applyConversationPaste']) {
     vm.runInContext(shell.match(new RegExp('function ' + name + '\\([^]*?\\n}'))[0], host);
   }
-  const paste = ({files = [], directory = false, trusted = true, text = '', uri = ''} = {}) => host.conversationPaste({
+  const paste = ({files = [], items = [], directory = false, trusted = true, text = '', uri = '', types} = {}) => host.conversationPaste({
     isTrusted: trusted,
     currentTarget: box,
     preventDefault() {},
     clipboardData: {
       files,
-      items: directory ? [{kind: 'file', webkitGetAsEntry: () => ({isDirectory: true})}] : [],
-      types: files.length ? ['Files'] : uri ? ['text/plain', 'text/uri-list'] : ['text/plain'],
+      items: directory ? [{kind: 'file', webkitGetAsEntry: () => ({isDirectory: true})}, ...items] : items,
+      types: types ?? (files.length || items.length ? ['Files'] : uri ? ['text/plain', 'text/uri-list'] : ['text/plain']),
       getData: type => type === 'text/plain' ? text : uri,
     },
   }, surface);
@@ -128,7 +128,6 @@ test('normal files and screenshots can still upload, and a path string stays tex
     {text: typedPath},
     fileRequest,
     {uploads: ['notes.txt']},
-    fileRequest,
     {uploads: ['screenshot.png']},
   ]);
 });
@@ -204,13 +203,37 @@ test('a restored panel draft moves old directory markers into the attachment row
   assert.match(host.conversationDraftItemsHtml('panel'), /cattachment draft[^>]*title="\/Users\/example\/项目目录"/);
 });
 
-test('worker screenshot still uploads if there is no native path', async () => {
-  const browser = setup({surface: 'panel', worker: true, result: {folder_paths: [], empty: true}});
-  await browser.paste({files: [screenshot]});
-  assert.deepEqual(browser.calls, [referenceRequest, {uploads: ['screenshot.png']}]);
-  const desktop = setup({surface: 'panel', worker: true, native: []});
-  await desktop.paste({files: [screenshot]});
-  assert.deepEqual(desktop.calls, [{bridge: {}}, {uploads: ['screenshot.png']}]);
+test('worker screenshots bypass path resolution in the browser and desktop shell', async () => {
+  const unavailable = () => { throw new Error('Unavailable'); };
+  for (const native of [undefined, unavailable]) {
+    const page = setup({surface: 'panel', worker: true, native, result: unavailable});
+    page.box.value = '已有草稿';
+    page.select(1, 3);
+    await page.paste({files: [screenshot]});
+    assert.deepEqual(page.calls, [{uploads: ['screenshot.png']}]);
+    assert.equal(page.box.value, '已有草稿');
+    assert.deepEqual(page.selection(), {start: 1, end: 3});
+  }
+});
+
+test('image clipboard items supply files when the file list is empty without duplicating images', async () => {
+  const page = setup();
+  const secondImage = {name: 'photo.jpg', type: 'image/jpeg', size: 200};
+  const files = [screenshot, secondImage];
+  const items = files.map(file => ({kind: 'file', type: file.type, getAsFile: () => file}));
+  await page.paste({items});
+  await page.paste({files, items});
+  assert.deepEqual(page.calls, [
+    {uploads: ['screenshot.png', 'photo.jpg']},
+    {uploads: ['screenshot.png', 'photo.jpg']},
+  ]);
+});
+
+test('a native image file URL still uses the worker local reference flow', async () => {
+  const references = [{name: 'screenshot.png', kind: 'local_asset', local_kind: 'file', grant_id: 1}];
+  const page = setup({surface: 'panel', worker: true, result: {references}});
+  await page.paste({files: [screenshot], types: ['Files', 'public.file-url']});
+  assert.deepEqual(page.calls, [referenceRequest, {refs: references}]);
 });
 
 test('ordinary files in a mixed paste still use attachment tokens in chat', async () => {

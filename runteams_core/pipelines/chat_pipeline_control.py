@@ -31,7 +31,7 @@ DESCRIPTION = (
 GUIDANCE = (
     '\n\n# 当前团队的整体运行控制\n'
     '用户问整体运行状态时用 runteams_control_pipeline_runtime 的 inspect。用户明确要求暂停或恢复整条流水线时，'
-    '传本轮明确指令原文 intent 与 inspect 返回的 revision。暂停可能需要等待已开始的岗位收尾，不能将 pausing 报告成 paused。'
+    '传本轮明确指令原文 intent 与 inspect 返回的 revision。暂停会停止派工并请求中断当前执行；收到停止确认前仍显示 pausing。'
     '先暂停再预览待应用的已保存源码。preview_update 本身只读，应报告在途工作、保留的等待、阻塞与待重新核对的工作。'
     '只有用户要求应用时才调用 apply_update，传回刚核对的 revision、source_revision、impact 和用户原话。'
     '等待工具触发的原生确认，不能替用户确认。应用后仍暂停，除非本轮用户另有明确恢复指令。'

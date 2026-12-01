@@ -1,3 +1,4 @@
+import base64
 import os
 import subprocess
 import sys
@@ -8,9 +9,12 @@ import uuid
 
 from runteams_core.agents.tools import agent_tool_registry
 from runteams_core.application.local_application import LocalApplication
+from runteams_core.authoring.creator_contracts import canonical, strict_json
+from runteams_core.authoring.source.creator_source_tool import _team_files
 from runteams_core.pipelines import source_pipeline_workspace, source_pipeline_settings
 from runteams_core.foundation.contracts import ContractError, normalize_pipeline_definition
 from runteams_core.pipelines.pipeline_avatars import image_src, preset_items, prepare_picture
+from runteams_core.pipelines.portable_pipeline import _validator as portable_validator, portable_definition
 from runteams_core.storage import device_data, product_store
 
 
@@ -31,9 +35,21 @@ def check_creation(directory):
             chat_id = product_store.create_chat()
             library = device_data.identity()['library_id']
             context = {'chat_id': chat_id, 'actor_id': library, 'library_id': library}
-            request = {'action': 'create_pipeline', 'name': '项目组'}
+            questions = [
+                {'title': '规划团队目标', 'prompt': '帮我把团队目标和交付标准整理成一份清单。', 'icon': 'clipboard-check',
+                 'translations': {'en': {'title': 'Plan team goals', 'prompt': 'Turn the team goals and acceptance criteria into a checklist.'}}},
+                {'title': '配置首个工作入口', 'prompt': '根据我提供的业务需求，规划团队应该从哪项工作开始。',
+                 'translations': {'en': {'title': 'Set up the first work entry', 'prompt': 'Use my requirements to plan where the team should start.'}}},
+            ]
+            request = {'action': 'create_pipeline', 'name': '项目组', 'quick_questions': questions}
             def create(payload):
                 return agent_tool_registry.dispatch('runteams_creator_source', payload, context).data
+            with self.assertRaisesRegex(ValueError, '快捷问题'):
+                create({'action': 'create_pipeline', 'name': '项目组'})
+            with self.assertRaisesRegex(ValueError, '不能重复'):
+                create({**request, 'quick_questions': [questions[0]] * 2})
+            with self.assertRaisesRegex(ValueError, '译文'):
+                create({**request, 'quick_questions': [questions[0], {**questions[1], 'translations': {}}]})
             receipt = create(request)
             self.assertEqual(create(request), receipt)
             with self.assertRaises(ValueError):
@@ -44,6 +60,10 @@ def check_creation(directory):
             workspace = source_pipeline_workspace.workspace(core, reference)
             self.assertEqual(workspace['name'], '项目组')
             self.assertEqual(workspace['pipeline']['positions'], [])
+            self.assertEqual(workspace['pipeline']['quick_questions'], questions)
+            with self.assertRaises(ContractError):
+                source_pipeline_workspace.preferences(reference, {'reference': reference,
+                    'expected_revision': workspace['ui']['revision'], 'quick_questions': questions})
             settings = source_pipeline_settings.read(core, reference)
             asset = settings['asset']
             graph = asset['pipeline']
@@ -63,6 +83,13 @@ def check_creation(directory):
             graph['edges'] = [{'from': 'review', 'to': 'queued', 'when': 'approved'}]
             last = edit(updated['revision'])
             self.assertEqual(last['pipeline']['positions'], graph['positions'])
+            self.assertEqual(last['pipeline']['quick_questions'], questions)
+            graph_schema = portable_validator().evolve(schema={'$ref': 'urn:runteams:marketplace-pipeline:v2#/$defs/pipeline'})
+            graph_schema.validate(graph)
+            self.assertEqual(portable_definition(normalize_pipeline_definition(graph), {})['quick_questions'], questions)
+            self.assertEqual(normalize_pipeline_definition(graph)['quick_questions'], questions)
+            graph_without_questions = {key: value for key, value in graph.items() if key != 'quick_questions'}
+            graph_schema.validate(graph_without_questions)
             presets = preset_items()
             self.assertEqual([item['id'] for item in presets], ['default'])
             self.assertEqual(image_src({'avatar': 'preset:pipeline:branch'}), '/worker-avatars/pipeline/branch.svg')
@@ -76,5 +103,24 @@ def check_creation(directory):
                 prepare_picture('preset:pipeline:unknown')
             session = product_store.get_chat(chat_id)
             self.assertEqual(session['context']['source_pipeline_workspace'], reference)
+
+            submit_chat = product_store.create_chat()
+            files = _team_files(submit_chat, '审批团队')
+            path = 'pipelines/team.json'
+            submission = strict_json(files[path])
+            submission['pipeline'] = {**graph_without_questions, 'name': '审批团队'}
+
+            def submit():
+                files[path] = canonical(submission)
+                encoded = {name: base64.b64encode(body).decode() for name, body in files.items()}
+                return agent_tool_registry.dispatch('runteams_creator_source', {'action': 'submit', 'files': encoded},
+                    {**context, 'chat_id': submit_chat}).data
+
+            with self.assertRaisesRegex(ValueError, 'missing_pipeline_quick_questions'):
+                submit()
+            self.assertEqual([item['reference'] for item in source_pipeline_workspace.catalog(core)['items']], [reference])
+            submission['pipeline']['quick_questions'] = questions
+            authored = source_pipeline_workspace.workspace(core, submit()['reference'])
+            self.assertEqual(authored['pipeline']['quick_questions'], questions)
     finally:
         app.close()

@@ -82,8 +82,9 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
         instructions += chat_automation_tool.GUIDANCE
     if not worker and not authoring and not pipeline_workspace:
         instructions = instructions.replace('员工、智能体团队和共享业务工具未在此入口开放。',
-            '用户要求创建空智能体团队或流水线时，调用 runteams_creator_source(action=create_pipeline, name=团队名称)。'
-            '有明确岗位和流程要求时用 submit 提交含一个流水线入口的完整 SDK 工程。按保存回执汇报。')
+            '创建空智能体团队用 create_pipeline 并提供 name 和 quick_questions；'
+            '有明确岗位和流程要求时用 submit 提交含一个流水线入口的完整 SDK 工程。按保存回执汇报。'
+            + agent_guidance.PIPELINE_STARTER_INSTRUCTION)
     purpose_guidance = agent_guidance.conversation_purpose(chat.get('context'))
     if purpose_guidance:instructions += '\n\n' + purpose_guidance
     from runteams_core.assets.resource_discovery import GUIDANCE
@@ -116,6 +117,8 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
         instructions+='\n当前岗位只使用 runteams_pipeline_work 读取固定交接、核对 result_schema 并提交结果；不能另派工作或代做人工决定。对话完成不等于交接完成。'
     if pipeline_workspace:
         instructions=instructions.replace('员工、智能体团队和共享业务工具未在此入口开放。','只在当前智能体团队工作区使用 runteams_pipeline_workspace 读取原工作，使用 runteams_propose_pipeline_work 交办本智能体团队的新工作；不能直接运行岗位或代做人工决定。')
+        from runteams_core.pipelines.pipeline_work_access import PROJECT_GUIDANCE
+        instructions += '\n' + PROJECT_GUIDANCE
         from runteams_core.pipelines import chat_pipeline_control, chat_pipeline_flow
         if chat_pipeline_control.bind_turn(context, user_message_id, cancel, activity.request_user_input,
                                         pipeline_active_ids, wake_pipeline_work):

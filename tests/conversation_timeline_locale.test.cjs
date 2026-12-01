@@ -42,3 +42,58 @@ test('the conversation divider uses today or a full date in the current language
   assert.equal(en(message(today), message(recent)), '');
   assert.equal(en({role: 'bot', ts: today.toISOString()}), '');
 });
+
+test('browser completion markers stay out of live and saved conversation activity', () => {
+  const host = vm.createContext({});
+  vm.runInContext(source, host);
+  const marker = '::browser-complete{title="Checked \\"workspace\\" navigation"}';
+  const text = value => ({type: 'text', text: value});
+
+  for (let length = 1; length <= marker.length; length++) {
+    const trace = {activity: [text(marker.slice(0, length))]};
+    assert.equal(host.agentTraceHasDetails(trace, true), false, `prefix length ${length}`);
+  }
+
+  const steps = ['before', 'after'].map(id => ({id, label: 'Read', stepKind: 'tool', status: 'completed'}));
+  const activity = [
+    {type: 'step', id: 'before'},
+    text('::browser-complete{title="Checked live workspace navigation"}\n'),
+    {type: 'step', id: 'after'},
+    text('已检查本机预览。'),
+    text('`' + marker + '`'),
+    text('    ' + marker),
+    text('::browser-complete{title="检查中'),
+  ];
+  const groups = host.agentTraceGroups({steps, activity, complete: true});
+  assert.equal(groups.length, 5);
+  assert.deepEqual(Array.from(groups[0].steps, step => step.id), ['before', 'after']);
+  assert.deepEqual(Array.from(groups.slice(1), item => item.text), activity.slice(3).map(item => item.text));
+  assert.equal(host.agentTraceHasDetails({activity: [text(marker)]}), false);
+});
+
+test('task and execution drawers filter browser controls before limiting work notes', () => {
+  const host = vm.createContext({window: {addEventListener() {}}, RUNTEAMS_LOCALES: {}, esc: String});
+  vm.runInContext(readFileSync(join(__dirname, '../web/ui/locale-zh-cn.js'), 'utf8'), host);
+  host.window.RunTeamsLocale = {t(key, vars, fallback) {
+    return (host.RUNTEAMS_LOCALES['zh-CN'][key] ?? fallback).replace(/\{(\w+)\}/g, (_, name) => vars[name]);
+  }};
+  vm.runInContext(source, host);
+  vm.runInContext(readFileSync(join(__dirname, '../web/ui/work-records.js'), 'utf8'), host);
+  const {liveActivityMarkup} = host.window.RunTeamsWorkRecords;
+  const marker = '::browser-complete{title="已核对预览导航入口"}';
+  const progress = '已核对设置入口。';
+  const steps = [{kind: 'command', status: 'completed'}, {kind: 'command', status: 'running'}];
+  const run = {state: 'running', live_activity: {notes: [progress, marker, '::browser-comp'], steps}};
+
+  for (const compact of [true, false]) {
+    const html = liveActivityMarkup(run, compact);
+    assert.equal(html, compact ? `<p>${progress}</p>` : `<p>${progress}</p><p>命令进行中</p><p>命令已完成</p>`);
+    assert.equal(liveActivityMarkup({state: 'running', live_activity: {steps: [steps[1]]}}, compact),
+      compact ? '' : '<p>命令进行中</p>');
+    assert.equal(liveActivityMarkup({state: 'running'}, compact),
+      compact ? '' : '<p class="source-work-muted">等待员工发出首条工作进展。</p>');
+    assert.match(liveActivityMarkup({state: 'completed', live_activity: {notes: [marker]}}, compact), /^$/);
+    const example = '示例：' + marker;
+    assert.equal(liveActivityMarkup({state: 'running', live_activity: {notes: [example]}}, compact), `<p>${example}</p>`);
+  }
+});

@@ -121,6 +121,6 @@
   else if(state.timer!==null){clearInterval(state.timer);state.timer=null;}
  }
 
- window.RunTeamsHeaderStatus=Object.freeze({phases,markup,sync,reset});
+ window.RunTeamsHeaderStatus=Object.freeze({phases,indicator,markup,sync,reset});
  window.addEventListener('runteams:business-scope-will-change',reset);
 })();

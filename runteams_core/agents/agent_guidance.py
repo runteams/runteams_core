@@ -71,6 +71,14 @@ EMPLOYEE_STARTER_INSTRUCTION = (
     '可选值见技能 schema，例如查找资料用 search，撰写用 edit。没有贴切图标时可省略，界面默认显示星光（spark）。')
 
 
+PIPELINE_STARTER_INSTRUCTION = (
+    '创建流水线时，先读 runteams_creator_source 的 authoring 参考，根据团队实际能承接的工作，主动选出 2–3 个用户会单独发起的快捷问题。'
+    '用独立委托或使用场景区分选题，标题简短，完整提问写清希望得到的交付。一起核对标题，合并同一任务的步骤或改写。'
+    '不预设用户材料、翻译方向、任务状态或授权。明确要建空团队且用途未定义时，选题围绕规划团队目标和配置工作入口。'
+    '原文写在 title 和 prompt，另一种语言写到 translations.en 或 translations["zh-CN"]，可按 schema 选图标。'
+    '用 create_pipeline 时传入 quick_questions；提交有岗位的 SDK 工程时写入 pipeline.quick_questions。')
+
+
 EMPLOYEE_CHAT_WORK = (
     '用户在员工对话中提出的工作由你在本轮亲自执行，把具体结果和依据交付在当前对话。'
     '从当前员工入口读取职责及本次工作对应的 SKILL.md。按需要使用本轮提供的工具。外部账号和本地程序只使用已有权限；遇到必须由用户处理的阻碍，在当前对话说清具体操作。'

@@ -23,6 +23,7 @@ ENGLISH = {
     '已完成': 'Completed', '已停止': 'Stopped', '历史结果': 'Historical result',
     '当前状态': 'Current status', '任务': 'Task', '创建任务': 'Task created',
     '状态待核对': 'Status needs review', '当前环节': 'Current stage', '任务目标': 'Task objective',
+    '待核对': 'Needs review',
 }
 
 
@@ -111,6 +112,11 @@ def sync(core, connection, identifier, *, reference=None, expected_root=None, us
     update = latest(connection, identifier)
     from runteams_core.pipelines import pipeline_task_delivery
     accepted = frozen.get('pipeline_lineage')
+    waiting = frozen.get('pipeline_waiting') or {}
+    review_run = None
+    if (row['state'] in ('needs_human', 'blocked') and waiting.get('kind') == 'result'
+            and waiting.get('position_key') == row['cursor_key']):
+        review_run = waiting.get('source_run_id')
     policy = None
     if row['state'] == 'completed' and accepted:
         policy = (pipeline_task_delivery.policy_for(frozen) if use_current_layout else
@@ -125,8 +131,9 @@ def sync(core, connection, identifier, *, reference=None, expected_root=None, us
             saved = json.loads(event[0])
             if saved['lineage'] == digest(accepted):
                 rewrite = saved['text']
-    if accepted is not None:
+    if accepted is not None or review_run is not None:
         marker['delivery_lineage'] = digest({'layout': 2, **({'edited_text': rewrite} if rewrite else {}),
+            **({'review_run': review_run} if review_run is not None else {}),
             'accepted': accepted, 'policy': policy,
             'state': row['state'], 'position': row['cursor_key'], 'followup': (update or {}).get('revision')})
     if current and 'delivery_lineage' in marker:
@@ -142,7 +149,9 @@ def sync(core, connection, identifier, *, reference=None, expected_root=None, us
             policy = None
     if not policy:
         document = _body(row, frozen)
-        document, attachments = pipeline_task_delivery.compose_current(core, connection, identifier, frozen, document)
+        document, attachments = pipeline_task_delivery.compose_current(
+            core, connection, identifier, frozen, document, review_run=review_run,
+            review_label=_label(frozen, '待核对'))
     if rewrite is not None:
         # The user replaces the narrative; attachment identities still come from accepted work.
         def media(blocks):

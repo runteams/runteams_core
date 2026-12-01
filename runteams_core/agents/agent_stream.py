@@ -226,6 +226,43 @@ class ReplyDeltaStream:
         return delta
 
 
+_BROWSER_COMPLETION_PREFIX = '::browser-complete{title="'
+_BROWSER_COMPLETION_TAIL = re.compile(r'(?:[^"\\\r\n]|\\[^\r\n])*(\\|"\}?)?')
+
+
+def _browser_completion_marker(value, streaming):
+    text = value.rstrip()
+    if streaming and _BROWSER_COMPLETION_PREFIX.startswith(text):
+        return True
+    if not text.startswith(_BROWSER_COMPLETION_PREFIX):
+        return False
+    tail = _BROWSER_COMPLETION_TAIL.fullmatch(text[len(_BROWSER_COMPLETION_PREFIX):])
+    return bool(tail and (streaming or tail[1] == '"}'))
+
+
+class CodexCommentaryStream:
+    """Emit visible work updates while consuming standalone Codex browser controls."""
+
+    def __init__(self, callback):
+        self.callback = callback
+        self.items = {}
+
+    def feed(self, item_id, fragment, complete=False):
+        if not fragment:
+            return ""
+        key = str(item_id or "commentary")
+        previous, visible = self.items.get(key, ("", ""))
+        current = str(fragment) if complete else previous + str(fragment)
+        if _browser_completion_marker(current, streaming=not complete):
+            self.items[key] = (current, visible)
+            return ""
+        delta = current[len(visible):] if current.startswith(visible) else current
+        self.items[key] = (current, current)
+        if delta:
+            emit(self.callback, {"kind": "work_delta", "id": key, "delta": delta})
+        return delta
+
+
 def runtime_item_event(item, active):
     """Presentation phases from actual native items, never inferred from prose."""
     item = item or {}

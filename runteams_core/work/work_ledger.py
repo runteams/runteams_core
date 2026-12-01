@@ -66,7 +66,8 @@ class WorkLedger:
                 tuple(arguments)).fetchall()
             active = connection.execute(
                 "SELECT id,state,snapshot_json FROM workflow_runs "
-                "WHERE state IN ('running','needs_human','waiting_retry')").fetchall()
+                "WHERE state IN ('running','needs_human','waiting_retry') "
+                "OR (state='paused' AND json_extract(snapshot_json,'$.pipeline_execution.active')=1)").fetchall()
             row = next((item for item in rows
                         if self._workflow_has_execution_slot(item, active)), None)
             if row is None:

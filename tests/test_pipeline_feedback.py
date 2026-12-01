@@ -2,6 +2,7 @@
 from contextlib import ExitStack
 import json
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
@@ -13,6 +14,7 @@ from runteams_core.pipelines import source_pipeline_flow as flow
 from runteams_core.storage import device_data
 from runteams_core.storage.repository import Repository, utc_now
 from runteams_core.work.device_work import DeviceWorkStorage
+from runteams_core.work.work_parameters import WorkParameters
 
 
 QUESTION = {'question': '怎么继续验收？', 'options': [
@@ -20,6 +22,57 @@ QUESTION = {'question': '怎么继续验收？', 'options': [
     {'label': '汇总现有结果'},
 ]}
 DECISIONS = {**QUESTION, 'options': [{**option, 'input_mode': 'none'} for option in QUESTION['options']]}
+
+
+class PipelineReturnHandoffTests(TestCase):
+    def test_rejoining_review_keeps_revised_scope_and_future_rollbacks_still_trim(self):
+        definition = {'parameters': [
+            {'key': 'scope', 'source': 'employee', 'display': 'handoff',
+             'writers': ['plan'], 'visible_to': ['check', 'review']},
+            {'key': 'results', 'source': 'employee', 'display': 'handoff',
+             'writers': ['check'], 'visible_to': ['review']},
+            {'key': 'feedback', 'source': 'employee', 'display': 'handoff',
+             'writers': ['review'], 'visible_to': ['plan', 'check']},
+        ]}
+        visits = [
+            ('plan', 'check', {'scope': {'V001': 'original'}}),
+            ('check', 'review', {'results': {'V001': 'original'}}),
+            ('review', 'plan', {'feedback': 'Replan'}),
+            ('plan', 'check', {'scope': {'V001': 'revised', 'V002': 'new'}}),
+            ('check', 'review', {'results': {'V001': 'revised', 'V002': 'new'}}),
+            ('review', 'publish', {'feedback': 'Review complete'}),
+            ('publish', 'check', {}),
+        ]
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy):
+                self.assert_return_handoff(definition, visits, legacy)
+
+    def assert_return_handoff(self, definition, visits, legacy):
+        connection = sqlite3.connect(':memory:')
+        self.addCleanup(connection.close)
+        connection.row_factory = sqlite3.Row
+        connection.execute('CREATE TABLE employee_runs (id, position_key, state, output_json)')
+        history, lineage = [], []
+        for identifier, (position, target, output) in enumerate(visits, 1):
+            result = {'status': 'completed', 'output': output}
+            connection.execute('INSERT INTO employee_runs VALUES (?,?,?,?)',
+                               (identifier, position, result['status'], json.dumps(result)))
+            visit = {'employee_run_id': identifier, 'pipeline_lineage': lineage, 'pipeline_history': history,
+                     'pipeline_work': {'position_key': position, 'asset': {'pipeline': definition}}}
+            flow._lineage(connection, visit, target, identifier, result)
+            if legacy and identifier <= 4:
+                visit.pop('pipeline_return_handoff', None)
+            history, lineage = flow.archive(visit), visit['pipeline_lineage']
+            values = WorkParameters._collect_team_parameter_values(definition, {}, flow._runs(connection, visit))
+            if identifier == 3:
+                self.assertEqual(lineage, [3])
+                self.assertEqual(values, {'feedback': 'Replan'})
+            if identifier == 5:
+                self.assertEqual(lineage, [4, 5])
+                self.assertEqual(values, {'scope': visits[3][2]['scope'], 'results': output['results']})
+            if identifier == 7:
+                self.assertEqual(lineage, [4])
+                self.assertEqual(values, {'scope': visits[3][2]['scope']})
 
 
 class PipelineFeedbackTests(TestCase):
@@ -150,6 +203,96 @@ class PipelineFeedbackTests(TestCase):
             with self.assertRaises(ContractError):
                 flow.command(self.core, self.request('retry', verified=False))
         self.assertEqual(self.read()['state'], 'needs_human')
+
+    def test_continue_after_transport_block_checks_once_and_queues_the_original_chat(self):
+        from runteams_core.employees import employee_work_contracts
+        from runteams_core.storage import product_store
+
+        self.launch_failure(send_admitted=True, pipeline_unresolved=True, work_chat_id=17,
+                            employee_run_id=12, pipeline_lineage=[5])
+        request = self.request('continue')
+        with (patch.object(flow.control, 'read', return_value={'status': 'running', 'bundle': {'roles': {'test': {}}}}),
+              patch.object(flow, '_review_execution') as review,
+              patch.object(product_store, 'get_chat', return_value={'id': 17}),
+              patch.object(employee_work_contracts, 'verify_prepared_session')):
+            receipt = flow.command(self.core, request)
+            self.assertEqual(receipt, flow.command(self.core, request))
+            self.assertEqual(receipt, flow.command(self.core, request, read_only=True))
+            with self.assertRaises(flow.WorkflowVisitChanged):
+                flow.command(self.core, self.request('continue'))
+        review.assert_called_once_with(self.core, self.identifier, 4, record_unknown=False)
+        current = self.read()
+        self.assertEqual(current['state'], 'ready')
+        frozen = current['snapshot']
+        self.assertEqual((frozen['work_chat_id'], frozen['pipeline_visit'], frozen['pipeline_lineage']), (17, 5, [5]))
+        self.assertEqual(frozen['employee_followup']['operation_id'], request['operation_id'])
+        self.assertEqual(frozen['pipeline_history'][-1]['snapshot']['employee_run_id'], 12)
+        self.assertNotIn('send_admitted', frozen)
+        self.assertNotIn('employee_run_id', frozen)
+
+    def test_pipeline_followup_sends_under_the_original_work_authorization(self):
+        from contextlib import closing, nullcontext
+        from runteams_core.conversations import conversation_folders
+        from runteams_core.employees import employee_chat_work, employee_context, employee_workspaces, source_employee_runtime
+        from runteams_core.pipelines import pipeline_execution_activity
+        from runteams_core.storage import product_store
+        from runteams_core.work import task_inputs
+
+        operation = str(uuid.uuid4())
+        self.launch_failure(package={}, configuration=None, work_chat_id=17, pipeline_generation=1,
+                            employee_followup={'operation_id': operation, 'action': 'continue_work', 'response': ''})
+        with self.repo.connect() as connection:
+            task_id = flow._row(connection, self.identifier)['task_id']
+            connection.execute("UPDATE workflow_runs SET state='running' WHERE id=?", (self.identifier,))
+            payload = {'objective': '完成只读复核', 'context': {'pipeline_stage': {}}}
+            connection.execute('UPDATE tasks SET payload_json=? WHERE id=?', (json.dumps(payload), task_id))
+        frozen = self.read()['snapshot']
+        session = {'id': 17, 'context': {'local_employee_package': {},
+            'employee_work': {'workflow_id': self.identifier, 'task_id': task_id},
+            'pipeline_work': frozen['pipeline_work'], 'pipeline_generation': 1}}
+        self.core.root = Path(self.repo.path).parent
+        self.core._cancel_event = lambda _: None
+
+        def executor(chat_id, prompt, _cancel, correlation_id):
+            self.assertEqual(chat_id, 17)
+            self.assertEqual(correlation_id, f'employee-work:{self.identifier}')
+            self.assertIn('复核原任务', prompt)
+            return 'completed', ''
+
+        self.core.chat_executor = executor
+        with ExitStack() as stack:
+            chats = stack.enter_context(closing(sqlite3.connect(':memory:')))
+            chats.execute('CREATE TABLE chats (id INTEGER PRIMARY KEY, context_json TEXT)')
+            chats.execute("INSERT INTO chats VALUES (17,'{}')")
+            for module, name, value in (
+                (source_employee_runtime, 'validate', None), (device_data, 'connect', nullcontext(chats)),
+                (product_store, 'get_chat', session), (employee_context, 'current', SimpleNamespace(prepare_work=lambda *_: None)),
+                (employee_workspaces, 'workspace', self.core.root), (conversation_folders, 'runtime', self.core.root),
+                (task_inputs, 'materialize', []), (flow, 'stage_assignment', {'assignment': '复核原任务'}),
+                (flow, 'add_approval_history', None), (pipeline_execution_activity, 'capture', nullcontext()),
+                (employee_chat_work, 'finish', 'completed'),
+            ):
+                stack.enter_context(patch.object(module, name, return_value=value))
+            self.assertEqual(employee_chat_work._execute(self.core, self.identifier, frozen), 'completed')
+        with self.repo.connect() as connection:
+            run_id = self.read()['snapshot']['employee_run_id']
+            order = json.loads(connection.execute('SELECT input_json FROM employee_runs WHERE id=?', (run_id,)).fetchone()[0])
+        self.assertEqual(order['followup']['operation_id'], operation)
+
+    def test_continue_does_not_send_again_when_the_check_recovers_a_result(self):
+        self.launch_failure(send_admitted=True, pipeline_unresolved=True, work_chat_id=17, employee_run_id=12)
+        with self.repo.connect() as connection:
+            connection.execute("UPDATE workflow_runs SET state='interrupted' WHERE id=?", (self.identifier,))
+
+        def settle(*args, **kwargs):
+            with self.repo.connect() as connection:
+                connection.execute("UPDATE workflow_runs SET state='completed' WHERE id=?", (self.identifier,))
+
+        with (patch.object(flow.control, 'read', return_value={'status': 'running', 'bundle': {'roles': {'test': {}}}}),
+              patch.object(flow, '_review_execution', side_effect=settle)):
+            flow.command(self.core, self.request('continue'))
+        self.assertEqual(self.read()['state'], 'completed')
+        self.assertNotIn('employee_followup', self.read()['snapshot'])
 
     def test_check_failed_execution_preserves_the_visit_when_no_result_is_found(self):
         from runteams_core.pipelines import pipeline_context

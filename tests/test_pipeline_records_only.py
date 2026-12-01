@@ -1,11 +1,15 @@
 """Record-only endings retain completion semantics across source/local contracts."""
 from copy import deepcopy
+import json
+import sqlite3
 import unittest
+from contextlib import closing
 
 from jsonschema import Draft202012Validator
 from runteams_core.authoring.creator_definitions import author_schema
 from runteams_core.foundation.contracts import ContractError, normalize_pipeline_definition
 from runteams_core.pipelines.portable_pipeline import pipeline_schema, portable_definition
+from runteams_core.pipelines.source_pipeline_settings import _overview_record
 
 
 class RecordsOnlyTests(unittest.TestCase):
@@ -67,3 +71,25 @@ class RecordsOnlyTests(unittest.TestCase):
             else:
                 value['states'][0]['records_only'] = policy
             self.assertEqual(normalize_pipeline_definition(value)['states'], value['states'])
+
+    def test_overview_reports_workflow_time_and_the_latest_recorded_execution_position(self):
+        row = {'id': 10, 'state': 'paused', 'created_at': '2026-12-01T10:00:00Z', 'updated_at': '2026-12-01T11:00:00Z'}
+        with closing(sqlite3.connect(':memory:')) as connection:
+            connection.row_factory = sqlite3.Row
+            connection.execute('CREATE TABLE employee_runs(id, workflow_run_id, position_key, input_json, output_json)')
+            without_run = _overview_record(None, connection, row, 9, {}, [])
+            self.assertNotIn('execution_position', without_run)
+            order = {'pipeline_work': {'asset': {'pipeline': {'positions': [{'key': 'review', 'name': 'Review'}]}}},
+                     'payload': {'context': {'pipeline_stage': {'position_name': 'Old review'}}}}
+            connection.executemany('INSERT INTO employee_runs VALUES (?, ?, ?, ?, ?)', [
+                (1, 10, 'scout', '{}', '{"summary":"Earlier result"}'),
+                (2, 10, 'review', json.dumps(order), '{"summary":"Latest result"}'),
+                (3, 11, 'unrelated', '{}', '{}'),
+            ])
+            result = _overview_record(None, connection, row, 9, {}, [])
+            self.assertEqual(result['execution_position'], {'key': 'review', 'name': 'Review'})
+            self.assertEqual(result['created_at'], row['created_at'])
+            self.assertEqual(result['updated_at'], row['updated_at'])
+            self.assertEqual(result['summary'], 'Latest result')
+            self.assertEqual(_overview_record(None, connection, row, 9, {}, [{'summary': 'Published report'}])['summary'],
+                             'Published report')

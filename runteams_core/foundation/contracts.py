@@ -482,11 +482,19 @@ def normalize_pipeline_definition(value, *, allow_empty_positions=False):
     if "delivery" in value:
         from runteams_core.pipelines.pipeline_task_delivery import validate
         result["delivery"] = validate(value["delivery"], parameters)
+    if "intake_guidance" in value:
+        guidance = value["intake_guidance"]
+        if not isinstance(guidance, str) or not guidance.strip() or len(guidance) > 8000:
+            raise ContractError("接单说明必须是 1 至 8000 字符的非空文本")
+        result["intake_guidance"] = guidance
     if "team_standard" in value:
         standard = value["team_standard"]
         if not isinstance(standard, str) or not standard.strip() or len(standard) > 12000:
             raise ContractError("团队规范必须是 1 至 12000 字符的非空文本")
         result["team_standard"] = standard
+    if "quick_questions" in value:
+        from runteams_core.pipelines.portable_pipeline import validate_quick_questions
+        result["quick_questions"] = validate_quick_questions(value["quick_questions"])
     return result
 
 

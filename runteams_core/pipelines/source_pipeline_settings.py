@@ -345,17 +345,29 @@ def history(core, ref):
 def _overview_record(core, connection, row, task_id, frozen, reports):
     from runteams_core.pipelines import pipeline_task_report
     identifier = row['id']
-    record = {'key': f'workflow-{identifier}', 'workflow_id': identifier, 'state': row['state']}
     if row['state'] == 'recorded':
         return None
+    record = {'key': f'workflow-{identifier}', 'workflow_id': identifier, 'state': row['state'],
+              'created_at': row['created_at'], 'updated_at': row['updated_at']}
     if row['state'] == 'completed':
         record['delivery_document'] = pipeline_task_report.final_delivery_reference(core, {'task_id': task_id, 'task': row})
+    attempt = connection.execute(
+        "SELECT position_key, input_json, output_json FROM employee_runs "
+        "WHERE workflow_run_id=? ORDER BY id DESC LIMIT 1", (identifier,)).fetchone()
     summary = reports[0]['summary'] if reports else ''
-    if not summary:
-        attempt = connection.execute('SELECT output_json FROM employee_runs WHERE workflow_run_id=? ORDER BY id DESC LIMIT 1',
-                                     (identifier,)).fetchone()
-        output = json.loads(attempt[0]) if attempt else {}
-        summary = output.get('summary') or next(iter(output.get('issues') or []), '')
+    if attempt:
+        key = attempt['position_key']
+        order = json.loads(attempt['input_json'])
+        recorded = (order.get('pipeline_work') or {}).get('asset', {}).get('pipeline', {}).get('positions', [])
+        frozen_positions = (frozen.get('pipeline_work') or {}).get('asset', {}).get('pipeline', {}).get('positions', [])
+        stage = ((order.get('payload') or {}).get('context') or {}).get('pipeline_stage') or {}
+        name = (next((item.get('name') for item in recorded if item['key'] == key), None)
+                or stage.get('position_name')
+                or next((item.get('name') for item in frozen_positions if item['key'] == key), None))
+        record['execution_position'] = {'key': key, 'name': name}
+        if not summary:
+            output = json.loads(attempt['output_json'])
+            summary = output.get('summary') or next(iter(output.get('issues') or []), '')
     return {**record, 'summary': summary}
 
 

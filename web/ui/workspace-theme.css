@@ -3,7 +3,6 @@
 #rgBody[data-workspace-theme] {
   background: var(--workspace-backdrop, none) center / cover no-repeat var(--surface);
   --workspace-backdrop: linear-gradient(light-dark(transparent, rgb(12 17 20 / .77)), light-dark(transparent, rgb(12 17 20 / .77))), var(--workspace-theme-photo, none);
-  --workspace-rail: var(--workspace-palette-tint, light-dark(rgb(248 249 250 / .42), rgb(14 18 21 / .46)));
   --workspace-header: light-dark(rgb(248 249 250 / .22), rgb(14 18 21 / .35));
   --workspace-inactive-tab: light-dark(rgb(89 109 118 / .15), rgb(187 206 209 / .14));
   --workspace-tab-hover: light-dark(rgb(89 109 118 / .24), rgb(187 206 209 / .23));
@@ -11,7 +10,6 @@
   --workspace-conversation-scrim: none;
   --workspace-composer: light-dark(rgb(231 237 227 / .94), rgb(30 42 43 / .96));
   --workspace-composer-border: light-dark(rgb(92 121 105 / .52), rgb(136 167 155 / .49));
-  --workspace-panel-blur: blur(10px);
   --workspace-column-opacity: 56%;
   --workspace-drawer-reading: light-dark(rgb(248 250 249 / .56), rgb(17 24 26 / .56));
   --workspace-row-highlight: light-dark(rgb(248 250 249 / .44), rgb(214 229 232 / .16));
@@ -21,11 +19,6 @@
 
 #rgBody[data-workspace-theme]:not([data-workspace-palette]) {
   --workspace-conversation-scrim: linear-gradient(90deg, transparent, var(--workspace-reading-scrim) 20% 80%, transparent);
-}
-
-#rgBody[data-workspace-theme] > #rgRail {
-  background: var(--workspace-rail);
-  backdrop-filter: var(--workspace-panel-blur);
 }
 
 #rgBody[data-workspace-theme] > #rgDrawer {
@@ -43,16 +36,26 @@
 
 @media (forced-colors: none) {
   #rgBody[data-workspace-palette] {
-    /* An opaque divider keeps its color over both the rail tint and wallpaper. */
+    /* Keep the divider visible against the workspace background. */
     --workspace-divider: color-mix(in srgb, var(--workspace-palette-seed) 34%, light-dark(white, black));
+    --workspace-chrome-divider: color-mix(in srgb, var(--workspace-chrome-background), var(--workspace-palette-ink) 24%);
   }
 
   #rgBody[data-workspace-palette] > #rgRail {
-    border-right-color: var(--workspace-divider);
+    border-right-color: var(--workspace-chrome-divider);
   }
 
   #rgBody[data-workspace-palette] > #rgRail .rail-account-card {
-    border-top-color: var(--workspace-divider);
+    border-top-color: var(--workspace-chrome-divider);
+  }
+
+  #rgBody[data-workspace-palette] > #rgWorkspaceTabs :is(.workspace-tab + .workspace-tab:not(.on), .workspace-new)::before {
+    background-color: var(--workspace-chrome-divider);
+  }
+
+  #rgBody[data-workspace-palette] .rail-resize-handle:is(:hover, :focus-visible)::after,
+  .rail-resizing #rgBody[data-workspace-palette] .rail-resize-handle::after {
+    background-color: color-mix(in srgb, var(--workspace-chrome-divider), var(--workspace-palette-ink) 32%);
   }
 
   #rgBody[data-workspace-palette] > #rgDrawer > .right-detail-drawer {
@@ -115,7 +118,6 @@
     --library-row: var(--surface-selected);
     --workspace-skeleton-base: color-mix(in srgb, var(--text-primary) 10%, transparent);
     --workspace-skeleton-shine: color-mix(in srgb, var(--text-primary) 18%, transparent);
-    background-image: linear-gradient(var(--workspace-palette-scrim), var(--workspace-palette-scrim));
   }
 
   #rgBody[data-workspace-palette] #rgRail .rail-mode-switch button.on {
@@ -298,8 +300,6 @@
   background: var(--workspace-header);
 }
 
-#rgBody[data-workspace-theme] > #rgWorkspaceTabs,
-#rgBody[data-workspace-theme] > #rgWorkspaceTabs .workspace-tabs,
 #rgBody[data-workspace-theme].conversation-drawer-under-header > #rgPipelineHead,
 #rgBody[data-workspace-theme].source-pipeline-layout > #rgPipelineHead,
 #rgBody[data-workspace-theme] #rgPipelineHead > .conversation-panel-header {
@@ -315,14 +315,19 @@
   background: var(--workspace-tab-hover);
 }
 
-#rgBody[data-workspace-theme] .workspace-tab.on {
+#rgBody[data-workspace-theme="asset"] .workspace-tab.on {
   background: transparent;
 }
 
 @media (forced-colors: none) {
   #rgBody[data-workspace-theme="asset"] > #rgWorkspaceTabs {
     overflow: clip;
-    --tab-bar-fill: var(--workspace-palette-paper, var(--canvas));
+    --tab-bar-fill: var(--workspace-chrome-background);
+  }
+
+  #rgBody[data-workspace-theme="asset"] > #rgWorkspaceTabs,
+  #rgBody[data-workspace-theme="asset"] > #rgWorkspaceTabs .workspace-tabs {
+    background: transparent;
   }
 
   /* Anchor the opening to the scrollable content, even when the selected
@@ -526,8 +531,12 @@
   }
 
   #rgBody[data-workspace-palette] .conversation-main .conversation-composer :is(.sendbtn, .conversation-composer-stop):enabled:hover {
-    background: color-mix(in srgb, var(--workspace-palette-seed) 44%, var(--workspace-palette-ink));
+    background-color: color-mix(in srgb, var(--workspace-palette-seed) 44%, var(--workspace-palette-ink));
     opacity: 1;
+  }
+
+  #rgBody[data-workspace-palette] .conversation-main .conversation-composer .sendbtn:enabled:hover {
+    background-color: light-dark(black, white);
   }
 
   #rgBody[data-workspace-palette] .conversation-main .conversation-messages {
@@ -633,7 +642,7 @@
 @media (forced-colors: active) {
   #rgBody[data-workspace-theme] {
     --workspace-backdrop: none;
-    --workspace-rail: Canvas;
+    --workspace-chrome-background: Canvas;
     --workspace-header: Canvas;
     --workspace-inactive-tab: ButtonFace;
     --workspace-tab-hover: ButtonFace;
@@ -642,7 +651,6 @@
     --workspace-composer: Canvas;
     --workspace-composer-border: ButtonText;
     --workspace-drawer: Canvas;
-    --workspace-panel-blur: none;
     --workspace-column-opacity: 100%;
     --workspace-drawer-reading: Canvas;
     --workspace-row-highlight: ButtonFace;

@@ -78,7 +78,8 @@ class CodexAdapter(WorkerAdapter):
         final_text, is_error, meta = None, False, {}
         plain = []
         reply_stream = agent_stream.ReplyDeltaStream(on_activity)
-        agent_message_phases, work_buffers = {}, {}
+        commentary_stream = agent_stream.CodexCommentaryStream(on_activity)
+        agent_message_phases = {}
 
         def item_type(value):
             return str(value or "").replace("_", "").replace("-", "").lower()
@@ -88,16 +89,6 @@ class CodexAdapter(WorkerAdapter):
             # user-facing tool work.  Treating them as unknown tools produces
             # misleading rows such as “已调用 userMessage”.
             return item_type(value) in ("usermessage", "reasoning", "plan")
-
-        def emit_work(item_id, value, complete=False):
-            key = str(item_id or "commentary")
-            text = str(value or "")
-            previous = work_buffers.get(key, "")
-            delta = text[len(previous):] if complete and text.startswith(previous) else text
-            if not delta:
-                return
-            work_buffers[key] = text if complete else previous + delta
-            agent_stream.emit(on_activity, {"kind": "work_delta", "id": key, "delta": delta})
 
         for line in stdout_lines:
             raw = line.strip()
@@ -122,7 +113,7 @@ class CodexAdapter(WorkerAdapter):
                     phase = item.get("phase") or agent_message_phases.get(item_id)
                     text = item.get("text") or item.get("content") or ""
                     if phase == "commentary":
-                        emit_work(item_id, text, complete=True)
+                        commentary_stream.feed(item_id, text, complete=True)
                     else:
                         final_text = text or final_text
                         reply_stream.feed(text, complete=True)
@@ -140,7 +131,7 @@ class CodexAdapter(WorkerAdapter):
                 item_id = str(ev.get("item_id") or ev.get("itemId") or item.get("id") or "commentary")
                 delta = ev.get("delta") or item.get("delta") or ""
                 if (item.get("phase") or agent_message_phases.get(item_id)) == "commentary":
-                    emit_work(item_id, delta)
+                    commentary_stream.feed(item_id, delta)
                 else:
                     reply_stream.feed(delta)
             elif ty in ("item.reasoning.summary_text_delta", "item/reasoning/summaryTextDelta"):

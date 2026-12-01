@@ -9,20 +9,45 @@ const workReaders = workspace.slice(workspace.indexOf(' let activityConnection;'
   workspace.indexOf(' const operationErrorFallback='));
 const flow = panels.slice(panels.indexOf('const flowKey='), panels.indexOf('function inputDraft('));
 
-test('a team discussion retries its original creation and leaves the board only once', async () => {
+test('startup recovery allows the knowledge list and continues to fence knowledge operations', async () => {
+  const reference = {source_id: 'team'};
+  const board = {data: {}, reference, recovering: true};
+  const requests = [];
+  const context = vm.createContext({
+    current: () => board, scope: () => 'library',
+    referenceKey: ref => ref?.source_id,
+    api: async (path, method, body) => {
+      requests.push({path, method, body});
+      return {sources: [], total: 0};
+    },
+  });
+  context.window = context;
+  vm.runInContext(fs.readFileSync('web/ui/requests.js', 'utf8'), context);
+  vm.runInContext(workspace.slice(workspace.indexOf(' const recoveryBlocked='),
+    workspace.indexOf(' async function readCatalog(')), context);
+  await context.request('asset-knowledge', {reference});
+  await context.request('asset-knowledge', {reference, expanded: true});
+  await assert.rejects(context.request('asset-knowledge', {reference, upload: 'upload'}), /上次的操作记录/);
+  await assert.rejects(context.request('asset-knowledge', {reference, source: 1, export: true}), /上次的操作记录/);
+  assert.equal(requests.length, 2);
+  assert.ok(requests.every(({path, method}) => path.endsWith('/asset-knowledge')&&method==='POST'));
+});
+
+test('a team discussion retries its original creation and selects the new row in the dock', async () => {
   const team = {data: {}, reference: {source_id: 'team'}, routeEntry: {page_id: '1atest00'}};
   const attempts = [], opened = [];
   let finish;
   const create = vm.runInNewContext(workspace.slice(workspace.indexOf(' async function newDiscussion('),
-    workspace.indexOf(' function header(')) + '\nnewDiscussion', {
-    S: {localLibrary: {}}, current: () => team, matches: s => s === team, navigationTicket: () => () => true,
+    workspace.indexOf(' function sessionMenu(')) + '\nnewDiscussion', {
+    current: () => team, matches: s => s === team, recoveryBlocked: () => false, navigationTicket: () => () => true,
     defaultChatConfig: () => ({}), crypto: require('node:crypto'), render() {}, toast() {},
     request: async (_, body) => {
       attempts.push(body.discussion_id);
       if (attempts.length === 1) throw Error('Receipt lost');
       return new Promise(resolve => { finish = resolve; });
     },
-    referenceKey: ref => ref.source_id, deviceChatRemember() {}, openRailConversationSession: id => opened.push(id),
+    referenceKey: ref => ref.source_id,
+    switchDockConversation: (workspace, row) => opened.push([workspace, row.id]),
   });
   await create();
   const retry = create();
@@ -32,8 +57,98 @@ test('a team discussion retries its original creation and leaves the board only 
   finish({session: {id: 12, public_id: '2btest00', owner_path: '/pipelines/1atest00', storage_scope: 'device',
     context: {source_pipeline_workspace: team.reference, source_pipeline_discussion: attempts[0]}}});
   await retry;
-  assert.deepEqual(opened, [12]);
+  assert.deepEqual(opened, [[team, 12]]);
+  assert.deepEqual(Array.from(team.data.discussions, row => row.id), [12]);
   assert.equal(team.discussionId, undefined);
+});
+
+test('changing a started team conversation’s workspace keeps the new discussion in the board', async () => {
+  const reference = {source_id: 'team'};
+  const initial = {id: 10, kind: 'general', context: {source_pipeline_workspace: reference}};
+  const discussion = {...initial, id: 11};
+  const draft = 'Draft for the new discussion';
+  const attachments = [{name: 'notes.md'}];
+  const capabilities = [{name: 'review'}];
+  const managed = {id: 'managed', path: '/managed', display_path: '/managed', available: true, custom: false};
+  const selected = {id: 'chosen', path: '/project', display_path: '/project', name: 'project', available: true, custom: true};
+  const S = {surface: 'source-pipeline', conversationPanel: initial, localLibrary: {library_id: 'library'}};
+  const window = {addEventListener() {}};
+  const picks = [];
+  let newDiscussions = 0, generalChats = 0;
+  vm.runInNewContext(fs.readFileSync('web/ui/work-folder.js', 'utf8'), {
+    window, S, esc: text => text, ICON: () => '', document: {querySelectorAll: () => [], body: {}},
+    _workspaceBusinessGeneration: 1, workspaceAccountCacheToken: () => 'library',
+    RunTeamsHost: {session: {workspace: () => false}},
+    RunTeamsSourcePipelines: {dockPanel: () => initial, newDiscussion: async () => {
+      newDiscussions++;
+      S.conversationPanel = discussion;
+      return discussion;
+    }},
+    newRailChat: async () => { generalChats++; },
+    conversationDraftValue: () => draft, conversationAttachments: () => attachments,
+    conversationCapabilities: () => capabilities, closePop() {}, render() {},
+    api: async (path, method, payload) => {
+      if (path === '/api/work-folders/pick') {
+        picks.push(payload.chat_id);
+        return {folder: selected, new_conversation: true};
+      }
+      assert.equal(path, '/api/work-folders?chat_id=10');
+      assert.equal(method, undefined);
+      return {folder: managed};
+    },
+  });
+  const folders = window.RunTeamsWorkFolders;
+  await folders.prepare('panel');
+  await folders.menu({currentTarget: {}}, 'panel');
+  assert.deepEqual(picks, [initial.id]);
+  assert.equal(newDiscussions, 1);
+  assert.equal(generalChats, 0);
+  assert.equal(S.surface, 'source-pipeline');
+  assert.equal(S.conversationPanel, discussion);
+  assert.equal(discussion.input, draft);
+  assert.equal(discussion.attachments, attachments);
+  assert.equal(discussion.capabilities, capabilities);
+  assert.equal((await folders.prepare('panel')).selection_id, selected.id);
+});
+
+test('the pipeline conversation menu shares titles and creation with the active team', () => {
+  const board = {id: 10, title: 'Old team name', title_source: 'system', kind: 'general', storage_scope: 'device'};
+  const team = {data: {name: 'Team'}, reference: {source_id: 'team'}, routeEntry: {page_id: '1atest00'}, workPanel: board};
+  const ownerPath = '/pipelines/1atest00';
+  const discussion = {id: 11, kind: 'general', storage_scope: 'device',
+    context: {source_pipeline_workspace: team.reference, source_pipeline_discussion: 'discussion'}};
+  const state = {chats: [
+    discussion,
+    {...discussion, id: 12, owner_path: '/pipelines/other'},
+    {...discussion, id: 13, context: {...discussion.context, source_pipeline_workspace: {source_id: 'other'}}},
+    {...discussion, id: 14, storage_scope: 'cloud'},
+  ]};
+  let boardActive = true, menu;
+  const opened = [], titles = [], visibility = [];
+  let created = 0;
+  const show = vm.runInNewContext(workspace.slice(workspace.indexOf(' function sessionMenu('),
+    workspace.indexOf(' function header(')) + '\nsessionMenu', {
+    S: state, current: () => team, dockPanel: () => board, matches: () => boardActive,
+    recoveryBlocked: () => false, referenceKey: ref => ref?.source_id,
+    openConversationSessionMenu: (_, options) => { menu = options; },
+    RunTeamsEmployeeDirectory: {sessionTitle: (row, panel, owner) => titles.push([row.id, panel.id, owner])},
+    newDiscussion: () => { created++; },
+    setMessagesCollapsed: (workspace, collapsed) => visibility.push([workspace.routeEntry.page_id, collapsed]),
+    switchDockConversation: (workspace, row, options) => opened.push([workspace.routeEntry.page_id, row.id, options.reveal]),
+  });
+  show({stopPropagation() {}});
+  assert.deepEqual(Array.from(menu.rows, row => row.id), [10, 11]);
+  assert.equal(menu.selectedId, 10);
+  menu.rows.forEach(menu.titleFor);
+  assert.deepEqual(titles, [[10, 10, 'Old team name'], [11, 10, 'Team']]);
+  menu.create();
+  assert.equal(created, 1);
+  menu.select(board, true);
+  menu.select(discussion, false);
+  assert.deepEqual(visibility, [['1atest00', false]]);
+  assert.deepEqual(opened, [['1atest00', 11, true]]);
+  boardActive = false;
+  assert.equal(menu.isCurrent(), false);
 });
 
 test('changing the model in a team discussion sends only runtime settings', () => {
@@ -63,6 +178,12 @@ test('a failed team pause can be retried after active work stops', () => {
   assert.match(render(board, false), /disabled/);
   runtime.status = 'paused';
   assert.match(render(board, false), /control\('start'\)/);
+  runtime.status = 'running';
+  board.controlPending = {action:'pause'};
+  board.controlBusy = 'submitting';
+  const pausing = render(board, false);
+  assert.match(pausing, /正在暂停/);
+  assert.match(pausing, /aria-busy="true"/);
 });
 
 test('only the exact execution that supplied the current pending result moves to the heading', () => {
@@ -80,6 +201,28 @@ test('only the exact execution that supplied the current pending result moves to
   assert.equal(currentExecution({...work, cursor_key: 'review'}), null);
   assert.equal(currentExecution({...work, employee_runs: [older]}), null);
   assert.equal(currentExecution({...work, state: 'needs_approval'}), null);
+});
+
+test('task headers use the board role name and fall back to the recorded role for retired positions', () => {
+  const env = vm.createContext({window: {addEventListener() {}}, ICON: () => '', esc: String,
+    workLabel: (_key, fallback) => fallback});
+  vm.runInContext(fs.readFileSync('web/ui/work-records.js', 'utf8'), env);
+  env.RunTeamsWorkRecords = {...env.window.RunTeamsWorkRecords, stateMarkup: () => '', timeMarkup: () => ''};
+  vm.runInContext(panels.slice(panels.indexOf('function workProgress('), panels.indexOf('function taskReportDelivery(')), env);
+  const run = {id: 8, position_key: 'review', employee_name: '员工名称',
+    input_json: {payload: {context: {pipeline_stage: {position_name: '执行时的岗位名'}}}}};
+  const task = {state: 'paused', cursor_key: 'review', employee_runs: [run]};
+  const frozen = {positions: [{key: 'review', name: '旧岗位名'}]};
+  const board = {positions: [{key: 'review', name: '当前岗位名'}]};
+  const paused = env.workProgress(task, frozen, board, null, null);
+  assert.match(paused, /当前岗位名/);
+  assert.doesNotMatch(paused, /旧岗位名|员工名称/);
+  const running = env.workProgress({...task, state: 'running'}, frozen, board, null, run);
+  assert.match(running, /当前岗位名/);
+  assert.doesNotMatch(running, /员工名称/);
+  const completed = env.workProgress({...task, state: 'completed'}, {positions: []}, {positions: []}, null, null);
+  assert.match(completed, /最后执行岗位 执行时的岗位名/);
+  assert.doesNotMatch(completed, /员工名称/);
 });
 
 function fixture() {
@@ -248,6 +391,46 @@ test('the initial open still offers a retry when no task details have loaded', a
   assert.equal(context.S.sel.workflow, undefined);
 });
 
+test('pipeline task details return to the overview only when opened from its work record', async () => {
+  const {context, work, pipeline} = fixture();
+  const index = fs.readFileSync('web/index.html', 'utf8');
+  const overview = {type: 'source-pipeline', id: 'settings'};
+  pipeline.data = {};
+  Object.assign(context, {
+    window: context,
+    location: new URL('http://localhost/pipelines/test'),
+    ICON: () => '',
+    detailWorkspaceController: () => ({select: value => { context.S.sel = value; }}),
+    reply: () => { throw Error('temporary read failure'); },
+  });
+  vm.runInContext(fs.readFileSync('web/ui/asset-overview.js', 'utf8'), context);
+  context.RunTeamsSourcePipelines = {openWork: context.openWork};
+  vm.runInContext(index.slice(index.indexOf('function selectDetailWorkspace('),
+    index.indexOf('function updateDetailWorkspace(')), context);
+  const selectStart = workspace.indexOf(' function select(kind,');
+  vm.runInContext(workspace.slice(selectStart, workspace.indexOf('\n', selectStart)), context);
+  const ui = context.window.RunTeamsAssetOverview;
+
+  context.S.sel = overview;
+  await context.openWork(42);
+  assert.equal(context.S.sel.overviewReturn, undefined);
+  assert.equal(ui.backMarkup(context.S.sel), '');
+
+  context.S.sel = overview;
+  await ui.openRow('workflow-42');
+  assert.equal(context.S.sel.overviewReturn, overview);
+  assert.match(ui.backMarkup(context.S.sel), /返回概览/);
+  assert.equal(overview.overviewOrigin.key, 'workflow-42');
+
+  context.reply = () => ({workflow: work});
+  await context.retryWork();
+  assert.equal(context.S.sel.workflow, work);
+  assert.equal(context.S.sel.overviewReturn, overview);
+
+  await context.openWork(42);
+  assert.equal(context.S.sel.overviewReturn, undefined);
+});
+
 const poll = workspace.slice(workspace.indexOf(' async function pollWorkspace('),
   workspace.indexOf(' setInterval(()=>void pollWorkspace()'));
 const refresh = workspace.slice(workspace.indexOf(' async function refresh('),
@@ -391,26 +574,50 @@ test('typed options keep separate text drafts and merge route and option fields'
 test('a choice-based wait shows configuration only within its selected response', () => {
   const {context, owner, work} = fixture();
   context.RunTeamsWorkRecords = {hasFailureReason: () => false, missingFailureReason: () => '',
-    prose: value => value, executionSectionMarkup: () => ''};
+    prose: value => value, executionSectionMarkup: () => '', taskDeliveriesMarkup: () => ''};
   context.workLabel = (_key, fallback) => fallback;
   context.detailDrawerActions = () => '';
-  context.taskDeliveriesMarkup = () => '';
   context.taskConfigurationMarkup = () => '<all-configuration-fields>';
   context.feedbackConfigurationFields = () => [];
   context.esc = value => value;
   vm.runInContext(panels.slice(panels.indexOf('function feedbackBlocker('), panels.indexOf('function workDrawer(')), context);
   owner.humanRequest = {question: '补哪一项？', options: [{label: '政策', configuration_fields: ['privacy_url']}]};
   const definition = {positions: []};
-  const render = response => context.workContent(owner, work, definition, new Map(), response, '', null, null, null);
+  const render = response => context.workContent(owner, work, definition, new Map(), response, '', null, null);
   assert.doesNotMatch(render('<choice-inputs>'), /all-configuration-fields/);
   assert.match(render('<selected-policy-field>'), /selected-policy-field/);
   work.snapshot_json.pipeline_waiting.result = {summary: '登录已失效'};
-  const form = context.workContent(owner, work, definition, new Map(), '<choice-inputs>', '', null, null, null,
-    false, undefined, true);
+  const form = context.workContent(owner, work, definition, new Map(), '<choice-inputs>', '', null, null,
+    undefined, true);
   assert.match(form, /id="source_pipeline_question">登录已失效.*<choice-inputs>/);
   assert.doesNotMatch(form, /查看原问题|source-work-feedback-context/);
   owner.humanRequest = null;
   assert.match(render(''), /all-configuration-fields/);
+});
+
+test('a running task links to its current execution before and after progress arrives', () => {
+  const {context, owner} = fixture();
+  const no = () => '';
+  Object.assign(context, {esc: String, ICON: () => '<i></i>', workLabel: (_key, fallback) => fallback,
+    detailDrawerActions: no, taskConfigurationMarkup: no,
+    RunTeamsWorkRecords: {executionSummary: no, executionSectionMarkup: () => '<history>',
+      taskDeliveriesMarkup: () => '<deliverables>', liveActivityMarkup: run => run.live_activity || ''},
+  });
+  vm.runInContext(panels.slice(panels.indexOf('function feedbackBlocker('), panels.indexOf('function workDrawer(')), context);
+  const run = {id: 17, state: 'running'};
+  const work = {id: 42, state: 'running', cursor_key: 'review', employee_runs: [run]};
+  const definition = {positions: [{key: 'review'}]};
+  const render = current => context.workContent(owner, work, definition, new Map(), '', '', current, null);
+  const button = /data-attempt-focus="current-17" onclick="RunTeamsWorkRecords\.openAttempt\(17\)">查看当前执行/;
+  const initial = render(run);
+  assert.match(initial, /data-pipeline-activity="17" hidden><\/div>/);
+  assert.match(initial, button);
+  run.live_activity = '<p>正在复核样本。</p>';
+  const progressing = render(run);
+  assert.match(progressing, /正在复核样本。<\/p><\/div>\s*<button/);
+  assert.match(progressing, button);
+  assert.ok(progressing.indexOf('查看当前执行') < progressing.indexOf('<deliverables>'));
+  assert.doesNotMatch(render(null), button);
 });
 
 test('a parked result shows its summary once and retains the execution and earlier summaries', () => {
@@ -418,13 +625,16 @@ test('a parked result shows its summary once and retains the execution and earli
   const no = () => '';
   const env = vm.createContext({
     window: {addEventListener() {}}, S: {sel: {type: 'source-pipeline', workflowId: 42}}, esc: String,
-    renderMarkdown: String, ICON: no, workLabel: (_key, fallback) => fallback,
-    detailDrawerActions: no, taskConfigurationMarkup: no, taskDeliveriesMarkup: no,
+    renderMarkdown: String, ICON: no, workLabel: (_key, fallback, vars = {}) =>
+      fallback.replace(/\{(\w+)\}/g, (_, key) => String(vars[key])),
+    detailDrawerActions: no, taskConfigurationMarkup: no,
     workRecordStateCopy: state => ({key: state, label: state}), coreWorkflowStateClass: no,
-    RunTeamsEmployeeDrawerHeader: {section: ({body}) => body},
+    ResizeObserver: class {},
   });
+  vm.runInContext(fs.readFileSync('web/ui/employee-drawer-header.js', 'utf8'), env);
+  env.RunTeamsEmployeeDrawerHeader = env.window.RunTeamsEmployeeDrawerHeader;
   vm.runInContext(workerRecords, env);
-  env.RunTeamsWorkRecords = env.window.RunTeamsWorkRecords;
+  env.RunTeamsWorkRecords = {...env.window.RunTeamsWorkRecords, taskDeliveriesMarkup: no};
   vm.runInContext(panels.slice(panels.indexOf('function parkedExecution('), panels.indexOf('function workDrawer(')), env);
   const summary = '公开隐私政策仍需补充核验。';
   const run = {id: 7, state: 'completed', position_key: 'review', work_name: '复核资料',
@@ -433,13 +643,29 @@ test('a parked result shows its summary once and retains the execution and earli
   const definition = {positions: [{key: 'review'}], states: [{key: 'pool', kind: 'pool'}]};
   const work = {id: 42, state: 'blocked', cursor_key: 'pool', employee_runs: [run, prior],
     snapshot_json: {employee_run_id: 7, pipeline_applied_result: true, pipeline_work: {position_key: 'review'}}};
-  const render = () => env.workContent({}, work, definition, new Map(), '', '', null, null, env.parkedExecution(work, definition));
+  const render = () => env.workContent({}, work, definition, new Map(), '', '', null, env.parkedExecution(work, definition));
   const markup = render();
   assert.equal(markup.replace(/<[^>]*>/g, '').split(summary).length - 1, 1);
   assert.match(markup, /data-attempt-id="7".*复核资料/);
   assert.match(markup, /data-attempt-id="6".*已经读取应用资料。/);
   work.launch_error = '运行环境不可用';
   assert.match(render(), /data-attempt-id="7".*公开隐私政策仍需补充核验/);
+  delete work.launch_error;
+  run.state = 'blocked';
+  work.stop_detail = {kind: 'recorded', text: '缺少审核范围', run_id: run.id};
+  assert.match(render(), /source-work-context.*缺少审核范围/);
+  work.cursor_key = 'review';
+  work.stop_detail = {kind: 'visit_limit', limit: 50};
+  assert.match(render(), /source-work-context.*达到 50 次执行上限/);
+  assert.match(env.stopDescription({kind:'team_paused'},'pausing'),/团队正在暂停/);
+  assert.match(env.stopDescription({kind:'team_paused'},'paused'),/团队已暂停/);
+  assert.equal(env.stopDescription({kind:'canceled'},'running'),'');
+  delete work.stop_detail;
+  assert.doesNotMatch(render(), /source-work-context/);
+  work.employee_runs.push({...prior, id: 5}, {...prior, id: 4});
+  assert.match(render(), />查看全部<\/button>/);
+  env.S.sel.showAllExecutions = true;
+  assert.match(render(), />收起<\/button>/);
 });
 
 test('a rejected operation on an old visit reloads the current task without resubmitting', async () => {
@@ -478,18 +704,80 @@ test('a missing response checks the original operation receipt without issuing a
   assert.equal(context.flowState(context.current(), work.id).pending, null);
 });
 
-test('all team cards open one task document regardless of layout and progress', () => {
+function deliveryFixture(selection) {
+  const reference = {source_id: 'team'};
+  const S = {sel: selection};
+  const requests = [], previews = [];
   const env = vm.createContext({
-    workLabel: (_key, fallback) => fallback, workText: (_key, fallback) => fallback,
-    RunTeamsWorkRecords: {
-      deliveryRowMarkup: (file, options) => file.name + ' ' + options.action,
-      taskSection: (_selection, _id, _label, body) => body,
-    },
+    window: {addEventListener() {}}, S, esc: String, ICON: () => '',
+    current: () => ({reference}), owned: () => true, workText: (_key, fallback) => fallback,
+    workspaceAccountCacheToken: () => 'account', _workspaceBusinessGeneration: 1, workspaceDeviceStorageScope: () => 'device',
+    resultEvidenceIcon: () => 'doc', resultEvidencePreviewKind: () => 'video',
+    RunTeamsEmployeeDrawerHeader: {section: ({body}) => body},
+    host: () => ({request: async (action, data) => {
+      requests.push([action, data.reference, data.workflow_id]);
+      return {document_id: 61};
+    }}),
+    openResultEvidenceFile: (id, files, options) => { previews.push({id, files, options}); },
   });
-  vm.runInContext(panels.slice(panels.indexOf('function finalDeliveryRow('), panels.indexOf('function signingEntry(')), env);
+  vm.runInContext(panels.slice(panels.indexOf('function taskReportDelivery('), panels.indexOf('function signingEntry(')), env);
+  env.RunTeamsSourcePipelinePanels = {taskReportDelivery: env.taskReportDelivery};
+  vm.runInContext(fs.readFileSync('web/ui/work-records.js', 'utf8'), env);
+  return {records: env.window.RunTeamsWorkRecords, S, reference, requests, previews};
+}
+
+test('task delivery rows preserve when the pipeline offers a report', () => {
+  const selection = {type: 'source-pipeline', id: 'work', workflow: {id: 42, task: {title: 'Original card'}}};
+  const {records} = deliveryFixture(selection);
+  const markup = () => records.taskDeliveriesMarkup(selection, true);
   for (const state of ['running', 'completed', 'canceled']) {
-    const html = env.taskDeliveriesMarkup({workflow: {id: 42, state, task: {title: 'Original card'}}});
-    assert.equal(html.split('openTaskReport(this)').length - 1, 1);
-    assert.match(html, /Original card/);
+    selection.workflow.state = state;
+    assert.match(markup(), /data-delivery-file="task-report-42"/);
+    assert.match(markup(), /Original card/);
+  }
+  Object.assign(selection.workflow, {state: 'completed', delivery_files: [{id: 60, name: 'final.mp4'}]});
+  assert.doesNotMatch(markup(), /task-report-42/);
+  assert.match(markup(), /final\.mp4/);
+  selection.workflow.artifacts = [{id: 70, purpose: 'document'}];
+  assert.match(markup(), /task-report-42/);
+});
+
+test('either task delivery opens the same file list at the item clicked', async () => {
+  const selection = {type: 'source-pipeline', id: 'work', workflow: {
+    id: 42, state: 'completed', task: {title: 'Task report'},
+    delivery_files: [{id: 60, filename: 'final.mp4'}], artifacts: [{id: 70, purpose: 'document'}],
+  }};
+  const {records, S, reference, requests, previews} = deliveryFixture(selection);
+  for (const selected of ['60', 'task-report-42']) {
+    const button = {isConnected: true, dataset: {deliveryFile: selected}};
+    records.openTaskFile(button);
+    const preview = previews.at(-1);
+    assert.equal(String(preview.id), selected);
+    assert.deepEqual(Array.from(preview.files, item => item.name), ['final.mp4', 'Task report']);
+    assert.equal(preview.files[1].storage_scope, 'device');
+    assert.equal(preview.options.trigger, button);
+    assert.equal(preview.options.isCurrent(), true);
+  }
+  assert.equal(requests.length, 0);
+  assert.equal(await previews[0].files[1].resolveDocumentId(), 61);
+  assert.deepEqual(requests, [['task-report', reference, 42]]);
+  S.sel = {type: 'source-pipeline', id: 'work', workflow: {id: 43}};
+  assert.equal(previews[1].options.isCurrent(), false);
+  assert.equal(await previews[1].files[1].resolveDocumentId(), null);
+});
+
+test('independent task documents are listed alongside files from the same task', () => {
+  const selection = {employeeTask: true, taskScope: JSON.stringify(['account', 1, 'device']), workflow: {
+    id: 42, delivery_files: [{id: 60, name: 'final.mp4'}], artifacts: [
+      {id: 61, name: 'Task report', purpose: 'document'},
+      {id: 62, name: 'Supporting material', purpose: 'evidence'},
+    ],
+  }};
+  const {records, previews} = deliveryFixture(selection);
+  for (const id of [60, 61]) {
+    records.openTaskFile({isConnected: true, dataset: {deliveryFile: String(id)}});
+    const preview = previews.at(-1);
+    assert.equal(preview.id, id);
+    assert.deepEqual(Array.from(preview.files, item => item.id), [60, 61]);
   }
 });

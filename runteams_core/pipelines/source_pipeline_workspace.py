@@ -160,7 +160,7 @@ def workspace(core, ref, active_ids=(), *, background_revision=None):
     with core.repository.storage.connect(readonly=True) as connection:
         runtime = control.state(core, ref, active_ids, connection=connection)
         rows = connection.execute(
-            "SELECT w.id,w.state,w.cursor_key,w.snapshot_json,t.title,t.payload_json,t.trashed_at "
+            "SELECT w.id,w.state,w.cursor_key,w.created_at,w.updated_at,w.snapshot_json,t.title,t.payload_json,t.trashed_at "
             "FROM workflow_runs w JOIN tasks t ON t.id=w.task_id "
             "WHERE t.trashed_at IS NULL AND json_extract(w.snapshot_json,'$.pipeline_work.reference.source_id')=? "
             "AND json_extract(w.snapshot_json,'$.pipeline_work.reference.pipeline_source')=? ORDER BY w.id",
@@ -174,15 +174,17 @@ def workspace(core, ref, active_ids=(), *, background_revision=None):
                 raise PermissionError('工作不属于这个智能体团队。')
             error = launch_failure(connection, row, snapshot)
             workflows.append({'id': row['id'], 'state': 'blocked' if error else row['state'], 'cursor_key': row['cursor_key'],
+                              'created_at': row['created_at'], 'updated_at': row['updated_at'],
                               'title': row['title'], 'objective': json.loads(row['payload_json']).get('objective', ''),
                               'summary': error or (snapshot.get('pipeline_submission') or {}).get('result', {}).get('summary', ''),
                               'pipeline_reference': ref, 'work_chat_id': snapshot.get('work_chat_id'),
-                              'card_actions': capabilities(row, snapshot, active_ids),
+                              'card_actions': capabilities(row, snapshot, active_ids, connection=connection),
                               'retry_mode': retry_mode(row['state'],row['cursor_key'],snapshot,positions,
                                                        active=row['id'] in active, launch_error=error)})
     with device_data.connect(readonly=True) as connection:
         ui = _ui(connection, ref)
         chat_id = _existing_chat_id(connection, ref) if background_revision is None else None
+        discussions = _discussion_summaries(connection, ref) if background_revision is None else None
     board_chat = None
     if chat_id is not None:
         from runteams_core.storage import product_store
@@ -196,7 +198,29 @@ def workspace(core, ref, active_ids=(), *, background_revision=None):
             **upstream, 'missing_route_targets': missing_route_targets(asset['pipeline']), 'pipeline': copy.deepcopy(asset['pipeline']), 'programs_available': bool(asset.get('programs')),
             'runtime': runtime, 'workflows': workflows,
             **({'board_chat': board_chat} if board_chat else {}),
+            **({'discussions': discussions} if discussions is not None else {}),
             'ui': ui, 'allowed_modes': current().allowed_modes(ref), 'storage_scope': 'device'}
+
+
+def _discussion_summaries(connection, ref):
+    rows = connection.execute(
+        "SELECT id,title,title_source,updated_at,context_json,"
+        "(SELECT substr(text,1,320) FROM chat_messages WHERE chat_id=chats.id AND role='user' "
+        "ORDER BY id LIMIT 1) AS first_user_message_text "
+        "FROM chats WHERE kind='general' AND subject_type='workspace' "
+        "AND json_extract(context_json,'$.source_pipeline_workspace.source_id')=? "
+        "AND json_extract(context_json,'$.source_pipeline_workspace.pipeline_source')=? "
+        "AND json_extract(context_json,'$.source_pipeline_discussion') IS NOT NULL "
+        "ORDER BY updated_at DESC,id DESC",
+        (ref['source_id'], ref['pipeline_source']),
+    )
+    discussions = []
+    for row in rows:
+        if json.loads(row['context_json']).get(CONTEXT) == ref:
+            discussions.append({key: row[key] for key in row.keys() if key != 'context_json'})
+            if len(discussions) == 19:  # The history menu reserves one of its 20 rows for the board.
+                break
+    return discussions
 
 
 def _existing_chat_id(connection, ref, discussion_id=None):

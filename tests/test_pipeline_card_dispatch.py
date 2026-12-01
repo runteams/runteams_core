@@ -122,6 +122,103 @@ class CardDispatchTests(TestCase):
             dispatch(self.runtime, 'POST', '/api/device/work/source-pipelines/dispatch', self.command)
         wake.assert_not_called(); self.assertEqual(self.executed, [])
 
+    def team_pause_request(self):
+        self.state.update(reference=self.reference, revision=1, quiesced_revision=None)
+        bundle = self.state['bundle']
+        bundle['asset']['pipeline']['edges'] = [{'from': 'first', 'to': 'second', 'when': 'completed'}]
+        for role in bundle['roles'].values():
+            role['package']['revision'] = 'fixed'
+        return {'operation_id': str(uuid.uuid4()), 'reference': self.reference,
+                'action': 'pause', 'expected_revision': 1}
+
+    def test_team_pause_interrupts_active_work_and_parks_the_queue_before_it_finishes(self):
+        request = self.team_pause_request()
+        running = work.create(self.core, self.command)['workflow']['id']
+        queued = work.create(self.core, {**self.command, 'operation_id': str(uuid.uuid4())})['workflow']['id']
+        self.assertEqual(self.core.claim_workflow(running), running)
+        with self.core.repository.connect() as connection:
+            row = flow._row(connection, running)
+            frozen = json.loads(row['snapshot_json'])
+            frozen.update(send_admitted=True, pipeline_execution={'active': True, 'token': 'turn'})
+            flow._save(self.core, connection, row, frozen, 'running')
+        with patch.object(control, 'own_program_chats', return_value=[]), \
+                patch.object(control, 'check_bundle_upstream'):
+            paused = dispatch(self.runtime, 'POST', '/api/device/work/source-pipelines/control', request)
+            self.assertEqual(paused['state']['status'], 'pausing')
+            self.assertTrue(self.core._cancel_event(running).is_set())
+            self.assertFalse(self.core._cancel_event(queued).is_set())
+            self.assertEqual({item['id']: item['state'] for item in paused['state']['workflows']},
+                             {running: 'paused', queued: 'paused'})
+            self.assertIsNone(self.core.claim_workflow(queued))
+            self.assertEqual(flow.finish_turn(self.core, running, 'cancelled'), 'paused')
+            control.end_execution(self.core, running, 'turn')
+            self.assertEqual(control.state(self.core, self.reference)['status'], 'paused')
+            resumed = control.command(self.core, {**request, 'operation_id': str(uuid.uuid4()),
+                                                 'action': 'start', 'expected_revision': 2})
+            self.assertEqual({item['id']: item['state'] for item in resumed['state']['workflows']},
+                             {running: 'interrupted', queued: 'ready'})
+            self.assertIsNone(self.core.claim_workflow(running), 'an admitted turn must not repeat on team start')
+            self.core._cancel_event(running, reset=True)
+            control.command(self.core, request)
+            self.assertFalse(self.core._cancel_event(running).is_set(), 'replaying an old pause must not signal again')
+
+    def test_team_pause_before_send_leaves_the_same_visit_ready_on_resume(self):
+        request = self.team_pause_request()
+        running = work.create(self.core, self.command)['workflow']['id']
+        self.assertEqual(self.core.claim_workflow(running), running)
+        with self.core.repository.connect() as connection:
+            row = flow._row(connection, running)
+            frozen = json.loads(row['snapshot_json'])
+            frozen['pipeline_execution'] = {'active': True, 'token': 'turn'}
+            flow._save(self.core, connection, row, frozen, 'running')
+        with patch.object(control, 'own_program_chats', return_value=[]), \
+                patch.object(control, 'check_bundle_upstream'):
+            control.command(self.core, request)
+            self.assertEqual(flow.finish_turn(self.core, running, 'cancelled'), 'paused')
+            control.end_execution(self.core, running, 'turn')
+            resumed = control.command(self.core, {**request, 'operation_id': str(uuid.uuid4()),
+                                                 'action': 'start', 'expected_revision': 2})
+        self.assertEqual(resumed['state']['workflows'][0]['state'], 'ready')
+        with self.core.repository.connect() as connection:
+            row = flow._row(connection, running)
+            self.assertEqual(json.loads(row['snapshot_json'])['pipeline_visit'], frozen['pipeline_visit'])
+
+    def test_team_pause_still_settles_an_already_submitted_result_once(self):
+        request = self.team_pause_request()
+        identifier = work.create(self.core, self.command)['workflow']['id']
+        self.assertEqual(self.core.claim_workflow(identifier), identifier)
+        with self.core.repository.connect() as connection:
+            row = flow._row(connection, identifier)
+            frozen = json.loads(row['snapshot_json'])
+            graph = frozen['pipeline_work']['asset']['pipeline']
+            graph['routing_policy'] = 'status-first'
+            graph['edges'].append({'from': 'second', 'to': 'complete-here', 'when': 'completed'})
+            result = {'status': 'completed', 'summary': 'Delivery saved', 'output': {}, 'issues': []}
+            run_id = connection.execute(
+                "INSERT INTO employee_runs(workflow_run_id,position_key,employee_release_id,attempt,state,"
+                "input_json,output_json,created_at,updated_at) "
+                "VALUES(?,?,NULL,1,'running','{}','{}',datetime('now'),datetime('now'))",
+                (identifier, 'second')).lastrowid
+            frozen.update(employee_run_id=run_id, send_admitted=True,
+                          pipeline_execution={'active': True, 'token': 'turn'},
+                          pipeline_submission={'result': result, 'reports': [41]})
+            flow._save(self.core, connection, row, frozen, 'running')
+        with patch.object(control, 'own_program_chats', return_value=[]), patch.object(flow, '_result'):
+            control.command(self.core, request)
+            self.assertEqual(flow.finish_turn(self.core, identifier, 'cancelled'), 'completed')
+            self.assertEqual(flow.finish_turn(self.core, identifier, 'cancelled'), 'completed')
+            control.end_execution(self.core, identifier, 'turn')
+        with self.core.repository.connect() as connection:
+            row = flow._row(connection, identifier)
+            saved = json.loads(row['snapshot_json'])
+            self.assertTrue(saved['pipeline_applied_result'])
+            self.assertEqual(saved['pipeline_submission']['reports'], [41])
+            attempt = connection.execute('SELECT state,output_json FROM employee_runs WHERE id=?', (run_id,)).fetchone()
+            self.assertEqual(attempt['state'], 'completed')
+            self.assertEqual(json.loads(attempt['output_json'])['report_references'], [41])
+        events = self.core.repository.events('workflow_run:' + str(identifier))
+        self.assertEqual([event['type'] for event in events].count('workflow.completed'), 1)
+
     def test_completed_result_finishes_at_its_position_without_another_visit(self):
         identifier = work.create(self.core, self.command)['workflow']['id']
         with self.core.repository.connect() as connection:
@@ -286,6 +383,72 @@ class CardDispatchTests(TestCase):
         self.assertIsNone(self.core.claim_workflow(identifier))
         with self.core.repository.connect() as connection:
             self.assertEqual(connection.execute('SELECT COUNT(*) FROM tasks').fetchone()[0], 1)
+
+    def test_continuing_a_guarded_task_keeps_its_history_and_a_new_bounded_segment(self):
+        from runteams_core.pipelines.pipeline_card_actions import capabilities, command
+        identifier = work.create(self.core, self.command)['workflow']['id']
+        stream = 'workflow_run:' + str(identifier)
+
+        def record_visit():
+            self.core.repository.event(stream, 'workflow.approval_decided', {'decision': 'approved'})
+
+        with patch.object(control.workflow_policy, 'MAX_VISITS', 2), \
+                patch.object(control, 'bundle_for_work', return_value=self.state['bundle']):
+            record_visit()
+            record_visit()
+            self.assertEqual(self.core.claim_workflow(identifier), identifier)
+            self.assertIsNone(control.begin_execution(self.core, identifier))
+            with self.core.repository.connect() as connection:
+                row = flow._row(connection, identifier)
+                original = json.loads(row['snapshot_json'])
+                self.assertEqual(row['state'], 'blocked')
+                self.assertTrue(capabilities(row, original, connection=connection)['resume'])
+                self.assertFalse(capabilities(row, original, [identifier], connection=connection)['resume'])
+            wake = Mock()
+            self.runtime.activate_employee_host = wake
+            request = {'operation_id': str(uuid.uuid4()), 'reference': self.reference,
+                       'workflow_id': identifier, 'expected_visit': original['pipeline_visit'], 'action': 'resume'}
+            out = dispatch(self.runtime, 'POST', '/api/device/work/source-pipelines/card', request)
+            self.assertEqual(out['workflow']['state'], 'ready')
+            wake.assert_called_once()
+            self.assertEqual(command(self.core, request)['receipt'], out['receipt'])
+            with self.assertRaises(ContractError):
+                command(self.core, {**request, 'operation_id': str(uuid.uuid4())})
+            with self.core.repository.connect() as connection:
+                row = flow._row(connection, identifier)
+                self.assertEqual(json.loads(row['snapshot_json']), original)
+                self.assertEqual(row['cursor_key'], original['pipeline_work']['position_key'])
+                self.assertEqual(connection.execute('SELECT COUNT(*) FROM tasks').fetchone()[0], 1)
+            for _ in range(2):
+                self.assertEqual(self.core.claim_workflow(identifier), identifier)
+                token = control.begin_execution(self.core, identifier)
+                self.assertIsNotNone(token)
+                record_visit()
+                control.end_execution(self.core, identifier, token)
+                with self.core.repository.connect() as connection:
+                    row = flow._row(connection, identifier)
+                    flow._save(self.core, connection, row, json.loads(row['snapshot_json']), 'ready')
+            self.assertEqual(self.core.claim_workflow(identifier), identifier)
+            self.assertIsNone(control.begin_execution(self.core, identifier))
+            self.assertEqual(self.core._workflow_visit_count(identifier), 4)
+            kinds = [event['type'] for event in self.core.repository.events(stream)]
+            self.assertEqual(kinds.count('workflow.resumed_after_visit_limit'), 1)
+            self.assertEqual(kinds.count('workflow.loop_guarded'), 2)
+
+    def test_a_previous_guard_does_not_make_current_unrelated_blockage_resumable(self):
+        from runteams_core.pipelines.pipeline_card_actions import capabilities
+        identifier = work.create(self.core, self.command)['workflow']['id']
+        stream = 'workflow_run:' + str(identifier)
+        with self.core.repository.connect() as connection:
+            row = flow._row(connection, identifier)
+            frozen = json.loads(row['snapshot_json'])
+            flow._save(self.core, connection, row, frozen, 'blocked')
+            self.core.repository.event(stream, 'workflow.loop_guarded', {'limit': 50}, connection=connection)
+            row = flow._row(connection, identifier)
+            self.assertTrue(capabilities(row, frozen, connection=connection)['resume'])
+            self.core.repository.event(stream, 'workflow.claimed', {}, connection=connection)
+            self.core.repository.event(stream, 'workflow.blocked', {'reason': 'Missing input'}, connection=connection)
+            self.assertFalse(capabilities(row, frozen, connection=connection)['resume'])
 
     def test_legacy_stopped_human_decision_returns_to_original_wait_without_resending(self):
         identifier = work.create(self.core, self.command)['workflow']['id']

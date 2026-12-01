@@ -279,13 +279,29 @@ function agentWorkActionContext(step){
 /* module-function:agentWorkStepVisible */
 function agentWorkStepVisible(step){const key=String(step?.label||"").replace(/[\s_-]+/g,"").toLowerCase();return !["usermessage","agentmessage","reasoning","plan"].includes(key);}
 
+function agentWorkTextVisible(value,streaming){
+  const text=String(value||'').trimEnd();
+  if(!text)return false;
+  // Codex emits this host control as standalone commentary, including streamed prefixes.
+  const prefix='::browser-complete{title="';
+  if(streaming&&prefix.startsWith(text))return false;
+  if(!text.startsWith(prefix))return true;
+  const marker=/^(?:[^"\\\r\n]|\\[^\r\n])*(\\|"|"\})?$/.exec(text.slice(prefix.length));
+  return !marker||(!streaming&&marker[1]!=='"}');
+}
+
 /* module-function:agentTraceActivity */
-function agentTraceActivity(trace){const steps=(trace.steps||[]).filter(agentWorkStepVisible),byId=new Map(steps.map(step=>[String(step.id),step])),activity=(trace.activity||[]).map(item=>item.type==="step"?{...item,step:byId.get(String(item.id))}:item).filter(item=>item.type==="text"?String(item.text||"").trim():item.step);if(activity.length)return activity;return steps.map(step=>({type:"step",id:step.id,step}));}
+function agentTraceActivity(trace,streaming=false){
+  const steps=(trace.steps||[]).filter(agentWorkStepVisible),byId=new Map(steps.map(step=>[String(step.id),step]));
+  const activity=(trace.activity||[]).map(item=>item.type==='step'?{...item,step:byId.get(String(item.id))}:item)
+    .filter(item=>item.type==='text'?agentWorkTextVisible(item.text,streaming):item.step);
+  return activity.length?activity:steps.map(step=>({type:'step',id:step.id,step}));
+}
 
 /* module-function:agentTraceGroups */
-function agentTraceGroups(trace){
+function agentTraceGroups(trace,streaming){
   const items=[];
-  for(const item of agentTraceActivity(trace)){
+  for(const item of agentTraceActivity(trace,streaming)){
     if(item.type==='text'){items.push(item);continue;}
     const status=item.step.status||'running',last=items.at(-1),group=status==='cancelled'?'stopped':agentWorkStepDescription(item.step).category==='image'?'image':'activity';
     if(group!=='stopped'&&last?.type==='steps'&&last.group===group)last.steps.push(item.step);
@@ -360,7 +376,7 @@ function agentWorkStepMarkup(step){
 
 /* module-function:agentTraceActivityMarkup */
 function agentTraceActivityMarkup(trace,active=true){
-  return agentTraceGroups(trace).map(item=>{
+  return agentTraceGroups(trace,active).map(item=>{
     if(item.type==='text')return `<div class="agent-work-text">${conversationMarkdown(item.text||'')}</div>`;
     const summary=agentWorkGroupSummary(item,active),status=summary.running?'running':'ended',label=agentWorkSummaryLabel(summary);
     return `<details class="agent-work-group" data-agent-disclosure="group:${esc(item.steps[0].id)}" ontoggle="conversationSyncActionLists(this)"><summary class="agent-work-action ${status}" data-agent-work-summary="${esc(JSON.stringify(summary))}" aria-label="${esc(label+'，展开或收起动作')}" data-app-i18n-aria-label="conversationDetail.toggleActions" data-app-i18n-vars="${esc(JSON.stringify({label}))}"><span class="agent-work-icon">${ICON(summary.icon)}</span><span class="agent-work-label">${summary.running?conversationProgressLabel(label):esc(label)}</span>${ICON('chev')}</summary><div class="agent-work-group-body" role="region" aria-label="动作列表" data-app-i18n-aria-label="conversationDetail.actionList" tabindex="-1" onscroll="conversationSyncActionList(this)">${item.steps.map(step=>agentWorkStepMarkup(step)).join('')}</div></details>`;
@@ -724,7 +740,7 @@ async function conversationWatchDetachedInteraction(panel,message){
 }
 
 /* module-function:agentTraceHasDetails */
-function agentTraceHasDetails(trace){return !!(trace&&agentTraceActivity(trace).length);}
+function agentTraceHasDetails(trace,streaming=false){return !!(trace&&agentTraceActivity(trace,streaming).length);}
 
 /* module-function:conversationMessageFailure */
 function conversationMessageFailure(message,index,surface,chatId=null){
@@ -780,7 +796,7 @@ function botConversationBody(m,index,surface,chatId=null){
   const appCard=conversationAppAuthorization(m,surface);
   const waitingForAuthorization=appCard&&m.trace.employeeAppAuthorization.state==='waiting';
   const trace=waitingForAuthorization?'':agentTraceMarkup(m.trace,!!m.streaming,surface,!!m.stopping,!!m.text,m.id||m.localId||`${surface}:${index}`);
-  const answer=m.text?(typeof RunTeamsReplyContent!=='undefined'?RunTeamsReplyContent.markup(m.text,{key:[typeof workspaceAccountCacheToken==='function'?workspaceAccountCacheToken():'preview',chatId||conversationChatId(surface)||surface,m.id||m.localId||index].join(':'),streaming:!!m.streaming},conversationMarkdown):`<div class="cmessage-markdown">${conversationMarkdown(m.text)}</div>`):'';
+  const answer=m.text?(typeof RunTeamsReplyContent!=='undefined'?RunTeamsReplyContent.markup(m.text,{key:[typeof workspaceAccountCacheToken==='function'?workspaceAccountCacheToken():'preview',chatId||conversationChatId(surface)||surface,m.localId||m.id||index].join(':'),streaming:!!m.streaming},conversationMarkdown):`<div class="cmessage-markdown">${conversationMarkdown(m.text)}</div>`):'';
   const work=Number(m.workReference)||0,link=work?`<p class="cmessage-markdown"><a href="#" onclick="event.preventDefault();workItemOpenTask(${work})">${esc(m.workTitle||'查看工作')}</a></p>`:'';
   return `${conversationMessageFailure(m,index,surface,chatId)}${trace}${answer}${link}${appCard}${conversationQuestionCard(m,index,surface)}`;
 }
@@ -1024,7 +1040,7 @@ function conversationMessages(messages,options={}){
       const bubble=content?`<div class="cbubble ${extensions?"has-context":"text-only"}">${content}</div>`:"";
       return `${date}<div class="cmsg user ${esc(m.state||'')}" role="article" aria-label="你的消息" data-app-i18n-aria-label="conversationDetail.userMessage" ${m.localId?`data-local-message="${esc(m.localId)}"`:""}><div class="cmessage-stack">${files}${bubble}${showActions?conversationMessageActions(m,index,surface,{user:true}):""}</div></div>`;
     }
-    const waiting=!!m.streaming&&!m.text&&!agentTraceHasDetails(m.trace)&&!(m.trace?.requests||[]).some(item=>item.status==='pending'),identity=conversationMessageIdentity(surface,{waiting});
+    const waiting=!!m.streaming&&!m.text&&!agentTraceHasDetails(m.trace,m.streaming)&&!(m.trace?.requests||[]).some(item=>item.status==='pending'),identity=conversationMessageIdentity(surface,{waiting});
     if(m.ephemeral){const unconfirmed=typeof m.retryAccepted==='boolean';return `<div class="cmsg bot" ${unconfirmed?'data-reply-unknown="true"':''} role="article" aria-label="${unconfirmed?'回复结果待确认':'回复失败'}" data-app-i18n-aria-label="conversationDetail.${unconfirmed?'replyUnknown':'replyFailed'}">${identity}<div class="cmessage-stack"><div class="cbubble">${m.systemNotice&&m.text?`<div class="cmessage-markdown">${conversationMarkdown(m.text)}</div>`:''}${failure}${agentTraceMarkup(m.trace,false)}</div></div></div>`;}
     return `<div data-reply-chat="${Number(chatId||conversationChatId(surface))||''}" class="cmsg bot${m.streaming?' streaming':''}${waiting?' is-waiting':''}" role="article" aria-label="${m.systemNotice&&!m.text?'系统提示':'助手消息'}" data-app-i18n-aria-label="conversationDetail.${m.systemNotice&&!m.text?'systemNotice':'assistantMessage'}" ${m.localId?`data-live-agent="${esc(m.localId)}"`:''}>${identity}<div class="cmessage-stack"><div class="cbubble">${botConversationBody(m,index,surface,chatId)}</div>${showActions?conversationMessageActions(m,index,surface):''}</div></div>`;
   }).join("");
@@ -1053,6 +1069,52 @@ function conversationThinking(label="",startedAt=Date.now()){
 /* module-function:liveAgentMessageRenderKey */
 function liveAgentMessageRenderKey(message){const trace=message.trace||{};return JSON.stringify([message.text||"",message.systemNotice||null,!!message.streaming,!!message.stopped,!!message.stopping,trace.current||"",trace.runtimeStatus||null,trace.providerError||null,trace.rateLimits||[],!!trace.complete,!!trace.cancelled,trace.reasoning||"",trace.plan||"",trace.steps||[],trace.activity||[],trace.requests||[],trace.employeeAppAuthorization||null,message.questionDraft||null,message.applied||[]]);}
 
+/* module-function:conversationPatchMarkdown */
+function conversationPatchMarkdown(parent,fresh){
+  let current=parent.firstChild;
+  for(const next of [...fresh.childNodes]){
+    if(!current){parent.append(next);continue;}
+    const following=current.nextSibling;
+    if(!current.isEqualNode(next)){
+      if(current.nodeType!==next.nodeType||current.nodeName!==next.nodeName)current.replaceWith(next);
+      else if(current.nodeType!==Node.ELEMENT_NODE)current.nodeValue=next.nodeValue;
+      else{
+        for(const name of current.getAttributeNames())if(!next.hasAttribute(name))current.removeAttribute(name);
+        for(const {name,value} of next.attributes)if(current.getAttribute(name)!==value)current.setAttribute(name,value);
+        conversationPatchMarkdown(current,next);
+      }
+    }
+    current=following;
+  }
+  while(current){const following=current.nextSibling;current.remove();current=following;}
+}
+
+/* module-function:conversationPatchLiveAgentBody */
+function conversationPatchLiveAgentBody(row,html){
+  const template=document.createElement('template');template.innerHTML=html;
+  const markdownSelector='div.cmessage-markdown';
+  const previous=[...row.children];
+  const markdown=previous.filter(node=>node.matches(markdownSelector));
+  const views=new Map(previous.filter(node=>node.dataset.replyView).map(node=>[node.dataset.replyView,node]));
+  let index=0;
+  const desired=[...template.content.children].map(next=>{
+    if(next.matches(markdownSelector)){
+      const live=markdown[index++];
+      if(live){conversationPatchMarkdown(live,next);return live;}
+    }
+    // A stable view token owns the mounted widget and its interaction state.
+    return views.get(next.dataset.replyView)||next;
+  });
+  const keep=new Set(desired);
+  for(const child of [...row.childNodes])if(!keep.has(child))child.remove();
+  let current=row.firstChild;
+  for(const child of desired){
+    if(child===current)current=current.nextSibling;
+    else row.insertBefore(child,current);
+  }
+  window.RunTeamsReplyContent?.mountReady(row);
+}
+
 /* module-function:refreshLiveAgentMessage */
 function refreshLiveAgentMessage(message,surface,panel=null){
   if(typeof refreshRailChatActivity==='function')refreshRailChatActivity();
@@ -1063,9 +1125,9 @@ function refreshLiveAgentMessage(message,surface,panel=null){
     if(row&&row.__liveAgentRenderKey!==renderKey){
       const processState=conversationCaptureProcessState(row);
       const active=document.activeElement,card=row.querySelector('.agent-question-card'),sameFocus=card?.contains(active),controls=card?[...card.querySelectorAll('button,textarea')]:[],focusIndex=sameFocus?controls.indexOf(active):-1,selection=sameFocus&&['TEXTAREA','INPUT'].includes(active.tagName)?[active.selectionStart,active.selectionEnd]:null,oldQuestion=card?.dataset.questionId,oldPage=card?.dataset.questionPage;
-      row.innerHTML=botConversationBody(message,messageIndex,surface);
+      conversationPatchLiveAgentBody(row,botConversationBody(message,messageIndex,surface));
       conversationRestoreProcessState(row,processState);
-      const waiting=!!message.streaming&&!message.text&&!agentTraceHasDetails(message.trace)&&!(message.trace?.requests||[]).some(item=>item.status==='pending'),article=row.closest('.cmsg');article?.classList.toggle('is-waiting',waiting);article?.classList.toggle('streaming',!!message.streaming);
+      const waiting=!!message.streaming&&!message.text&&!agentTraceHasDetails(message.trace,message.streaming)&&!(message.trace?.requests||[]).some(item=>item.status==='pending'),article=row.closest('.cmsg');article?.classList.toggle('is-waiting',waiting);article?.classList.toggle('streaming',!!message.streaming);
       const nextCard=row.querySelector('.agent-question-card');
       if(nextCard&&sameFocus&&oldQuestion===nextCard.dataset.questionId&&oldPage===nextCard.dataset.questionPage){const control=nextCard.querySelectorAll('button,textarea')[focusIndex];control?.focus({preventScroll:true});if(selection&&['TEXTAREA','INPUT'].includes(control?.tagName))control.setSelectionRange(...selection);}
       else if(nextCard&&(sameFocus||!oldQuestion&&(!active||active===document.body||active.id==='conversation_box'||active.id==='cbox')))nextCard.querySelector('[role="radio"],[role="checkbox"],textarea,input')?.focus({preventScroll:true});
@@ -1138,10 +1200,13 @@ function chatFileCard(item,chatId,body,extraClass=""){
 function previewChatImageAttachment(button){
   const source=button.querySelector("img");
   if(!source)return;
+  button.focus({preventScroll:true});
   const title=source.alt||RunTeamsLocale.t('workRecordDetail.imagePreview',{},'图片预览');
+  const draftId=button.dataset.draftAttachmentPreview;
   const host=openChildDialog({className:'conversation-image-preview',title,
     attrs:`role="dialog" aria-modal="true" aria-label="${esc(title)}"`,
     closeLabelKey:'workRecordDetail.closePreview',manageFocus:true,
+    returnFocus:draftId?()=>document.querySelector(`[data-draft-attachment-preview="${CSS.escape(draftId)}"]`):undefined,
     body:'<div data-image-read-failure hidden>'+RunTeamsLoadFailure.markup({variant:'section',
       title:'无法读取文件',titleKey:'workRecordDetail.fileFailed'})+'</div>'});
   const image=document.createElement('img'),error=host.querySelector('[data-image-read-failure]');
@@ -1395,12 +1460,15 @@ function conversationCapabilitiesForSend(surface,value){return conversationCapab
 /* module-function:conversationDraftAttachment */
 function conversationDraftAttachment(surface,item){
   const url=chatAttachmentUrl(item,conversationChatId(surface)),local=item.kind==="local_asset",folderPath=item.kind==="folder_path",folder=item.local_kind==="folder"||folderPath;
-  const thumb=item.kind==="image"&&url?`<img src="${url}" alt="">`:ICON(item.kind==="folder"||folder?"folder":"doc");
   const copy=item.kind==="folder"?conversationAttachmentFolderCopy(item):null;
   const detail=local?`${folder?"文件夹":"文件"} · 仅在这台电脑使用`:folderPath?"":copy?.text||formatFileSize(item.size);
   const path=item.path||item.name||"",title=[path,detail].filter(Boolean).join(" ");
   const titleMarkers=local?` data-app-i18n-title="localReference.${folder?"folderTitle":"fileTitle"}" data-app-i18n-vars="${esc(JSON.stringify({path}))}"`:copy?` data-app-i18n-title="${copy.key}Title" data-app-i18n-vars="${esc(JSON.stringify({...copy.vars,path}))}"`:"";
-  return `<div class="cattachment draft" title="${esc(title)}"${titleMarkers}>${thumb}<span><b lang="${/[\u3400-\u9fff]/.test(item.name||"")?"zh":"en"}">${esc(item.name)}</b><small${local?` data-app-i18n="localReference.${folder?"folderDetail":"fileDetail"}"`:copy?` data-app-i18n="${copy.key}" data-app-i18n-vars="${esc(JSON.stringify(copy.vars))}"`:""}>${esc(detail)}</small></span><button title="移除" aria-label="移除 ${esc(item.name)}" data-app-i18n-title="localReference.remove" data-app-i18n-aria-label="localReference.removeNamed" data-app-i18n-vars="${esc(JSON.stringify({name:item.name||""}))}" onclick="removeConversationAttachment('${surface}','${item.localId}');conversationSyncSendState('${surface}')">${ICON("x")}</button></div>`;
+  const label=`<span><b lang="${/[\u3400-\u9fff]/.test(item.name||"")?"zh":"en"}">${esc(item.name)}</b><small${local?` data-app-i18n="localReference.${folder?"folderDetail":"fileDetail"}"`:copy?` data-app-i18n="${copy.key}" data-app-i18n-vars="${esc(JSON.stringify(copy.vars))}"`:""}>${esc(detail)}</small></span>`;
+  const content=item.kind==="image"&&url
+    ?`<button type="button" class="cattachment-preview" data-draft-attachment-preview="${esc(item.localId)}" aria-haspopup="dialog" onclick="previewChatImageAttachment(this)"><img src="${esc(url)}" alt="${esc(item.name)}" aria-hidden="true">${label}</button>`
+    :ICON(item.kind==="folder"||folder?"folder":"doc")+label;
+  return `<div class="cattachment draft" title="${esc(title)}"${titleMarkers}>${content}<button type="button" class="cattachment-remove" title="移除" aria-label="移除 ${esc(item.name)}" data-app-i18n-title="localReference.remove" data-app-i18n-aria-label="localReference.removeNamed" data-app-i18n-vars="${esc(JSON.stringify({name:item.name||""}))}" onclick="removeConversationAttachment('${surface}','${item.localId}');conversationSyncSendState('${surface}')">${ICON("x")}</button></div>`;
 }
 
 /* module-function:conversationDraftItemsHtml */
@@ -1558,12 +1626,23 @@ function addConversationFolderDraftAttachments(surface,paths){
 /* module-function:conversationPaste */
 async function conversationPaste(event,surface){
   const box=event.currentTarget,clipboard=event.clipboardData;
-  const files=Array.from(clipboard?.files||[]),text=clipboard?.getData("text/plain")||"";
+  let files=Array.from(clipboard?.files||[]);
+  const items=Array.from(clipboard?.items||[]),text=clipboard?.getData("text/plain")||"";
   const types=Array.from(clipboard?.types||[]);
-  const hasDirectory=Array.from(clipboard?.items||[]).some(item=>item.kind==="file"&&item.webkitGetAsEntry?.()?.isDirectory);
-  const hasLocalFiles=hasDirectory||files.length>0||types.includes("Files")||types.includes("public.file-url");
+  const hasDirectory=items.some(item=>item.kind==="file"&&item.webkitGetAsEntry?.()?.isDirectory);
+  const hasFileUrl=types.includes("public.file-url");
+  if(!files.length&&!hasDirectory&&!hasFileUrl){
+    files=items.filter(item=>item.kind==="file"&&item.type.startsWith("image/")).map(item=>item.getAsFile()).filter(Boolean);
+  }
+  const hasLocalFiles=hasDirectory||files.length>0||types.includes("Files")||hasFileUrl;
   const local=conversationSupportsLocalReferences(surface),panel=S.conversationPanel;
   if(local&&(panel?.busy||(!event.isTrusted&&hasLocalFiles))){event.preventDefault();return;}
+  // Clipboard image data already has the bytes needed for an attachment.
+  if(!hasDirectory&&!hasFileUrl&&files.length&&files.every(file=>file.type.startsWith("image/"))){
+    event.preventDefault();
+    addConversationFiles(surface,files);
+    return;
+  }
   const native=event.isTrusted&&(local||!hasLocalFiles)&&window.webkit?.messageHandlers?.runteamsLocalReferencePaste;
   if(!native&&!(event.isTrusted&&hasLocalFiles)){
     if(hasDirectory){
@@ -2048,7 +2127,7 @@ function conversationPanelEmptyPresentation(){return {icon:'user-guide',title:'�
 
 /* module-function:conversationPanelEmpty */
 function conversationPanelEmpty(panel=S.conversationPanel,composer=''){
-  if(panel?.context?.source_pipeline_workspace)return conversationNewEmpty({title:'讨论这个智能体团队',titleKey:'pipelineBoard.chatWelcome',notice:'在这里讨论目标、流程和进展。要新建任务，请打开看板上的岗位。',noticeKey:'pipelineBoard.chatHint',composer});
+  if(panel?.context?.source_pipeline_workspace)return conversationNewEmpty({title:'与团队对话',titleKey:'pipelineBoard.chatWelcome',notice:'告诉团队你想完成什么，也可以询问任务进展。',noticeKey:'pipelineBoard.chatHint',composer});
   const guidance=conversationEmployeeGuidance(panel),type=conversationContextType(panel),employeeCreation=conversationEmployeeCreation(panel);
   if(!employeeCreation&&(guidance||RunTeamsAssetOverview.employeeEligible(panel)||(type==='worker'&&['chat','work'].includes(conversationIntent(panel)))))return conversationEmployeeEmpty(panel,guidance,composer);
   if(type==='general'||employeeCreation){
@@ -2072,7 +2151,7 @@ function conversationPanelEmpty(panel=S.conversationPanel,composer=''){
 /* module-function:conversationPanelPlaceholder */
 function conversationPanelPlaceholderCopy(panel){
   if(!panel)return null;
-  if(panel.context?.source_pipeline_workspace)return {key:'pipelineBoard.chatPrompt',text:'聊聊这个智能体团队的工作…'};
+  if(panel.context?.source_pipeline_workspace)return {key:'pipelineBoard.chatPrompt',text:'交办任务，或询问团队进展…'};
   if(typeof conversationEmployeeAssetMissing==='function'&&conversationEmployeeAssetMissing(panel))return {key:'employeeChat.unavailable',text:'员工暂不可用。你仍可以查看已保存的工作。'};
   if(panel.kind==='employee_design'&&panel.context?.creator_local_source_id&&panel.identity?.name)return {key:'employeeChat.design',text:'交办工作，或调整员工…'};
   if(conversationContextType(panel)!=='worker'||!['chat','work'].includes(conversationIntent(panel)))return null;
@@ -2212,7 +2291,8 @@ async function conversationPanelEffortChanged(value){
 /* module-function:conversationWorkspaceMain */
 function conversationWorkspaceMain(options={}){
   const view=railConversation(options);
-  return `<main class="conversation-workspace-main" aria-label="对话工作区" data-app-i18n-aria-label="newConversation.workspace"><div class="conversation-main-frame">${view.replace('class="rail-assistant','class="rail-assistant conversation-main')}</div></main>`;
+  const route=parseAppRoute(),newChat=route.kind==='chat-new'&&route.purpose!=='create-employee';
+  return `<main class="conversation-workspace-main${newChat?' is-new-chat':''}" aria-label="对话工作区" data-app-i18n-aria-label="newConversation.workspace"><div class="conversation-main-frame">${view.replace('class="rail-assistant','class="rail-assistant conversation-main')}</div></main>`;
 }
 
 /* module-function:conversationScrollNearBottom */
@@ -2356,6 +2436,7 @@ function conversationQueueEnqueue(surface){
   if(!q||(!value.trim()&&!folders.length)||owner.steerSending||(surface==='panel'?owner.stopping:S.chatStopping))return;
   if(conversationQueueHasAttachments(surface,value))return toast('排队消息仅支持文字。请先移除附件和技能。','err','conversationQueue.textOnly');
   q.items.push({id:`queue-${Date.now()}-${Math.random().toString(36).slice(2)}`,text:value,folders});
+  if(surface==='panel'&&S.surface==='source-pipeline')RunTeamsSourcePipelines.revealOnSend(owner);
   if(folders.length)setConversationAttachments(surface,[]);
   setConversationDraftValue(surface,'');setConversationInputValue(box,'',[]);
   if(surface==='panel')captureConversationPanelDraft({fromState:true});
@@ -2472,6 +2553,7 @@ async function conversationSteer(surface,recovering=false){
     text,folderIds:folders.map(item=>item.localId),key:`steer-${Date.now()}-${Math.random().toString(36).slice(2)}`
   };
   owner.steerRequest=request;owner.steerSending=true;conversationSyncSendState(surface);
+  if(surface==='panel'&&S.surface==='source-pipeline')RunTeamsSourcePipelines.revealOnSend(owner);
   try{
     let result;
     do{

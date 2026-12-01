@@ -409,10 +409,10 @@
   }
   openMenu(event.currentTarget,items,{variant:'workerAction',dismissOnScroll:'#rgRail .bot-list-scroll',...(event.type==='contextmenu'?{at:{x:event.clientX,y:event.clientY}}:{})});
  }
- function sessionTitle(row,panel=S.conversationPanel){
+ function sessionTitle(row,panel=S.conversationPanel,ownerName=forPanel(panel)?.record?.name){
   const clean=value=>String(value||'').replace(/\[\[capability:[A-Za-z0-9_-]+\]\]/g,'').replace(/\s+/g,' ').trim();
-  const title=clean(row.title),employeeNames=[forPanel(panel)?.record?.name,row.employee_binding?.name,row.context?.worker_name].map(clean).filter(Boolean);
-  if(title&&(row.title_source==='manual'||!employeeNames.includes(title)&&!['新对话','未命名会话','正在准备'].includes(title)))return title;
+  const title=clean(row.title),ownerNames=[ownerName,row.employee_binding?.name,row.context?.worker_name].map(clean).filter(Boolean);
+  if(title&&(row.title_source==='manual'||!ownerNames.includes(title)&&!['新对话','未命名会话','正在准备'].includes(title)))return title;
   const cached=String(row.id)===String(panel?.id)?panel:S.conversationPanelsByChat?.[String(row.id)];
   const first=row.first_user_message_text??(String(cached?.id)===String(row.id)?cached.messages?.find(message=>message.role==='user')?.text:null);
   return clean(first);
@@ -421,14 +421,17 @@
   const panel=S.conversationPanel;if(!employeePanel(panel))return;
   const expected=token(),stillCurrent=()=>token()===expected&&S.conversationPanel===panel;
   const entry=forPanel(panel);
-  const rows=sessions(panel).slice(0,20),items=[{head:true,label:'历史对话',labelKey:'employeeChat.history',...(entry?{action:{label:'新对话',labelKey:'shell.newChat',icon:'message-circle-plus',fn:()=>{if(stillCurrent())void newSession(entry.key).catch(()=>{if(stillCurrent())toast('无法打开新对话。请重试。','err','employeeChat.newConversationFailed');});}}}:{})}];
-  for(const row of rows){
-   const selected=String(row.id)===String(panel.id),title=sessionTitle(row,panel);
-   items.push({label:title||'未命名对话',labelKey:title?undefined:'globalSearch.untitledChat',selected,fn:()=>{if(stillCurrent()&&(!selected||parseAppRoute().kind==='employee-work')&&sessions(panel).some(item=>String(item.id)===String(row.id)))void openRailConversationSession(row.id,{device:true,employeeKey:entry?.key});}});
-  }
-  if(!rows.length)items.push({empty:true,label:'还没有其他对话',labelKey:'employeeChat.noHistory'});
-  const keyboardReturn=()=>stillCurrent()?document.querySelector('.conversation-session-switcher'):null;
-  openMenu(event.currentTarget,items,{variant:'conversationSessions',align:'left',boundary:'workspace',keyboardReturn});
+  openConversationSessionMenu(event.currentTarget,{
+   rows:sessions(panel),selectedId:panel.id,isCurrent:stillCurrent,
+   titleFor:row=>sessionTitle(row,panel),
+   select:(row,selected)=>{
+    if((!selected||parseAppRoute().kind==='employee-work')&&sessions(panel).some(item=>String(item.id)===String(row.id)))
+     void openRailConversationSession(row.id,{device:true,employeeKey:entry?.key});
+   },
+   create:entry?()=>void newSession(entry.key).catch(()=>{
+    if(stillCurrent())toast('无法打开新对话。请重试。','err','employeeChat.newConversationFailed');
+   }):undefined
+  });
  }
  const newSession=key=>activate(key,{newSession:true});
  const pageRoute=entry=>entry?.page_id?'/employees/'+entry.page_id:null;

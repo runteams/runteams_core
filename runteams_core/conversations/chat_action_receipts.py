@@ -41,6 +41,9 @@ def execute_actions(chat_id,actions,*,cancel_event=None):
             if result['actions_digest']!=action_digest:raise ValueError('本轮已执行其他内容，请核对原工作。')
             return result
         if not employee_context().allows_actions(work,session,actions):raise ValueError('请在绑定员工的个人工作对话中交办。')
+        proposals=[action for action in actions if action['op']=='create_pipeline_work']
+        if len(proposals)>1 and any('cards' in action for action in proposals):
+            raise ValueError('同一次接单须在一个提案中提交全部任务卡。')
         owner.enter_context(document_owner(session))
         authorization=work.repository.event('chat:'+str(chat_id),'task.dispatch_authorized',
             {'chat_id':chat_id,'message_id':source['id'],'device_chat_identity':device_data.epoch(chat_id)},
@@ -58,6 +61,7 @@ def execute_actions(chat_id,actions,*,cancel_event=None):
                 raise ValueError('文档没有保存，请核对原操作。')
             applied.append(summary)
             if (effect or {}).get('run_card'):cards.append(effect['run_card'])
+            cards.extend((effect or {}).get('run_cards', []))
         result={'ok':True,'applied':applied,'run_cards':cards,'focus_pid':None,'device_only':True,
             'actions_digest':action_digest}
         work.repository.event(stream,'chat.actions_applied',result,source='agent_tool',connection=connection)

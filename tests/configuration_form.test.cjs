@@ -52,19 +52,22 @@ assert.equal(f.footer({state:{saving:true,pending:{operation_id:'saving'}}}),'',
 const pipeline=fs.readFileSync('web/ui/source-pipeline-panels.js','utf8');
 const selection={id:'work',workflow:{id:1,snapshot_json:{pipeline_visit:1}},taskConfiguration:{editable:true,fields:[{...fields[0],group:group.label}],values:{}}};
 const session={taskConfigurationStates:{1:{}},data:{pipeline:{}}};
-Object.assign(c,{current:()=>session,RunTeamsWorkState:{getItem:()=>null},workLabel:(_key,text)=>text,workText:(_key,text)=>text,
- RunTeamsWorkRecords:{taskSection:(_selection,_key,_label,body)=>body}});
+Object.assign(c,{current:()=>session,RunTeamsWorkState:{getItem:()=>null},workLabel:(_key,text)=>text,workText:(_key,text)=>text});
+const records=fs.readFileSync('web/ui/work-records.js','utf8');
+vm.runInContext(records.slice(records.indexOf(' function taskSection('),records.indexOf(' function toggleTaskSection('))+';RunTeamsWorkRecords={taskSection};',c);
 // The task adapter reads the same frozen feedback/visit state as the full panel.
 vm.runInContext(pipeline.slice(pipeline.indexOf('const flowKey='),pipeline.indexOf('async function flow(')),c);
 vm.runInContext(pipeline.slice(pipeline.indexOf('const taskConfigurationKey='),pipeline.indexOf('function workContent(')),c);
 const position={kind:'employee',key:'store-review'};
-const task=c.taskConfigurationMarkup(selection,position);
+const task=c.taskConfigurationMarkup(selection,position,true);
 assert.doesNotMatch(task,/configuration-save|type="submit"/);
 const groupBody=html=>html.slice(html.indexOf('<section'),html.indexOf('</section>')+10)
  .replace(/employee_config_|source_task_configuration_/g,'field_')
- .replace(/employee_configuration_form-group-service|source_task_configuration-group-Custom%20service%20group/g,'group')
- .replace(/RunTeamsEmployeeConfiguration.toggleSection|RunTeamsSourcePipelinePanels.toggleTaskConfigurationSection/g,'toggle');
-for(const surface of surfaces)assert.equal(groupBody(surface.content),groupBody(task),'All four adapters must render the same field group');
+ .replace(/employee_configuration_form-group-service|source-work-1-configuration-group-Custom%20service%20group|configuration-group-Custom%20service%20group/g,'group')
+ .replace(/RunTeamsEmployeeConfiguration.toggleSection|RunTeamsWorkRecords.toggleTaskSection/g,'toggle')
+ .replace(/ data-source-work-section="group" data-work-id="1"/,'')
+ .replace(/drawer-settings-section source-work-group/,'drawer-settings-section group');
+for(const surface of surfaces)assert.equal(groupBody(surface.content),groupBody(task),'Named groups should use the same section and field controls');
 const configuration=selection.taskConfiguration;
 configuration.fields[0].visible_to=[position.key];
 configuration.fields.push(

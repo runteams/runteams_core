@@ -4,6 +4,47 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 
 const script=fs.readFileSync('web/ui/employee-automation.js','utf8');
+function automationContentFixture(){
+ const start=script.indexOf('function automationContent(s)'),end=script.indexOf('function commandFailure(',start);
+ const selection={};
+ const context={
+  row:item=>item.name,pending:()=>null,
+  S:{sel:selection},RunTeamsAssetOverview:{previewLimit:2},
+  window:{addEventListener(){}},ResizeObserver:class{},esc:String,
+  RunTeamsEmptyStates:{markup:(_kind,{titleKey})=>titleKey},
+  RunTeamsLoadFailure:{markup:({titleKey})=>titleKey},
+ };
+ vm.createContext(context);
+ vm.runInContext(fs.readFileSync('web/ui/employee-drawer-header.js','utf8'),context);
+ context.RunTeamsEmployeeDrawerHeader=context.window.RunTeamsEmployeeDrawerHeader;
+ return {selection,render:vm.runInContext('('+script.slice(start,end).trim()+')',context)};
+}
+test('the team pause notice appears only if it affects an enabled schedule',()=>{
+ const {render}=automationContentFixture();
+ const paused={pipeline:true,hasRead:true,pipelineStatus:'paused',items:[]};
+ assert.equal(render(paused),'automationList.empty');
+ assert.doesNotMatch(render({...paused,templates:[{}]}),/pipelinePaused/);
+ const enabled={name:'Daily review',enabled:true};
+ assert.doesNotMatch(render({...paused,items:[{...enabled,enabled:false}]}),/pipelinePaused/);
+ assert.match(render({...paused,items:[enabled]}),/pipelinePaused/);
+ assert.doesNotMatch(render({...paused,items:[enabled],pipelineStatus:'running'}),/pipelinePaused/);
+ assert.doesNotMatch(render({...paused,items:[enabled],error:'Read failed'}),/pipelinePaused/);
+});
+
+test('employee and team settings show the automation expansion action after the first two rows',()=>{
+ const {selection,render}=automationContentFixture();
+ const items=[1,2,3].map(id=>({name:'Schedule '+id}));
+ for(const pipeline of [false,true]){
+  const state={pipeline,pipelineStatus:'running',items};
+  selection.automationExpanded=false;
+  assert.doesNotMatch(render({...state,items:items.slice(0,2)}),/查看全部/);
+  assert.match(render(state),/Schedule 1Schedule 2<\/div><button[^>]*settings-section-footer-action[^>]*aria-controls="overview-automation-list"[^>]*>查看全部/);
+  assert.doesNotMatch(render(state),/Schedule 3/);
+  selection.automationExpanded=true;
+  assert.match(render(state),/Schedule 3<\/div><button[^>]*>收起/);
+ }
+});
+
 test('submitting a calendar draft keeps the timezone displayed in its editor',()=>{
  const start=script.indexOf('function scheduleValue()'),end=script.indexOf('function editOptions(',start);
  const read=vm.runInNewContext('('+script.slice(start,end).trim()+')',{

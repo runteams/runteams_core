@@ -40,7 +40,7 @@ test('a pending native attachment shows sending while the folder keeps its file 
 test('attachment preview uses the original image URL and the shared focus-managed dialog', () => {
   const imageEvents = {}, dialogEvents = {}, error = {hidden: true};
   const image = {addEventListener: (name, listener) => { imageEvents[name] = listener; }};
-  let options, inserted, closed = false;
+  let options, inserted, focused, closed = false;
   const dialog = {
     querySelector: selector => selector === '[data-image-read-failure]' ? error : {prepend(node) { inserted = node; }},
     addEventListener: (name, listener) => { dialogEvents[name] = listener; },
@@ -53,7 +53,12 @@ test('attachment preview uses the original image URL and the shared focus-manage
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../web/ui/load-failure.js'), 'utf8'), host);
   vm.runInContext(handlers, host);
-  host.previewChatImageAttachment({querySelector: () => ({alt: issue.name, currentSrc: url})});
+  host.previewChatImageAttachment({
+    dataset: {},
+    querySelector: () => ({alt: issue.name, currentSrc: url}),
+    focus: value => { focused = value.preventScroll; },
+  });
+  assert.equal(focused, true);
   assert.equal(options.manageFocus, true);
   assert.match(options.body, /data-load-failure="section"/);
   assert.equal(options.title, issue.name);
@@ -64,4 +69,15 @@ test('attachment preview uses the original image URL and the shared focus-manage
   assert.equal(image.hidden, true);
   dialogEvents.keydown({key: 'Escape', preventDefault() {}, stopPropagation() {}});
   assert.equal(closed, true);
+});
+
+test('a draft image and its remove action are separate buttons', () => {
+  const host = vm.createContext({esc, formatFileSize: () => '74 B', ICON: () => '', conversationChatId: () => null});
+  vm.runInContext(handlers, host);
+  const draft = source.match(/^function conversationDraftAttachment\([^]*?^}/m)[0];
+  vm.runInContext(draft, host);
+  const image = host.conversationDraftAttachment('panel', {...issue, id: null, localId: 'clipboard', preview: 'blob:local-preview'});
+  assert.match(image, /<button[^>]+class="cattachment-preview"[^>]+aria-haspopup="dialog"[^>]+previewChatImageAttachment\(this\)[^>]*><img src="blob:local-preview" alt="图 &quot;&amp;&quot;\.png"/);
+  assert.match(image, /<\/button><button[^>]+class="cattachment-remove"[^>]+removeConversationAttachment\('panel','clipboard'\)/);
+  assert.doesNotMatch(host.conversationDraftAttachment('panel', {kind:'file', name:'notes.txt'}), /cattachment-preview/);
 });

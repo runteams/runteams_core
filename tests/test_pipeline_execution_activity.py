@@ -1,7 +1,9 @@
+import json
 import unittest
 from threading import Thread
 from types import SimpleNamespace
 
+from runteams_core.agents.adapters.adapter_codex import CodexAdapter
 from runteams_core.pipelines import pipeline_execution_activity as activity
 
 
@@ -51,6 +53,42 @@ class PipelineExecutionActivityTests(unittest.TestCase):
             self.assertFalse(reader.is_alive())
             self.assertEqual(received[0]['activity']['notes'], ['Checked the requirements.'])
         self.assertEqual(list(events), [])
+
+    def test_codex_browser_control_never_reaches_live_work_activity(self):
+        marker = '::browser-complete{title="已核对 \\"预览\\" 导航入口"}'
+        ordinary = '已核对预览中的设置入口。'
+        quoted = '`' + marker + '`'
+        emitted = []
+
+        def agent_item(event, key, **fields):
+            return json.dumps({'type': event, 'item': {'id': key, 'type': 'agent_message', **fields}})
+
+        def delta(key, text):
+            return json.dumps({'type': 'item.agent_message.delta', 'item_id': key, 'delta': text})
+
+        with activity.capture(self.core, 1, self.frozen):
+            turn = activity.current_turn(3)
+
+            def record(event):
+                emitted.append(event)
+                turn.record(event)
+
+            events = [agent_item('item.started', 'control', phase='commentary')]
+            events.extend(delta('control', char) for char in marker)
+            events.extend([
+                agent_item('item.completed', 'control', text=marker),
+                agent_item('item.completed', 'whole', phase='commentary', text=marker),
+                agent_item('item.started', 'note', phase='commentary'),
+                delta('note', ordinary[:4]),
+                agent_item('item.completed', 'note', text=ordinary),
+                agent_item('item.completed', 'quoted', phase='commentary', text=quoted),
+                agent_item('item.completed', 'final', phase='final_answer', text=marker),
+            ])
+            final, _, _ = CodexAdapter().consume(events, SimpleNamespace(on_event=record))
+            self.assertEqual([event['id'] for event in emitted if event['kind'] == 'work_delta'],
+                             ['note', 'note', 'quoted'])
+            self.assertEqual(turn.snapshot()['notes'], [ordinary, quoted])
+            self.assertEqual(final, marker)
 
     def test_answers_and_approvals_clear_without_exposing_answer_or_parameters(self):
         pending = True

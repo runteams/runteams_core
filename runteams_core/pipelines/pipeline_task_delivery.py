@@ -155,17 +155,37 @@ def _blocks(core, document, root, section, key, attachments, sources):
     return parts
 
 
-def compose_current(core, connection, identifier, frozen, document):
-    """Display accepted results together. Pins, attachment ownership and retries stay per run."""
+def _accepted_outputs(connection, identifier, frozen):
     lineage = frozen.get('pipeline_lineage')
     rows = connection.execute(
         "SELECT id,output_json FROM employee_runs WHERE workflow_run_id=? AND state='completed' ORDER BY id",
         (identifier,)).fetchall()
     outputs = {row['id']: json.loads(row['output_json']) for row in rows}
-    accepted = [(run, ref) for run in (lineage if lineage is not None else outputs)
-                for ref in outputs.get(run, {}).get('report_references', [])]
+    return {run: outputs[run] for run in (lineage if lineage is not None else outputs) if run in outputs}
+
+
+def _report_refs(outputs):
+    return [(run, ref) for run, output in outputs.items() for ref in output.get('report_references', [])]
+
+
+def _review_output(connection, identifier, review_run):
+    if not review_run:
+        return {}
+    row = connection.execute(
+        "SELECT output_json FROM employee_runs WHERE workflow_run_id=? AND id=? "
+        "AND state IN ('completed','needs_human','blocked')", (identifier, review_run)).fetchone()
+    return {review_run: json.loads(row['output_json'])} if row else {}
+
+
+def compose_current(core, connection, identifier, frozen, document, *, review_run=None, review_label=''):
+    """Show the reports needed for the current decision and the accepted stage results."""
+    outputs = _accepted_outputs(connection, identifier, frozen)
+    accepted = _report_refs(outputs)
+    pending = _report_refs(_review_output(connection, identifier, review_run))
+    if pending:
+        accepted = [(run, ref) for run, ref in accepted if run != review_run]
     attachments = {}
-    for index, (run, ref) in enumerate(reversed(accepted)):
+    for index, (run, ref) in enumerate(reversed(accepted + pending)):
         artifact = connection.execute('SELECT trashed_at FROM artifacts WHERE id=?', (ref['artifact_id'],)).fetchone()
         if not artifact or artifact['trashed_at']:
             continue
@@ -184,10 +204,14 @@ def compose_current(core, connection, identifier, frozen, document):
                 bind(block.get('children', []))
         bind(source['blocks'])
         name = ref.get('name') or str(ref['id'])
-        title = {'id': prefix + 'title-section', 'type': 'heading' if index == 0 else 'toggleListItem',
-                 'props': {'level': 2} if index == 0 else {},
+        under_review = run == review_run
+        if under_review:
+            name = f'{review_label} · {name}'
+        expanded = index == 0 or under_review
+        title = {'id': prefix + 'title-section', 'type': 'heading' if expanded else 'toggleListItem',
+                 'props': {'level': 2} if expanded else {},
                  'content': [{'type': 'text', 'text': name, 'styles': {}}], 'children': []}
-        if index == 0:
+        if expanded:
             parts = [title, *source['blocks']]
         else:
             title['children'] = source['blocks']
@@ -205,9 +229,8 @@ def compose_current(core, connection, identifier, frozen, document):
             file = rich_document_assets.read(core, ref['id'], asset_id)
             attachments[asset_id] = {key: file[key] for key in ('name', 'type', 'data')}
         document = candidate
-    if not accepted:
-        last = next((outputs[run] for run in reversed(list(lineage if lineage is not None else outputs))
-                     if run in outputs and outputs[run].get('summary')), None)
+    if not accepted and not pending:
+        last = next((output for output in reversed(outputs.values()) if output.get('summary')), None)
         if last:
             document['blocks'].append({'id': 'task-result', 'type': 'markdown',
                                        'props': {'text': last['summary']}, 'children': []})
@@ -229,11 +252,88 @@ def policy_for(frozen):
     return policy
 
 
+def _published_pins(value):
+    if isinstance(value, dict):
+        if {'report_id', 'artifact_id', 'revision', 'sha256'} <= value.keys():
+            yield tuple(value[key] for key in ('report_id', 'artifact_id', 'revision', 'sha256'))
+        else:
+            for child in value.values():
+                yield from _published_pins(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _published_pins(child)
+
+
+def _file_rows(core, connection, identifier, reports, *, images_only=False):
+    def blocks(document):
+        for block in document:
+            yield block
+            yield from blocks(block.get('children', []))
+
+    for run, ref in reports:
+        try:
+            document = _verified_document(core, connection, identifier, run, ref)
+        except (OSError, ContractError):
+            continue
+        for block in blocks(document['blocks']):
+            props = block.get('props', {})
+            asset = props.get('assetId')
+            if not asset or block['type'] not in ({'image'} if images_only else {'file', 'image', 'video'}):
+                continue
+            name, mime = props.get('name'), props.get('mime')
+            if not name or not mime:
+                try:
+                    file = rich_document_assets.read(core, ref['id'], asset)
+                except (OSError, ContractError):
+                    continue
+                name, mime = file['name'], file['type']
+            yield {'id': f"attachment:{ref['id']}:{asset}", 'document_id': ref['id'],
+                   'asset_id': asset, 'name': name, 'mime': mime}
+
+
+def files_for_task(core, connection, identifier, frozen, state, cursor):
+    """Expose published report attachments and files requested for the current review."""
+    waiting = frozen.get('pipeline_waiting') or {}
+    if (state in ('needs_human', 'blocked') and waiting.get('kind') == 'result'
+            and waiting.get('position_key') == cursor):
+        output = _review_output(connection, identifier, waiting.get('source_run_id'))
+        return list({file['id']: file for file in
+                     _file_rows(core, connection, identifier, _report_refs(output))}.values())
+    if state != 'completed':
+        return []
+    outputs = _accepted_outputs(connection, identifier, frozen)
+    if not outputs:
+        return []
+    policy = policy_for(frozen) if frozen.get('pipeline_work') else None
+    if policy:
+        try:
+            return list({file['id']: file for _, section, run, ref in
+                         _delivery_sections(frozen, policy, list(outputs.items()))
+                         for file in _file_rows(core, connection, identifier, [(run, ref)],
+                                                images_only=section.get('images_only', False))}.values())
+        except MissingDeliverySection:
+            # Older tasks can predate the current delivery layout.
+            if frozen['pipeline_work']['asset']['pipeline'].get('delivery'):
+                return []
+        except ContractError:
+            return []
+    reports = list(reversed(_report_refs(outputs)))
+    last_run, last_output = next(reversed(outputs.items()))
+    pins = list(_published_pins(last_output.get('output', {})))
+    reviewed = [(run, ref) for run, ref in reports if run != last_run and
+                tuple(ref.get(key) for key in ('id', 'artifact_id', 'revision', 'sha256')) in pins]
+    for report in reviewed + [entry for entry in reports if entry not in reviewed]:
+        files = list({file['id']: file for file in _file_rows(core, connection, identifier, [report])}.values())
+        if files:
+            return files
+    return []
+
+
 class MissingDeliverySection(ContractError):
     """A historical task did not collect a required output of a later layout."""
 
 
-def compose(core, connection, identifier, frozen, policy):
+def _delivery_sections(frozen, policy, runs):
     original = frozen['pipeline_work']['asset']['pipeline']
     field = next((field for field in original.get('parameters', []) if field['key'] == policy['parameter']), {})
     inputs = frozen['pipeline_input'].get('parameters', {})
@@ -241,15 +341,6 @@ def compose(core, connection, identifier, frozen, policy):
     keys = policy['goals'].get(goal, [])
     if not keys:
         raise MissingDeliverySection('这项期望交付没有配置交付物。')
-    runs = []
-    for run_id in frozen.get('pipeline_lineage', []):
-        run = connection.execute(
-            "SELECT output_json FROM employee_runs WHERE id=? AND workflow_run_id=? AND state='completed'",
-            (run_id, identifier)).fetchone()
-        if run is None:
-            raise ContractError('交付文件关联的执行记录无法核对。')
-        runs.append((run_id, json.loads(run['output_json'])))
-    blocks, attachments, sources = [], {}, {}
     for key in keys:
         section = policy['sections'][key]
         source = _report(section, runs)
@@ -260,6 +351,15 @@ def compose(core, connection, identifier, frozen, policy):
         if source is None:
             raise ContractError('无法核对交付版本：' + section['title'])
         run_id, reference = source
+        yield key, section, run_id, reference
+
+
+def compose(core, connection, identifier, frozen, policy):
+    runs = _accepted_outputs(connection, identifier, frozen)
+    if list(runs) != frozen.get('pipeline_lineage', []):
+        raise ContractError('交付文件关联的执行记录无法核对。')
+    blocks, attachments, sources = [], {}, {}
+    for key, section, run_id, reference in _delivery_sections(frozen, policy, list(runs.items())):
         document = _verified_document(core, connection, identifier, run_id, reference)
         parts = _blocks(core, document, reference['id'], section, key, attachments, sources)
         if not parts:

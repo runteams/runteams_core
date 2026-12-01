@@ -438,6 +438,21 @@
         "delivery": {
           "$ref": "#/$defs/task_delivery"
         },
+        "quick_questions": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 3,
+          "items": {
+            "$ref": "urn:runteams:product-model:v2#/$defs/work_example",
+            "required": ["translations"]
+          }
+        },
+        "intake_guidance": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000,
+          "pattern": "\\S"
+        },
         "team_standard": {
           "type": "string",
           "minLength": 1,

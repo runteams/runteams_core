@@ -698,8 +698,33 @@ def _recheck_submission(core, connection, frozen, result):
                 raise
 
 
+def _prior_position_results(connection, frozen):
+    position = frozen['pipeline_work']['position_key']
+    for entry in frozen.get('pipeline_history', []):
+        visit = entry['snapshot']
+        if (visit['pipeline_work']['position_key'] != position or not visit.get('pipeline_applied_result')
+                or not visit.get('employee_run_id')):
+            continue
+        result = (visit.get('pipeline_submission') or {}).get('result') or {}
+        if result.get('status') != 'completed':
+            continue
+        row = connection.execute('SELECT input_json FROM employee_runs WHERE id=?', (visit['employee_run_id'],)).fetchone()
+        if row:
+            parameters = json.loads(row[0]).get('payload', {}).get('parameters', {})
+            yield parameters, result['output']
+
+
 def _check_downstream(core, connection, frozen, result):
     definition = frozen['pipeline_work']['asset']['pipeline']; key = frozen['pipeline_work']['position_key']
+    if result['status'] == 'completed':
+        skill_key = next((p.get('skill_key') for p in definition['positions'] if p['key'] == key), None)
+        if skill_key is not None:
+            unit = declared(frozen['package'], skill_key)
+            checks = (unit or {}).get('output_schema', {}).get('x-runteams-handoff-checks')
+            if checks is not None:
+                from runteams_core.pipelines.pipeline_result_checks import check
+                check(checks, parameters(core, connection, frozen, key, frozen['package']), result['output'],
+                      previous=_prior_position_results(connection, frozen))
     edge = None if result['output'].get('quality_feedback') else core._matching_edge(definition, key, result)
     if (edge and definition.get('routing_policy') in STATUS_ROUTING_POLICIES and not result.get('approval_request')
             and any(p['key'] == edge['to'] and p['kind'] == 'approval' for p in definition['positions'])):
@@ -781,21 +806,46 @@ def _submission(core, connection, row, frozen, operation_id, result):
     return receipt
 
 
+def _retained_return_handoff(frozen, identifier):
+    """Find a run retained to pass values back after a rollback."""
+    previous = set()
+    for entry in frozen.get('pipeline_history', []):
+        visit = entry['snapshot']
+        current = set(visit.get('pipeline_lineage', []))
+        if visit.get('employee_run_id') == identifier:
+            # Older visits were archived after routing, so a rollback is
+            # recorded as a loss of lineage while the sender stayed in it.
+            return identifier in current and visit.get('pipeline_return_handoff', bool(previous - current))
+        previous = current
+    return False
+
+
 def _lineage(connection, frozen, target, run_id=None, result=None):
     lineage = list(frozen.get('pipeline_lineage', []))
-    if run_id and result and result['status'] == 'completed' and run_id not in lineage:
-        lineage.append(run_id)
+    completed = run_id and result and result['status'] == 'completed'
+    if completed:
+        if run_id not in lineage:
+            lineage.append(run_id)
+        if run_id == frozen.get('employee_run_id'):
+            frozen.setdefault('pipeline_return_handoff', False)
     for index, identifier in enumerate(lineage):
         row = connection.execute('SELECT position_key FROM employee_runs WHERE id=?', (identifier,)).fetchone()
         if row and row[0] == target:
+            if _retained_return_handoff(frozen, identifier):
+                # This old run has already invalidated its downstream work.
+                # Preserve the fresh outputs produced since that rollback.
+                del lineage[index]
+                break
             current = frozen['pipeline_work']
             # Returning to a position drops its stale outputs, but the current
             # sender can explicitly hand new values back to that position.
-            handoff = run_id and result and result['status'] == 'completed' and _declared_handoff(
+            handoff = completed and _declared_handoff(
                 current['asset']['pipeline'], current['position_key'], target, result['output'])
             lineage = lineage[:index]
             if handoff and run_id not in lineage:
                 lineage.append(run_id)
+                if run_id == frozen.get('employee_run_id') and run_id != identifier:
+                    frozen['pipeline_return_handoff'] = True
             break
     frozen['pipeline_lineage'] = lineage
 
@@ -954,12 +1004,16 @@ def launch_failure(connection, row, frozen):
     return None
 
 
-def retry_mode(state, cursor, frozen, positions, *, active=False, launch_error=None):
+def _can_recover_stage(cursor, frozen, positions, *, active=False):
     key = (frozen.get('pipeline_work') or {}).get('position_key')
-    if (not key or cursor != key or key not in positions
-            or active or (frozen.get('pipeline_execution') or {}).get('active')
-            or frozen.get('pipeline_recovery_pending')
-            or frozen.get('pipeline_submission') and not frozen.get('pipeline_applied_result')):
+    return (key and cursor == key and key in positions
+            and not (active or (frozen.get('pipeline_execution') or {}).get('active')
+                     or frozen.get('pipeline_recovery_pending')
+                     or frozen.get('pipeline_submission') and not frozen.get('pipeline_applied_result')))
+
+
+def retry_mode(state, cursor, frozen, positions, *, active=False, launch_error=None):
+    if not _can_recover_stage(cursor, frozen, positions, active=active):
         return None
     if launch_error:
         return 'launch'
@@ -970,7 +1024,17 @@ def retry_mode(state, cursor, frozen, positions, *, active=False, launch_error=N
     return 'retry'
 
 
-def finish_turn(core, identifier, status, reason='', *, expected_visit=None):
+CONTINUABLE_STATES = frozenset(('blocked', 'needs_human', 'interrupted', 'failed'))
+
+
+def can_continue_execution(state, cursor, frozen, positions):
+    return (state in CONTINUABLE_STATES and not frozen.get('pipeline_waiting')
+            and frozen.get('send_admitted') and not frozen.get('pipeline_applied_result')
+            and type(frozen.get('work_chat_id')) is int and type(frozen.get('employee_run_id')) is int
+            and bool(_can_recover_stage(cursor, frozen, positions)))
+
+
+def finish_turn(core, identifier, status, reason='', *, expected_visit=None, result_missing_on_recovery=False):
     with core.repository.connect() as connection:
         original=_row(connection,identifier);before=json.loads(original['snapshot_json'])
     if expected_visit is not None and before['pipeline_visit']!=expected_visit:return original['state']
@@ -1005,6 +1069,12 @@ def finish_turn(core, identifier, status, reason='', *, expected_visit=None):
         if frozen.get('pipeline_result_invalidated'):
             submitted=None;reason=frozen['pipeline_result_invalidated']
         result = submitted['result'] if submitted else None
+        paused_execution = (frozen.get('pipeline_pause') or {}).get('requested_while_running')
+        correction = frozen.get('pipeline_result_correction') or {}
+        if paused_execution and not result and (not frozen.get('send_admitted') or
+                correction and not correction.get('admitted') and not frozen.get('pipeline_unresolved')):
+            _save(core, connection, row, frozen, 'ready')
+            return connection.execute('SELECT state FROM workflow_runs WHERE id=?', (identifier,)).fetchone()[0]
         if (not result and status in ('completed','interrupted')
                 and _queue_result_correction(core,connection,row,frozen)):
             return connection.execute('SELECT state FROM workflow_runs WHERE id=?',(identifier,)).fetchone()[0]
@@ -1014,6 +1084,8 @@ def finish_turn(core, identifier, status, reason='', *, expected_visit=None):
         else:
             state = {'completed': 'needs_human', 'blocked': 'needs_human', 'failed': 'failed',
                 'cancelled': 'canceled', 'canceled': 'canceled'}.get(status, 'interrupted')
+            if paused_execution and state == 'canceled':
+                state = 'interrupted'
             reason = reason or ('岗位尚未提交可验收结果，不会将对话结束当作交接完成。' if status == 'completed' else '原工作结果需要核对，不会自动重发。')
             result = {'status': state, 'summary': '', 'output': {}, 'issues': [reason], 'artifacts': []}
             if frozen.get('send_admitted'):frozen['pipeline_unresolved'] = True
@@ -1041,7 +1113,10 @@ def finish_turn(core, identifier, status, reason='', *, expected_visit=None):
                 frozen['pipeline_pause'] = {'previous_state': state};state = 'paused'
             _save(core, connection, row, frozen, state)
             core.repository.event('workflow_run:' + str(identifier), 'workflow.' + state,
-                {'reason': reason, 'position_key': key}, connection=connection)
+                {'reason': reason, 'position_key': key, 'visit': frozen['pipeline_visit'],
+                 'employee_run_id': frozen.get('employee_run_id'),
+                 **({'result_missing_on_recovery': True} if result_missing_on_recovery and not submitted else {})},
+                connection=connection)
         return connection.execute('SELECT state FROM workflow_runs WHERE id=?', (identifier,)).fetchone()[0]
 
 
@@ -1062,7 +1137,8 @@ def recover(core, identifier):
         if frozen.get('pipeline_submission') and not frozen.get('pipeline_applied_result'):
             finish_turn(core, identifier, 'interrupted', '沿原结果回执恢复，未重新发送。',expected_visit=frozen['pipeline_visit'])
         elif frozen.get('send_admitted') and not frozen.get('pipeline_applied_result'):
-            finish_turn(core, identifier, 'interrupted', '原工作结果需要核对，不会自动重发。')
+            finish_turn(core, identifier, 'interrupted', expected_visit=frozen['pipeline_visit'],
+                        result_missing_on_recovery=True)
         elif row['state'] in ('running','interrupted') and not frozen.get('send_admitted'):
             with core.repository.connect() as connection:
                 row=_row(connection,identifier);frozen=json.loads(row['snapshot_json'])
@@ -1160,10 +1236,10 @@ def employee_call(arguments, context):
 
 def _command_request(data):
     fields={'operation_id','reference','workflow_id','expected_visit','action'}
-    if not isinstance(data,dict) or data.get('action') not in ('decide','respond','recover','input','retry','resume_setup','suggest_responses','suggest_approval'):
+    if not isinstance(data,dict) or data.get('action') not in ('decide','respond','recover','input','retry','continue','resume_setup','suggest_responses','suggest_approval'):
         raise ContractError('请选择处理人工决定、回答问题或核对原工作。')
     extra={'decide':{'decision','note'},'respond':{'response'},'recover':set(),'input':{'parameters'},
-           'retry':{'verified'},'resume_setup':set(),'suggest_responses':{'human_request'},
+           'retry':{'verified'},'continue':set(),'resume_setup':set(),'suggest_responses':{'human_request'},
            'suggest_approval':{'approval_request'}}[data['action']]
     if data['action']=='respond' and 'choice' in data:
         extra.add('choice')
@@ -1227,7 +1303,7 @@ def _execution_needs_review(row, frozen, visit):
             and not (frozen.get('pipeline_execution') or {}).get('active'))
 
 
-def _review_execution(core, identifier, visit):
+def _review_execution(core, identifier, visit, *, record_unknown=True):
     """Settle existing evidence or record that the result is still unknown."""
     with core.repository.connect() as connection:
         connection.execute('BEGIN IMMEDIATE')
@@ -1245,6 +1321,8 @@ def _review_execution(core, identifier, visit):
         return
     from runteams_core.pipelines.pipeline_context import current as pipeline_context
     if pipeline_context().reconcile_result(core, identifier, expected_visit=visit):
+        return
+    if not record_unknown:
         return
     with core.repository.connect() as connection:
         connection.execute('BEGIN IMMEDIATE')
@@ -1264,11 +1342,48 @@ def _review_execution(core, identifier, visit):
             core.repository.event(stream, 'workflow.result_checked', {'visit': visit}, connection=connection)
 
 
+def _continue_execution(core, request):
+    """Recover a saved result or queue a follow-up in the original work chat."""
+    identifier, visit = request['workflow_id'], request['expected_visit']
+    with core.repository.read_snapshot() as connection:
+        row = _row(connection, identifier)
+        frozen = json.loads(row['snapshot_json'])
+        if row['state'] not in CONTINUABLE_STATES or frozen['pipeline_visit'] != visit:
+            return
+    _review_execution(core, identifier, visit, record_unknown=False)
+    with core.repository.connect() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        row = _row(connection, identifier)
+        frozen = json.loads(row['snapshot_json'])
+        saved = control.read(core, request['reference'], connection)
+        if (frozen['pipeline_visit'] != visit or saved['status'] != 'running'
+                or not can_continue_execution(row['state'], row['cursor_key'], frozen,
+                                                (saved.get('bundle') or {}).get('roles', {}))):
+            return
+        from runteams_core.employees.employee_work_contracts import verify_prepared_session
+        from runteams_core.storage import product_store
+        session = product_store.get_chat(frozen['work_chat_id'], include_messages=False)
+        verify_prepared_session(frozen, session, identifier, row['task_id'])
+
+        frozen['pipeline_history'] = archive(frozen)
+        run_id = frozen.pop('employee_run_id')
+        for key in ('send_admitted', 'pipeline_unresolved', 'pipeline_result_correction',
+                    'pipeline_result_invalidated', 'pipeline_program_error', 'pipeline_pause'):
+            frozen.pop(key, None)
+        frozen['pipeline_visit'] = visit + 1
+        frozen['employee_followup'] = {'operation_id': request['operation_id'], 'action': 'continue_work',
+                                       'response': '', 'attachments': []}
+        _save(core, connection, row, frozen, 'ready')
+        core.repository.event('workflow_run:' + str(identifier), 'workflow.stage_continued',
+            {'position_key': row['cursor_key'], 'previous_visit': visit, 'employee_run_id': run_id},
+            connection=connection)
+
+
 def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,chat_fingerprint=None):
     core._actor();request=_command_request(data);identifier=request['workflow_id'];key=request['operation_id']
     prepared=_prepared_recovery(core,request,active_ids,read_only,guard)
     with core.repository.connect() as connection:
-        if not read_only and (guard is not None or request['action'] in ('retry','resume_setup','decide','suggest_approval')):
+        if not read_only and (guard is not None or request['action'] in ('retry','continue','resume_setup','decide','suggest_approval')):
             connection.execute('BEGIN IMMEDIATE')
         row=_row(connection,identifier);frozen=json.loads(row['snapshot_json'])
         if (frozen.get('pipeline_work') or {}).get('reference')!=request['reference']:raise PermissionError('工作不属于这个智能体团队。')
@@ -1277,6 +1392,10 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
             value=json.loads(event[0])
             if value['request_sha256']!=digest(request):raise ContractError('原操作编号已用于其他内容。')
             receipt=value['receipt']
+            if (read_only and request['action'] == 'continue'
+                    and row['state'] in CONTINUABLE_STATES and frozen['pipeline_visit'] == request['expected_visit']
+                    and not frozen.get('pipeline_applied_result')):
+                return {'operation_id': key, 'status': 'unknown'}
         elif read_only:
             return {'operation_id':key,'status':'unknown'}
         else:
@@ -1294,7 +1413,11 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
                 raise ContractError('智能体团队已暂停或原岗位尚未收尾。')
             waiting=frozen.get('pipeline_waiting') or {};action=request['action']
             if action=='recover' and row['state']=='running':raise ContractError('原工作仍在执行，请等待执行器确认停止。')
-            if action=='retry':
+            if action=='continue':
+                if not can_continue_execution(row['state'], row['cursor_key'], frozen,
+                                                (saved.get('bundle') or {}).get('roles', {})):
+                    raise ContractError('任务状态已变化，请刷新后查看当前进度。')
+            elif action=='retry':
                 error = launch_failure(connection, row, frozen)
                 mode = retry_mode(row['state'],row['cursor_key'],frozen,saved['bundle']['roles'],launch_error=error)
                 if not mode or (mode=='verify' and not request['verified']):
@@ -1439,6 +1562,8 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
                 _review_execution(core, identifier, request['expected_visit'])
             except (ContractError, RuntimeError, OSError) as error:
                 raise work.WorkAdmissionUnknown(key) from error
+        elif request['action']=='continue':
+            _continue_execution(core, request)
         control.settle_pause(core,request['reference'])
     try:return {'operation_id':key,'status':'committed','receipt':receipt,'result':work.work(core,request['reference'],identifier)}
     except PermissionError:raise

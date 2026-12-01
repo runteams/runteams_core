@@ -196,6 +196,9 @@ class LocalRuntime:
                 repair=frozen.get('pipeline_result_correction') or {}
                 if repair.get('admitted'):
                     operation=str(uuid.uuid5(uuid.UUID(operation),'correction:'+str(repair['submission_id'])+':'+str(repair['message_id'])))
+                elif followup := frozen.get('employee_followup'):
+                    operation = str(uuid.uuid5(uuid.NAMESPACE_URL,
+                        f'employee-work:{identifier}:followup:{followup["operation_id"]}'))
         from runteams_core.agents.language_policy import system_text
         policy = session.get('context', {}).get('language_policy') or {'communication_language': 'zh-CN'}
         _,op=self.start(chat_id,{'message':prompt,'operation_id':operation},work_id=identifier, background=True)

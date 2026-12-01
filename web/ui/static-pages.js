@@ -65,14 +65,14 @@ function conversationWelcomeOptions(kind,size=kind==='employee'?employeeWelcomeS
 }
 function conversationWelcomeContent(kind='general',withComposer=true){
  const employee=kind==='employee',pipeline=kind==='pipeline',creating=kind==='create-employee';
- const title=pipeline?'讨论这个智能体团队':creating?'这名员工要负责什么？':'今天想完成什么？';
+ const title=pipeline?'与团队对话':creating?'这名员工要负责什么？':'今天想完成什么？';
  // An employee layout hint covers both authoring and assignment conversations.
  const size=employee?employeeWelcomeSize():null;
  const titleSize=Number.isFinite(size?.title)?` style="height:${size.title}px"`:'';
  const heading=employee?`<strong class="conversation-welcome-title-placeholder" aria-hidden="true"${titleSize}><span class="skeleton-block"></span></strong>`:`<strong data-app-i18n="${creating?'employeeCreate.title':pipeline?'pipelineBoard.chatWelcome':'newConversation.title'}">${title}</strong>`;
- const prompt=employee?'交办工作…':pipeline?'聊聊这个智能体团队的工作…':creating?'描述员工要负责的工作…':undefined;
+ const prompt=employee?'交办工作…':pipeline?'交办任务，或询问团队进展…':creating?'描述员工要负责的工作…':undefined;
  const promptKey=employee?'employeeChat.assign':creating?'employeeCreate.prompt':pipeline?'pipelineBoard.chatPrompt':undefined;
- const options=pipeline?'<p class="conversation-new-notice" data-app-i18n="pipelineBoard.chatHint">在这里讨论目标、流程和进展。要新建任务，请打开看板上的岗位。</p>':conversationWelcomeOptions(kind,size);
+ const options=pipeline?'<p class="conversation-new-notice" data-app-i18n="pipelineBoard.chatHint">告诉团队你想完成什么，也可以询问任务进展。</p>':conversationWelcomeOptions(kind,size);
  return `<div class="conversation-empty-state conversation-employee-guidance conversation-new-state" role="status" aria-busy="true">${heading}${options}${withComposer?`<div class="rail-assistant-input conversation-home-composer">${composer(null,{runtime:false,placeholder:prompt,placeholderKey:promptKey})}</div>`:''}</div>`;
 }
 function conversationWelcome(kind,header=''){
@@ -223,7 +223,7 @@ function page(value,options={}){
   const layout=employee?'employee':purpose==='create-employee'?'create-employee':'general';
   const header=conversationPendingHeader({route:options.route,layout,failed:!!options.error});
   const welcome=options.error?`<section class="rail-assistant">${header}<div class="rail-assistant-scroll">${body('')}</div><div class="rail-assistant-input">${composer()}</div></section>`:conversationWelcome(layout,header);
-  return `<main class="conversation-workspace-main pending-page" aria-label="对话工作区" data-app-i18n-aria-label="newConversation.workspace" data-pending-page="${kind}"><div class="conversation-main-frame">${welcome.replace('class="rail-assistant','class="rail-assistant conversation-main')}</div></main>`;
+  return `<main class="conversation-workspace-main pending-page${layout==='general'?' is-new-chat':''}" aria-label="对话工作区" data-app-i18n-aria-label="newConversation.workspace" data-pending-page="${kind}"><div class="conversation-main-frame">${welcome.replace('class="rail-assistant','class="rail-assistant conversation-main')}</div></main>`;
  }
  case 'conversation':
   const localId=localConversationId(options.route);

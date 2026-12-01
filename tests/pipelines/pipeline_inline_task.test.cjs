@@ -9,13 +9,15 @@ function fixture(){
  const form={contains:node=>nodes.includes(node),dataset:{position:'a'},querySelector:q=>q==='[name="title"]'?nodes[0]:q==='[name="objective"]'?nodes[1]:null,querySelectorAll:()=>nodes};
  const context={window:{addEventListener(){},removeEventListener(){}},visible:true,scopeValid:true,Date:{now:()=>now},setTimeout:(fn,ms)=>{const id=++nextTimer;timers.set(id,{fn,at:now+ms});return id;},clearTimeout:id=>timers.delete(id),structuredClone,S:{sel:null},current:()=>context.visible?s:null,matches:x=>context.visible&&x===s,sameScope:()=>context.scopeValid,requestDetailWorkspaceLeave:()=>false,resetDetailWorkspace(){context.S.sel=null;},
   RunTeamsSourcePipelinePanels:{columns:()=>[{key:'a',kind:'employee'},{key:'b',kind:'approval'},{key:'done',kind:'done'}]},
-  document:{addEventListener(){},removeEventListener(){},activeElement:{},body:{},getElementById:()=>form,querySelector:()=>null,querySelectorAll:()=>[]},
+  CSS:{escape:String},document:{addEventListener(){},removeEventListener(){},activeElement:{},body:{},getElementById:()=>form,querySelector:()=>null,querySelectorAll:()=>[]},
   requestAnimationFrame:f=>frames.push(f),render(){if(s.composer){form.dataset.position=s.composer.position;nodes[0].value=s.composer.title||'';nodes[1].value=s.composer.parameter||'';nodes[2].value='';}},
   request:async(action,data)=>{calls.push({action,data:structuredClone(data)});return action==='contract'?{input_schema:{type:'object'}}:context.reply;},
   FormData:class{get(key){return nodes[key==='title'?0:1].value;}},readCoreTaskParameters:()=>({json:'confirmed value'}),
   crypto:{randomUUID:()=> 'original-operation'},pendingKey:()=> 'pending',RunTeamsWorkState:{setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},
   refresh:async()=>{context.refreshed=true;},workCommitted(){},reply:{status:'committed',result:{workflow:{id:42}}},
   RunTeamsLocale:{t:(_key,_vars,fallback)=>fallback},taskSchemaFieldLabel:key=>key,queueMicrotask:f=>frames.push(f),api:async()=>({references:[]}),esc:String,ICON:()=>'',RunTeamsSkeletons:{region:()=> 'loading'},RunTeamsLoadFailure:{markup:()=> 'retry'},operationError:()=>'',coreTaskParameterFields:()=>'',coreWorkflowFrozenParameters:()=>[]};
+ context.taskWorkspace=()=>context.current();
+ context.ownsTask=workspace=>context.taskWorkspace()===workspace;
  vm.createContext(context);vm.runInContext(code,context);
  return {s,calls,saved,frames,nodes,form,context,async advance(ms){now+=ms;for(const [id,timer] of [...timers])if(timer.at<=now){timers.delete(id);timer.fn();}await new Promise(resolve=>setImmediate(resolve));},blur(){context.document.activeElement=context.document.body;context.composerFocusout({currentTarget:form,relatedTarget:context.document.body});this.flush();},flush(){while(frames.length)frames.shift()();}};
 }
@@ -163,21 +165,21 @@ test('an uncertain card mutation checks its original receipt and retains the ope
 test('saved task menus keep all actions in the same order for every state',()=>{
  const f=fixture(),states=[{edit:true,pause:true,stop:true,trash:true},{stop:true},{edit:true,resume:true,stop:true,trash:true},{trash:true}];
  const expected=['查看详情','编辑任务','开始任务','停止任务','移到垃圾箱'];
- for(const caps of states){const items=f.context.cardMenuItems(f.s,{id:7,card_actions:caps},{});assert.deepEqual(Array.from(items,x=>x.label),expected);for(const item of items.filter(x=>x.disabled)){assert.ok(item.disabledReason);item.fn();}}
+ for(const caps of states){const items=f.context.cardMenuItems(f.s,{id:7,card_actions:caps},{});assert.deepEqual(Array.from(items,x=>x.label),expected.map(label=>label==='开始任务'&&caps.resume?'继续任务':label));for(const item of items.filter(x=>x.disabled)){assert.ok(item.disabledReason);item.fn();}}
  assert.equal(f.calls.length,0);
  const paused=f.context.cardMenuItems(f.s,{id:7,card_actions:{resume:true}},{});assert.equal(paused[2].disabled,false);
- f.s.data.runtime.status='paused';const stopped=f.context.cardMenuItems(f.s,{id:7,card_actions:{resume:true}},{});assert.equal(stopped[2].disabled,true);assert.match(stopped[2].disabledReason,/启动智能体团队/);
+ f.s.data.runtime.status='paused';const stopped=f.context.cardMenuItems(f.s,{id:7,card_actions:{resume:true}},{});assert.equal(stopped[2].disabled,true);assert.match(stopped[2].disabledReason,/让团队继续运行/);
 });
 test('pending receipts keep the full menu and append recovery without enabling another mutation',()=>{
  const f=fixture(),items=f.context.cardMenuItems(f.s,{id:7,card_actions:{edit:true,pause:true,stop:true,trash:true}},{pending:{},busy:true});
- assert.equal(items.length,6);assert.equal(items[0].disabled,undefined);assert.ok(items.slice(1,5).every(x=>x.disabled));assert.equal(items[5].label,'核对操作结果');
+ assert.equal(items.length,6);assert.equal(items[0].disabled,undefined);assert.ok(items.slice(1,5).every(x=>x.disabled));assert.equal(items[5].label,'检查操作状态');
  for(const item of items.slice(1))item.fn();assert.equal(f.calls.length,0);
  assert.doesNotMatch(source,/taskCardToolbar|task-card-toolbar|task-card-more/);
 });
 test('Start task uses the original held task and cannot bypass the automatic-start grace period',()=>{
  const f=fixture(),started=[];f.context.cardCommand=(id,action)=>started.push({id,action});
  const held=f.context.cardMenuItems(f.s,{id:7,state:'paused',card_actions:{resume:true}},{});
- assert.equal(held[2].label,'开始任务');held[2].fn();assert.deepEqual(started,[{id:7,action:'resume'}]);
+ assert.equal(held[2].label,'继续任务');held[2].fn();assert.deepEqual(started,[{id:7,action:'resume'}]);
  const queued=f.context.cardMenuItems(f.s,{id:8,state:'ready',card_actions:{pause:true}},{});
  assert.equal(queued[2].disabled,true);assert.match(queued[2].disabledReason,/自动开始/);queued[2].fn();assert.equal(started.length,1);
  assert.ok(queued.every(item=>!['暂停开始','继续工作'].includes(item.label)));
@@ -216,5 +218,18 @@ test('stopped cards can start after settlement and show why a settling card cann
  const stopped=f.context.cardMenuItems(f.s,{id:7,state:'canceled',card_actions:{resume:true}},{});
  assert.equal(stopped[2].disabled,false);stopped[2].fn();assert.deepEqual(started,[{id:7,action:'resume'}]);
  const settling=f.context.cardMenuItems(f.s,{id:7,state:'canceled',card_actions:{settling:true}},{});
- assert.equal(settling[2].disabled,true);assert.match(settling[2].disabledReason,/停止收尾/);
+ assert.equal(settling[2].disabled,true);assert.match(settling[2].disabledReason,/正在结束这次执行/);
+});
+test('the detail offers continuation only when the current card can resume and can check its saved request',()=>{
+ const f=fixture(),work={id:7,state:'blocked'};
+ f.context.referenceKey=()=> 'fixture';
+ f.context.RunTeamsWorkState.getItem=()=>null;
+ f.s.data.workflows=[{...work,card_actions:{resume:false}}];
+ assert.equal(f.context.taskContinue(work),'');
+ f.s.data.workflows[0].card_actions.resume=true;
+ assert.match(f.context.taskContinue(work),/cardCommand\(7,'resume'\).*继续任务/);
+ f.s.data.runtime.status='paused';
+ assert.equal(f.context.taskContinue(work),'');
+ f.s.cardStates[7].pending={action:'resume'};
+ assert.match(f.context.taskContinue(work),/cardCommand\(7\).*检查操作状态/);
 });

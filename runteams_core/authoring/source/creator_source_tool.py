@@ -75,7 +75,7 @@ def attachment_source(session, attachment_id):
     return read_folder(inputs[0][1])
 
 
-def _team_files(session_id, name, *, ordered=True):
+def _team_files(session_id, name, *, quick_questions=None, ordered=True):
     key = 'team-' + digest([session_id, name])[:24]
     path = 'pipelines/team.json'
     return {
@@ -85,7 +85,8 @@ def _team_files(session_id, name, *, ordered=True):
         'dependencies.lock.json': canonical({'schema': 'runteams.dependencies/2', 'root': key,
             'runtime': {'protocol': 'mcp', 'managed_node': '24'}, 'dependencies': []}),
         path: canonical({'schema': 'runteams.pipeline-source/3', 'key': key, 'employees': [],
-            'pipeline': {'name': name, 'positions': [], 'edges': [], **({'routing_policy': 'flow-order'} if ordered else {})}})}
+            'pipeline': {'name': name, 'positions': [], 'edges': [], **({'routing_policy': 'flow-order'} if ordered else {}),
+                **({'quick_questions': quick_questions} if quick_questions is not None else {})}})}
 
 
 def _save_team(session_id, scope, files, raw, report):
@@ -124,16 +125,25 @@ def _save_team(session_id, scope, files, raw, report):
             'name': strict_json(files[path])['pipeline']['name'], 'published': False}
 
 
-def _validate_arguments(arguments):
+def _validate_arguments(arguments, *, bound_pipeline=False):
     """Reject malformed calls before any SDK read/write, with a model-visible result."""
     from runteams_core.agents.tools.agent_tool_registry import AgentToolError
     if not isinstance(arguments, dict):
         raise AgentToolError('SDK 工具参数必须是对象。')
     action = arguments.get('action')
     if action == 'create_pipeline':
-        if (set(arguments) != {'action', 'name'} or not isinstance(arguments['name'], str)
+        fields = {'action', 'name'}
+        if (not fields <= arguments.keys() <= fields | {'quick_questions'} or not isinstance(arguments['name'], str)
                 or not 1 <= len(arguments['name'].strip()) <= 80):
             raise AgentToolError('创建智能体团队需要 1 至 80 字的名称。')
+        if 'quick_questions' in arguments:
+            from runteams_core.pipelines.portable_pipeline import validate_quick_questions
+            try:
+                validate_quick_questions(arguments['quick_questions'])
+            except ValueError as error:
+                raise AgentToolError(str(error)) from error
+        elif not bound_pipeline:
+            raise AgentToolError('创建智能体团队前，请根据团队用途选出 2–3 个双语快捷问题，填入 quick_questions。')
     elif action in ('schema', 'reference'):
         kinds = ('employee', 'pipeline', 'skill') if action == 'schema' else ('project', 'dependencies', 'authoring')
         if set(arguments) != {'action', 'kind'} or arguments.get('kind') not in kinds:
@@ -169,7 +179,7 @@ def tool(arguments, context):
     else:
         from runteams_core.authoring.creator_local_authoring import source
         source(session).current()
-    _validate_arguments(arguments)
+    _validate_arguments(arguments, bound_pipeline=bool((session.get('context') or {}).get('source_pipeline_workspace')))
     action = arguments.get('action')
     if action == 'schema' and set(arguments) == {'action','kind'}:
         from runteams_core.authoring.creator_definitions import author_schema
@@ -187,17 +197,22 @@ def tool(arguments, context):
         # Only rejected input validation is recoverable. Storage/binding failures
         # below may follow a write and must retain their original failure semantics.
         try:
-            files = (_team_files(session['id'], arguments['name'].strip()) if action == 'create_pipeline' else
+            files = (_team_files(session['id'], arguments['name'].strip(), quick_questions=arguments.get('quick_questions')) if action == 'create_pipeline' else
                 attachment_source(session,arguments['attachment_id']) if action=='import'
                 else decode_files(arguments['files']))
             if action == 'create_pipeline' and saved.get('source_pipeline_workspace'):
                 from runteams_core.authoring.creator_contracts import tree
-                old = _team_files(session['id'], arguments['name'].strip(), ordered=False)
+                old = _team_files(session['id'], arguments['name'].strip(), quick_questions=arguments.get('quick_questions'), ordered=False)
                 if tree(old)['sha256'] == saved['source_pipeline_workspace']['source_id']:
                     files = old
             raw = pack(files)
             report = inspect_source(raw)
             if report['pipelines'] == 1 and strict_json(files['project.json'])['schema'] == 'runteams.creator-project/2':
+                if action == 'submit' and not saved.get('source_pipeline_workspace'):
+                    path, = strict_json(files['project.json'])['entrypoints']['pipelines']
+                    if 'quick_questions' not in strict_json(files[path])['pipeline']:
+                        raise CreatorContractError('missing_pipeline_quick_questions',
+                            '请在 pipeline.quick_questions 写入从团队真实用途选出的 2–3 个双语快捷问题。')
                 result = _save_team(session['id'], scope, files, raw, report)
                 device_data.check(scope)
                 return AgentToolResult('creator_source', '智能体团队已创建。', result)

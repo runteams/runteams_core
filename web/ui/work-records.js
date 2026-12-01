@@ -1,7 +1,8 @@
 /* Platform navigation for the employee's records. No author code or business writes. */
 (()=>{
  'use strict';
- const saved=new Map(),openingOrigins=new WeakMap();
+ const saved=new Map(),openingOrigins=new WeakMap(),deliveryMediaCache=new WeakMap();
+ let deliveryMediaObserver,deliveryMediaQueue=Promise.resolve();
  function readResults(data){
   if(data?.error)throw Error(data.error);
   if(!Array.isArray(data?.results)||data.results.some(row=>typeof row?.key!=='string'||!row.key))throw Error('Invalid work history response');
@@ -43,13 +44,28 @@
   return `<time data-work-record-time="${esc(value)}"${updated?' data-work-record-updated':''}${previous===undefined?'':` data-work-record-previous-time="${esc(previous||'')}"`}>${esc(label)}</time>`;
  }
  const text=(key,fallback,vars={})=>window.RunTeamsLocale?.t('workRecords.'+key,vars,fallback)??fallback;
- function stateMarkup(state,returnTo){
+ const sectionLabels={
+  deliveries:['workRecordDetail.deliverables','交付物'],
+  executions:['workRecords.executions','执行记录'],
+  earlierExecutions:['workRecords.earlierExecutions','较早的执行'],
+ };
+ function sectionCopy(kind){
+  const [key,fallback]=sectionLabels[kind];
+  const label=esc(window.RunTeamsLocale?.t(key,{},fallback)??fallback);
+  return {title:`<span data-app-i18n="${key}">${label}</span>`,
+   listAttrs:`aria-label="${label}" data-app-i18n-aria-label="${key}"`};
+ }
+ function stateMarkup(state,returnTo,{showActivity=false}={}){
   const labels={human_handled:'已人工处理',human_requested:'曾请求人工处理',handed_off:'已交接',returned:'已退回{name}'};
   const custom=Object.hasOwn(labels,state);
   const key='state.'+state,vars=state==='returned'?{name:returnTo}:{};
   const copy=custom?{key:'workRecords.'+key,label:text(key,labels[state].replace('{name}',returnTo||''),vars)}:workRecordStateCopy(state);
   const tone=custom?'neutral':coreWorkflowStateClass(state);
-  return `<span class="work-record-state ${esc(tone)}" data-work-state="${esc(state)}" data-app-i18n="${copy.key}"${state==='returned'?` data-app-i18n-vars="${esc(JSON.stringify(vars))}"`:''}>${esc(copy.label)}</span>`;
+  const indicator=showActivity&&state==='running'?window.RunTeamsHeaderStatus?.indicator(state):'';
+  const attrs=`class="work-record-state ${esc(tone)}" data-work-state="${esc(state)}"`;
+  const i18n=`data-app-i18n="${copy.key}"${state==='returned'?` data-app-i18n-vars="${esc(JSON.stringify(vars))}"`:''}`;
+  return indicator?`<span ${attrs}><span ${i18n}>${esc(copy.label)}</span>${indicator}</span>`:
+   `<span ${attrs} ${i18n}>${esc(copy.label)}</span>`;
  }
  function prose(value){return `<div class="doc-reader-prose work-record-report">${renderMarkdown(String(value||''))}</div>`;}
  function failureReasonMarkup(reason){return `<p class="work-record-failure-reason">${esc(reason)}</p>`;}
@@ -60,21 +76,34 @@
    .replace('<section ',`<section data-source-work-section="${esc(key)}" data-work-id="${id}" `);
  }
  function toggleTaskSection(button){
-  const selection=S.sel,section=button.closest?.('.source-work-group'),drawer=button.closest?.('.unified-task-detail-drawer');
-  if(!button.isConnected||!section||String(selection?.workflow?.id)!==section.dataset.workId||
-   drawer?.dataset.sourceWorkflowId!==section.dataset.workId)return;
+  const selection=S.sel,id=String(selection?.workflow?.id),drawer=button.closest?.('.unified-task-detail-drawer');
+  if(!button.isConnected||drawer?.dataset.sourceWorkflowId!==id)return;
+  const section=button.closest('.source-work-group');
+  if(section?.dataset.workId!==id&&button.getAttribute('aria-controls')!=='task-description-'+id)return;
   RunTeamsEmployeeDrawerHeader.toggleSection(button,selection.workCollapsed||=new Set());
   (selection.workSections??={})[button.dataset.settingsSectionKey]=button.getAttribute('aria-expanded')==='true';
  }
- function taskDetailMarkup({selection,title,titleKey,metadata='',actions='',back='',body='',inputId=''}){
+ function taskDescriptionMarkup(selection){
+  const work=selection.workflow,objective=work?.task?.payload_json?.objective;
+  if(typeof objective!=='string'||!objective.trim())return null;
+  const id='task-description-'+Number(work.id),expanded=selection.workSections?.objective??false;
+  const button=RunTeamsEmployeeDrawerHeader.inlineToggle({id,label:'任务说明',labelKey:'pipelineWork.objective',
+   action:'RunTeamsWorkRecords.toggleTaskSection',expanded,stateKey:'objective'});
+  const details=`<div class="settings-section-body drawer-inline-section detail-drawer-identity-details task-description" id="${id}"${expanded?'':' hidden'}><div class="settings-section-content">${prose(objective)}</div></div>`;
+  return {button,details};
+ }
+ function taskDetailMarkup({selection,title,titleKey,metadata='',avatar='',actions='',back='',body='',inputId=''}){
+  const description=selection.loading?null:taskDescriptionMarkup(selection);
   const heading=selection.loading?RunTeamsSkeletons.drawerHeading({title,meta:3}):
-   detailDrawerHeading(title,'',metadata,'',{titleKey});
+   RunTeamsEmployeeDrawerHeader.identity({title,titleKey,avatar:avatar||`<span class="av">${ICON('doc')}</span>`,
+    descriptionControl:metadata+(description?.button||''),descriptionDetails:description?.details});
   const previous=inputId&&document.getElementById(inputId),focused=previous&&document.activeElement===previous;
   const caret=focused?[previous.selectionStart,previous.selectionEnd]:null;
   requestAnimationFrame(()=>{
    if(S.sel!==selection)return;
    const node=document.querySelector('.unified-task-detail-drawer > .right-detail-body');
    if(node&&selection.workScroll!=null)node.scrollTop=selection.workScroll;
+   observeTaskFileMedia(node,selection);
    const input=inputId&&document.getElementById(inputId);
    if(focused&&input&&!input.disabled){input.focus({preventScroll:true});if(caret)input.setSelectionRange(...caret);}
   });
@@ -92,31 +121,188 @@
   const titleMarkup=`<b title="${esc(name)}">${esc(name)}</b>`;
   const headingRole=executionRole??role;
   const heading=headingRole?`<span class="work-record-row-heading">${titleMarkup}<span class="work-record-state work-record-role" title="${esc(headingRole)}">${esc(headingRole)}</span></span>`:titleMarkup;
-  return `<div class="result-delivery" role="listitem"><button class="result-delivery-summary rt-list-row" type="button" data-result-key="${esc(key)}" ${attributes} onclick="${action}"><span class="result-delivery-title">${heading}${timeMarkup(updated_at||created_at,false,previousTime)}${ICON('chev')}</span><span class="result-delivery-line">${icon?ICON(icon):''}${description}${badge}</span></button></div>`;
+  return `<div class="result-delivery" role="listitem"><button class="result-delivery-summary" type="button" data-result-key="${esc(key)}" ${attributes} onclick="${action}"><span class="result-delivery-title">${heading}${timeMarkup(updated_at||created_at,false,previousTime)}</span><span class="result-delivery-line">${icon?ICON(icon):''}${description}${badge}</span></button></div>`;
  }
- const deliveryKinds={
-  doc:['text','文本'],image:['image','图片'],'file-pdf':['pdf','PDF'],'file-table':['table','表格'],
-  'file-code':['code','代码'],package:['archive','压缩包'],audio:['audio','音频'],video:['video','视频'],file:['binary','文件']
- };
- function deliveryRowMarkup(file,{key,action,downloadId,actionOnly=false}){
-  const document=file.purpose==='document';
-  const icon=document?'doc':resultEvidenceIcon(file);
-  const [kind,kindLabel]=document?['rich','文档']:deliveryKinds[icon]||deliveryKinds.file;
-  const [verbKey,verb]=document?['documentList.open','打开']:resultEvidencePreviewKind(file)==='unsupported'?
-   ['pipelineSettings.view','查看']:['employeeResource.preview','预览'];
-  const label=(id,fallback)=>`<span data-app-i18n="${id}">${esc(window.RunTeamsLocale?.t(id,{},fallback)??fallback)}</span>`;
-  const name=file.name||file.filename||window.RunTeamsLocale?.t('pipelineWork.deliveryUntitled',{},'未命名交付物')||'未命名交付物';
-  const details=`<span class="work-deliverable-icon" aria-hidden="true">${ICON(icon)}</span>
-   <b class="work-deliverable-title" title="${esc(name)}">${esc(name)}</b>
-   <span class="sr-only">${label('fileBrowser.kind.'+kind,kindLabel)}</span>`;
-  const trigger=`type="button" data-result-key="${esc(key)}" onclick="${action}"`;
-  const verbLabel=label(verbKey,verb);
-  const download=document&&Number.isSafeInteger(downloadId)&&downloadId>0?
-   `<button type="button" class="${actionOnly?'btn ghost sm ':''}work-delivery-download" aria-label="${esc(window.RunTeamsLocale?.t('documentReader.downloadDeliveryNamed',{name})??('下载交付文件：'+name))}" title="${esc(window.RunTeamsLocale?.t('documentReader.download')??'下载')}" onclick="RunTeamsRichDocuments.downloadDelivery(${downloadId})">${ICON('download')}</button>`:'';
-  if(actionOnly)return `<div role="listitem" class="work-deliverable work-deliverable-static">${details}
-   <div class="work-deliverable-actions"><button class="btn ghost sm" ${trigger}>${verbLabel}<span class="sr-only"> ${esc(name)}</span></button>${download}</div></div>`;
-  return `<div role="listitem"${download?' class="work-delivery-with-download"':''}><button class="work-deliverable" ${trigger}>${details}
-   <span class="work-deliverable-action">${verbLabel}</span></button>${download}</div>`;
+ function taskFileRows(work){
+  const frozen=work.snapshot_json||{},wait=frozen.pipeline_waiting;
+  const accepted=Array.isArray(frozen.pipeline_lineage)?new Set(frozen.pipeline_lineage.map(Number)):null;
+  if(accepted&&['needs_human','blocked'].includes(work.state)&&wait?.kind==='result'&&wait.position_key===work.cursor_key)
+   accepted.add(Number(wait.source_run_id));
+  const files=taskDeliveries(work).files.filter(file=>{
+   const purpose=file.purpose||file.meta_json?.purpose;
+   const producer=Number(file.employee_run_id||file.meta_json?.work_report?.employee_run_id);
+   return purpose!=='document'&&purpose!=='evidence'&&Number(file.id)>0&&(!accepted||!producer||accepted.has(producer));
+  });
+  return [...(work.delivery_files||[]),...files];
+ }
+ function isTaskDocument(file){return (file.purpose||file.meta_json?.purpose)==='document';}
+ function taskDeliveryItems(selection){
+  const work=selection.workflow,files=taskFileRows(work);
+  if(selection.type==='source-pipeline'){
+   const report=RunTeamsSourcePipelinePanels.taskReportDelivery(selection,files.length>0);
+   if(report)files.push(report);
+  }else files.push(...taskDeliveries(work).files.filter(isTaskDocument));
+  const fallback=window.RunTeamsLocale?.t('pipelineWork.deliveryUntitled',{},'未命名交付物')||'未命名交付物';
+  return files.map(file=>({...file,name:file.name||file.filename||fallback}));
+ }
+ function taskDeliveriesMarkup(selection,expanded){
+  const rows=taskDeliveryItems(selection).map(file=>isTaskDocument(file)?taskDocumentRowMarkup(file):taskFileRowMarkup(file)).join('');
+  const {title,listAttrs}=sectionCopy('deliveries');
+  return rows?taskSection(selection,'deliveries',title,`<div class="work-deliverable-list" role="list" ${listAttrs}>${rows}</div>`,expanded):'';
+ }
+ function taskFileDuration(duration){
+  if(!Number.isFinite(duration)||duration<=0)return '';
+  const rounded=Math.round(duration*10)/10;
+  if(rounded<60){
+   const locale=window.RunTeamsLocale;
+   const seconds=locale?.formatNumber(rounded,{maximumFractionDigits:1})??String(rounded);
+   return locale?.t('pipelineWork.deliveryDuration',{seconds},seconds+' 秒')??seconds+' 秒';
+  }
+  const seconds=Math.round(duration),minutes=Math.floor(seconds/60),hours=Math.floor(minutes/60);
+  const pad=value=>String(value).padStart(2,'0');
+  return (hours?hours+':'+pad(minutes%60):minutes)+':'+pad(seconds%60);
+ }
+ function taskFileMetadata(file,{duration,width,height}={}){
+  const extension=/\.([a-z0-9]{1,10})$/i.exec(file.filename||file.name||'')?.[1]?.toUpperCase();
+  const size=Number(file.size||file.meta_json?.size);
+  return [extension,taskFileDuration(duration),width>0&&height>0?`${width} × ${height}`:'',size>0?formatFileSize(size):''].filter(Boolean);
+ }
+ function taskFileMetadataMarkup(values){
+  return values.map(value=>`<span>${esc(value)}</span>`).join(' ');
+ }
+ function deliveryFileRowMarkup({name,key,icon,style='',action,attributes='',metadata='',more='',thumbnail=false}){
+  const documentOnly=style==='document'&&!more;
+  return `<div class="work-delivery-file-row${style?' is-'+style:''}" role="listitem">
+    <button type="button" class="work-deliverable work-delivery-file${documentOnly?' work-delivery-document':''}" data-result-key="${esc(key)}" ${attributes} onclick="${action}">
+      <span class="work-delivery-file-icon" aria-hidden="true">${ICON(icon)}${thumbnail?'<img alt="" hidden>':''}</span>
+      <span class="work-delivery-file-copy"><b class="work-deliverable-title" title="${esc(name)}">${esc(name)}</b>${metadata}</span>
+    </button>${more}
+  </div>`;
+ }
+ function deliveryMoreMarkup(key,name,action){
+  return `<button type="button" class="work-delivery-more" data-menu-trigger="quiet" aria-haspopup="menu" aria-expanded="false" aria-label="${esc('更多操作：'+name)}" data-app-i18n-aria-label="pipelineWork.deliveryMore" data-app-i18n-vars="${esc(JSON.stringify({name}))}" data-delivery-file="${esc(key)}" onclick="${action}">${ICON('more')}</button>`;
+ }
+ function taskDocumentRowMarkup(file,target={}){
+  const {id,name}=file,report=file.taskReport||file.meta_json?.work_report?.schema==='runteams.work-report/v1';
+  const labelKey=report?'pipelineWork.deliveryReport':'fileBrowser.kind.rich';
+  const label=window.RunTeamsLocale?.t(labelKey,{},report?'任务报告':'文档')??(report?'任务报告':'文档');
+  return deliveryFileRowMarkup({name,key:'delivery-'+id,icon:'doc',style:'document',
+   metadata:`<small data-app-i18n="${labelKey}">${esc(label)}</small>`,
+   attributes:`data-delivery-file="${esc(id)}" aria-haspopup="dialog"`,action:'RunTeamsWorkRecords.openTaskFile(this)',...target});
+ }
+ function fileDeliveryRowMarkup(file,{task=false,key,action,more}){
+  const {name}=file;
+  const icon=resultEvidenceIcon(file),media=['audio','video','image'].includes(icon);
+  const preview=task?resultEvidencePreviewKind(file):'',thumbnail=preview==='video'||preview==='image';
+  const readMedia=thumbnail||preview==='audio',metadata=taskFileMetadata(file);
+  return deliveryFileRowMarkup({name,key,icon,style:media?'media':'',thumbnail,action,more,
+   attributes:`aria-haspopup="dialog"${task?` data-delivery-file="${esc(file.id)}"`:''}${readMedia?` data-delivery-media="${preview}"`:''}`,
+   metadata:metadata.length||readMedia?`<small title="${esc(metadata.join(' '))}"${metadata.length?'':' hidden'}>${taskFileMetadataMarkup(metadata)}</small>`:'',
+  });
+ }
+ function taskFileRowMarkup(file){
+  return fileDeliveryRowMarkup(file,{task:true,key:'delivery-'+file.id,action:'RunTeamsWorkRecords.openTaskFile(this)',
+   more:deliveryMoreMarkup(file.id,file.name,'RunTeamsWorkRecords.taskFileMenu(this)')});
+ }
+ function overviewDeliveryRowMarkup(file,key){
+  const target={key,action:'RunTeamsAssetOverview.openDelivery(this.dataset.resultKey,this)',
+   more:deliveryMoreMarkup(key,file.name,'RunTeamsAssetOverview.deliveryMenu(this)')};
+  return isTaskDocument(file)?taskDocumentRowMarkup(file,{...target,attributes:''}):fileDeliveryRowMarkup(file,target);
+ }
+ function drawTaskFileThumbnail(media,width,height){
+  const canvas=document.createElement('canvas');
+  canvas.width=132;canvas.height=102;
+  const context=canvas.getContext('2d');
+  if(!context||!width||!height)return '';
+  const scale=Math.max(canvas.width/width,canvas.height/height);
+  const cropWidth=canvas.width/scale,cropHeight=canvas.height/scale;
+  try{
+   context.drawImage(media,(width-cropWidth)/2,(height-cropHeight)/2,cropWidth,cropHeight,0,0,canvas.width,canvas.height);
+   return canvas.toDataURL('image/webp',0.8);
+  }catch{return '';}
+ }
+ async function readTaskFileMedia(file,kind){
+  const url=file.asset_id?(await readResultEvidenceAttachment(file)).data:
+   deviceWorkPath(`/api/core/artifacts/${Number(file.id)}/content`);
+  if(kind==='image'){
+   const image=new Image();
+   image.src=url;
+   await image.decode();
+   const {naturalWidth:width,naturalHeight:height}=image;
+   return {width,height,thumbnail:drawTaskFileThumbnail(image,width,height)};
+  }
+  const media=document.createElement(kind);
+  let timeout;
+  try{
+   await new Promise(resolve=>{
+    timeout=setTimeout(resolve,8000);
+    media[kind==='video'?'onloadeddata':'onloadedmetadata']=resolve;
+    media.onerror=resolve;
+    media.preload=kind==='video'?'auto':'metadata';media.muted=true;media.src=url;
+   });
+   const {duration,videoWidth:width,videoHeight:height}=media;
+   return {duration,width,height,thumbnail:kind==='video'&&media.readyState>=2?drawTaskFileThumbnail(media,width,height):''};
+  }finally{
+   clearTimeout(timeout);
+   media.onloadeddata=media.onloadedmetadata=media.onerror=null;
+   media.removeAttribute('src');
+   media.load();
+  }
+ }
+ function observeTaskFileMedia(drawer,selection){
+  deliveryMediaObserver?.disconnect();
+  const rows=drawer?.querySelectorAll('[data-delivery-media]');
+  if(!rows?.length||!selection.workflow||!window.IntersectionObserver)return;
+  const scope=resultEvidenceScope(),current=()=>S.sel===selection&&resultEvidenceScope()===scope;
+  let cache=deliveryMediaCache.get(selection);
+  if(cache?.scope!==scope){cache={scope,files:new Map()};deliveryMediaCache.set(selection,cache);}
+  const files=new Map(taskFileRows(selection.workflow).map(file=>[String(file.id),file]));
+  deliveryMediaObserver=new IntersectionObserver((entries,observer)=>{
+   for(const {target,isIntersecting} of entries){
+    if(!target.isConnected){observer.unobserve(target);continue;}
+    if(!isIntersecting||!current())continue;
+    observer.unobserve(target);
+    const key=target.dataset.deliveryFile,file=files.get(key);
+    if(!file)continue;
+    if(!cache.files.has(key)){
+     const kind=target.dataset.deliveryMedia;
+     const load=deliveryMediaQueue.then(()=>current()?readTaskFileMedia(file,kind):null).catch(()=>null);
+     cache.files.set(key,load);
+     deliveryMediaQueue=load;
+    }
+    cache.files.get(key).then(details=>{
+     if(!details||!target.isConnected||!current()||target.dataset.deliveryFile!==key)return;
+     const copy=target.querySelector('small'),metadata=taskFileMetadata(file,details);
+     if(copy&&metadata.length){copy.title=metadata.join(' ');copy.innerHTML=taskFileMetadataMarkup(metadata);copy.hidden=false;}
+     const thumbnail=target.querySelector('img');
+     if(!thumbnail||!details.thumbnail)return;
+     thumbnail.src=details.thumbnail;thumbnail.hidden=false;
+     thumbnail.parentElement.classList.add('has-thumbnail');
+    });
+   }
+  },{root:drawer});
+  rows.forEach(row=>deliveryMediaObserver.observe(row));
+ }
+ function taskFileSelection(button){
+  const selection=S.sel,work=selection?.workflow;
+  const isCurrent=()=>S.sel===selection&&(selection.employeeTask&&independentTaskCurrent(selection)||selection.type==='source-pipeline'&&selection.id==='work');
+  if(!work||!button.isConnected||!isCurrent())return null;
+  const files=taskDeliveryItems(selection);
+  const file=files.find(item=>String(item.id)===button.dataset.deliveryFile);
+  return file?{isCurrent,files,file}:null;
+ }
+ function openTaskFile(button){
+  const entry=taskFileSelection(button);
+  if(entry)openResultEvidenceFile(entry.file.id,entry.files,{trigger:button,isCurrent:entry.isCurrent});
+ }
+ function taskFileMenu(button){
+  const entry=taskFileSelection(button);
+  if(!entry)return;
+  deliveryMenu(button,()=>downloadResultEvidenceFile(entry.file,entry.isCurrent),'.unified-task-detail-drawer > .right-detail-body');
+ }
+ function deliveryMenu(button,download,dismissOnScroll){
+  openMenu(button,[{label:'下载',labelKey:'documentReader.download',fn:download}],
+   {variant:'deliveryAction',align:'right',keyboardReturn:()=>button,dismissOnScroll});
  }
  function taskRowMarkup(result){
   const output=result.outputs?.[0],run=result.contributions?.find(item=>Number(item.id)===Number(output?.run_id));
@@ -183,7 +369,8 @@
   return openRailConversationSession(chat,{forceWorkspace:true,replace:true,device:true});
  }
  function openTaskDelivery(id){
-  const work=S.sel?.workflow;if(!S.sel?.employeeTask||!work||!independentTaskCurrent(S.sel))return;
+  const selection=S.sel,work=selection?.workflow;
+  if(!selection?.employeeTask||!work||!independentTaskCurrent(selection))return;
   const file=taskDeliveries(work).files.find(file=>Number(file.id)===Number(id));
   if(file)return previewCoreArtifact(file);
  }
@@ -202,23 +389,19 @@
   const actions=ongoing?`<button type="button" class="btn" onclick="cancelCoreWorkflow(${Number(work.id)},this)">${ICON('stop')}<span data-app-i18n="workflowDetail.stop">停止任务</span></button>`:
    needsReply&&Number(work.snapshot_json.work_chat_id||work.snapshot_json.source?.chat_id)>0?
     '<button type="button" class="btn pri" onclick="RunTeamsWorkRecords.continueEmployeeTask()"><span data-app-i18n="workflowDetail.continueConversation">继续处理</span></button>':'';
-  const queued=ongoing&&!activity&&!summary?'<p class="source-work-muted" data-app-i18n="workflowDetail.waiting">等待员工开始工作。</p>':'';
+  const queued=ongoing&&work.state!=='running'&&!summary?'<p class="source-work-muted" data-app-i18n="workflowDetail.waiting">等待员工开始工作。</p>':'';
   const lead=summary?(work.state==='failed'?failureReasonMarkup(summary):prose(summary)):'';
   let body=failure+`<div class="source-work-content settings-section-stack">${lead||activity||queued||actions?`<div class="source-work-context">${lead}${activity}${queued}${actions?detailDrawerActions(actions):''}</div>`:''}`;
   const {files}=taskDeliveries(work);
-  const deliverables=files.length?taskSection(selection,'deliveries','<span data-app-i18n="pipelineWork.deliveryItems">交付物</span>',
-   `<div class="result-delivery-list work-record-list" role="list" aria-label="交付物" data-app-i18n-aria-label="workRecordDetail.deliverables">${files.map((file,index)=>rowMarkup({key:'delivery-'+file.id,title:file.name,
-    summary:file.meta_json?.description||'',created_at:file.created_at,previousTime:files[index-1]?.created_at||null,icon:file.purpose==='document'?'doc':resultEvidenceIcon(file),role:''},
-    `RunTeamsWorkRecords.openTaskDelivery(${Number(file.id)})`)).join('')}</div>`,work.state==='completed'):'';
+  const deliverables=taskDeliveriesMarkup(selection,work.state==='completed');
   const history=runs.length?executionSectionMarkup(work,runs):'';
   body+=work.state==='completed'?deliverables+history:history+deliverables;
-  const objective=work.task?.payload_json?.objective;
-  if(objective)body+=taskSection(selection,'objective','<span data-app-i18n="pipelineWork.objective">任务说明</span>',prose(objective),!runs.length);
   body+='</div>';
-  const metadata=`<div class="work-record-meta source-work-progress">${stateMarkup(work.state)}${timeMarkup(work.updated_at||work.created_at)}</div>`;
+  const metadata=`<div class="work-record-meta source-work-progress">${stateMarkup(work.state,undefined,{showActivity:true})}${timeMarkup(work.updated_at||work.created_at)}</div>`;
   const report=files.find(file=>file.meta_json?.work_report?.schema==='runteams.work-report/v1');
   const headerActions=report?`<button type="button" class="btn sm source-work-report-open" onclick="RunTeamsWorkRecords.openTaskDelivery(${Number(report.id)})">${ICON('doc')}<span data-app-i18n="workRecordDetail.openReport">在文档中打开</span></button>`:'';
-  return taskDetailMarkup({selection,title,metadata,body,back,actions:headerActions});
+  const employee=work.snapshot_json?.employee;
+  return taskDetailMarkup({selection,title,metadata,avatar:employee?workerAvatarMarkup(employee):'',body,back,actions:headerActions});
  }
  function taskResults(workflows,reference){
   if(!Array.isArray(workflows))throw Error(text('tasksUnavailable','任务列表尚未载入，请重试。'));
@@ -297,15 +480,14 @@
   return run.fields||(delivered&&typeof delivered==='object'&&!Array.isArray(delivered)?Object.entries(delivered).map(([key,value])=>({key,label:key,value,schema:{}})):[{key:'output',label:text('output','交付内容'),value:delivered,schema:{}}]);
  }
  function taskDeliveries(work){
-  const runs=work.employee_runs||[],roles=new Map((work.snapshot_json?.pipeline_work?.asset?.pipeline?.positions||[]).map(role=>[role.key,role.name]));
-  const roleName=run=>roles.get(run?.position_key)||run?.employee_name||'';
+  const runs=work.employee_runs||[];
   const byId=new Map(runs.map(run=>[Number(run.id),run]));
   const artifacts=uniqueArtifacts(work.artifacts||runs.flatMap(run=>run.artifacts||[]));
   const files=artifacts.flatMap(item=>{
    if(item.meta_json?.source==='pipeline_task_report')return [];
    const binding=item.meta_json?.work_report;
    if(binding?.schema==='runteams.work-report/v1'&&Number(binding.workflow_id)!==Number(work.id))return [];
-   return [{...item,role:roleName(byId.get(Number(binding?.employee_run_id||item.employee_run_id)))}];
+   return [{...item,role:executionRole(work,byId.get(Number(binding?.employee_run_id||item.employee_run_id)))}];
   });
   return {files};
  }
@@ -373,17 +555,40 @@
     event.data_json.from===run.position_key)?.data_json;
    const destination=positions.find(position=>position.key===route?.to);
    if(destination){
-    if(route.when==='outcome:revise'||route.when==='revise')return {state:'returned',returnTo:destination.name};
+    if(route.when==='outcome:revise'||route.when==='revise')return {state:'returned',
+     returnTo:currentPipelinePosition(work,route.to,run.input_json?.pipeline_work)||destination.name};
     return {state:'handed_off'};
    }
   }
   return {state:run.state};
  }
- function executionPosition(run){
-  const order=run.input_json;
-  const positions=order?.pipeline_work?.asset?.pipeline?.positions||[];
-  return order?.payload?.context?.pipeline_stage?.position_name||
-   positions.find(position=>position.key===run.position_key)?.name||'';
+ function currentPipelinePosition(work,key,recorded){
+  const reference=work?.snapshot_json?.pipeline_work?.reference||work?.pipeline_reference||recorded?.reference;
+  const pipelines=window.RunTeamsSourcePipelines;
+  const workspace=reference&&pipelines?.taskWorkspace();
+  const identity=workspace&&pipelines.referenceKey(reference);
+  return identity&&identity===pipelines.referenceKey(workspace.reference)
+   ?workspace.data?.pipeline?.positions?.find(position=>position.key===key)?.name:'';
+ }
+ function executionPosition(run,work){
+  const order=run.input_json,original=order?.pipeline_work;
+  const recorded=original?.asset?.pipeline?.positions||[];
+  const frozen=work?.snapshot_json?.pipeline_work?.asset?.pipeline?.positions||[];
+  return currentPipelinePosition(work,run.position_key,original)||
+   recorded.find(position=>position.key===run.position_key)?.name||
+   order?.payload?.context?.pipeline_stage?.position_name||
+   frozen.find(position=>position.key===run.position_key)?.name||'';
+ }
+ function executionRole(work,run){
+  if(!run)return '';
+  const pipeline=work.pipeline_reference||work.snapshot_json?.pipeline_work||run.input_json?.pipeline_work||
+   run.input_json?.payload?.context?.pipeline_stage;
+  return executionPosition(run,work)||(!pipeline&&run.employee_name)||'';
+ }
+ function overviewExecutionRole(record,reference){
+  const owner={pipeline_reference:reference||record.pipeline_reference},position=record.execution_position;
+  if(position?.key)return currentPipelinePosition(owner,position.key)||position.name||'';
+  return executionRole(owner,record.contributions?.[0]);
  }
  function historicalOutcomeTitle(run){
   const result=run.output_json;
@@ -409,37 +614,40 @@
   return (title&&String(title).trim()!==shownOutcome&&title)||(!shownOutcome&&historicalOutcomeTitle(run))||
    workName||(!shownOutcome&&position)||text('executionDetail','执行详情');
  }
- function attemptsMarkup(work,attempts,start=0,end=attempts.length,label=text('executions','执行记录'),shownOutcome=null){
+ function attemptsMarkup(work,attempts,start=0,end=attempts.length,kind='executions',shownOutcome=null){
   const rows=attempts.slice(start,end).map((run,index)=>{
    const previous=attempts[start+index-1];
    const shown=shownOutcome?.runId===run.id?shownOutcome.text:'';
    const title=executionTitle(run,shown);
    let summary=String(executionSummary(run)||'').trim();
-   if(summary===shown||summary===title)summary='';
+   if(!summary)summary=String(executionFeedback(work,run)?.summary||'').trim();
+   const report=summary?null:executionReport(work,run)||executionArtifacts(work,run).find(item=>item.purpose==='document');
+   if(!summary){
+    const [key,fallback]=report?['workRecordDetail.executionReport','执行汇报']:['workRecordDetail.noReport','这项工作还没有汇报。'];
+    summary=report?.name||report?.filename||(window.RunTeamsLocale?.t(key,{},fallback)??fallback);
+   }else if(summary===shown||summary===title)summary='';
    else if(summary.startsWith(title)&&/^[：:。.!！]/u.test(summary.slice(title.length)))summary=summary.slice(title.length+1).trim();
    return rowMarkup({key:'attempt-'+run.id,title,
-    summary,
-    executionRole:executionPosition(run)||run.employee_name||'',...executionState(work,run),updated_at:run.updated_at,created_at:run.created_at,previousTime:previous?.updated_at||previous?.created_at||null},
+    summary,report_document:report,
+    executionRole:executionRole(work,run),...executionState(work,run),updated_at:run.updated_at,created_at:run.created_at,previousTime:previous?.updated_at||previous?.created_at||null},
     'RunTeamsWorkRecords.openAttempt(Number(this.dataset.attemptId))',`data-attempt-id="${Number(run.id)}" data-attempt-focus="record-${Number(run.id)}"`);
   }).join('');
-  return rows?`<div class="result-delivery-list work-record-list work-execution-list" role="list" aria-label="${esc(label)}">${rows}</div>`:`<p class="work-record-empty">${esc(text('noExecutions','尚无执行记录。'))}</p>`;
- }
- function earlierExecutionsLabel(expanded,count){
-  return expanded?text('hideEarlierExecutions','收起较早的执行'):text('showAllExecutions','查看全部 '+count+' 次执行',{count});
+  return rows?`<div class="work-record-list work-execution-list" role="list" ${sectionCopy(kind).listAttrs}>${rows}</div>`:`<p class="work-record-empty">${esc(text('noExecutions','尚无执行记录。'))}</p>`;
  }
  function earlierExecutionsMarkup(selection,id,work,attempts,limit,shownOutcome){
   const expanded=!!selection.showAllExecutions,region='work-executions-earlier-'+id;
-  const body=`<div id="${region}" class="work-execution-earlier"${expanded?'':' hidden'}>${attemptsMarkup(work,attempts,limit,attempts.length,text('earlierExecutions','较早的执行'),shownOutcome)}</div>`;
-  const footer=`<button type="button" class="settings-section-action settings-section-footer-action" aria-expanded="${expanded}" aria-controls="${region}" data-execution-count="${attempts.length}" onclick="RunTeamsWorkRecords.toggleEarlierExecutions(this)">${esc(earlierExecutionsLabel(expanded,attempts.length))}</button>`;
+  const body=`<div id="${region}" class="work-execution-earlier"${expanded?'':' hidden'}>${attemptsMarkup(work,attempts,limit,attempts.length,'earlierExecutions',shownOutcome)}</div>`;
+  const footer=RunTeamsEmployeeDrawerHeader.listToggle({expanded,controls:region,attributes:'data-execution-toggle',
+   action:'RunTeamsWorkRecords.toggleEarlierExecutions(this)'});
   return {body,footer};
  }
  function executionSectionMarkup(work,attempts,shownOutcome=null){
   const selection=S.sel,id=workflowId(selection),expanded=selection?.workSections?.history??selection?.executionExpanded??true;
-  const label=text('executions','执行记录'),limit=selection?.type==='source-pipeline'||selection?.employeeTask?3:attempts.length;
+  const limit=selection?.type==='source-pipeline'||selection?.employeeTask?3:attempts.length;
   const earlier=attempts.length>limit?earlierExecutionsMarkup(selection,id,work,attempts,limit,shownOutcome):null;
   return RunTeamsEmployeeDrawerHeader.section({id:'work-executions-'+id,stateKey:'executions',
-   title:esc(label),
-   body:attemptsMarkup(work,attempts,0,limit,label,shownOutcome)+(earlier?.body||''),footer:earlier?.footer,collapsedSections:new Set(expanded?[]:['executions']),
+   title:sectionCopy('executions').title,
+   body:attemptsMarkup(work,attempts,0,limit,'executions',shownOutcome)+(earlier?.body||''),footer:earlier?.footer,collapsedSections:new Set(expanded?[]:['executions']),
    action:'RunTeamsWorkRecords.toggleExecutionSection',className:'work-execution-section'});
  }
  function toggleEarlierExecutions(button){
@@ -449,8 +657,7 @@
   if(!earlier||earlier!==button.previousElementSibling)return;
   const expanded=selection.showAllExecutions=earlier.hidden;
   earlier.hidden=!expanded;
-  button.setAttribute('aria-expanded',String(expanded));
-  button.textContent=earlierExecutionsLabel(expanded,Number(button.dataset.executionCount));
+  RunTeamsEmployeeDrawerHeader.updateListToggle(button,expanded);
  }
  function toggleExecutionSection(button){
   if(!button.isConnected||button.getAttribute('aria-controls')!=='work-executions-'+workflowId(S.sel))return;
@@ -476,7 +683,7 @@
   const matches=fields.filter(field=>received.some(entry=>entry.position_key===run.position_key&&Object.hasOwn(entry.values||{},field.key)&&
     JSON.stringify(entry.values[field.key])===JSON.stringify(field.value)));
   const target=[...(pipeline?.positions||[]),...(pipeline?.states||[])].find(stage=>stage.key===route.to);
-  return {target:target?.name||'',fields:matches};
+  return {target:currentPipelinePosition(work,route.to,run.input_json?.pipeline_work)||target?.name||'',fields:matches};
  }
  function executionArtifacts(work,run){
   const id=Number(run.id),workId=Number(work.id);
@@ -499,17 +706,17 @@
   const questions=(activity.questions||[]).slice(compact?-1:-8);
   for(const question of questions)lines.push(question||text('liveQuestion','等待你回复'));
   if(activity.approval_pending)lines.push(text('liveApproval','工具操作等待确认'));
-  const notes=(activity.notes||[]).slice(compact?-1:-8).reverse();
+  const notes=(activity.notes||[]).filter(note=>agentWorkTextVisible(note,run.state==='running')).slice(compact?-1:-8).reverse();
   lines.push(...notes);
-  const stepLabels={command:['liveCommand','命令'],file:['liveFile','文件操作'],search:['liveSearch','搜索'],tool:['liveTool','工具操作']};
-  const stepStates={running:['liveRunning','{step}进行中'],completed:['liveCompleted','{step}已完成'],failed:['liveFailed','{step}失败']};
-  const steps=(activity.steps||[]).slice().reverse();
-  if(compact)steps.sort((a,b)=>Number(b.status==='running')-Number(a.status==='running'));
-  for(const step of steps.slice(0,compact?1:8)){
-   if(!Object.hasOwn(stepLabels,step.kind)||!Object.hasOwn(stepStates,step.status))continue;
-   lines.push(text(...stepStates[step.status],{step:text(...stepLabels[step.kind])}));
+  if(!compact){
+   const stepLabels={command:['liveCommand','命令'],file:['liveFile','文件操作'],search:['liveSearch','搜索'],tool:['liveTool','工具操作']};
+   const stepStates={running:['liveRunning','{step}进行中'],completed:['liveCompleted','{step}已完成'],failed:['liveFailed','{step}失败']};
+   for(const step of (activity.steps||[]).slice(-8).reverse()){
+    if(!Object.hasOwn(stepLabels,step.kind)||!Object.hasOwn(stepStates,step.status))continue;
+    lines.push(text(...stepStates[step.status],{step:text(...stepLabels[step.kind])}));
+   }
+   if(!lines.length&&run.state==='running')return `<p class="source-work-muted">${esc(text('liveAwaitingProgress','等待员工发出首条工作进展。'))}</p>`;
   }
-  if(!lines.length&&run.state==='running')return `<p class="source-work-muted">${esc(text('liveAwaitingProgress','等待员工发出首条工作进展。'))}</p>`;
   return lines.map(line=>`<p>${esc(line)}</p>`).join('');
  }
  function executionFeedback(work,run){
@@ -527,7 +734,7 @@
   const contribution={...run,summary:executionSummary(run),output:output.output||run.output||{},issues:run.state==='failed'&&Array.isArray(issues)?issues.filter(hasFailureReason):issues,work_done:output.work_done||run.work_done||[],fields,artifacts,actions:[]};
   const feedback=executionFeedback(work,run);
   return {key:'attempt-'+id,workflow_id:workId,
-   title:executionTitle(run),executionRole:executionPosition(run)||run.employee_name||'',
+   title:executionTitle(run),executionRole:executionRole(work,run),
    ...executionState(work,run),summary:contribution.summary,created_at:run.created_at,updated_at:run.updated_at,
    attempts:[contribution],contributions:[contribution],outputs:fields.map(field=>({kind:'field',key:field.key,run_id:id})),references:[],
    handoff:executionHandoff(work,run,fields),feedback:feedback?.summary||'',
@@ -573,7 +780,7 @@
   const runId=key.slice(key.lastIndexOf('-')+1);
   const row=document.querySelector('#rgDrawer button[data-attempt-id="'+CSS.escape(runId)+'"]');
   const section=row?.closest('.work-execution-section');
-  const target=[row,section?.querySelector('[data-execution-count]'),section?.querySelector('.settings-section-toggle')]
+  const target=[row,section?.querySelector('[data-execution-toggle]'),section?.querySelector('.settings-section-toggle')]
    .find(button=>button?.getClientRects().length);
   target?.focus();
  }
@@ -834,7 +1041,7 @@
  },true);
  window.setInterval?.(()=>refreshVisibleTask(),2000);
  window.addEventListener('focus',()=>refreshVisibleTask(true));
- window.RunTeamsWorkRecords=Object.freeze({taskSection,toggleTaskSection,taskDetailMarkup,employeeTaskDrawer,refreshEmployeeTask,continueEmployeeTask,openTaskDelivery,employeeTaskRecord,openEmployeeTask,readResults,listTime,timeMarkup,stateMarkup,prose,failureReasonMarkup,rowMarkup,deliveryRowMarkup,taskRowMarkup,taskResults,activityPreviews,taskDeliveries,attemptsMarkup,executionSummary,currentExecutionOutsideHistory,hasFailureReason,missingFailureReason,executionSectionMarkup,toggleExecutionSection,toggleEarlierExecutions,runtimeMarkup,focusAttemptControl,openAttempt,retryAttempt,refreshOpenAttempt,attemptSection,toggleAttemptSection,returnFromAttempt,taskBackMarkup,returnToTasks,openCurrentTask,scopeForPanel,activeForPanel,workbenchReturn,openFromWorkbench,returnToWorkbench,toggle,refreshForPanel,capture,position,restore,loadReport,reportMarkup,reportActionMarkup,openReport,openOrigin,originTaskPending,returnFromOrigin,liveActivityMarkup});
+ window.RunTeamsWorkRecords=Object.freeze({sectionCopy,taskSection,toggleTaskSection,taskDetailMarkup,employeeTaskDrawer,refreshEmployeeTask,continueEmployeeTask,openTaskDelivery,employeeTaskRecord,openEmployeeTask,readResults,listTime,timeMarkup,stateMarkup,prose,failureReasonMarkup,rowMarkup,overviewDeliveryRowMarkup,deliveryMenu,taskRowMarkup,taskResults,activityPreviews,taskDeliveries,taskDeliveriesMarkup,openTaskFile,taskFileMenu,attemptsMarkup,executionPosition,overviewExecutionRole,executionSummary,currentExecutionOutsideHistory,hasFailureReason,missingFailureReason,executionSectionMarkup,toggleExecutionSection,toggleEarlierExecutions,runtimeMarkup,focusAttemptControl,openAttempt,retryAttempt,refreshOpenAttempt,attemptSection,toggleAttemptSection,returnFromAttempt,taskBackMarkup,returnToTasks,openCurrentTask,scopeForPanel,activeForPanel,workbenchReturn,openFromWorkbench,returnToWorkbench,toggle,refreshForPanel,capture,position,restore,loadReport,reportMarkup,reportActionMarkup,openReport,openOrigin,originTaskPending,returnFromOrigin,liveActivityMarkup});
  window.addEventListener('runteams:business-scope-will-change',()=>saved.clear());
  window.addEventListener('runteams:languagechange',()=>{
   for(const time of document.querySelectorAll('time[data-work-record-time]')){

@@ -14,7 +14,7 @@ from runteams_core.documents import rich_document_assets, rich_documents
 from runteams_core.documents.document_export import export_document
 from runteams_core.documents.document_service import Documents
 from runteams_core.foundation.contracts import ContractError
-from runteams_core.pipelines import pipeline_task_report, source_pipeline_flow
+from runteams_core.pipelines import pipeline_task_delivery, pipeline_task_report, source_pipeline_flow
 from runteams_core.storage import device_data
 from runteams_core.storage.repository import Repository
 from runteams_core.work import device_work
@@ -154,6 +154,83 @@ class PipelineTaskReportTests(unittest.TestCase):
         from runteams_core.pipelines.pipeline_task_delivery import delivery_markdown
         text = '交付示例\n\n```md\n## 岗位交接记录\n```\n\n> ## 岗位交接记录'
         self.assertEqual(delivery_markdown(text + '\n\n## Internal handoff notes\nprivate'), text)
+
+    def test_current_human_review_opens_video_and_audio_in_the_original_task_report(self):
+        reference = {'local_test': 'pipeline'}
+        scope = {'storage_kind': 'local', 'library_id': 'test', 'storage_namespace': 'test'}
+        with TemporaryDirectory() as directory, \
+                patch.object(device_data, 'root', return_value=Path(directory)), \
+                patch.object(device_data, 'identity', return_value=scope), \
+                patch.object(device_data, 'personal', return_value=True), \
+                patch.object(pipeline_task_report.pipeline_references, 'checked_reference', side_effect=lambda value: value):
+            core = LocalWorkCore()
+            core.root = Path(directory) / 'work'
+            frozen = {'pipeline_work': {'reference': reference, 'asset': {'pipeline': {
+                'positions': [{'key': 'edit', 'name': '剪辑'}]}}}, 'pipeline_lineage': []}
+            timestamp = '2026-11-30T00:00:00+00:00'
+            with core.repository.connect() as connection:
+                task = connection.execute(
+                    "INSERT INTO tasks(employee_reference,title,payload_json,state,created_at,updated_at) "
+                    "VALUES('{}','配音试跑','{}','ready',?,?)", (timestamp, timestamp)).lastrowid
+                workflow = connection.execute(
+                    "INSERT INTO workflow_runs(task_id,state,cursor_key,snapshot_json,created_at,updated_at) "
+                    "VALUES(?,'ready','edit',?,?,?)", (task, json.dumps(frozen), timestamp, timestamp)).lastrowid
+                run = connection.execute(
+                    "INSERT INTO employee_runs(workflow_run_id,position_key,attempt,state,input_json,"
+                    "output_json,created_at,updated_at) VALUES(?,'edit',1,'needs_human','{}','{}',?,?)",
+                    (workflow, timestamp, timestamp)).lastrowid
+            initial = pipeline_task_report.open_report(core, reference, workflow)
+            stage = core.create_agent_document('候选成片', '请听旁白')
+            files = [
+                {'name': 'candidate.mp4', 'type': 'video/mp4', 'data': 'data:video/mp4;base64,AQID'},
+                {'name': 'review.mp3', 'type': 'audio/mpeg', 'data': 'data:audio/mpeg;base64,BAUG'},
+            ]
+            document = rich_documents.from_markdown('请听旁白')
+            for index, (block_type, file) in enumerate(zip(('video', 'file'), files)):
+                asset = rich_document_assets.upload(core, stage['id'], file)
+                document['blocks'].append({'id': f'review-{index}', 'type': block_type,
+                    'props': {'assetId': asset['id'], 'name': file['name'], 'mime': file['type']}, 'children': []})
+            saved = rich_documents.write(core, name=stage['name'], document=document,
+                document_id=stage['id'], base_revision=stage['revision'], author='agent')
+            with core.repository.connect() as connection:
+                meta = json.loads(connection.execute('SELECT meta_json FROM artifacts WHERE id=?', (saved['id'],)).fetchone()[0])
+                meta['work_report'] = {'workflow_id': workflow, 'employee_run_id': run}
+                connection.execute('UPDATE artifacts SET meta_json=? WHERE id=?', (json.dumps(meta), saved['id']))
+                report = {'id': stage['id'], 'artifact_id': saved['id'], 'revision': saved['revision'],
+                          'sha256': meta['sha256'], 'name': stage['name']}
+                connection.execute('UPDATE employee_runs SET output_json=? WHERE id=?',
+                                   (json.dumps({'report_references': [report]}), run))
+                frozen['pipeline_waiting'] = {'kind': 'result', 'position_key': 'edit', 'source_run_id': run}
+                connection.execute("UPDATE workflow_runs SET state='needs_human',snapshot_json=? WHERE id=?",
+                                   (json.dumps(frozen), workflow))
+
+            pending = pipeline_task_report.open_report(core, reference, workflow)
+            with core.repository.connect() as connection:
+                rows = pipeline_task_delivery.files_for_task(core, connection, workflow, frozen, 'needs_human', 'edit')
+                self.assertEqual([(item['name'], item['mime']) for item in rows],
+                                 [(file['name'], file['type']) for file in files])
+                self.assertTrue(all(item['document_id'] == stage['id'] for item in rows))
+                self.assertEqual(pipeline_task_delivery.files_for_task(
+                    core, connection, workflow, frozen, 'needs_human', 'another-stage'), [])
+            self.assertEqual(pending['document_id'], initial['document_id'])
+            self.assertEqual(pipeline_task_report.open_report(core, reference, workflow), pending)
+            review = core.document_detail(pending['document_id'])
+            blocks = json.loads(review['content'])['blocks']
+            heading = next(block for block in blocks if block['type'] == 'heading')
+            self.assertEqual(heading['content'][0]['text'], '待核对 · 候选成片')
+            for block, file in zip((b for b in blocks if b['type'] in ('video', 'file')), files):
+                download = rich_document_assets.read(core, pending['document_id'], block['props']['assetId'])
+                self.assertEqual({key: download[key] for key in file}, file)
+            self.assertEqual([b['type'] for b in blocks if b['type'] in ('video', 'file')], ['video', 'file'])
+            self.assertEqual(frozen['pipeline_lineage'], [])
+
+            del frozen['pipeline_waiting']
+            with core.repository.connect() as connection:
+                connection.execute("UPDATE workflow_runs SET state='running',snapshot_json=? WHERE id=?",
+                                   (json.dumps(frozen), workflow))
+            resumed = pipeline_task_report.open_report(core, reference, workflow)
+            self.assertGreater(resumed['revision'], pending['revision'])
+            self.assertNotIn('review.mp3', core.document_detail(resumed['document_id'])['content'])
 
     def test_repeat_open_revision_and_cleanup(self):
         self.check_report_language(False)

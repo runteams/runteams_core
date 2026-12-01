@@ -74,12 +74,19 @@
  }
  function overviewSection(){
   if(!eligible())return '';
-  const s=prepare(),selection=S.sel;
+  const s=prepare(),selection=S.sel,overview=RunTeamsAssetOverview;
   if(s.overviewSelection!==selection){s.overviewSelection=selection;queueMicrotask(()=>{if(current()===s&&S.sel===selection)void refresh({silent:s.hasRead});});}
-  if(!s.hasRead&&!s.error&&!s.unavailable)return RunTeamsAssetOverview.loadingSection('overview-automation');
+  if(!s.hasRead&&!s.error&&!s.unavailable)return overview.loadingSection('overview-automation');
   const disabled=!s.hasRead||s.loading||s.busy||s.unavailable||s.error||s.recoveryFailed||!!pending(s);
-  const add=RunTeamsAssetOverview.sectionAction(RunTeamsAssetOverview.labels('new','新建'),'RunTeamsEmployeeAutomation.edit()',disabled);
-  return RunTeamsAssetOverview.section(copy('pipelineBoard.automation','自动化'),add,automationContent(s)+templateContent(s));
+  const add=RunTeamsEmployeeDrawerHeader.sectionAction({label:overview.labels('new','新建'),action:'RunTeamsEmployeeAutomation.edit()',disabled});
+  return overview.section(copy('pipelineBoard.automation','自动化'),add,automationContent(s)+templateContent(s),
+   'overview-automation',{id:'overview-automation-section',showChevron:false});
+ }
+ function toggleOverviewList(button){
+  if(!current()||!button.isConnected)return;
+  S.sel.automationExpanded=!S.sel.automationExpanded;
+  render();
+  document.querySelector('.overview-automation .settings-section-footer-action')?.focus({preventScroll:true});
  }
  function refresh(options={}){
   const s=current();if(!s)return;
@@ -265,7 +272,10 @@
  });
 
  function automationContent(s){
-  const list=s.items.length?`<div class="employee-automation-list" aria-busy="${s.busy}">${s.items.map(item=>row(item,s)).join('')}</div>`:'';
+  const overview=RunTeamsAssetOverview,expanded=S.sel.automationExpanded;
+  const overflow=s.items.length>overview.previewLimit;
+  const items=overflow&&!expanded?s.items.slice(0,overview.previewLimit):s.items;
+  const list=s.items.length?`<div class="employee-automation-list" id="overview-automation-list" aria-busy="${s.busy}">${items.map(item=>row(item,s)).join('')}</div>`:'';
   let content=list;
   if(s.error&&!s.loading){
    const noteKey=s.hasRead?(list?'scheduledAutomation.cached':'scheduledAutomation.cachedEmpty'):undefined;
@@ -279,12 +289,16 @@
    <button type="button" class="btn" onclick="RunTeamsEmployeeAutomation.recover()" ${s.busy?'disabled':''}>${copy('scheduledAutomation.checkOperation','核对操作')}</button>
    <button type="button" class="btn ghost" onclick="RunTeamsEmployeeAutomation.cancelPending()" ${s.busy?'disabled':''}>${copy('scheduledAutomation.cancelOperation','取消操作')}</button>
   </div>`:'';
-  const paused=s.pipeline&&s.hasRead&&s.pipelineStatus!=='running'?`<p class="help" data-app-i18n="scheduledAutomation.pipelinePaused">智能体团队已暂停，自动化暂时不会开始新工作。</p>`:'';
+  const pauseAffectsSchedule=s.pipeline&&s.hasRead&&!s.error&&!s.unavailable&&
+   s.pipelineStatus!=='running'&&s.items.some(item=>item.enabled);
+  const paused=pauseAffectsSchedule?`<p class="help" data-app-i18n="scheduledAutomation.pipelinePaused">智能体团队已暂停，自动化暂时不会开始新工作。</p>`:'';
   const recoveryFailure=s.recoveryFailed&&s.hasRead&&!s.unavailable?RunTeamsLoadFailure.markup({
    variant:'local',title:'无法核对上次自动化操作',titleKey:'scheduledAutomation.recoveryReadFailed',
    note:'仍可查看计划和运行记录。',noteKey:'scheduledAutomation.recoveryReadHint',retry:'RunTeamsEmployeeAutomation.retryRecovery()'
   }):'';
-  return recovery+recoveryFailure+paused+content;
+  const footer=overflow?RunTeamsEmployeeDrawerHeader.listToggle({expanded,controls:'overview-automation-list',
+   action:'RunTeamsEmployeeAutomation.toggleOverviewList(this)'}):'';
+  return recovery+recoveryFailure+paused+content+footer;
  }
  function commandFailure(message,action){
   if(message==='润色失败，尚未创建。请重试或勾选原文。'||message==='润色结果无效。')return localError('scheduledAutomation.polishFailed','无法润色任务说明。请重试，或选择使用原文。');
@@ -570,7 +584,7 @@
 
   return work?RunTeamsEmployeeConfiguration.openConversation(work,RunTeamsEmployeeDirectory.forPanel(panel)):RunTeamsEmployeeDirectory.settings(t.key);
  }
- window.RunTeamsEmployeeAutomation=Object.freeze({overviewSection,sourceSettings,current,refresh,retryRecovery,reviewTemplate,closeTemplate,edit,startChanged,scheduleChanged,taskChanged,toggleSchedule,editOptions,save,action,menu,records,closeRecords,recover,resolve,cancelPending});
+ window.RunTeamsEmployeeAutomation=Object.freeze({overviewSection,toggleOverviewList,sourceSettings,current,refresh,retryRecovery,reviewTemplate,closeTemplate,edit,startChanged,scheduleChanged,taskChanged,toggleSchedule,editOptions,save,action,menu,records,closeRecords,recover,resolve,cancelPending});
  if(typeof setInterval==='function')setInterval(()=>{const s=current();if(s&&!s.unavailable&&!s.busy&&!pending(s)&&!document.querySelector('#modalHost')&&!scheduleMenuOpen())void refresh({silent:true,background:true});},10000);
  window.addEventListener('runteams:business-scope-changed',()=>{state=null;form=null;});
 })();

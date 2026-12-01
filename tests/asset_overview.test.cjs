@@ -3,6 +3,15 @@ const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
 
+function bindDrawerSections(context) {
+  context.window.addEventListener = () => {};
+  context.ResizeObserver = class {};
+  vm.runInContext(fs.readFileSync('web/ui/employee-drawer-header.js', 'utf8'), context);
+  context.RunTeamsEmployeeDrawerHeader = context.window.RunTeamsEmployeeDrawerHeader;
+  vm.runInContext(fs.readFileSync('web/ui/work-records.js', 'utf8'), context);
+  context.RunTeamsWorkRecords = {...context.window.RunTeamsWorkRecords,...context.RunTeamsWorkRecords};
+}
+
 test('employee overview answers one request, including all its questions, in one submission', async () => {
   const request = {id: 'meeting', status: 'pending', questions: [
     {id: 'time', question: '时段', options: [{label: '上午'}, {label: '下午'}]},
@@ -66,11 +75,9 @@ test('overview lists finalized documents and files directly, with overflow only 
     RunTeamsEmployeeAutomation: {overviewSection: () => ''},
     RunTeamsWorkRecords: {rowMarkup: row => `<button>${row.key}</button>`},
   });
-  context.window.addEventListener=()=>{};
+  bindDrawerSections(context);
   vm.runInContext(fs.readFileSync('web/ui/load-failure.js','utf8'),context);
   context.RunTeamsLoadFailure=context.window.RunTeamsLoadFailure;
-  vm.runInContext(fs.readFileSync('web/ui/work-records.js','utf8'),context);
-  context.RunTeamsWorkRecords.deliveryRowMarkup=context.window.RunTeamsWorkRecords.deliveryRowMarkup;
   vm.runInContext(fs.readFileSync('web/ui/asset-overview.js', 'utf8'), context);
   const opened=[];
   context.openDocumentReaderById=id=>opened.push(id);
@@ -81,8 +88,8 @@ test('overview lists finalized documents and files directly, with overflow only 
   }
   const render = () => context.window.RunTeamsAssetOverview.shell({title:'Employee',avatar:''});
   assert.match(render(), /overview-loading-bar/);
-  assert.doesNotMatch(render(), /assetOverview\.(activity|all)|<figure/);
-  assert.doesNotMatch(render(), /class="overview-section overview-delivery-section"/);
+  assert.doesNotMatch(render(), /workRecords\.executions|settings-section-footer-action|<figure/);
+  assert.doesNotMatch(render(), /overview-delivery-section/);
   selection.overviewLoading = false;
   selection.overviewError = true;
   assert.match(render(), /data-load-failure="section"/);
@@ -91,65 +98,64 @@ test('overview lists finalized documents and files directly, with overflow only 
   selection.overviewError = false;
   selection.overviewRecords = [];
   assert.match(render(), /<figure data-kind="records"/);
-  assert.match(render(), /assetOverview.activity/);
-  assert.doesNotMatch(render(), /assetOverview.all/);
-  assert.doesNotMatch(render(), /class="overview-section overview-delivery-section"/);
+  assert.match(render(), /workRecords\.executions/);
+  assert.doesNotMatch(render(), /settings-section-footer-action/);
+  assert.doesNotMatch(render(), /overview-delivery-section/);
   for(const count of [1,2]){
     selection.overviewRecords=Array.from({length:count},(_,i)=>({key:'finished-'+i,outputs:[]}));
-    assert.doesNotMatch(render(), /assetOverview.all/);
+    assert.doesNotMatch(render(), /settings-section-footer-action/);
   }
-  assert.doesNotMatch(render(), /class="overview-section overview-delivery-section"/);
+  assert.doesNotMatch(render(), /overview-delivery-section/);
   const file={id:33,name:'final.pdf',purpose:'deliverable'};
   selection.overviewRecords = [
     {key:'waiting',state:'needs_human',report_document:{id:4,name:'Progress only'}},
     {key:'one',state:'completed',delivery_document:{id:10,name:'Final document'},report_document:{id:9,name:'Draft'}},
     {key:'two',state:'completed',contributions:[{artifacts:[file,file,{id:44,name:'Evidence',purpose:'evidence'}]}]},
   ];
-  const sections=()=>[...render().matchAll(/<section class="overview-section[^"]*">.*?<\/section>/gs)].map(match=>match[0]);
-  assert.match(sections()[0],/Final document.*final.pdf/s);
-  assert.match(sections()[0],/class="work-deliverable-title".*Final document.*>文档<.*>打开<.*final.pdf.*>PDF<.*>预览</s);
-  assert.doesNotMatch(sections()[0],/Progress only|Draft|Evidence|assetOverview.all/);
-  const actionRows=[...sections()[0].matchAll(/<div role="listitem" class="work-deliverable work-deliverable-static">([\s\S]*?)<\/div><\/div>/g)];
+  const sections=()=>[...render().matchAll(/<section class="drawer-settings-section overview-section[^"]*">.*?<\/section>/gs)].map(match=>match[0]);
+  assert.match(sections()[0],/data-app-i18n="workRecordDetail\.deliverables">交付物<\/span>.*aria-label="交付物" data-app-i18n-aria-label="workRecordDetail\.deliverables"/s);
+  assert.match(sections()[0],/class="work-deliverable-title".*Final document.*>任务报告<.*final.pdf.*>PDF</s);
+  assert.doesNotMatch(sections()[0],/Progress only|Draft|Evidence|settings-section-footer-action/);
+  const actionRows=[...sections()[0].matchAll(/<div class="work-delivery-file-row[^"]*" role="listitem">([\s\S]*?)<\/div>/g)];
   assert.equal(actionRows.length,2);
   for(const [,row] of actionRows){
-    const [details,actions]=row.split('<div class="work-deliverable-actions">');
-    assert.doesNotMatch(details,/<button|onclick|tabindex/);
-    assert.match(actions,/<button[^>]+onclick="RunTeamsAssetOverview.openDelivery/);
+    assert.match(row,/<button[^>]+work-delivery-file[^>]+onclick="RunTeamsAssetOverview.openDelivery/);
+    assert.match(row,/<button[^>]+work-delivery-more[^>]+onclick="RunTeamsAssetOverview.deliveryMenu/);
   }
-  assert.match(sections()[0],/downloadDelivery\(10\)/);
-  assert.doesNotMatch(sections()[0],/downloadDelivery\(33\)/);
-  assert.match(sections()[1],/assetOverview.activity/);
-  assert.match(sections()[1],/assetOverview.all/);
-  assert.match(sections()[0],/class="sr-only"><span[^>]+>文档</);
-  assert.doesNotMatch(sections()[0],/rt-list-row|work-deliverable-type/);
-  for(const [filename,type,icon,action] of [
-    ['cover.png','图片','image','预览'],['take.mp3','音频','audio','查看'],['cut.mp4','视频','video','查看'],
-    ['bundle.zip','压缩包','package','预览'],['unknown.bin','文件','file','查看'],
+  assert.match(sections()[1],/data-app-i18n="workRecords\.executions">执行记录<\/span>.*aria-label="执行记录" data-app-i18n-aria-label="workRecords\.executions".*settings-section-footer-action/s);
+  for(const [filename,icon] of [
+    ['cover.png','image'],['take.mp3','audio'],['cut.mp4','video'],
+    ['bundle.zip','package'],['unknown.bin','file'],
   ]){
     context.ICON=name=>`<svg data-icon="${name}"></svg>`;
-    const row=context.RunTeamsWorkRecords.deliveryRowMarkup({name:filename},{key:'file',action:'open()'});
-    for(const token of [`data-icon="${icon}"`,filename,`>${type}<`,`>${action}<`])assert.ok(row.includes(token));
+    const row=context.RunTeamsWorkRecords.overviewDeliveryRowMarkup({name:filename},'file');
+    for(const token of [`data-icon="${icon}"`,filename,'aria-haspopup="dialog"'])assert.ok(row.includes(token));
   }
   context.window.RunTeamsAssetOverview.openDelivery('doc-10');
   context.window.RunTeamsAssetOverview.openDelivery('file-33');
   assert.deepEqual(opened,[10,[33,'final.pdf']]);
+  const downloaded=[];
+  context.openMenu=(_button,[action])=>action.fn();
+  context.RunTeamsRichDocuments={downloadDelivery:id=>downloaded.push(id)};
+  context.downloadResultEvidenceFile=(item,isCurrent)=>{assert.ok(isCurrent());downloaded.push(item.id);};
+  for(const key of ['doc-10','file-33'])context.window.RunTeamsAssetOverview.deliveryMenu({isConnected:true,dataset:{deliveryFile:key}});
+  assert.deepEqual(downloaded,[10,33]);
   selection.overviewRecords.push({key:'three',state:'recorded',report_document:{id:77,name:'Third document'}});
-  assert.match(sections()[0],/assetOverview.all/);
+  assert.match(sections()[0],/settings-section-footer-action/);
   assert.doesNotMatch(sections()[0],/Third document/);
-  context.RunTeamsLocale={t:()=> '收起'};
   context.render=render;
   context.document={querySelector:()=>null};
   const overview=context.window.RunTeamsAssetOverview;
   overview.toggleDeliveries();
-  assert.match(sections()[0], /aria-expanded="true".*收起.*Third document/s);
-  assert.match(sections()[1], /assetOverview.activity/);
+  assert.match(sections()[0], /Third document.*settings-section-footer-action[^>]*aria-expanded="true".*收起/s);
+  assert.match(sections()[1], /workRecords\.executions/);
   overview.openDelivery('doc-77');
   assert.equal(opened.at(-1),77);
   overview.toggleDeliveries();
-  assert.match(sections()[0], /aria-expanded="false".*assetOverview.all/s);
+  assert.match(sections()[0], /settings-section-footer-action[^>]*aria-expanded="false".*查看全部/s);
   assert.doesNotMatch(sections()[0], /Third document/);
   overview.toggleActivity();
-  assert.match(sections()[1], /aria-expanded="true".*收起.*<button>three<\/button>/s);
+  assert.match(sections()[1], /<button>three<\/button>.*settings-section-footer-action[^>]*aria-expanded="true".*收起/s);
   assert.doesNotMatch(sections()[0], /Third document/);
   overview.toggleActivity();
   assert.match(sections()[1], /aria-expanded="false"/);
@@ -223,8 +229,9 @@ test('open drawers reserve description and employee shortcuts in both startup re
       appRouteLocation:()=>url, loadRightDetailWidth:()=>360,
       RunTeamsSourcePipelines:{current:()=>null},
       RunTeamsRoutes:{preview:()=>({kind:kind==='employee'?'bot':'source-pipeline'})},
-      RunTeamsLocale:{t:key=>key},
+      RunTeamsLocale:{t:key=>key},esc:String,
     });
+    bindDrawerSections(context);
     vm.runInContext(fs.readFileSync('web/ui/page-skeletons.js','utf8'),context);
     context.RunTeamsSkeletons=context.window.RunTeamsSkeletons;
     vm.runInContext(fs.readFileSync('web/ui/asset-overview.js','utf8'),context);
@@ -279,7 +286,7 @@ test('refresh keeps the employee chat drawer open while restoring its session', 
 
 test('pipeline activity uses the matching work record and keeps new board tasks visible', () => {
   const records = [
-    {key:'new',state:'ready',objective:'New task objective'},
+    {key:'new',state:'ready',objective:'New task objective',updated_at:'2026-12-01T12:00:00Z'},
     {key:'waiting',state:'needs_human',summary:''},
   ];
   const selection = {
@@ -287,22 +294,81 @@ test('pipeline activity uses the matching work record and keeps new board tasks 
     overviewWorkRevision:JSON.stringify(records.map(row=>[row.key,row.state,row.updated_at])),
     overviewRecords:[
       {key:'unrelated',state:'needs_human',summary:'Another task'},
-      {key:'waiting',state:'needs_human',summary:'Waiting for the editor to sign in'},
+      {key:'waiting',state:'needs_human',summary:'Waiting for the editor to sign in',execution_position:{key:'review',name:'Review'}},
     ],
   };
   const context = vm.createContext({
     RunTeamsHost: {session: {workspace: () => true}},
     RunTeamsEnvironment: {markup: () => ''},
     window:{},S:{sel:selection},esc:String,ICON:()=>'',RunTeamsEmployeeAutomation:{overviewSection:()=>''},
-    RunTeamsWorkRecords:{rowMarkup:row=>row.summary},
+    RunTeamsSourcePipelines:{current:()=>null},
+    RunTeamsWorkRecords:{rowMarkup:row=>[row.summary,row.executionRole,row.updated_at,row.previousTime].filter(Boolean).join('|')},
   });
+  bindDrawerSections(context);
   vm.runInContext(fs.readFileSync('web/ui/asset-overview.js','utf8'),context);
   const render = () => context.window.RunTeamsAssetOverview.shell({title:'Pipeline',avatar:'',records});
-  assert.match(render(),/New task objective/);
-  assert.match(render(),/Waiting for the editor to sign in/);
+  assert.match(render(),/New task objective\|2026-12-01T12:00:00Z/);
+  assert.match(render(),/Waiting for the editor to sign in\|Review\|2026-12-01T12:00:00Z/);
   assert.doesNotMatch(render(),/Another task/);
   selection.overviewRecords[1].state='completed';
   assert.doesNotMatch(render(),/Waiting for the editor to sign in/);
+});
+
+test('pipeline overview uses collapsible sections with full-row deliveries and list footers', () => {
+  const rows = [1,2,3].map(id => ({
+    key:'workflow-'+id,state:'completed',title:'Work '+id,summary:'Summary '+id,
+    delivery_document:{id,name:'Report '+id},
+  }));
+  const selection = {type:'source-pipeline',id:'settings',overviewWorkRevision:JSON.stringify(rows.map(row=>[row.key,row.state,row.updated_at])),
+    overviewRecords:rows};
+  const context = vm.createContext({
+    window:{}, S:{sel:selection}, esc:String, ICON:name=>`<svg data-icon="${name}"></svg>`,
+    renderMarkdown:String, workRecordStateCopy:state=>({key:state,label:state}),coreWorkflowStateClass:state=>state,
+    RunTeamsHost:{session:{workspace:()=>true}}, RunTeamsEnvironment:{markup:()=>''},
+    RunTeamsEmployeeAutomation:{overviewSection:()=>''}, document:{querySelector:()=>null}, render(){},
+  });
+  bindDrawerSections(context);
+  context.RunTeamsWorkRecords = {...context.window.RunTeamsWorkRecords,activityPreviews(){}};
+  context.RunTeamsSourcePipelines = {current:()=>({})};
+  vm.runInContext(fs.readFileSync('web/ui/asset-overview.js','utf8'),context);
+  const overview = context.window.RunTeamsAssetOverview;
+  const render = () => overview.shell({title:'Overview',avatar:'',records:rows});
+  const section = name => render().match(new RegExp('<!--overview:'+name+'-->(.*?)<!--/overview:'+name+'-->','s'))[1];
+  const deliveries = section('deliveries');
+  assert.match(deliveries,/settings-section-toggle[^>]*aria-expanded="true"[^>]*>[\s\S]*data-icon="chev"/);
+  assert.match(deliveries,/work-delivery-file-row is-document[\s\S]*data-result-key="doc-1"[\s\S]*Report 1[\s\S]*任务报告[\s\S]*work-delivery-more/);
+  assert.match(deliveries,/<\/div>\s*<button[^>]+settings-section-footer-action[^>]*aria-controls="overview-delivery-files"[^>]*>.*查看全部/);
+  assert.doesNotMatch(deliveries,/Report 3/);
+  overview.toggleDeliveries();
+  assert.match(section('deliveries'),/Report 3[\s\S]*settings-section-footer-action[^>]*aria-expanded="true"[^>]*>.*收起/);
+  selection.overviewCollapsed = new Set(['overview-deliveries-section']);
+  assert.match(section('deliveries'),/id="overview-deliveries-section" hidden/);
+
+  assert.match(section('activity'),/work-execution-list[\s\S]*result-delivery-summary[\s\S]*settings-section-footer-action[^>]*aria-controls="overview-activity-records"[^>]*>.*查看全部/);
+  assert.doesNotMatch(section('activity'),/Work 3/);
+  overview.toggleActivity();
+  assert.match(section('activity'),/Work 3[\s\S]*settings-section-footer-action[^>]*>.*收起/);
+
+  const reference = {source_id:'pipeline'};
+  context.RunTeamsHost.session.workspace = () => false;
+  context.RunTeamsSourcePipelines.current = () => ({reference});
+  context.workspaceAccountCacheToken = () => 'account';
+  context.workspaceDeviceStorageScope = () => 'device';
+  context.RunTeamsLocale = {t:key=>key};
+  context.S.conversationPanel={id:7};
+  for(const [type,owner] of [['source-pipeline',{reference}],['employee-overview',{chat:7}]]){
+    selection.type=type;
+    selection.knowledge={key:JSON.stringify(['account','device',owner]),owner,request:1,total:2,
+      items:[1,2].map(id=>({id,name:'Source '+id}))};
+    assert.match(render(),/<!--overview:deliveries-->[\s\S]+<!--overview:activity-->[\s\S]+<!--overview:automation-->[\s\S]+<!--overview:knowledge-->[\s\S]+<!--overview:configuration-->/);
+    assert.doesNotMatch(section('knowledge'),/settings-section-footer-action/);
+    selection.knowledge.items.push({id:3,name:'Source 3'});
+    selection.knowledge.total=3;
+    assert.match(section('knowledge'),/Source 2[\s\S]*settings-section-footer-action[^>]*aria-controls="overview-knowledge-files"[^>]*>.*查看全部/);
+    assert.doesNotMatch(section('knowledge'),/Source 3/);
+    overview.toggleKnowledge();
+    assert.match(section('knowledge'),/Source 3[\s\S]*settings-section-footer-action[^>]*>.*收起/);
+  }
 });
 
 test('media repair keeps the warning through approval until the device probe succeeds', async () => {
@@ -347,12 +413,14 @@ test('media repair keeps the warning through approval until the device probe suc
 test('employee and pipeline settings share the same version toolbar in each state', () => {
   const state = {};
   const context = vm.createContext({
-    window: {}, S: state, esc: String,
+    window: {}, S: state, esc: String, ICON: () => '',
+    RunTeamsSourcePipelines: {current: () => null},
     RunTeamsHost: {session: {workspace: () => true}},
     RunTeamsEmployeeAutomation: {overviewSection: () => ''},
     RunTeamsEmptyStates: {markup: () => ''},
     RunTeamsSkeletons: {statusAttrs: () => 'role="status"'},
   });
+  bindDrawerSections(context);
   vm.runInContext(fs.readFileSync('web/ui/asset-overview.js', 'utf8'), context);
   const toolbar = (sel, props) => {
     state.sel = {...sel, overviewRecords: []};
@@ -390,6 +458,7 @@ test('a pending model leaves the bound employee identity and examples visible', 
   context.conversationEmployeeExamples = () => [{title: '检查页面', prompt: '请检查这个页面。', icon: 'search'}];
   context.conversationRuntimeControl = (_surface, _disabled, pending) => pending;
   context.conversationQuestionDock = () => '';
+  bindDrawerSections(context);
   vm.runInContext(fs.readFileSync('web/ui/asset-overview.js', 'utf8'), context);
   const drawer = context.window.RunTeamsAssetOverview.employeeDrawer();
   assert.match(drawer, /<h2[^>]*>SEO 助理<\/h2>/);
@@ -491,12 +560,13 @@ test('pipeline overview keeps the description visible before its editor is ready
     const panel = {};
     const ctx = vm.createContext({
       current: () => ({data}), state: () => panel, S: {sel: {id: 'settings'}},
-      RunTeamsAssetOverview: {shell: args => args.descriptionControl},
+      RunTeamsAssetOverview: {shell: args => args.descriptionControl + args.examples},
       RunTeamsSkeletons: {region: () => ''}, RunTeamsEnvironment: {pipelineRows: () => []},
       RunTeamsHost: {}, RunTeamsWorkRecords: {taskResults: () => ({results: []})},
-      host: () => ({pipelineIcon: () => ''}), window: {}, settingsActions: () => '',
+      host: () => ({pipelineIcon: () => '', quickQuestionChips: () => '<button>Check the handoff</button>'}), window: {}, settingsActions: () => '',
       settingsContent: () => '', esc: String, ICON: () => '',
     });
+    bindDrawerSections(ctx);
     vm.runInContext(source.slice(source.indexOf('function drawer()'), source.indexOf('const settingsBusyCopy')), ctx);
     const loading = ctx.drawer();
     panel.data = {asset: {pipeline: data.pipeline, description}};
@@ -504,6 +574,7 @@ test('pipeline overview keeps the description visible before its editor is ready
     for (const markup of [loading, ready]) {
       assert.ok(markup.includes(description || '尚未填写说明。'));
       assert.match(markup, /overview-standard-toggle/);
+      assert.match(markup, /<button>Check the handoff<\/button>/);
     }
     assert.doesNotMatch(loading, /source_pipeline_edit_description/);
     assert.match(ready, /source_pipeline_edit_description/);
