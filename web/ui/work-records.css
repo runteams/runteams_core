@@ -1,0 +1,98 @@
+/* Shared employee records: platform chrome plus the existing document prose. */
+.context-results-drawer{background:var(--panel);container-type:inline-size}
+.context-results-drawer .context-results-body{background:var(--panel)}
+.work-record-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.work-record-meta time{color:var(--sub)}
+.context-results-drawer .context-results-body{--work-record-inset:20px;padding:20px var(--work-record-inset);min-height:0;overflow:auto}
+.work-record-list .result-delivery{border:0;border-radius:0;min-width:0;background:transparent}
+.work-record-list .result-delivery-summary{display:flex;flex-direction:column;justify-content:center;gap:4px;min-height:68px;padding:9px var(--work-record-inset);border-radius:0;background:transparent}
+.work-record-list .result-delivery-summary:focus-visible{outline:1px solid var(--text-secondary);outline-offset:-2px}
+.work-record-list .result-delivery-title{display:flex;align-items:center;gap:10px;min-width:0;width:100%;font-size:calc(15px * var(--interface-font-scale,1));line-height:23px}
+.work-record-list :is(.result-delivery-title,.work-record-row-heading)>b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.work-record-list .result-delivery-title>time{flex:none;color:var(--sub);font-size:calc(11px * var(--interface-font-scale,1));line-height:17px}
+.work-record-list .result-delivery-title>.i{width:12px;height:12px;flex:none;color:var(--sub)}
+.result-delivery-line{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;width:100%}
+.work-record-list .result-delivery-line>.i{width:12px;height:12px;flex:none;color:var(--sub)}
+.work-record-list .result-delivery-conclusion{display:block;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(13px * var(--interface-font-scale,1));line-height:21px;color:var(--ink2)}
+.work-deliverable-list{display:grid;width:100%;min-width:0}
+.work-deliverable,.overview-delivery-skeleton{display:grid;box-sizing:border-box;grid-template-columns:14px minmax(0,1fr) auto;align-items:center;column-gap:6px;min-height:38px;padding:8px 10px 8px 8px}
+.work-deliverable{position:relative;width:100%;border:0;background:transparent;color:var(--text-primary);font:inherit;text-align:start;cursor:pointer}
+@media(pointer:coarse){.work-deliverable,.overview-delivery-skeleton{min-height:44px}}
+.work-delivery-with-download{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch}
+.work-delivery-download{display:grid;place-items:center;min-width:32px;border:0;background:transparent;color:var(--text-secondary);cursor:pointer}
+.work-delivery-download .i{width:14px;height:14px}
+.work-delivery-download:hover{color:var(--text-primary);background:var(--surface-hover)}
+.work-delivery-download:focus-visible,.work-deliverable:focus-visible{outline:2px solid var(--text-secondary);outline-offset:-2px}
+.work-deliverable-static{cursor:auto;padding-block:2px;padding-inline-end:0}
+.work-deliverable-actions{display:flex;align-items:center;gap:2px}
+.work-deliverable-actions>.btn{min-height:32px;white-space:nowrap}
+.work-deliverable-actions>.work-delivery-download{width:32px;padding:0}
+.work-deliverable-actions>.btn:focus-visible{outline:2px solid var(--text-secondary);outline-offset:-2px}
+.work-deliverable-icon,.work-deliverable-icon>.i{display:block;width:14px;height:14px;color:var(--text-muted)}
+.work-deliverable-title{font-feature-settings:"halt";min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(13px * var(--interface-font-scale,1));line-height:20px;font-weight:500}
+.work-deliverable-action{white-space:nowrap;color:var(--text-secondary);font-size:calc(11px * var(--interface-font-scale,1));line-height:18px;font-weight:400}
+.work-record-state{flex:none;display:inline-flex;align-items:center;max-width:100%;padding:3px 7px;border-radius:5px;background:var(--card-hover);color:var(--ink2);font-size:calc(11px * var(--interface-font-scale,1));line-height:17px;font-weight:400;white-space:nowrap}
+.work-record-role{display:block;overflow:hidden;text-overflow:ellipsis}
+.work-record-row-heading{display:flex;flex:1;align-items:center;gap:6px;min-width:0}
+.work-record-list .work-record-row-heading>b{flex:0 1 auto}
+.work-record-row-heading>.work-record-role{max-width:45%}
+.work-record-state.done{color:var(--ok);background:var(--ok-weak)}
+.work-record-state.attention{color:var(--run);background:var(--run-weak)}
+.work-record-state.error{color:var(--block);background:var(--block-weak)}
+.work-record-page,.work-record-report{min-width:0;overflow-wrap:anywhere}
+.work-record-feedback{margin-bottom:14px}
+.work-record-report>:first-child{margin-top:0}
+.work-record-report>:last-child{margin-bottom:0}
+.work-record-report .result-detail-file{display:flex;align-items:center;gap:6px;width:fit-content;max-width:100%;margin:12px 0;padding:0;border:0;background:none;color:var(--link);font-size:inherit;line-height:inherit;text-decoration:underline;text-underline-offset:3px;text-align:left}
+.work-record-report .result-detail-file>.i{display:none}
+.work-record-report .result-reference{margin:16px 0;border:0;background:none}
+.work-record-report .result-reference-summary{padding:0}
+.work-record-report .result-fields{font-size:inherit;line-height:inherit}
+.work-record-report .work-record-field{margin:0}
+.work-record-report table{display:block;max-width:100%;overflow:auto}
+.work-record-pending{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:0 0 20px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.work-record-pending p{margin:0;min-width:0;color:var(--ink2);font-size:13px;line-height:22px}
+.work-record-pending .btn{flex:none}
+.work-record-actions{margin-top:20px}
+@container (max-width:360px){.work-record-pending{flex-direction:column}}
+
+
+.work-record-report-open{display:inline-flex;align-items:center;justify-content:center;flex:none;height:28px;max-width:100%;margin:0;padding:0 4px;border:0;border-radius:0;background:none;color:var(--ink2);font-size:calc(12px * var(--interface-font-scale,1));line-height:20px;white-space:nowrap;cursor:pointer}
+.work-record-report-open:hover{background:var(--hover)}
+.work-record-report-open:focus-visible{outline:1px solid var(--text-secondary);outline-offset:2px}
+.work-record-report-loading{color:var(--sub)}
+
+/* Task lists and per-task execution lists share one row and detail renderer. */
+.work-record-list{--work-record-inset:20px;display:flex;flex-direction:column;gap:2px;min-width:0;width:calc(100% + var(--work-record-inset) + var(--work-record-inset));margin:0 calc(-1 * var(--work-record-inset))}
+.work-execution-earlier:not([hidden]){margin-block-start:2px}
+.work-record-empty{margin:0;color:var(--sub);font-size:13px;line-height:20px}
+.work-record-page>.work-execution-section{margin-top:24px}
+.work-record-handoff{margin-top:18px;font-size:calc(12px * var(--interface-font-scale,1))}
+.work-record-handoff h4{margin:0 0 6px;font:inherit;font-weight:600}
+
+.work-record-execution-drawer .detail-drawer-actions{flex:0 1 auto;min-width:0;gap:8px}
+.work-record-runtime{color:var(--sub);font-size:calc(11px * var(--interface-font-scale,1));line-height:17px;font-weight:400;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.work-record-execution-drawer :is(.detail-drawer-summary,.context-results-body){padding-inline-end:16px}
+.work-record-execution-drawer .detail-drawer-summary{padding-bottom:14px}
+.work-record-execution-page .work-record-feedback{margin:0}
+.work-record-section-label,.work-record-execution-page .work-record-feedback>h4{margin:0 0 6px;color:var(--text-secondary);font-size:calc(12px * var(--interface-font-scale,1));line-height:1.5;font-weight:600}
+.work-record-execution-page .work-record-lead{color:var(--text-primary);font-size:calc(14px * var(--interface-font-scale,1));line-height:1.65}
+.work-record-lead>:last-child{margin-bottom:0}
+.work-record-failure-reason{white-space:pre-wrap;overflow-wrap:anywhere}
+.work-record-execution-page .work-record-route{margin:0;color:var(--text-secondary);font-size:calc(12px * var(--interface-font-scale,1));line-height:1.6}
+.work-record-execution-page .work-record-report{font-size:calc(15px * var(--interface-font-scale,1));line-height:1.65}
+.work-record-execution-page .work-record-feedback{font-size:calc(14px * var(--interface-font-scale,1))}
+.work-record-execution-page .work-record-report :is(h1,h2){font-size:calc(18px * var(--interface-font-scale,1));margin-bottom:10px}
+.work-record-execution-page .work-record-report :is(p,ul,ol):not(:last-child){margin-bottom:10px}
+/* Embedded reports scroll with the drawer. */
+:root:has(.embedded .paper){overflow:clip}
+
+/* Embedded reports share the drawer's reading density. */
+:root .embedded .paper{padding:0}
+:root .embedded .paper :is(h1,h2),
+:root .embedded .bn-editor .bn-block-content[data-content-type="heading"][data-level="1"]{font-size:18px;line-height:1.45}
+:root .embedded .paper>h1{margin:0 0 12px}
+:root .embedded .paper :is(p,ul,ol),
+:root .embedded .bn-editor .bn-block-content[data-content-type="paragraph"]{line-height:1.65}
+:root .embedded .paper :any-link{color:var(--link);text-decoration:underline;text-underline-offset:3px}
+:root .embedded .paper :any-link:is(:hover,:focus-visible){color:var(--link-hover)}

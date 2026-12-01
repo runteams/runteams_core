@@ -1,0 +1,1490 @@
+{
+  "/": [
+    "web/index.html",
+    "text/html; charset=utf-8"
+  ],
+  "/ui/asset-overview.css": [
+    "web/ui/asset-overview.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/asset-overview.js": [
+    "web/ui/asset-overview.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/avatars/admin-dark.svg": [
+    "web/ui/avatars/admin-dark.svg",
+    "image/svg+xml"
+  ],
+  "/ui/avatars/admin-light.svg": [
+    "web/ui/avatars/admin-light.svg",
+    "image/svg+xml"
+  ],
+  "/ui/avatars/developer-dark.svg": [
+    "web/ui/avatars/developer-dark.svg",
+    "image/svg+xml"
+  ],
+  "/ui/avatars/developer-light.svg": [
+    "web/ui/avatars/developer-light.svg",
+    "image/svg+xml"
+  ],
+  "/ui/avatars/marketing-dark.svg": [
+    "web/ui/avatars/marketing-dark.svg",
+    "image/svg+xml"
+  ],
+  "/ui/avatars/marketing-light.svg": [
+    "web/ui/avatars/marketing-light.svg",
+    "image/svg+xml"
+  ],
+  "/ui/avatars/sales-dark.svg": [
+    "web/ui/avatars/sales-dark.svg",
+    "image/svg+xml"
+  ],
+  "/ui/avatars/sales-light.svg": [
+    "web/ui/avatars/sales-light.svg",
+    "image/svg+xml"
+  ],
+  "/ui/avatars/website-dark.svg": [
+    "web/ui/avatars/website-dark.svg",
+    "image/svg+xml"
+  ],
+  "/ui/avatars/website-light.svg": [
+    "web/ui/avatars/website-light.svg",
+    "image/svg+xml"
+  ],
+  "/ui/brand/symbol-micro.svg": [
+    "web/ui/brand/symbol-micro.svg",
+    "image/svg+xml"
+  ],
+  "/ui/brand/symbol-primary.svg": [
+    "web/ui/brand/symbol-primary.svg",
+    "image/svg+xml"
+  ],
+  "/ui/brand/symbol-reverse.svg": [
+    "web/ui/brand/symbol-reverse.svg",
+    "image/svg+xml"
+  ],
+  "/ui/brand/wordmark-primary.svg": [
+    "web/ui/brand/wordmark-primary.svg",
+    "image/svg+xml"
+  ],
+  "/ui/brand/wordmark-reverse.svg": [
+    "web/ui/brand/wordmark-reverse.svg",
+    "image/svg+xml"
+  ],
+  "/ui/chat-activity.js": [
+    "web/ui/chat-activity.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/configuration-fields.css": [
+    "web/ui/configuration-fields.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/configuration-fields.js": [
+    "web/ui/configuration-fields.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/configuration-form.js": [
+    "web/ui/configuration-form.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/controls.js": [
+    "web/ui/controls.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/conversation-preview.css": [
+    "web/ui/conversation-preview.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/conversation-preview.js": [
+    "web/ui/conversation-preview.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/creator-author.css": [
+    "web/ui/creator-author.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/creator-author.js": [
+    "web/ui/creator-author.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/creator-work.css": [
+    "web/ui/creator-work.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/creator-work.js": [
+    "web/ui/creator-work.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/detail-workspace.js": [
+    "web/ui/detail-workspace.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/document-fold-chevron.svg": [
+    "web/ui/document-fold-chevron.svg",
+    "image/svg+xml"
+  ],
+  "/ui/document-reader.css": [
+    "web/ui/document-reader.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/employee-automation.css": [
+    "web/ui/employee-automation.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/employee-automation.js": [
+    "web/ui/employee-automation.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/employee-avatar-live.js": [
+    "web/ui/employee-avatar-live.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/employee-avatars.js": [
+    "web/ui/employee-avatars.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/employee-configuration.css": [
+    "web/ui/employee-configuration.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/employee-configuration.js": [
+    "web/ui/employee-configuration.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/employee-directory.js": [
+    "web/ui/employee-directory.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/employee-drawer-header.css": [
+    "web/ui/employee-drawer-header.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/employee-drawer-header.js": [
+    "web/ui/employee-drawer-header.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/employee-windows.js": [
+    "web/ui/employee-windows.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/empty-states.css": [
+    "web/ui/empty-states.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/empty-states.js": [
+    "web/ui/empty-states.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/header-status.js": [
+    "web/ui/header-status.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/host.js": [
+    "web/ui/host.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/icons/sidebar-next.svg": [
+    "web/ui/icons/sidebar-next.svg",
+    "image/svg+xml"
+  ],
+  "/ui/icons/sidebar-upgrade.svg": [
+    "web/ui/icons/sidebar-upgrade.svg",
+    "image/svg+xml"
+  ],
+  "/ui/illustrations.css": [
+    "web/ui/illustrations.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/input-fields.css": [
+    "web/ui/input-fields.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/kit/components/index.js": [
+    "web/ui/kit/components/index.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/kit/components/internal/dom.js": [
+    "web/ui/kit/components/internal/dom.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/kit/components/internal/panel-header.js": [
+    "web/ui/kit/components/internal/panel-header.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/kit/components/styles.css": [
+    "web/ui/kit/components/styles.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/kit/index.js": [
+    "web/ui/kit/index.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/kit/theme.css": [
+    "web/ui/kit/theme.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/light-polish.css": [
+    "web/ui/light-polish.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/load-failure.css": [
+    "web/ui/load-failure.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/load-failure.js": [
+    "web/ui/load-failure.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/local-backups.js": [
+    "web/ui/local-backups.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/locale-en.js": [
+    "web/ui/locale-en.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/locale-zh-cn.js": [
+    "web/ui/locale-zh-cn.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/locale.js": [
+    "web/ui/locale.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/metrics.js": [
+    "web/ui/metrics.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/model-channels.js": [
+    "web/ui/model-channels.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/page-routes.js": [
+    "web/ui/page-routes.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/page-skeletons.css": [
+    "web/ui/page-skeletons.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/page-skeletons.js": [
+    "web/ui/page-skeletons.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/panel-motion.js": [
+    "web/ui/panel-motion.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/pipeline-status-motion.js": [
+    "web/ui/pipeline-status-motion.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/reply-content-bundle.js": [
+    "web/ui/reply-content-bundle.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/reply-content-preview.css": [
+    "web/ui/reply-content-preview.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/reply-content-preview.js": [
+    "web/ui/reply-content-preview.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/reply-content.js": [
+    "web/ui/reply-content.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/reply-generation.js": [
+    "web/ui/reply-generation.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/reply-json-test.js": [
+    "web/ui/reply-json-test.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/reply-spec.js": [
+    "web/ui/reply-spec.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/reply-test-fixtures.js": [
+    "web/ui/reply-test-fixtures.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/requests.js": [
+    "web/ui/requests.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/rich-documents.css": [
+    "web/ui/rich-documents.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/rich-documents.js": [
+    "web/ui/rich-documents.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/search-fields.css": [
+    "web/ui/search-fields.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/shell.css": [
+    "web/ui/shell.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/shell.js": [
+    "web/ui/shell.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/sidebar-account.js": [
+    "web/ui/sidebar-account.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/source-pipeline-panels.js": [
+    "web/ui/source-pipeline-panels.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/source-pipelines.css": [
+    "web/ui/source-pipelines.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/source-pipelines.js": [
+    "web/ui/source-pipelines.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/static-pages.js": [
+    "web/ui/static-pages.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/tokens.css": [
+    "web/ui/tokens.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/work-folder.js": [
+    "web/ui/work-folder.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/work-host.js": [
+    "web/ui/work-host.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/work-module-icons.js": [
+    "web/ui/work-module-icons.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/work-page-host.js": [
+    "web/ui/work-page-host.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/work-records.css": [
+    "web/ui/work-records.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/work-records.js": [
+    "web/ui/work-records.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/work-state.js": [
+    "web/ui/work-state.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/workspace-theme-preview.css": [
+    "web/ui/workspace-theme-preview.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/workspace-theme.css": [
+    "web/ui/workspace-theme.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/workspace-theme.js": [
+    "web/ui/workspace-theme.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/account.css": [
+    "web/modules/account.css",
+    "text/css; charset=utf-8"
+  ],
+  "/modules/account.js": [
+    "web/modules/account.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/conversation.css": [
+    "web/modules/conversation.css",
+    "text/css; charset=utf-8"
+  ],
+  "/modules/conversation.js": [
+    "web/modules/conversation.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/employee.css": [
+    "web/modules/employee.css",
+    "text/css; charset=utf-8"
+  ],
+  "/modules/employee.js": [
+    "web/modules/employee.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/skill-icons/soft-layer-v1/browser-test.png": [
+    "web/modules/skill-icons/soft-layer-v1/browser-test.png",
+    "image/png"
+  ],
+  "/modules/skill-icons/soft-layer-v1/calendar.png": [
+    "web/modules/skill-icons/soft-layer-v1/calendar.png",
+    "image/png"
+  ],
+  "/modules/skill-icons/soft-layer-v1/communication.png": [
+    "web/modules/skill-icons/soft-layer-v1/communication.png",
+    "image/png"
+  ],
+  "/modules/skill-icons/soft-layer-v1/data.png": [
+    "web/modules/skill-icons/soft-layer-v1/data.png",
+    "image/png"
+  ],
+  "/modules/skill-icons/soft-layer-v1/defect.png": [
+    "web/modules/skill-icons/soft-layer-v1/defect.png",
+    "image/png"
+  ],
+  "/modules/skill-icons/soft-layer-v1/document.png": [
+    "web/modules/skill-icons/soft-layer-v1/document.png",
+    "image/png"
+  ],
+  "/modules/skill-icons/soft-layer-v1/frontend.png": [
+    "web/modules/skill-icons/soft-layer-v1/frontend.png",
+    "image/png"
+  ],
+  "/modules/skill-icons/soft-layer-v1/git.png": [
+    "web/modules/skill-icons/soft-layer-v1/git.png",
+    "image/png"
+  ],
+  "/modules/skill-icons/soft-layer-v1/issues.png": [
+    "web/modules/skill-icons/soft-layer-v1/issues.png",
+    "image/png"
+  ],
+  "/modules/skill-icons/soft-layer-v1/layout.png": [
+    "web/modules/skill-icons/soft-layer-v1/layout.png",
+    "image/png"
+  ],
+  "/modules/skill-icons/soft-layer-v1/mail-reply.png": [
+    "web/modules/skill-icons/soft-layer-v1/mail-reply.png",
+    "image/png"
+  ],
+  "/modules/skill-icons/soft-layer-v1/mail-triage.png": [
+    "web/modules/skill-icons/soft-layer-v1/mail-triage.png",
+    "image/png"
+  ],
+  "/modules/skill-icons/soft-layer-v1/mailbox.png": [
+    "web/modules/skill-icons/soft-layer-v1/mailbox.png",
+    "image/png"
+  ],
+  "/modules/skill-icons/soft-layer-v1/manifest.json": [
+    "web/modules/skill-icons/soft-layer-v1/manifest.json",
+    "application/json"
+  ],
+  "/modules/skill-icons/soft-layer-v1/meeting.png": [
+    "web/modules/skill-icons/soft-layer-v1/meeting.png",
+    "image/png"
+  ],
+  "/modules/skill-icons/soft-layer-v1/poster.png": [
+    "web/modules/skill-icons/soft-layer-v1/poster.png",
+    "image/png"
+  ],
+  "/modules/skill-icons/soft-layer-v1/skill-create.png": [
+    "web/modules/skill-icons/soft-layer-v1/skill-create.png",
+    "image/png"
+  ],
+  "/modules/skill-icons/soft-layer-v1/skill.png": [
+    "web/modules/skill-icons/soft-layer-v1/skill.png",
+    "image/png"
+  ],
+  "/modules/skill-icons/soft-layer-v1/text.png": [
+    "web/modules/skill-icons/soft-layer-v1/text.png",
+    "image/png"
+  ],
+  "/modules/skills.css": [
+    "web/modules/skills.css",
+    "text/css; charset=utf-8"
+  ],
+  "/modules/skills.js": [
+    "web/modules/skills.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/vendor/licenses/LOTTIE-WEB-LICENSE.txt": [
+    "web/vendor/licenses/LOTTIE-WEB-LICENSE.txt",
+    "text/plain; charset=utf-8"
+  ],
+  "/vendor/licenses/RESOURCE_VIEWER_DEPENDENCIES.txt": [
+    "web/vendor/licenses/RESOURCE_VIEWER_DEPENDENCIES.txt",
+    "text/plain; charset=utf-8"
+  ],
+  "/vendor/licenses/USEANIMATIONS-LICENSE.txt": [
+    "web/vendor/licenses/USEANIMATIONS-LICENSE.txt",
+    "text/plain; charset=utf-8"
+  ],
+  "/vendor/lottie-light.min.js": [
+    "web/vendor/lottie-light.min.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/vendor/marked.js": [
+    "web/vendor/marked.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/vendor/provider-icons.js": [
+    "web/vendor/provider-icons.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/vendor/purify.min.js": [
+    "web/vendor/purify.min.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/vendor/resource-viewer.css": [
+    "web/vendor/resource-viewer.css",
+    "text/css; charset=utf-8"
+  ],
+  "/vendor/resource-viewer.js": [
+    "web/vendor/resource-viewer.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/vendor/resource-viewer.js.LEGAL.txt": [
+    "web/vendor/resource-viewer.js.LEGAL.txt",
+    "text/plain; charset=utf-8"
+  ],
+  "/fonts/hanken-grotesk-LICENSE.txt": [
+    "web/fonts/hanken-grotesk-LICENSE.txt",
+    "text/plain; charset=utf-8"
+  ],
+  "/fonts/hanken-grotesk-latin.woff2": [
+    "web/fonts/hanken-grotesk-latin.woff2",
+    "font/woff2"
+  ],
+  "/fonts/ibm-plex-mono-400-latin.woff2": [
+    "web/fonts/ibm-plex-mono-400-latin.woff2",
+    "font/woff2"
+  ],
+  "/fonts/ibm-plex-mono-500-latin.woff2": [
+    "web/fonts/ibm-plex-mono-500-latin.woff2",
+    "font/woff2"
+  ],
+  "/fonts/ibm-plex-mono-600.woff2": [
+    "web/fonts/ibm-plex-mono-600.woff2",
+    "font/woff2"
+  ],
+  "/fonts/ibm-plex-mono-LICENSE.txt": [
+    "web/fonts/ibm-plex-mono-LICENSE.txt",
+    "text/plain; charset=utf-8"
+  ],
+  "/fonts/inter-LICENSE.txt": [
+    "web/fonts/inter-LICENSE.txt",
+    "text/plain; charset=utf-8"
+  ],
+  "/fonts/inter-variable.woff2": [
+    "web/fonts/inter-variable.woff2",
+    "font/woff2"
+  ],
+  "/fonts/jetbrains-mono-LICENSE.txt": [
+    "web/fonts/jetbrains-mono-LICENSE.txt",
+    "text/plain; charset=utf-8"
+  ],
+  "/fonts/jetbrains-mono-regular.woff2": [
+    "web/fonts/jetbrains-mono-regular.woff2",
+    "font/woff2"
+  ],
+  "/worker-avatars/bottts/ada.svg": [
+    "web/worker-avatars/colleague/colleague-008.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/bottts/alan.svg": [
+    "web/worker-avatars/colleague/colleague-029.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/bottts/aso-specialist.svg": [
+    "web/worker-avatars/colleague/colleague-003.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/bottts/atlas.svg": [
+    "web/worker-avatars/colleague/colleague-015.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/bottts/commercial-manager.svg": [
+    "web/worker-avatars/colleague/colleague-004.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/bottts/cora.svg": [
+    "web/worker-avatars/colleague/colleague-005.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/bottts/echo.svg": [
+    "web/worker-avatars/colleague/colleague-036.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/bottts/grace.svg": [
+    "web/worker-avatars/colleague/colleague-022.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/bottts/juno.svg": [
+    "web/worker-avatars/colleague/colleague-009.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/bottts/localization-specialist.svg": [
+    "web/worker-avatars/colleague/colleague-010.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/bottts/market-analyst.svg": [
+    "web/worker-avatars/colleague/colleague-011.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/bottts/nova.svg": [
+    "web/worker-avatars/colleague/colleague-001.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/bottts/product-manager.svg": [
+    "web/worker-avatars/colleague/colleague-013.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/bottts/qa-engineer.svg": [
+    "web/worker-avatars/colleague/colleague-014.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/bottts/software-architect.svg": [
+    "web/worker-avatars/colleague/colleague-016.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/bottts/user-operations.svg": [
+    "web/worker-avatars/colleague/colleague-017.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-001.svg": [
+    "web/worker-avatars/colleague/colleague-001.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-002.svg": [
+    "web/worker-avatars/colleague/colleague-002.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-003.svg": [
+    "web/worker-avatars/colleague/colleague-003.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-004.svg": [
+    "web/worker-avatars/colleague/colleague-004.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-005.svg": [
+    "web/worker-avatars/colleague/colleague-005.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-006.svg": [
+    "web/worker-avatars/colleague/colleague-006.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-007.svg": [
+    "web/worker-avatars/colleague/colleague-007.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-008.svg": [
+    "web/worker-avatars/colleague/colleague-008.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-009.svg": [
+    "web/worker-avatars/colleague/colleague-009.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-010.svg": [
+    "web/worker-avatars/colleague/colleague-010.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-011.svg": [
+    "web/worker-avatars/colleague/colleague-011.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-012.svg": [
+    "web/worker-avatars/colleague/colleague-012.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-013.svg": [
+    "web/worker-avatars/colleague/colleague-013.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-014.svg": [
+    "web/worker-avatars/colleague/colleague-014.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-015.svg": [
+    "web/worker-avatars/colleague/colleague-015.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-016.svg": [
+    "web/worker-avatars/colleague/colleague-016.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-017.svg": [
+    "web/worker-avatars/colleague/colleague-017.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-018.svg": [
+    "web/worker-avatars/colleague/colleague-018.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-019.svg": [
+    "web/worker-avatars/colleague/colleague-019.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-020.svg": [
+    "web/worker-avatars/colleague/colleague-020.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-021.svg": [
+    "web/worker-avatars/colleague/colleague-021.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-022.svg": [
+    "web/worker-avatars/colleague/colleague-022.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-023.svg": [
+    "web/worker-avatars/colleague/colleague-023.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-024.svg": [
+    "web/worker-avatars/colleague/colleague-024.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-025.svg": [
+    "web/worker-avatars/colleague/colleague-025.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-026.svg": [
+    "web/worker-avatars/colleague/colleague-026.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-027.svg": [
+    "web/worker-avatars/colleague/colleague-027.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-028.svg": [
+    "web/worker-avatars/colleague/colleague-028.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-029.svg": [
+    "web/worker-avatars/colleague/colleague-029.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-030.svg": [
+    "web/worker-avatars/colleague/colleague-030.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-031.svg": [
+    "web/worker-avatars/colleague/colleague-031.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-032.svg": [
+    "web/worker-avatars/colleague/colleague-032.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-033.svg": [
+    "web/worker-avatars/colleague/colleague-033.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-034.svg": [
+    "web/worker-avatars/colleague/colleague-034.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-035.svg": [
+    "web/worker-avatars/colleague/colleague-035.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-036.svg": [
+    "web/worker-avatars/colleague/colleague-036.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-037.svg": [
+    "web/worker-avatars/colleague/colleague-037.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-038.svg": [
+    "web/worker-avatars/colleague/colleague-038.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-039.svg": [
+    "web/worker-avatars/colleague/colleague-039.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-040.svg": [
+    "web/worker-avatars/colleague/colleague-040.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-041.svg": [
+    "web/worker-avatars/colleague/colleague-041.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-042.svg": [
+    "web/worker-avatars/colleague/colleague-042.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-043.svg": [
+    "web/worker-avatars/colleague/colleague-043.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-044.svg": [
+    "web/worker-avatars/colleague/colleague-044.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-045.svg": [
+    "web/worker-avatars/colleague/colleague-045.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-046.svg": [
+    "web/worker-avatars/colleague/colleague-046.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-047.svg": [
+    "web/worker-avatars/colleague/colleague-047.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-048.svg": [
+    "web/worker-avatars/colleague/colleague-048.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-049.svg": [
+    "web/worker-avatars/colleague/colleague-049.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-050.svg": [
+    "web/worker-avatars/colleague/colleague-050.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-051.svg": [
+    "web/worker-avatars/colleague/colleague-051.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-052.svg": [
+    "web/worker-avatars/colleague/colleague-052.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-053.svg": [
+    "web/worker-avatars/colleague/colleague-053.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-054.svg": [
+    "web/worker-avatars/colleague/colleague-054.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-055.svg": [
+    "web/worker-avatars/colleague/colleague-055.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-056.svg": [
+    "web/worker-avatars/colleague/colleague-056.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-057.svg": [
+    "web/worker-avatars/colleague/colleague-057.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-058.svg": [
+    "web/worker-avatars/colleague/colleague-058.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-059.svg": [
+    "web/worker-avatars/colleague/colleague-059.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/colleague/colleague-060.svg": [
+    "web/worker-avatars/colleague/colleague-060.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/pipeline/assembly.svg": [
+    "web/worker-avatars/pipeline/assembly.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/pipeline/branch.svg": [
+    "web/worker-avatars/pipeline/branch.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/pipeline/compass.svg": [
+    "web/worker-avatars/pipeline/compass.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/pipeline/default.svg": [
+    "web/worker-avatars/pipeline/default.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/pipeline/flow.svg": [
+    "web/worker-avatars/pipeline/flow.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/pipeline/grid.svg": [
+    "web/worker-avatars/pipeline/grid.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/pipeline/hub.svg": [
+    "web/worker-avatars/pipeline/hub.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/pipeline/lanes.svg": [
+    "web/worker-avatars/pipeline/lanes.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/pipeline/layers.svg": [
+    "web/worker-avatars/pipeline/layers.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/pipeline/loop.svg": [
+    "web/worker-avatars/pipeline/loop.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/pipeline/merge.svg": [
+    "web/worker-avatars/pipeline/merge.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/pipeline/orbit.svg": [
+    "web/worker-avatars/pipeline/orbit.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/pipeline/queue.svg": [
+    "web/worker-avatars/pipeline/queue.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/pipeline/relay.svg": [
+    "web/worker-avatars/pipeline/relay.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/pipeline/steps.svg": [
+    "web/worker-avatars/pipeline/steps.svg",
+    "image/svg+xml"
+  ],
+  "/worker-avatars/presets.json": [
+    "web/worker-avatars/presets.json",
+    "application/json"
+  ],
+  "/provider-icons/claude.svg": [
+    "web/provider-icons/claude.svg",
+    "image/svg+xml"
+  ],
+  "/provider-icons/codex-dark.png": [
+    "web/provider-icons/codex-dark.png",
+    "image/png"
+  ],
+  "/provider-icons/codex-light.png": [
+    "web/provider-icons/codex-light.png",
+    "image/png"
+  ],
+  "/rich-document/dist/assets/BarChart-CYiaPvle.js": [
+    "web/rich-document/dist/assets/BarChart-CYiaPvle.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/BarChart-ZCBYU7_4.js": [
+    "web/rich-document/dist/assets/BarChart-ZCBYU7_4.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/KaTeX_AMS-Regular-BQhdFMY1.woff2": [
+    "web/rich-document/dist/assets/KaTeX_AMS-Regular-BQhdFMY1.woff2",
+    "font/woff2"
+  ],
+  "/rich-document/dist/assets/KaTeX_AMS-Regular-DMm9YOAa.woff": [
+    "web/rich-document/dist/assets/KaTeX_AMS-Regular-DMm9YOAa.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_AMS-Regular-DRggAlZN.ttf": [
+    "web/rich-document/dist/assets/KaTeX_AMS-Regular-DRggAlZN.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/KaTeX_Caligraphic-Bold-ATXxdsX0.ttf": [
+    "web/rich-document/dist/assets/KaTeX_Caligraphic-Bold-ATXxdsX0.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/KaTeX_Caligraphic-Bold-BEiXGLvX.woff": [
+    "web/rich-document/dist/assets/KaTeX_Caligraphic-Bold-BEiXGLvX.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_Caligraphic-Bold-Dq_IR9rO.woff2": [
+    "web/rich-document/dist/assets/KaTeX_Caligraphic-Bold-Dq_IR9rO.woff2",
+    "font/woff2"
+  ],
+  "/rich-document/dist/assets/KaTeX_Caligraphic-Regular-CTRA-rTL.woff": [
+    "web/rich-document/dist/assets/KaTeX_Caligraphic-Regular-CTRA-rTL.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_Caligraphic-Regular-Di6jR-x-.woff2": [
+    "web/rich-document/dist/assets/KaTeX_Caligraphic-Regular-Di6jR-x-.woff2",
+    "font/woff2"
+  ],
+  "/rich-document/dist/assets/KaTeX_Caligraphic-Regular-wX97UBjC.ttf": [
+    "web/rich-document/dist/assets/KaTeX_Caligraphic-Regular-wX97UBjC.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/KaTeX_Fraktur-Bold-BdnERNNW.ttf": [
+    "web/rich-document/dist/assets/KaTeX_Fraktur-Bold-BdnERNNW.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/KaTeX_Fraktur-Bold-BsDP51OF.woff": [
+    "web/rich-document/dist/assets/KaTeX_Fraktur-Bold-BsDP51OF.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_Fraktur-Bold-CL6g_b3V.woff2": [
+    "web/rich-document/dist/assets/KaTeX_Fraktur-Bold-CL6g_b3V.woff2",
+    "font/woff2"
+  ],
+  "/rich-document/dist/assets/KaTeX_Fraktur-Regular-CB_wures.ttf": [
+    "web/rich-document/dist/assets/KaTeX_Fraktur-Regular-CB_wures.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/KaTeX_Fraktur-Regular-CTYiF6lA.woff2": [
+    "web/rich-document/dist/assets/KaTeX_Fraktur-Regular-CTYiF6lA.woff2",
+    "font/woff2"
+  ],
+  "/rich-document/dist/assets/KaTeX_Fraktur-Regular-Dxdc4cR9.woff": [
+    "web/rich-document/dist/assets/KaTeX_Fraktur-Regular-Dxdc4cR9.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_Main-Bold-Cx986IdX.woff2": [
+    "web/rich-document/dist/assets/KaTeX_Main-Bold-Cx986IdX.woff2",
+    "font/woff2"
+  ],
+  "/rich-document/dist/assets/KaTeX_Main-Bold-Jm3AIy58.woff": [
+    "web/rich-document/dist/assets/KaTeX_Main-Bold-Jm3AIy58.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_Main-Bold-waoOVXN0.ttf": [
+    "web/rich-document/dist/assets/KaTeX_Main-Bold-waoOVXN0.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/KaTeX_Main-BoldItalic-DxDJ3AOS.woff2": [
+    "web/rich-document/dist/assets/KaTeX_Main-BoldItalic-DxDJ3AOS.woff2",
+    "font/woff2"
+  ],
+  "/rich-document/dist/assets/KaTeX_Main-BoldItalic-DzxPMmG6.ttf": [
+    "web/rich-document/dist/assets/KaTeX_Main-BoldItalic-DzxPMmG6.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/KaTeX_Main-BoldItalic-SpSLRI95.woff": [
+    "web/rich-document/dist/assets/KaTeX_Main-BoldItalic-SpSLRI95.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_Main-Italic-3WenGoN9.ttf": [
+    "web/rich-document/dist/assets/KaTeX_Main-Italic-3WenGoN9.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/KaTeX_Main-Italic-BMLOBm91.woff": [
+    "web/rich-document/dist/assets/KaTeX_Main-Italic-BMLOBm91.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_Main-Italic-NWA7e6Wa.woff2": [
+    "web/rich-document/dist/assets/KaTeX_Main-Italic-NWA7e6Wa.woff2",
+    "font/woff2"
+  ],
+  "/rich-document/dist/assets/KaTeX_Main-Regular-B22Nviop.woff2": [
+    "web/rich-document/dist/assets/KaTeX_Main-Regular-B22Nviop.woff2",
+    "font/woff2"
+  ],
+  "/rich-document/dist/assets/KaTeX_Main-Regular-Dr94JaBh.woff": [
+    "web/rich-document/dist/assets/KaTeX_Main-Regular-Dr94JaBh.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_Main-Regular-ypZvNtVU.ttf": [
+    "web/rich-document/dist/assets/KaTeX_Main-Regular-ypZvNtVU.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/KaTeX_Math-BoldItalic-B3XSjfu4.ttf": [
+    "web/rich-document/dist/assets/KaTeX_Math-BoldItalic-B3XSjfu4.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/KaTeX_Math-BoldItalic-CZnvNsCZ.woff2": [
+    "web/rich-document/dist/assets/KaTeX_Math-BoldItalic-CZnvNsCZ.woff2",
+    "font/woff2"
+  ],
+  "/rich-document/dist/assets/KaTeX_Math-BoldItalic-iY-2wyZ7.woff": [
+    "web/rich-document/dist/assets/KaTeX_Math-BoldItalic-iY-2wyZ7.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_Math-Italic-DA0__PXp.woff": [
+    "web/rich-document/dist/assets/KaTeX_Math-Italic-DA0__PXp.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_Math-Italic-flOr_0UB.ttf": [
+    "web/rich-document/dist/assets/KaTeX_Math-Italic-flOr_0UB.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/KaTeX_Math-Italic-t53AETM-.woff2": [
+    "web/rich-document/dist/assets/KaTeX_Math-Italic-t53AETM-.woff2",
+    "font/woff2"
+  ],
+  "/rich-document/dist/assets/KaTeX_SansSerif-Bold-CFMepnvq.ttf": [
+    "web/rich-document/dist/assets/KaTeX_SansSerif-Bold-CFMepnvq.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/KaTeX_SansSerif-Bold-D1sUS0GD.woff2": [
+    "web/rich-document/dist/assets/KaTeX_SansSerif-Bold-D1sUS0GD.woff2",
+    "font/woff2"
+  ],
+  "/rich-document/dist/assets/KaTeX_SansSerif-Bold-DbIhKOiC.woff": [
+    "web/rich-document/dist/assets/KaTeX_SansSerif-Bold-DbIhKOiC.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_SansSerif-Italic-C3H0VqGB.woff2": [
+    "web/rich-document/dist/assets/KaTeX_SansSerif-Italic-C3H0VqGB.woff2",
+    "font/woff2"
+  ],
+  "/rich-document/dist/assets/KaTeX_SansSerif-Italic-DN2j7dab.woff": [
+    "web/rich-document/dist/assets/KaTeX_SansSerif-Italic-DN2j7dab.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_SansSerif-Italic-YYjJ1zSn.ttf": [
+    "web/rich-document/dist/assets/KaTeX_SansSerif-Italic-YYjJ1zSn.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/KaTeX_SansSerif-Regular-BNo7hRIc.ttf": [
+    "web/rich-document/dist/assets/KaTeX_SansSerif-Regular-BNo7hRIc.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/KaTeX_SansSerif-Regular-CS6fqUqJ.woff": [
+    "web/rich-document/dist/assets/KaTeX_SansSerif-Regular-CS6fqUqJ.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_SansSerif-Regular-DDBCnlJ7.woff2": [
+    "web/rich-document/dist/assets/KaTeX_SansSerif-Regular-DDBCnlJ7.woff2",
+    "font/woff2"
+  ],
+  "/rich-document/dist/assets/KaTeX_Script-Regular-C5JkGWo-.ttf": [
+    "web/rich-document/dist/assets/KaTeX_Script-Regular-C5JkGWo-.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/KaTeX_Script-Regular-D3wIWfF6.woff2": [
+    "web/rich-document/dist/assets/KaTeX_Script-Regular-D3wIWfF6.woff2",
+    "font/woff2"
+  ],
+  "/rich-document/dist/assets/KaTeX_Script-Regular-D5yQViql.woff": [
+    "web/rich-document/dist/assets/KaTeX_Script-Regular-D5yQViql.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_Size1-Regular-C195tn64.woff": [
+    "web/rich-document/dist/assets/KaTeX_Size1-Regular-C195tn64.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_Size1-Regular-Dbsnue_I.ttf": [
+    "web/rich-document/dist/assets/KaTeX_Size1-Regular-Dbsnue_I.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/KaTeX_Size1-Regular-mCD8mA8B.woff2": [
+    "web/rich-document/dist/assets/KaTeX_Size1-Regular-mCD8mA8B.woff2",
+    "font/woff2"
+  ],
+  "/rich-document/dist/assets/KaTeX_Size2-Regular-B7gKUWhC.ttf": [
+    "web/rich-document/dist/assets/KaTeX_Size2-Regular-B7gKUWhC.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/KaTeX_Size2-Regular-Dy4dx90m.woff2": [
+    "web/rich-document/dist/assets/KaTeX_Size2-Regular-Dy4dx90m.woff2",
+    "font/woff2"
+  ],
+  "/rich-document/dist/assets/KaTeX_Size2-Regular-oD1tc_U0.woff": [
+    "web/rich-document/dist/assets/KaTeX_Size2-Regular-oD1tc_U0.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_Size3-Regular-CTq5MqoE.woff": [
+    "web/rich-document/dist/assets/KaTeX_Size3-Regular-CTq5MqoE.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_Size3-Regular-DgpXs0kz.ttf": [
+    "web/rich-document/dist/assets/KaTeX_Size3-Regular-DgpXs0kz.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/KaTeX_Size4-Regular-BF-4gkZK.woff": [
+    "web/rich-document/dist/assets/KaTeX_Size4-Regular-BF-4gkZK.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_Size4-Regular-DWFBv043.ttf": [
+    "web/rich-document/dist/assets/KaTeX_Size4-Regular-DWFBv043.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/KaTeX_Size4-Regular-Dl5lxZxV.woff2": [
+    "web/rich-document/dist/assets/KaTeX_Size4-Regular-Dl5lxZxV.woff2",
+    "font/woff2"
+  ],
+  "/rich-document/dist/assets/KaTeX_Typewriter-Regular-C0xS9mPB.woff": [
+    "web/rich-document/dist/assets/KaTeX_Typewriter-Regular-C0xS9mPB.woff",
+    "font/woff"
+  ],
+  "/rich-document/dist/assets/KaTeX_Typewriter-Regular-CO6r4hn1.woff2": [
+    "web/rich-document/dist/assets/KaTeX_Typewriter-Regular-CO6r4hn1.woff2",
+    "font/woff2"
+  ],
+  "/rich-document/dist/assets/KaTeX_Typewriter-Regular-D3Ib7_Hf.ttf": [
+    "web/rich-document/dist/assets/KaTeX_Typewriter-Regular-D3Ib7_Hf.ttf",
+    "font/ttf"
+  ],
+  "/rich-document/dist/assets/chunk-7TTQLYRW-DdScVLOQ.js": [
+    "web/rich-document/dist/assets/chunk-7TTQLYRW-DdScVLOQ.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/chunk-7TTQLYRW-obFblbOX.js": [
+    "web/rich-document/dist/assets/chunk-7TTQLYRW-obFblbOX.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/highlighted-body-JLMTFACH-BnO0sWvB.js": [
+    "web/rich-document/dist/assets/highlighted-body-JLMTFACH-BnO0sWvB.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/highlighted-body-JLMTFACH-Dl1ZqSWI.js": [
+    "web/rich-document/dist/assets/highlighted-body-JLMTFACH-Dl1ZqSWI.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-2GQlMxCu.js": [
+    "web/rich-document/dist/assets/index-2GQlMxCu.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-9C4NN8Hp.js": [
+    "web/rich-document/dist/assets/index-9C4NN8Hp.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-BC4cnCrN.js": [
+    "web/rich-document/dist/assets/index-BC4cnCrN.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-BQaaB6D6.js": [
+    "web/rich-document/dist/assets/index-BQaaB6D6.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-BX6MO6kB.js": [
+    "web/rich-document/dist/assets/index-BX6MO6kB.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-BcSStBCd.js": [
+    "web/rich-document/dist/assets/index-BcSStBCd.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-BdW1H1Oi.css": [
+    "web/rich-document/dist/assets/index-BdW1H1Oi.css",
+    "text/css; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-BkS1xW_i.js": [
+    "web/rich-document/dist/assets/index-BkS1xW_i.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-C-TjTERX.js": [
+    "web/rich-document/dist/assets/index-C-TjTERX.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-CDLnLXTY.js": [
+    "web/rich-document/dist/assets/index-CDLnLXTY.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-CThYKZnW.js": [
+    "web/rich-document/dist/assets/index-CThYKZnW.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-CVUgUBTj.js": [
+    "web/rich-document/dist/assets/index-CVUgUBTj.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-CWHO-l28.js": [
+    "web/rich-document/dist/assets/index-CWHO-l28.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-Ce929p1k.js": [
+    "web/rich-document/dist/assets/index-Ce929p1k.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-CliRAIA6.js": [
+    "web/rich-document/dist/assets/index-CliRAIA6.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-Cnwlk7Kl.js": [
+    "web/rich-document/dist/assets/index-Cnwlk7Kl.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-D4Wj9Gx1.js": [
+    "web/rich-document/dist/assets/index-D4Wj9Gx1.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-D4mZdH9O.js": [
+    "web/rich-document/dist/assets/index-D4mZdH9O.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-D6Xhl2I4.css": [
+    "web/rich-document/dist/assets/index-D6Xhl2I4.css",
+    "text/css; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-DDy4diaN.js": [
+    "web/rich-document/dist/assets/index-DDy4diaN.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-DTZfpQmG.css": [
+    "web/rich-document/dist/assets/index-DTZfpQmG.css",
+    "text/css; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-DZkTMjyy.js": [
+    "web/rich-document/dist/assets/index-DZkTMjyy.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-D_nQ0WO1.js": [
+    "web/rich-document/dist/assets/index-D_nQ0WO1.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-Dfv7o_H1.js": [
+    "web/rich-document/dist/assets/index-Dfv7o_H1.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-DiGDoklk.js": [
+    "web/rich-document/dist/assets/index-DiGDoklk.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-DlUhxgsD.js": [
+    "web/rich-document/dist/assets/index-DlUhxgsD.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-DpNX7PJz.js": [
+    "web/rich-document/dist/assets/index-DpNX7PJz.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-DrfNTTX9.js": [
+    "web/rich-document/dist/assets/index-DrfNTTX9.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-DsPuXkTx.js": [
+    "web/rich-document/dist/assets/index-DsPuXkTx.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-QgO111uX.js": [
+    "web/rich-document/dist/assets/index-QgO111uX.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/index-vE3wjGR8.css": [
+    "web/rich-document/dist/assets/index-vE3wjGR8.css",
+    "text/css; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/mermaid-WFAXDIZX-CW2yiDsU.js": [
+    "web/rich-document/dist/assets/mermaid-WFAXDIZX-CW2yiDsU.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/mermaid-WFAXDIZX-snJZmS1I.js": [
+    "web/rich-document/dist/assets/mermaid-WFAXDIZX-snJZmS1I.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/module-BrWgIX20.js": [
+    "web/rich-document/dist/assets/module-BrWgIX20.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/native-Cqs-2kTC.js": [
+    "web/rich-document/dist/assets/native-Cqs-2kTC.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/reply-3akInRAp.js": [
+    "web/rich-document/dist/assets/reply-3akInRAp.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/reply-87jGcGma.css": [
+    "web/rich-document/dist/assets/reply-87jGcGma.css",
+    "text/css; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/reply-BDDnGxhi.js": [
+    "web/rich-document/dist/assets/reply-BDDnGxhi.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/reply-BkWPA1I6.css": [
+    "web/rich-document/dist/assets/reply-BkWPA1I6.css",
+    "text/css; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/reply-Bp_Rj2A9.css": [
+    "web/rich-document/dist/assets/reply-Bp_Rj2A9.css",
+    "text/css; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/reply-BramGcKl.css": [
+    "web/rich-document/dist/assets/reply-BramGcKl.css",
+    "text/css; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/reply-CREW_NT8.js": [
+    "web/rich-document/dist/assets/reply-CREW_NT8.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/reply-CTNxiYN2.js": [
+    "web/rich-document/dist/assets/reply-CTNxiYN2.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/reply-CnqlobOw.js": [
+    "web/rich-document/dist/assets/reply-CnqlobOw.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/reply-Cy7gCTSx.js": [
+    "web/rich-document/dist/assets/reply-Cy7gCTSx.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/reply-DDs3_M_A.js": [
+    "web/rich-document/dist/assets/reply-DDs3_M_A.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/reply-DTeTxDac.js": [
+    "web/rich-document/dist/assets/reply-DTeTxDac.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/reply-DfCT_1ff.js": [
+    "web/rich-document/dist/assets/reply-DfCT_1ff.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/assets/reply-Pamr5Hvv.js": [
+    "web/rich-document/dist/assets/reply-Pamr5Hvv.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/rich-document/dist/index.html": [
+    "web/rich-document/dist/index.html",
+    "text/html; charset=utf-8"
+  ],
+  "/rich-document/licenses/DEPENDENCIES.txt": [
+    "web/rich-document/licenses/DEPENDENCIES.txt",
+    "text/plain; charset=utf-8"
+  ],
+  "/runteams.css": [
+    "web/runteams.css",
+    "text/css; charset=utf-8"
+  ],
+  "/favicon.svg": [
+    "web/favicon.svg",
+    "image/svg+xml"
+  ],
+  "/community/application.js": [
+    "frontend/community/application.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/community/bootstrap.js": [
+    "frontend/community/bootstrap.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/community/client.js": [
+    "frontend/community/client.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/community/native.js": [
+    "frontend/community/native.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/chat/new": [
+    "web/index.html",
+    "text/html; charset=utf-8"
+  ],
+  "/chats/new": [
+    "web/index.html",
+    "text/html; charset=utf-8"
+  ],
+  "/docs": [
+    "web/index.html",
+    "text/html; charset=utf-8"
+  ],
+  "/documents": [
+    "web/index.html",
+    "text/html; charset=utf-8"
+  ],
+  "/trash": [
+    "web/index.html",
+    "text/html; charset=utf-8"
+  ],
+  "/pipelines": [
+    "web/index.html",
+    "text/html; charset=utf-8"
+  ],
+  "/pipelines/new": [
+    "web/index.html",
+    "text/html; charset=utf-8"
+  ],
+  "/ui/page-routes-contract.js": [
+    "contracts/page-routes.json",
+    "text/javascript; charset=utf-8"
+  ]
+}

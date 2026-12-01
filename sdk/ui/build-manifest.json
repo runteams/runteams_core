@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "version": "0.1.0",
+  "canonicalComponents": "web/ui/kit/components",
+  "canonicalFoundation": "sdk/ui/foundation/theme.css",
+  "files": {
+    "dist/foundation/theme.css": {
+      "source": "sdk/ui/foundation/theme.css",
+      "sha256": "6f98da805b3fa47f240ce78c5f7e18248cb787cd3da7f2d92ef4fd50d4834e24"
+    },
+    "dist/components/index.js": {
+      "source": "web/ui/kit/components/index.js",
+      "sha256": "4b02eeeadc82dad0674245bc36599dba1b77b911ab5b9892e49e2ce65e5fc787"
+    },
+    "dist/components/internal/dom.js": {
+      "source": "web/ui/kit/components/internal/dom.js",
+      "sha256": "4d57c96ffd753f5db3d6781893e3e6dd50369286c313fd844446a5b244c000f4"
+    },
+    "dist/components/internal/panel-header.js": {
+      "source": "web/ui/kit/components/internal/panel-header.js",
+      "sha256": "1ce844d84e1afdf0d5e774c10e0cfd27b81764694eecb527460f8fbda0ed3404"
+    },
+    "dist/components/styles.css": {
+      "source": "web/ui/kit/components/styles.css",
+      "sha256": "183a3414def0b8a81d203d71b0453694a5d81649573afdcec54a8304c66fcb48"
+    }
+  }
+}

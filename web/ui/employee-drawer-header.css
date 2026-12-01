@@ -1,0 +1,83 @@
+/* Shared employee drawer chrome; geometry and icon paint have one owner. */
+:is(.creator-resources-drawer,.creator-work-drawer){--employee-header-inset:10px;--employee-header-control:28px;--employee-header-icon:17px;--employee-header-leading:calc(var(--employee-header-inset) + (var(--employee-header-control) - var(--employee-header-icon))/2)}
+.employee-drawer-header-host{flex:none;min-width:0;height:38px;background:var(--panel)}
+[data-rt-ui] .employee-drawer-header{height:38px;padding:5px var(--employee-header-inset,10px);gap:8px;background:var(--panel)}
+[data-rt-ui] .employee-drawer-header .rt-drawer-collapse{display:grid;place-items:center;width:var(--employee-header-control,28px);height:var(--employee-header-control,28px);min-height:var(--employee-header-control,28px);padding:0;border-radius:7px;color:var(--text-secondary)}
+[data-rt-ui] .employee-drawer-header .rt-drawer-collapse svg{display:block;width:var(--employee-header-icon,17px);height:var(--employee-header-icon,17px)}
+[data-rt-ui] .employee-drawer-header .rt-drawer-text{font-size:14px;line-height:20px;font-weight:600;color:var(--text-primary)}
+[data-rt-ui] .employee-drawer-header:has(.run-back){gap:4px}
+[data-rt-ui] .employee-drawer-header .rt-drawer-actions{gap:4px}
+[data-rt-ui] .employee-drawer-header .rt-drawer-action{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:28px;min-height:28px;min-width:0;padding:0 6px;font-size:12px;line-height:18px;border-radius:7px;box-shadow:none}
+[data-rt-ui] .employee-drawer-header .rt-drawer-action.is-primary{padding:0 8px}
+[data-rt-ui] .employee-drawer-header .rt-drawer-action.is-primary:is(:not(:disabled),[data-read-pending]){background:var(--action-primary);color:var(--action-on-primary)}
+/* Settings and automation share the same quiet, right-aligned toolbar actions. */
+[data-rt-ui] .employee-drawer-header:is([data-employee-header="automation"],[data-employee-header="settings"]) .rt-drawer-actions{max-width:none;gap:4px}
+[data-rt-ui] .employee-drawer-header:is([data-employee-header="automation"],[data-employee-header="settings"]) .rt-drawer-action{padding:0 4px;background:transparent;color:var(--text-secondary)}
+[data-rt-ui] .employee-drawer-header:is([data-employee-header="automation"],[data-employee-header="settings"]) .rt-drawer-action:not(:disabled):hover{background:var(--surface-hover);color:var(--text-primary)}
+/* Revalidating an available action blocks clicks without changing its default color. */
+[data-rt-ui] .employee-drawer-header:is([data-employee-header="automation"],[data-employee-header="settings"]) .rt-drawer-action:disabled:not([data-read-pending]){background:transparent;color:var(--text-muted);opacity:.45;cursor:default}
+.employee-drawer-action-icon{display:flex;align-items:center;justify-content:center;flex:none}
+.employee-drawer-action-icon .i{display:block;width:16px;height:16px}
+
+/* Both drawer toolbars use the same radius for icon and text buttons. */
+.right-detail-drawer :is(.detail-drawer-tools,.employee-drawer-header) button{border-radius:7px}
+
+/* The intro and body share one scrolling surface below the toolbar. */
+.detail-drawer-summary{flex:0 0 auto;padding:8px 20px 16px;background:var(--panel)}
+.detail-drawer-summary>.workspace-detail-head{padding:0}
+.employee-configuration-drawer :is(.detail-drawer-summary,.right-detail-body>.detail-drawer-intro){padding-block-end:24px}
+.detail-drawer-heading{min-width:0}
+.detail-drawer-heading-row--identity{display:flex;align-items:flex-start;gap:var(--detail-space-3,8px);min-width:0}
+.detail-drawer-heading-row--identity>.node-detail-avatar{min-height:32px}
+.detail-drawer-heading-row--identity>:last-child{min-width:0;flex:1}
+.right-detail-drawer :is(.detail-drawer-title,.detail-drawer-description,.workspace-detail-head .tt,.workspace-detail-head .sub,.detail-employee-identity .tt,.detail-employee-identity .sub,.card-detail-title,.run-work-name,.run-card-context){white-space:pre-line;overflow-wrap:anywhere}
+:is(.detail-drawer-heading,.detail-drawer-heading-row)>.detail-drawer-title{margin:0;font-size:calc(22px * var(--interface-font-scale,1));line-height:32px;font-weight:600;letter-spacing:normal;color:var(--text-primary)}
+:is(.detail-drawer-heading,.detail-drawer-heading-row)>.detail-drawer-description{margin:8px 0 0;font-size:calc(12px * var(--interface-font-scale,1));line-height:18px;font-weight:400;color:var(--text-secondary)}
+.detail-drawer-heading .detail-drawer-description.markdown-compact{white-space:normal}
+.detail-drawer-heading-row--description:has(>.markdown-compact){display:flex;align-items:flex-start;gap:4px}
+.detail-drawer-heading-row--description>.markdown-compact{flex:1}
+
+/* Drawer body top spacing belongs to the header, regardless of content type. */
+.right-detail-drawer>.right-detail-body,
+.right-detail-drawer>.right-detail-scroll>.right-detail-body{padding-top:0!important}
+.right-detail-drawer>.right-detail-scroll{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:none}
+.right-detail-scroll::-webkit-scrollbar{display:none}
+.right-detail-drawer>.right-detail-scroll>.right-detail-body{flex:1 0 auto;overflow:visible}
+.employee-settings-drawer>.right-detail-scroll>.employee-settings-content{padding-top:20px!important}
+
+/* Fade only the scrollable content, leaving the toolbar and footer fully visible. */
+:is(.right-detail-scroll,.right-detail-body):is([data-fade-top],[data-fade-bottom]){
+  --drawer-fade-top:0px;
+  --drawer-fade-bottom:0px;
+  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 var(--drawer-fade-top),#000 calc(100% - var(--drawer-fade-bottom)),transparent);
+  mask-image:linear-gradient(to bottom,transparent,#000 var(--drawer-fade-top),#000 calc(100% - var(--drawer-fade-bottom)),transparent);
+}
+:is(.right-detail-scroll,.right-detail-body)[data-fade-top]{--drawer-fade-top:min(16px,25%)}
+:is(.right-detail-scroll,.right-detail-body)[data-fade-bottom]{--drawer-fade-bottom:min(16px,25%)}
+
+/* Section headers shared by settings, asset overviews and task details. */
+.settings-section-stack{display:grid;gap:16px;align-content:start;min-width:0}
+.drawer-settings-section{--settings-section-motion-ms:180;min-width:0}
+.settings-section-bar,.settings-section-toggle,.settings-section-label{border-radius:6px;background:var(--surface-subtle)}
+.settings-section-heading,.configuration-surface .group>.settings-section-heading{margin:0}
+.settings-section-toggle,.settings-section-label,.settings-section-bar>.settings-section-title{
+ display:flex;align-items:center;gap:8px;min-width:0;min-height:32px;margin:0;padding:5px 10px;
+ font:inherit;font-size:calc(13px * var(--interface-font-scale,1));line-height:20px;font-weight:600;color:var(--text-secondary);text-align:start;
+}
+.settings-section-toggle,.settings-section-label{width:100%}
+.settings-section-title{flex:1;min-width:0;overflow-wrap:anywhere}
+.settings-section-label{overflow-wrap:anywhere}
+.settings-section-toggle>.i{width:14px;height:14px;color:var(--detail-text-secondary);opacity:0;transition:opacity 100ms ease,transform calc(var(--settings-section-motion-ms) * 1ms) ease}
+.settings-section-toggle[aria-expanded="true"]>.i{transform:rotate(90deg)}
+.settings-section-toggle:is(:hover,:focus-visible)>.i{opacity:1}
+.settings-section-body[hidden]{display:none}
+.settings-section-body.is-animating{overflow:hidden}
+.settings-section-content{display:flow-root;padding-block-start:12px}
+@media (hover:none){.settings-section-toggle>.i{opacity:1}}
+@media (prefers-reduced-motion:reduce){.settings-section-toggle>.i{transition:none}}
+
+.settings-section-bar{display:flex;align-items:center;gap:4px}
+.settings-section-bar>.settings-section-heading{flex:1;min-width:0}
+.settings-section-bar>.settings-section-heading>.settings-section-toggle{background:transparent}
+.settings-section-bar .settings-section-action{min-width:48px;min-height:32px;margin:0;padding:0 10px;border-radius:6px;font-size:calc(12px * var(--interface-font-scale,1));font-weight:400;line-height:18px;color:var(--text-secondary);text-align:end}
+.settings-section-bar .settings-section-action:hover:not(:disabled){color:var(--text-primary)}
