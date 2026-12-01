@@ -300,6 +300,7 @@
     "runteams_core/pipelines/pipeline_position_runtime.py",
     "runteams_core/pipelines/pipeline_references.py",
     "runteams_core/pipelines/pipeline_signing_assistance.py",
+    "runteams_core/pipelines/pipeline_stop_details.py",
     "runteams_core/pipelines/pipeline_task_configuration.py",
     "runteams_core/pipelines/pipeline_task_report.py",
     "runteams_core/pipelines/pipeline_result_checks.py",
