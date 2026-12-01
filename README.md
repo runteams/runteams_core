@@ -76,7 +76,7 @@ Use the SDK to add tools and interactive work views with MCP Apps, or package an
 
 See the [build and install checks](https://github.com/runteams/runteams_core/actions/workflows/core.yml) for platform-specific status.
 
-Ask a question or share feedback in [GitHub Discussions](https://github.com/paliacci/runteams/discussions). Report a reproducible problem in [Issues](https://github.com/runteams/runteams_core/issues/new/choose).
+Ask a question or share feedback in [GitHub Discussions](https://github.com/runteams/runteams_core/discussions). Report a reproducible problem in [Issues](https://github.com/runteams/runteams_core/issues/new/choose).
 
 ## License
 
