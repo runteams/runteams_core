@@ -217,10 +217,12 @@
 .product-shell .rail-recent-status{position:absolute;right:8px;top:0;width:var(--chat-status-width);height:32px;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .product-shell .rail-chat-pending{display:block;padding:0 6px;border-radius:5px;background:var(--surface-hover);color:var(--text-secondary);font-size:calc(11px * var(--interface-font-scale,1));line-height:20px;white-space:nowrap}
 .product-shell .rail-recent-status:empty{display:none}
-.product-shell .rail-recent-status .rail-chat-status{margin:0}
-.product-shell .rail-recent-status .rail-chat-status.running{border-color:color-mix(in srgb,var(--text-muted) 24%,transparent);border-top-color:var(--text-muted);border-right-color:var(--text-muted);animation-duration:1.4s}
+.product-shell :is(.rail-recent-status,.rail-pipeline-reply,.bot-list-now) .rail-chat-status{margin:0}
+.product-shell :is(.rail-recent-status,.rail-pipeline-reply,.bot-list-now) .rail-chat-status.running{border-color:color-mix(in srgb,var(--text-muted) 24%,transparent);border-top-color:var(--text-muted);border-right-color:var(--text-muted);animation-duration:1.4s}
+.product-shell :is(.rail-pipeline-reply,.bot-list-now) .rail-chat-status.waiting{display:grid;place-items:center;width:14px;height:14px;color:var(--text-muted)}
+.product-shell :is(.rail-pipeline-reply,.bot-list-now) .rail-chat-status.waiting>.i{width:100%;height:100%}
 .product-shell .rail-recent-status .rail-chat-status.unread{width:6px;height:6px;background:var(--icon-blue)}
-@media(prefers-reduced-motion:reduce){.rail-recent-status .rail-chat-status.running{animation:none}}
+@media(prefers-reduced-motion:reduce){:is(.rail-recent-status,.rail-pipeline-reply,.bot-list-now) .rail-chat-status.running{animation:none}}
 .product-shell .rail-recent-title { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .product-shell :is(.rail-recent-title,.rail-pl-headrow>a.pl .rail-pipeline-name){text-overflow:clip}
 .product-shell :is(.rail-recent-title,.rail-pipeline-name).has-overflow{-webkit-mask-image:linear-gradient(to right,currentColor calc(100% - 18px),transparent);mask-image:linear-gradient(to right,currentColor calc(100% - 18px),transparent)}
@@ -277,12 +279,27 @@
 .product-shell .bot-list-row>.av { width:var(--employee-avatar-size); height:var(--employee-avatar-size); }
 .product-shell :is(.bot-list-group,.bot-list-group-members) { display:flex; flex-direction:column; gap:var(--employee-row-gap); }
 .product-shell .bot-list-group-members[hidden] { display:none; }
-.product-shell .bot-list-group-toggle { position:relative; }
-.product-shell .bot-list-group-toggle[aria-expanded="true"]:not(:hover,:focus-visible) {
-  --employee-group-fill:color-mix(in srgb,var(--rail-active) 55%,var(--rail));
+.product-shell .bot-list-group { position:relative; }
+.product-shell .bot-list-group:has(>.bot-list-group-toggle[aria-expanded="true"]) {
+  --employee-group-fill:var(--surface);
   background:var(--employee-group-fill);
+  border-radius:9px;
 }
-.product-shell .bot-list-group-toggle>.bot-list-copy { padding-inline-end:24px; }
+.product-shell .bot-list-group:has(>.bot-list-group-toggle[aria-expanded="true"])::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  border:1px solid var(--border-default);
+  border-radius:inherit;
+}
+.product-shell .bot-list-group-toggle[aria-expanded="true"] {
+  --employee-group-fill:var(--surface-subtle);
+  background:var(--employee-group-fill);
+  border-radius:8px 8px 0 0;
+}
+.product-shell .bot-list-group-toggle { position:relative; }
+.product-shell .bot-list-group-toggle .bot-list-head>b { flex:0 1 auto; }
 .product-shell .bot-list-group-avatars { display:flex; align-items:center; width:max-content; }
 .product-shell .bot-list-group-avatar { display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:var(--employee-group-fill,var(--rail)); }
 .product-shell .bot-list-group-avatar+.bot-list-group-avatar { margin-inline-start:-15px; }
@@ -290,14 +307,22 @@
 .product-shell .bot-list-group-avatar:nth-child(2) { z-index:1; }
 .product-shell .bot-list-group-avatar>.av { width:22px; height:22px; }
 .product-shell .bot-list-group-toggle:is(:hover,:focus-visible) .bot-list-group-avatar { background:var(--rail-active); }
-.product-shell .bot-list-group-chevron { position:absolute; inset-inline-end:10px; top:50%; transform:translateY(-50%); color:var(--text-muted); pointer-events:none; }
-.product-shell .bot-list-group-chevron>.i { display:block; width:16px; height:16px; stroke-width:1.8; }
-.product-shell .bot-list-group-toggle[aria-expanded="true"] .bot-list-group-chevron>.i { transform:rotate(90deg); }
+.product-shell .bot-list-group-chevron { flex:none; color:var(--text-muted); }
+.product-shell .bot-list-group-chevron>.i { display:block; transform:rotate(90deg); width:16px; height:16px; stroke-width:1.8; }
+.product-shell .bot-list-group-toggle[aria-expanded="false"] .bot-list-group-chevron { display:none; }
 .product-shell .bot-list-copy { gap:2px; }
 .product-shell .bot-list-copy b { font-size:calc(14px * var(--interface-font-scale,1)); font-weight:500; line-height:calc(20px * var(--interface-font-scale,1)); }
 .product-shell .bot-list-copy small { font-size:calc(12px * var(--interface-font-scale,1)); font-weight:400; line-height:calc(18px * var(--interface-font-scale,1)); color:var(--text-muted); }
 .product-shell .bot-list-time { font-size:calc(11px * var(--interface-font-scale,1)); font-weight:400; line-height:calc(18px * var(--interface-font-scale,1)); color:var(--text-muted); }
-.product-shell .bot-list-now { gap:5px; }
+.product-shell .bot-list-copy .bot-list-now { display:flex; align-items:center; gap:5px; min-height:calc(18px * var(--interface-font-scale,1)); }
+.product-shell .bot-list-copy .bot-list-now:empty { display:none; }
+.product-shell .bot-list-task-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.product-shell .bot-list-task-status { display:inline-flex; flex:none; align-items:center; }
+@media (prefers-reduced-motion:no-preference) {
+  .product-shell .bot-list-now :is(.rail-chat-status.waiting,[data-work-status-icon="interrupted"])>.i {
+    animation:card-status-pulse 1.6s ease-in-out infinite;
+  }
+}
 .product-shell #rgWorkspaceTabs { background:var(--workspace-chrome-background); }
 .product-shell .workspace-tabs {
   --workspace-tabs-left-inset:0px;

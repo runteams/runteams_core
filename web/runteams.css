@@ -3410,9 +3410,7 @@ button.docs-title-open{padding:4px 0;text-align:start}
   line-height:1.35
 }
 .bot-list-now{
-  display:flex!important;
-  align-items:center;
-  gap:6px;
+  display:block;
   overflow:hidden;
   text-overflow:ellipsis;
   white-space:nowrap

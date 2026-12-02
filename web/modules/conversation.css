@@ -1907,6 +1907,42 @@ html[data-theme="dark"] .agent-question-docked { background:var(--surface-hover)
 .conversation-main .agent-question-reopen { font-size:var(--conversation-body-size); }
 .conversation-main .agent-question-docked .agent-question-option-copy>small,
 .conversation-main .agent-question-docked .agent-question-error { font-size:var(--conversation-meta-size); color:var(--conversation-meta-ink); }
+
+/* Docked single-choice questions use compact rows that grow with the description. */
+.conversation-main .agent-question-docked.has-options:has([role="radiogroup"]) {
+  gap:12px;
+  border-radius:20px;
+  border-color:color-mix(in srgb,var(--border-default) 60%,var(--surface));
+}
+.agent-question-docked.has-options:has([role="radiogroup"]) .agent-question-scroll { gap:10px; }
+.conversation-main .agent-question-docked.has-options:has([role="radiogroup"]) :is(.agent-question-back,.agent-question-submit) {
+  min-height:28px;
+  padding:3px 9px;
+  font-size:calc(13px * var(--interface-font-scale,1));
+}
+.agent-question-docked.has-options:has([role="radiogroup"]) .agent-question-back { border-color:var(--border-default); }
+.conversation-main .agent-question-docked.has-options .agent-question-option[role="radio"] {
+  min-height:32px;
+  padding:5px 0;
+  gap:8px;
+}
+.agent-question-docked.has-options [role="radio"] .agent-question-option-copy { gap:2px; }
+.conversation-main .agent-question-docked.has-options [role="radio"] .agent-question-option-copy>b {
+  font-size:calc(13px * var(--interface-font-scale,1));
+  line-height:calc(19px * var(--interface-font-scale,1));
+}
+.conversation-main .agent-question-docked.has-options [role="radio"] .agent-question-option-copy>small {
+  font-size:calc(12px * var(--interface-font-scale,1));
+  line-height:calc(20px * var(--interface-font-scale,1));
+  color:var(--text-secondary);
+}
+.conversation-main .agent-question-docked.has-options [role="radio"] .agent-question-number {
+  width:20px;
+  height:20px;
+  flex-basis:20px;
+  font-size:calc(12px * var(--interface-font-scale,1));
+  line-height:1;
+}
 .conversation-main .agent-question-docked .agent-question-custom :is(textarea,input)::placeholder { color:var(--conversation-meta-ink); }
 .conversation-main :is(.conversation-provider-busy,.conversation-provider-quota) { font-size:var(--conversation-body-size); color:var(--conversation-body-ink); }
 .conversation-main .conversation-provider-quota>strong { font-size:var(--conversation-body-size); }

@@ -251,3 +251,52 @@ test('employee home overlaps the saved read but opens the conversation selected 
   assert.deepEqual(calls,scenario==='new conversation'?['52','53']:scenario==='wrong owner'?['52','52']:['52']);
  }
 });
+
+test('a shared employee can be busy without showing that assignment under another team', async () => {
+ const ref={schema:'runteams.local-employee-reference/1',storage_kind:'local',library_id:'local',source_id:'employee-project',employee_source:'employees/translator.json'};
+ const employee={key:'employee-a',record:{name:'Translator'},open:{},source:{reference:ref,id:'employee-project',path:'employees/translator.json'}};
+ const team={source_id:'first-project',pipeline_source:'pipelines/localization.json'};
+ const workflow={id:42,employee_reference:ref,state:'running',task_title:'Review translated labels',pipeline_reference:team};
+ const activity={chats:[],workflows:[workflow],pipeline_chats:[]};
+ const state={booting:true,localLibrary:{library_id:'local'}};
+ const context={S:state,_workspaceBusinessGeneration:1,workspaceAccountCacheToken:()=>'local',
+  RunTeamsHost:{session:{workspace:()=>false}},deviceChatRemember(){},addEventListener(){},
+  api:async()=>({schema:'runteams.employee-directory/v1',items:[employee],activity,errors:{}})};
+ context.window=context;
+ vm.runInNewContext(source,context);
+ const directory=context.RunTeamsEmployeeDirectory;
+ await directory.refresh();
+ const first=directory.groupKey(team),second=directory.groupKey({...team,source_id:'another-project'});
+ const [assignment]=directory.groupStatuses(first,[]);
+ assert.equal(assignment.taskTitle,workflow.task_title);
+ assert.equal(directory.groupStatuses(second,[assignment]).length,0);
+
+ const panel={id:41,kind:'employee_design',context:{creator_local_source_id:employee.source.id,creator_employee_source:employee.source.path}};
+ activity.chats=[{...panel,awaiting_reply:true,last_message_id:88,title:'Translator',task_title:'Check the navigation copy'}];
+ assert.equal(directory.status(employee).taskTitle,'Check the navigation copy');
+ assert.deepEqual(Array.from(directory.statuses(employee),item=>item.kind),['talking','working']);
+ state.conversationPanel={...panel,busy:true,messages:[{streaming:true,trace:{runtimeStatus:{phase:'thinking'},requests:[{status:'pending'}]}}]};
+ assert.deepEqual(Array.from(directory.statuses(employee),item=>item.kind),['waiting','working']);
+ activity.workflows=[];
+ state.conversationPanel={...panel,messages:[{id:89,role:'bot',text:'Done'}]};
+ assert.equal(directory.status(employee).kind,'idle');
+ assert.equal(directory.groupStatuses(first,[directory.status(employee)]).length,0);
+});
+
+test('reply indicators stay beside the previous roster description until a new reply arrives', () => {
+ const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
+ const start = html.indexOf('function botListActivityCopy(');
+ let recent = 'Previous reply';
+ const context = {
+  esc: String,
+  RunTeamsEmployeeDirectory: {recentText: () => recent},
+  RunTeamsChatActivity: {runningMarkup: () => '<spinner/>', waitingMarkup: () => '<question/>'},
+ };
+ vm.runInNewContext(html.slice(start, html.indexOf('\n}', start) + 2), context);
+ const render = kind => context.botListActivityCopy(kind ? [{chatId: 1, kind}] : [], 'worker');
+ assert.match(render(), />Previous reply<\/span><\/small>/);
+ assert.match(render('talking'), />Previous reply<\/span><spinner\/><\/small>/);
+ assert.match(render('waiting'), />Previous reply<\/span><question\/><\/small>/);
+ recent = 'New reply';
+ assert.match(render(), />New reply<\/span><\/small>/);
+});

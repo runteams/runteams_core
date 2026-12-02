@@ -2539,7 +2539,7 @@ globalThis.RUNTEAMS_LOCALES = {
   "conversationDetail.reload": "重新载入对话",
   "conversationDetail.older": "载入较早的消息",
   "conversationDetail.olderLoading": "正在载入较早的消息…",
-  "conversationDetail.activityWaiting": "等待确认",
+  "conversationDetail.activityWaiting": "等待你回复",
   "conversationDetail.activityWaitingShort": "等待确认",
   "conversationDetail.activityRunning": "正在回复",
   "conversationDetail.activityUnread": "有未读回复",

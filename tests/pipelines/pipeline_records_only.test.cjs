@@ -92,6 +92,37 @@ test('header status retains work from a position removed in a newer release', ()
   assert.equal(context.statusMarkup(state), '');
 });
 
+test('sidebar applies shared motion to every visible status and releases detached icons', () => {
+  const icon = state => ({state, getClientRects: () => [1]});
+  const [bell, running, clock, retry, failed, blocked] = ['needs_human', 'running', 'ready', 'waiting_retry', 'failed', 'blocked'].map(icon);
+  let visible = [bell, running, clock, retry, failed, blocked];
+  const mounted = [], stopped = [];
+  const rail = {querySelectorAll: () => visible};
+  const context = vm.createContext({
+    document: {hidden: false, getElementById: () => rail},
+    getComputedStyle: () => ({visibility: 'visible'}),
+    window: {RunTeamsWorkStatus: {mountMotion(node) {
+      mounted.push(node.state);
+      return node === blocked ? undefined : () => stopped.push(node.state);
+    }}},
+  });
+  vm.runInContext(workspace.slice(workspace.indexOf(' const sidebarMotion='), workspace.indexOf(' async function openFromLink(')), context);
+  context.syncSidebarMotion();
+  context.syncSidebarMotion();
+  assert.deepEqual(mounted, visible.map(node => node.state));
+  visible = [running, retry];
+  context.syncSidebarMotion();
+  assert.deepEqual(stopped, ['needs_human', 'ready', 'failed']);
+  context.getComputedStyle = () => ({visibility: 'hidden'});
+  context.syncSidebarMotion();
+  assert.deepEqual(stopped, ['needs_human', 'ready', 'failed', 'running', 'waiting_retry']);
+  context.getComputedStyle = () => ({visibility: 'visible'});
+  context.syncSidebarMotion();
+  context.document.hidden = true;
+  context.syncSidebarMotion();
+  assert.deepEqual(stopped.slice(5), ['running', 'waiting_retry']);
+});
+
 test('paused and failed records show their own execution previews', async () => {
   const reference = {source_id: 'pipeline'};
   const workspace = {reference, data: {workflows: [

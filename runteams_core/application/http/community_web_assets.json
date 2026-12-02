@@ -387,6 +387,14 @@
     "web/ui/work-state.js",
     "text/javascript; charset=utf-8"
   ],
+  "/ui/work-status.css": [
+    "web/ui/work-status.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/work-status.js": [
+    "web/ui/work-status.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/ui/workspace-theme-preview.css": [
     "web/ui/workspace-theme-preview.css",
     "text/css; charset=utf-8"

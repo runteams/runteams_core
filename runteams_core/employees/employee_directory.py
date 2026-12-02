@@ -5,7 +5,6 @@ employee. They are joined here by scoped references, never names or numeric
 coincidences. This read model neither owns definitions nor grants execution.
 """
 
-from contextlib import nullcontext
 from copy import deepcopy
 import stat
 import json
@@ -389,26 +388,103 @@ def read(**kwargs):
     return current().directory(**kwargs)
 
 
+def _last_roster_replies(connection, owners, visible, scope, remember):
+    from runteams_core.pipelines import pipeline_references
+
+    chats = connection.execute(
+        "SELECT c.id,c.kind,c.employee_id,c.context_json FROM chats c "
+        "JOIN device_chat_index i ON i.chat_id=c.id WHERE i.deleted=0 AND c.scope_type='global' "
+        "AND (c.kind='employee_design' OR (c.kind='general' AND c.subject_type IN ('employee','workspace')))")
+    for chat in chats:
+        context = json.loads(chat['context_json'] or '{}')
+        if context.get('pipeline_work') or context.get('employee_work'):
+            continue
+        team = context.get('source_pipeline_workspace')
+        ref = context.get('source_employee') or context.get('employee_reference')
+        if team:
+            try:
+                team = pipeline_references.checked_reference(team, scope)
+            except (ValueError, PermissionError):
+                continue
+            key = source_links.source_key(team['source_id'], team['pipeline_source'])
+        elif ref:
+            key = owners.get(canonical(ref))
+        elif chat['kind'] == 'employee_design':
+            if context.get('creator_local_scope') and context['creator_local_scope'] != scope['cache_scope']:
+                continue
+            key = source_links.source_key(context.get('creator_local_source_id') or '', context.get('creator_employee_source') or '')
+        else:
+            key = owners.get(chat['employee_id'])
+        if key not in visible:
+            continue
+        reply = connection.execute(
+            "SELECT julianday(ts) AS at,id,substr(text,1,160) AS text FROM chat_messages WHERE chat_id=? AND role='bot' "
+            "AND trim(text)<>'' AND CASE WHEN metadata IS NULL OR metadata='' THEN 1 WHEN json_valid(metadata) THEN "
+            "json_type(metadata)='object' AND NOT (COALESCE(json_extract(metadata,'$.failed'),0) "
+            "OR COALESCE(json_extract(metadata,'$.incomplete'),0) OR COALESCE(json_extract(metadata,'$.stopped'),0) "
+            "OR COALESCE(json_extract(metadata,'$.trace.failed'),0) OR COALESCE(json_extract(metadata,'$.trace.cancelled'),0)) "
+            "AND json_type(metadata,'$.trace.complete') IS NOT 'false' AND json_extract(metadata,'$.system_notice.kind') IS NULL "
+            "ELSE 0 END ORDER BY id DESC LIMIT 1", (chat['id'],)).fetchone()
+        if reply:
+            remember(key, reply['at'], reply['id'], 'reply', reply['text'])
+
+
 def with_activity(directory, active_turns):
-    """Project active employee work and turns for the roster without reading work details."""
+    """Project live activity and the most recent finished work or reply for each roster row."""
+    from runteams_core.pipelines import pipeline_references
     from runteams_core.work.device_work import DeviceWorkStorage
 
     scope = device_data.identity()
-    chats = []
-    with (device_data.connect(readonly=True) if active_turns else nullcontext()) as connection:
+    chats, pipeline_chats = [], []
+    owners, visible, recent = {}, set(), {}
+    for entry in directory.get('items', []):
+        key = entry['key']
+        visible.add(key)
+        source, work = entry.get('source') or {}, entry.get('work') or {}
+        for ref in (entry.get('reference'), source.get('reference'), (work.get('native_asset') or {}).get('employee_reference')):
+            if ref:
+                owners[canonical(ref)] = key
+        if work.get('id'):
+            owners[work['id']] = key
+        visible.update(group['key'] for group in entry.get('pipeline_groups', []))
+
+    def remember(key, at, identifier, kind, text):
+        if key in visible and at and text:
+            stamp = (at, identifier)
+            if key not in recent or stamp > recent[key][0]:
+                recent[key] = (stamp, {kind:text})
+
+    with device_data.connect(readonly=True) as connection:
+        _last_roster_replies(connection, owners, visible, scope, remember)
         for chat_id, waiting in active_turns.items():
             session = connection.execute(
-                "SELECT c.id,c.kind,c.employee_id,c.title,c.context_json, "
+                "SELECT c.id,c.kind,c.employee_id,c.title,c.subject_type,c.context_json, "
+                "(SELECT substr(m.text,1,100) FROM chat_messages m WHERE m.chat_id=c.id AND m.role='user' "
+                " ORDER BY m.id DESC LIMIT 1) AS current_request, "
                 "(SELECT m.id FROM chat_messages m WHERE m.chat_id=c.id ORDER BY m.id DESC LIMIT 1) AS last_message_id "
                 "FROM chats c JOIN device_chat_index i ON i.chat_id=c.id "
-                "WHERE c.id=? AND i.deleted=0 AND c.kind='general' AND c.subject_type='employee' AND c.scope_type='global'",
+                "WHERE c.id=? AND i.deleted=0 AND c.scope_type='global' AND "
+                "((c.kind='general' AND c.subject_type IN ('employee','workspace')) OR c.kind='employee_design')",
                 (chat_id,)).fetchone()
             if not session:
                 continue
             context = json.loads(session['context_json'] or '{}')
             if context.get('pipeline_work'):
                 continue
+            if session['kind']=='general' and session['subject_type']=='workspace':
+                if not context.get('source_pipeline_workspace'):
+                    continue
+                try:
+                    reference = pipeline_references.checked_reference(context['source_pipeline_workspace'], scope)
+                except (ValueError, PermissionError):
+                    continue
+                pipeline_chats.append({'id':session['id'],'last_message_id':session['last_message_id'],
+                                       'task_title':session['current_request'] or '',
+                                       'awaiting_reply':True,'awaiting_user_input':waiting,
+                                       'context':{'source_pipeline_workspace':reference}})
+                continue
             chats.append({**{key:session[key] for key in ('id','kind','employee_id','title','last_message_id')},
+                          'task_title':session['current_request'] or session['title'],
                           'storage_scope':'device','awaiting_reply':True,'awaiting_user_input':waiting,
                           'context':{key:context[key] for key in ('context_type','source_employee','employee_reference','target_employee_id',
                                                                  'creator_local_source_id','creator_employee_source') if key in context}})
@@ -418,8 +494,24 @@ def with_activity(directory, active_turns):
         storage.check_scope()
         if Path(storage.path).exists():
             with storage.connect(readonly=True) as connection:
+                # A finished team task belongs to each employee who completed a stage.
+                # The workflow owner alone only identifies one of those employees.
+                participants = connection.execute(
+                    "SELECT DISTINCT w.id,julianday(w.updated_at) AS at,substr(t.title,1,100) AS title, "
+                    "COALESCE(json_extract(r.input_json,'$.employee_reference'), "
+                    "json_extract(rel.source_ref_json,'$.native_asset.employee_reference')) AS reference, "
+                    "rel.employee_id FROM workflow_runs w JOIN tasks t ON t.id=w.task_id "
+                    "JOIN employee_runs r ON r.workflow_run_id=w.id "
+                    "LEFT JOIN employee_releases rel ON rel.id=r.employee_release_id "
+                    "WHERE w.state='completed' AND r.state='completed' AND t.trashed_at IS NULL "
+                    "AND r.id>COALESCE((SELECT max(CAST(json_extract(ev.data_json,'$.after_employee_run_id') AS INTEGER)) "
+                    "FROM events ev WHERE ev.stream='workflow_run:'||w.id AND ev.type='workflow.task_recompiled'),0)")
+                for stage in participants:
+                    ref = stage['reference']
+                    employee = owners.get(canonical(json.loads(ref)) if ref else stage['employee_id'])
+                    remember(employee, stage['at'], stage['id'], 'task', stage['title'])
                 rows = connection.execute(
-                    "SELECT w.id,w.state,w.updated_at,substr(t.title,1,100) AS task_title, "
+                    "SELECT w.id,w.state,w.updated_at,julianday(w.updated_at) AS at,substr(t.title,1,100) AS task_title, "
                     "COALESCE(t.employee_reference,json_extract(w.snapshot_json,'$.employee_reference')) AS reference, "
                     "CASE WHEN t.employee_reference IS NULL THEN COALESCE((SELECT CAST(json_extract(p.value,'$.employee_id') AS INTEGER) "
                     " FROM json_each(w.snapshot_json,'$.definition.positions') p WHERE json_extract(p.value,'$.key')=w.cursor_key LIMIT 1), "
@@ -427,14 +519,25 @@ def with_activity(directory, active_turns):
                     " WHERE r.workflow_run_id=w.id AND r.id>COALESCE((SELECT max(CAST(json_extract(ev.data_json,'$.after_employee_run_id') AS INTEGER)) "
                     " FROM events ev WHERE ev.stream='workflow_run:'||w.id AND ev.type='workflow.task_recompiled'),0) "
                     " ORDER BY r.state='running' DESC,r.id DESC LIMIT 1),t.employee_id,0) ELSE 0 END AS occupying_employee_id, "
+                    "json_extract(w.snapshot_json,'$.pipeline_work.reference') AS pipeline_reference, "
                     "i.identity FROM workflow_runs w JOIN tasks t ON t.id=w.task_id "
                     "LEFT JOIN device_work_resources i ON i.resource='workflow_runs' AND i.id=w.id "
-                    "WHERE w.state IN ('ready','running','waiting_retry','needs_human','needs_approval','interrupted') "
+                    "WHERE w.state IN ('ready','running','waiting_retry','needs_human','needs_approval','interrupted','completed') "
                     "AND t.trashed_at IS NULL ORDER BY w.id DESC"
                 )
                 for row in rows:
+                    if row['state'] == 'completed':
+                        ref = json.loads(row['reference']) if row['reference'] else None
+                        employee = owners.get(canonical(ref) if ref else row['occupying_employee_id'])
+                        remember(employee, row['at'], row['id'], 'task', row['task_title'])
+                        if row['pipeline_reference']:
+                            team = json.loads(row['pipeline_reference'])
+                            if team.get('source_id') and team.get('pipeline_source'):
+                                remember(source_links.source_key(team['source_id'], team['pipeline_source']), row['at'], row['id'], 'task', row['task_title'])
+                        continue
                     workflows.append({**{key:row[key] for key in ('id','state','updated_at','task_title','occupying_employee_id')},
                                       'employee_reference':json.loads(row['reference']) if row['reference'] else None,
+                                      'pipeline_reference':json.loads(row['pipeline_reference']) if row['pipeline_reference'] else None,
                                       'summary_only':True,'link_ready':bool(row['identity'])})
                     if row['identity']:
                         links.append({'resource':'workflows','id':str(row['id']),'public_id':'local-'+row['identity'].replace('-','')})
@@ -442,7 +545,8 @@ def with_activity(directory, active_turns):
         directory['errors']['activity'] = {'error':'本机工作状态暂不可用。'}
         workflows, links = None, []
     device_data.check(scope)
-    return {**directory,'activity':{'chats':chats,'workflows':workflows},'device_page_ids':links}
+    return {**directory,'activity':{'chats':chats,'pipeline_chats':pipeline_chats,'workflows':workflows,
+                                    'recent':{key:item for key, (_,item) in recent.items()}},'device_page_ids':links}
 
 
 def open_entry(data, *, present_conversation=None):

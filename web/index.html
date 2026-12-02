@@ -76,6 +76,8 @@
 <script src="/ui/work-host.js?v=mounted-work-lease-20261114.workbench-sections.2.workbench-background.1.work-app-presentation.2.dynamic-workbench.1"></script>
 <script src="/ui/employee-windows.js?v=bound-work-settings-20261101-1.unified-employee-conversation"></script>
 <script src="/ui/detail-workspace.js?v=drawer-coordinator-20261028-1"></script>
+<link rel="stylesheet" href="/ui/work-status.css">
+<script src="/ui/work-status.js"></script>
 <script src="/ui/creator-work.js?v=work-on-open.employee-work-notices-20261104.shared-header-20261104.favorite-errors-20261104.work-drawer-copy-20261105.work-authorization-20261105.open-request.3.employee-workbench.2.work-apps.3.workbench-sections.2.work-app-presentation.2.drawer-skeleton.1.workbench-intro.1.dynamic-workbench.1.employee-work-entry.1.workbench-icon.2.sdk-workbench.eva-summary.1.asset-overview-20261120.locale-review"></script>
 <link rel="stylesheet" href="/ui/work-records.css?v=records-full-hover-meta-20261028-1.shared-header-20261104.task-record-content-20261105.shared-execution-ui-20261105.5.full-width-hover-20261105.task-detail.section-actions.shared-row-hover.drawer-row-gap.execution-list-footer.task-report.delivery-rows.delivery-description.handoff-context.execution-detail-layout.2.execution-outcome-titles.execution-runtime-header.execution-two-lines.execution-shared-sections.execution-report-scroll.delivery-role-heading.execution-compact-header.execution-record-readonly.2.execution-detail-skeleton.drawer-loading-skeletons.delivery-type-actions.delivery-single-line.delivery-row-spacing.delivery-buttons">
 <script src="/ui/work-records.js?v=unified-task-detail-20261110.employee-task-context-20261110.2.record-no-chat-link-20261110.work-record-origin-progress-20261104.shared-header-20261104.work-drawer-copy-20261105.shared-execution-ui-20261105.5.task-detail.section-actions.execution-context.shared-row-hover.task-deliveries.execution-list-footer.drawer-section-footer.task-report.task-report-entry.delivery-rows.delivery-description.handoff-context.authoring-records.authoring-records-route.execution-detail-layout.2.execution-work-title.execution-outcome-titles.2.execution-runtime-header.execution-role-meta.execution-two-lines.execution-shared-sections.delivery-role-heading.execution-compact-header.execution-record-readonly.2.execution-detail-skeleton.current-execution-history.section-footer-right.execution-state-receipts.grouped-record-time.pipeline-live-activity.current-wait-in-heading.inline-work-activity.activity-stream.parked-summary.awaiting-progress.employee-work-entry.1.execution-handoff-label.activity-nav.activity-nav.shared-delivery-rows.delivery-type-actions.delivery-single-line.inline-activity.canonical.delivery-buttons.locale-review.standard-read-failure"></script>
@@ -209,6 +211,7 @@
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="M12 16v-4" /> <path d="M12 8h.01" /></symbol>
   <symbol id="i-info-compact" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 10H12v7.5M10 17.5h4M12 6.5h.01"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M12 7v6" /><path d="M12 17h.01" /></symbol>
+  <symbol id="i-octagon-alert" viewBox="0 0 24 24"><path d="M8 2h8l6 6v8l-6 6H8l-6-6V8zM12 8v4M12 16h.01" /></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></symbol>
   <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></symbol>
   <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /></symbol>
@@ -2029,6 +2032,7 @@ function render(){
   RunTeamsWorkspaceTheme.sync(g("rgBody"),S.activeWorkspaceKey,pipelineWorkspace||employeeConversation,
     workspaceAppearance?.workspace_background_src,workspaceAppearance?.workspace_background_color);
   RunTeamsHeaderStatus.sync();
+  RunTeamsSourcePipelines.syncSidebarMotion();
   RunTeamsStaticPages.restoreComposer(composerFrame);
   if(pipelineWorkspace)RunTeamsSourcePipelines.animateComposer(sourcePipeline);
   if(workspaceSwitching)requestAnimationFrame(()=>requestAnimationFrame(()=>{const body=document.getElementById("rgBody");body?.classList.remove("workspace-switching");body?.style.removeProperty("transition");}));
@@ -7998,13 +8002,31 @@ function botListSearchKeydown(event){
 }
 
 
-function botListDeskRow(entry,groupKey=''){
- const item=entry.record,now=RunTeamsEmployeeDirectory.status(entry),name=item.name,preview=now.text;
+function botListActivityCopy(items,ownerKey,id=''){
+ const tasks=items.filter(item=>'workflowId' in item);
+ const task=tasks.find(item=>item.state==='running')||tasks[0];
+ const chats=items.filter(item=>'chatId' in item);
+ const content=[];
+ if(task){
+  const vars=esc(JSON.stringify(task.textVars||{}));
+  const label=task.textKey?` data-app-i18n-aria-label="${esc(task.textKey)}" data-app-i18n-title="${esc(task.textKey)}" data-app-i18n-vars="${vars}"`:'';
+  const name=task.taskTitle||RunTeamsLocale.t(task.textKey,task.textVars,task.text);
+  content.push(`<span class="bot-list-task-name" title="${esc(name)}">${esc(name)}</span><span class="bot-list-task-status" role="img" aria-label="${esc(task.text)}" title="${esc(task.text)}"${label}>${RunTeamsWorkStatus.icon(task.state,{animated:true})}</span>`);
+ }else{
+  const text=RunTeamsEmployeeDirectory.recentText(ownerKey);
+  if(text)content.push(`<span class="bot-list-task-name" title="${esc(text)}">${esc(text)}</span>`);
+ }
+ if(chats.some(item=>item.kind==='talking'))content.push(RunTeamsChatActivity.runningMarkup());
+ if(chats.some(item=>item.kind==='waiting'))content.push(RunTeamsChatActivity.waitingMarkup());
+
+ return `<small${id?` id="${esc(id)}"`:''} class="bot-list-now">${content.join('')}</small>`;
+}
+function botListDeskRow(entry,groupKey='',items=RunTeamsEmployeeDirectory.statuses(entry)){
+ const item=entry.record,name=item.name;
  const key=encodeURIComponent(entry.key).replace(/'/g,'%27'),argument=`decodeURIComponent('${key}')`;
  const rowKey=groupKey?`${encodeURIComponent(groupKey)}:${key}`:key;
  const label=`employee-name-${rowKey}`,status=`employee-status-${rowKey}`;
- const copy=now.textKey?` data-app-i18n="${esc(now.textKey)}" data-app-i18n-title="${esc(now.textKey)}" data-app-i18n-vars="${esc(JSON.stringify(now.textVars||{}))}"`:'';
- return `<button type="button" class="bot-list-row rt-list-row is-${now.kind}" data-employee-key="${esc(entry.key)}" aria-labelledby="${label} ${status}" onclick="botListOpen(this)" oncontextmenu="RunTeamsEmployeeDirectory.rowMenu(event,${argument})" onkeydown="if(event.key==='ContextMenu'||(event.key==='F10'&&event.shiftKey))RunTeamsEmployeeDirectory.rowMenu(event,${argument})">${workerAvatarMarkup(item)}<span class="bot-list-copy"><span class="bot-list-head">${RunTeamsHost.resources.origin(item)}<b id="${label}">${esc(name)}</b></span><small id="${status}" class="bot-list-now" title="${esc(preview)}"${copy}>${esc(preview)}</small></span></button>`;
+ return `<button type="button" class="bot-list-row rt-list-row is-${items[0].kind}" data-employee-key="${esc(entry.key)}" aria-labelledby="${label} ${status}" onclick="botListOpen(this)" oncontextmenu="RunTeamsEmployeeDirectory.rowMenu(event,${argument})" onkeydown="if(event.key==='ContextMenu'||(event.key==='F10'&&event.shiftKey))RunTeamsEmployeeDirectory.rowMenu(event,${argument})">${workerAvatarMarkup(item)}<span class="bot-list-copy"><span class="bot-list-head">${RunTeamsHost.resources.origin(item)}<b id="${label}">${esc(name)}</b></span>${botListActivityCopy(items,entry.key,status)}</span></button>`;
 }
 
 function botListToggleGroup(button){
@@ -8012,21 +8034,53 @@ function botListToggleGroup(button){
  if(!botListSearchQuery()){if(expanded)_botListExpandedGroups.add(key);else _botListExpandedGroups.delete(key);}
  button.setAttribute('aria-expanded',String(expanded));
  button.nextElementSibling.hidden=!expanded;
+ RunTeamsSourcePipelines.syncSidebarMotion();
+}
+function botListGroupCopy(key,states){
+ return botListActivityCopy(RunTeamsEmployeeDirectory.groupStatuses(key,states.flat()),key);
+}
+function botListPaintActivity(panel){
+ const list=document.querySelector('.bot-list');
+ if(!list||!panel)return;
+ const directory=RunTeamsEmployeeDirectory,entry=directory.forPanel(panel);
+ const updated=new Set(),team=directory.groupKey(panel.context?.source_pipeline_workspace);
+ if(team)updated.add(team);
+ let changed=false;
+ function patch(row,html){
+  const copy=row.querySelector('small');
+  if(!copy||copy._statusMarkup===html)return;
+  changed=true;
+  copy.outerHTML=html;const next=row.querySelector('small');next._statusMarkup=html;RunTeamsLocale.apply(next);
+ }
+ if(entry){
+  const items=directory.statuses(entry);
+  for(const row of list.querySelectorAll(`[data-employee-key="${CSS.escape(entry.key)}"]`)){
+   patch(row,botListActivityCopy(items,entry.key,row.querySelector('small').id));
+  }
+  for(const group of entry.pipeline_groups||[])updated.add(group.key);
+ }
+ for(const key of updated){
+  const group=list.querySelector(`[data-employee-group-key="${CSS.escape(key)}"]`);
+  if(!group)continue;
+  const states=Array.from(group.nextElementSibling.querySelectorAll('[data-employee-key]'),row=>directory.statuses(directory.entryFor(row.dataset.employeeKey)));
+  patch(group,botListGroupCopy(key,states));
+ }
+ if(changed)RunTeamsSourcePipelines.syncSidebarMotion();
 }
 function botListGroupMarkup({key,name,employees}){
  employees.sort((a,b)=>a.order-b.order);
  const first=employees[0].entry.record,count=employees.length,expanded=!!botListSearchQuery()||_botListExpandedGroups.has(key);
  const id='employee-group-'+encodeURIComponent(key);
- const sizeKey=count===1?'shell.employeePipelineGroupSizeOne':'shell.employeePipelineGroupSize';
+ const states=employees.map(({entry})=>RunTeamsEmployeeDirectory.statuses(entry));
+ const description=botListGroupCopy(key,states);
  const avatars=count===1?workerAvatarMarkup(first):
   `<span class="bot-list-group-avatars" aria-hidden="true">${employees.slice(0,3).map(({entry})=>`<span class="bot-list-group-avatar">${workerAvatarMarkup(entry.record)}</span>`).join('')}</span>`;
  return `<div class="bot-list-group">
   <button class="bot-list-row rt-list-row bot-list-group-toggle" type="button" data-employee-group-key="${esc(key)}" aria-expanded="${expanded}" aria-controls="${esc(id)}" onclick="botListToggleGroup(this)">
-   ${avatars}<span class="bot-list-copy"><span class="bot-list-head"><b>${esc(name)}</b></span>
-    <small data-app-i18n="${sizeKey}" data-app-i18n-vars="${esc(JSON.stringify({count}))}">${esc(RunTeamsLocale.t(sizeKey,{count}))}</small></span>
-   <span class="bot-list-group-chevron" aria-hidden="true">${ICON('chev')}</span>
+   ${avatars}<span class="bot-list-copy"><span class="bot-list-head"><b>${esc(name)}</b><span class="bot-list-group-chevron" aria-hidden="true">${ICON('chev')}</span></span>
+    ${description}</span>
   </button>
-  <div class="bot-list-group-members" id="${esc(id)}"${expanded?'':' hidden'}>${employees.map(({entry})=>botListDeskRow(entry,key)).join('')}</div>
+  <div class="bot-list-group-members" id="${esc(id)}"${expanded?'':' hidden'}>${employees.map(({entry},i)=>botListDeskRow(entry,key,states[i])).join('')}</div>
  </div>`;
 }
 function botListEmployeeRows(employees,pinned){

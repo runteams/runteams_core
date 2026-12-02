@@ -556,7 +556,7 @@ function conversationQuestionPrompt(q){
 function conversationQuestionCard(message,index,surface){
   return (message.trace?.requests||[]).map(request=>{
     if(request.status!=='pending'||!message.streaming)return '';
-    return `<div class="agent-question-entry"><div class="agent-question-prompt">${request.questions.map(conversationQuestionPrompt).join('')}</div><button type="button" class="agent-question-reopen" onclick="conversationQuestionOpen('${surface}',${index},'${esc(request.id)}')">${ICON('question')}<span data-app-i18n="conversationQuestion.answer">回答问题</span></button></div>`;
+    return `<div class="agent-question-entry"><div class="agent-question-prompt">${request.questions.map(conversationQuestionPrompt).join('')}</div><button type="button" class="agent-question-reopen" onclick="conversationQuestionOpen('${surface}','${esc(request.id)}')">${ICON('question')}<span data-app-i18n="conversationQuestion.answer">回答问题</span></button></div>`;
   }).join('');
 }
 
@@ -564,22 +564,29 @@ function conversationQuestionCard(message,index,surface){
 function conversationHasLiveQuestion(surface){return (surface==='panel'?(S.conversationPanel?.messages||[]):(S.chatMsgs||[])).some(message=>message.streaming&&!message.stopping&&(message.trace?.requests||[]).some(request=>request.status==='pending'&&!message.questionDrafts?.[request.id]?.collapsed));}
 
 /* module-function:conversationQuestionDock */
-function conversationQuestionDock(surface){
+function conversationQuestionDock(surface,placement='composer'){
+  const attrs=`class="agent-question-dock" data-question-surface="${surface}" data-question-placement="${placement}"`;
   const messages=surface==='panel'?(S.conversationPanel?.messages||[]):(S.chatMsgs||[]);
   for(let index=messages.length-1;index>=0;index--){
     const message=messages[index];if(!message.streaming||message.stopping)continue;
     for(const request of message.trace?.requests||[]){
       if(request.status!=='pending'||message.questionDrafts?.[request.id]?.collapsed)continue;
-      return `<div class="agent-question-dock" data-question-surface="${surface}">${conversationDockCard(message,index,surface,request)}</div>`;
+      const overview=conversationQuestionInOverview(surface,message.questionDrafts?.[request.id]);
+      if(overview!==(placement==='overview'))return `<div ${attrs} hidden></div>`;
+      return `<div ${attrs}>${conversationDockCard(message,index,surface,request)}</div>`;
     }
   }
-  return `<div class="agent-question-dock" data-question-surface="${surface}" hidden></div>`;
+  return `<div ${attrs} hidden></div>`;
+}
+
+function conversationQuestionInOverview(surface,state){
+  return surface==='panel'&&window.RunTeamsAssetOverview?.employee()&&!state?.inComposer;
 }
 
 /* module-function:conversationDockCard */
 function conversationDockCard(message,index,surface,request){
   const state=conversationQuestionState(message,request),page=Math.min(state.page,request.questions.length-1),q=request.questions[page],options=q.options||[],selected=state.selected[q.id]||[],locked=state.sending,count=request.questions.length,valid=!!(selected.length||String(state.custom[q.id]||'').trim());
-  const overview=surface==='panel'&&window.RunTeamsAssetOverview?.employee();
+  const overview=conversationQuestionInOverview(surface,state);
   const optionRows=(q,page)=>{
     const options=q.options||[],selected=state.selected[q.id]||[];
     return options.map((option,oi)=>`<button type="button" class="agent-question-option${selected.includes(oi)?' selected':''}" role="${q.multiSelect?'checkbox':'radio'}" aria-checked="${selected.includes(oi)}" ${locked?'disabled':''} onclick="conversationQuestionSelect('${surface}',${index},${oi},${page})"><span class="agent-question-number" aria-hidden="true">${oi+1}</span><span class="agent-question-option-copy"><b>${esc(option.label)}</b>${option.description?`<small>${esc(option.description)}</small>`:''}</span><span class="agent-question-check" aria-hidden="true">${selected.includes(oi)?ICON(q.multiSelect?'check':'arrow'):''}</span></button>`).join('');
@@ -599,11 +606,16 @@ function conversationDockCard(message,index,surface,request){
 }
 
 /* module-function:conversationQuestionOpen */
-function conversationQuestionOpen(surface,index,id){
-  const message=_conversationMsg(surface,index),request=message?.trace?.requests?.find(item=>item.id===id&&item.status==='pending');if(!request||!message.streaming)return;
-  for(const other of (surface==='panel'?S.conversationPanel.messages:S.chatMsgs))for(const pending of other.trace?.requests||[])if(pending.status==='pending')conversationQuestionState(other,pending).collapsed=true;
-  const active=document.activeElement;conversationQuestionState(message,request).collapsed=false;conversationQuestionRefresh(message,surface);
-  requestAnimationFrame(()=>{if(_conversationMsg(surface,index)!==message||conversationQuestionState(message,request).collapsed||document.activeElement!==active&&document.activeElement!==document.body)return;document.querySelector(`[data-question-surface="${surface}"] textarea,[data-question-surface="${surface}"] input`)?.focus({preventScroll:true});});
+function conversationQuestionOpen(surface,id){
+  const messages=surface==='panel'?S.conversationPanel?.messages:S.chatMsgs;
+  const message=messages?.find(item=>item.streaming&&!item.stopping&&item.trace?.requests?.some(request=>request.id===id&&request.status==='pending'));
+  if(!message)return;
+  const index=messages.indexOf(message);
+  const request=message.trace.requests.find(item=>item.id===id);
+  for(const other of messages)for(const pending of other.trace?.requests||[])if(pending.status==='pending')conversationQuestionState(other,pending).collapsed=true;
+  const active=document.activeElement,state=conversationQuestionState(message,request);
+  state.inComposer=true;state.collapsed=false;conversationQuestionRefresh(message,surface);
+  requestAnimationFrame(()=>{if(_conversationMsg(surface,index)!==message||conversationQuestionState(message,request).collapsed||document.activeElement!==active&&document.activeElement!==document.body)return;document.querySelector(`[data-question-surface="${surface}"][data-question-placement="composer"] [data-question-id="${CSS.escape(id)}"] :is(textarea,input)`)?.focus();});
 }
 
 /* module-function:conversationQuestionCollapse */
@@ -633,8 +645,13 @@ function conversationPatchQuestionFocus(root,html){
 
 /* module-function:conversationRefreshQuestionDock */
 function conversationRefreshQuestionDock(surface){
-  const dock=document.querySelector?.(`[data-question-surface="${surface}"]`);if(!dock)return;
-  const html=conversationQuestionDock(surface);if(dock.__questionMarkup===html)return;if(conversationPatchQuestionFocus(dock,html)){dock.__questionMarkup=html;return;}
+  const docks=document.querySelectorAll(`[data-question-surface="${surface}"]`);
+  for(const dock of docks)conversationUpdateQuestionDock(dock,conversationQuestionDock(surface,dock.dataset.questionPlacement));
+}
+
+function conversationUpdateQuestionDock(dock,html){
+  if(dock.__questionMarkup===html)return;
+  if(conversationPatchQuestionFocus(dock,html)){dock.__questionMarkup=html;return;}
   const active=document.activeElement,same=dock.contains(active),id=dock.querySelector('[data-question-id]')?.dataset.questionId,fields=[...dock.querySelectorAll('button,textarea,input')],focusIndex=same?fields.indexOf(active):-1,selection=same&&['INPUT','TEXTAREA'].includes(active.tagName)?[active.selectionStart,active.selectionEnd]:null;
   const template=document.createElement('template');template.innerHTML=html;const next=template.content.firstElementChild;next.__questionMarkup=html;dock.replaceWith(next);next.querySelectorAll('textarea').forEach(conversationQuestionResize);
   if(same&&id===next.querySelector('[data-question-id]')?.dataset.questionId){const control=next.querySelectorAll('button,textarea,input')[focusIndex];control?.focus({preventScroll:true});if(selection)control?.setSelectionRange?.(...selection);}
@@ -680,7 +697,7 @@ function conversationQuestionSelect(surface,index,option,page){
 }
 
 /* module-function:conversationQuestionCustom */
-function conversationQuestionCustom(surface,index,value,page){const message=_conversationMsg(surface,index),request=message&&conversationQuestionRequest(message,index);if(!request)return;const state=conversationQuestionState(message,request);if(state.sending||message.stopping)return;const q=request.questions[page??state.page];if(!q)return;state.custom[q.id]=value;if(value.trim()&&!q.multiSelect)state.selected[q.id]=[];state.error='';const dock=document.querySelector?.(`[data-question-surface="${surface}"]`);if(dock)dock.__questionMarkup=conversationQuestionDock(surface);const mounted=document.querySelector?.(`[data-question-id="${request.id}"]`);const send=mounted?.querySelector('.agent-question-submit');if(send)send.disabled=!(page===undefined?((state.selected[q.id]||[]).length||value.trim()):request.questions.every(item=>state.selected[item.id]?.length||String(state.custom[item.id]||'').trim()));mounted?.querySelector('.agent-question-error')?.remove();if(q.multiSelect)return;const card=document.querySelector(`[data-question-id="${request.id}"]`);(page===undefined?card:card?.querySelector(`[data-answer-index="${page}"]`))?.querySelectorAll('.agent-question-option').forEach(option=>{option.classList.remove('selected');option.setAttribute('aria-checked','false');option.querySelector('.agent-question-check').innerHTML='';});}
+function conversationQuestionCustom(surface,index,value,page){const message=_conversationMsg(surface,index),request=message&&conversationQuestionRequest(message,index);if(!request)return;const state=conversationQuestionState(message,request);if(state.sending||message.stopping)return;const q=request.questions[page??state.page];if(!q)return;state.custom[q.id]=value;if(value.trim()&&!q.multiSelect)state.selected[q.id]=[];state.error='';const mounted=document.querySelector?.(`[data-question-id="${request.id}"]`),dock=mounted?.closest('.agent-question-dock');if(dock)dock.__questionMarkup=conversationQuestionDock(surface,dock.dataset.questionPlacement);const send=mounted?.querySelector('.agent-question-submit');if(send)send.disabled=!(page===undefined?((state.selected[q.id]||[]).length||value.trim()):request.questions.every(item=>state.selected[item.id]?.length||String(state.custom[item.id]||'').trim()));mounted?.querySelector('.agent-question-error')?.remove();if(q.multiSelect)return;const card=document.querySelector(`[data-question-id="${request.id}"]`);(page===undefined?card:card?.querySelector(`[data-answer-index="${page}"]`))?.querySelectorAll('.agent-question-option').forEach(option=>{option.classList.remove('selected');option.setAttribute('aria-checked','false');option.querySelector('.agent-question-check').innerHTML='';});}
 
 /* module-function:conversationQuestionRefresh */
 function conversationQuestionRefresh(message,surface,panel=null){if(surface==='panel'&&panel&&S.conversationPanel!==panel)return;if(message.streaming)refreshLiveAgentMessage(message,surface,surface==='panel'?(panel||S.conversationPanel):null);else render();}
@@ -694,7 +711,7 @@ async function conversationQuestionSubmit(surface,index){
   const state=conversationQuestionState(message,request);if(state.sending||message.stopping)return;
   const values=q=>{const custom=String(state.custom[q.id]||'').trim(),selected=(state.selected[q.id]||[]).map(oi=>q.options[oi]?.label).filter(Boolean);return custom?(q.multiSelect?[...selected,custom]:[custom]):selected;};
   if(!values(request.questions[state.page]).length){state.error='请先选择或填写答案';conversationQuestionRefresh(message,surface);return;}
-  if(!(surface==='panel'&&window.RunTeamsAssetOverview?.employee())&&state.page<request.questions.length-1){conversationQuestionPage(surface,index,state.page+1);return;}
+  if(!conversationQuestionInOverview(surface,state)&&state.page<request.questions.length-1){conversationQuestionPage(surface,index,state.page+1);return;}
   const missing=request.questions.findIndex(q=>!values(q).length);if(missing>=0){state.page=missing;state.error='请回答这个问题';conversationQuestionRefresh(message,surface);return;}
   const chatId=surface==='panel'?panel?.id:S.chatId,answers=Object.fromEntries(request.questions.map(q=>[q.id,{answers:values(q)}]));state.sending=true;state.error='';conversationQuestionRefresh(message,surface);
   try{let result=await api(`/api/chat/${chatId}/interaction`,'POST',{request_id:request.id,answers});for(let attempt=0;result.pending&&attempt<12;attempt++){if(request.status==='answered'){state.sending=false;return;}await new Promise(resolve=>setTimeout(resolve,500));result=await api(`/api/chat/${chatId}/interaction`,'POST',{request_id:request.id,answers});}if(result.error)throw Error(result.error);if(!result.accepted)throw Error('暂时无法确认答案是否已提交，可原样重试。');request.status='answered';request.answers=Object.fromEntries(request.questions.map(q=>[q.id,{answers:q.isSecret?['已填写']:values(q)}]));state.sending=false;message.trace.current='正在继续处理';if(surface==='panel'||S.chatId===chatId)conversationQuestionAnswerMessage(surface,result.message,panel,result.prefix_message);if(surface==='panel'||S.chatId===chatId)conversationQuestionRefresh(message,surface,panel);}
@@ -1121,6 +1138,7 @@ function refreshLiveAgentMessage(message,surface,panel=null){
   const key=message.localId;if(_liveAgentRenderPending.has(key))return;_liveAgentRenderPending.add(key);
   requestAnimationFrame(()=>{
     if(typeof RunTeamsEmployeeDirectory!=='undefined')RunTeamsEmployeeDirectory.paintStatus?.();
+    if(typeof botListPaintActivity==='function')botListPaintActivity(panel);
     _liveAgentRenderPending.delete(key);const visible=surface!=="panel"||!panel||S.conversationPanel===panel,scroll=visible&&surface==="panel"?document.getElementById("conversation_scroll"):null,followLatest=conversationScrollNearBottom(scroll),row=visible?document.querySelector(`[data-live-agent="${key}"] .cbubble`):null,renderKey=liveAgentMessageRenderKey(message),messages=panel?(panel.messages||[]):(S.chatMsgs||[]),messageIndex=messages.indexOf(message);
     if(row&&row.__liveAgentRenderKey!==renderKey){
       const processState=conversationCaptureProcessState(row);
@@ -1541,7 +1559,7 @@ function conversationComposer(options){
   const promptMarkers=promptKey?` data-app-i18n-aria-label="${promptKey}" data-app-i18n-data-placeholder="${promptKey}"${options.placeholderCopy?.vars?` data-app-i18n-vars="${esc(JSON.stringify(options.placeholderCopy.vars))}"`:""}`:"";
   const runtimeControls=options.runtimeControl!=null?`<div class="copt runtime" ${options.busy?'inert aria-disabled="true"':''}>${options.runtimeControl}</div>`:`<div class="copt route" ${options.busy?'inert aria-disabled="true"':''}>${options.modelControl}</div><div class="copt effort" ${options.busy?'inert aria-disabled="true"':''}><span class="copt-label" data-app-i18n="composer.thinking">思考</span>${options.effortControl}</div>`;
   const content=`${options.scopeControl||""}${options.contextControl||""}<div class="ccomposer-editor" id="${options.inputId}" role="textbox" aria-multiline="true" aria-label="${esc(placeholder)}" data-placeholder="${esc(placeholder)}" ${promptMarkers} data-empty="${String(!String(value).trim())}" contenteditable="true" oninput="conversationInputChanged(this,'${surface}')" onbeforeinput="conversationBeforeInput(event)" onpaste="conversationPaste(event,'${surface}')" onkeydown="${keydown}(event)" onkeyup="conversationComposerSelectionChanged('${surface}')" onmouseup="conversationComposerSelectionChanged('${surface}')" onfocus="conversationComposerFocused(this,'${surface}')">${conversationEditorHtml(value,conversationCapabilities(surface))}</div><div class="cfoot"><div class="cfoot-left"><input id="${options.fileInputId}" class="cfile-input" type="file" multiple accept="${CHAT_FILE_ACCEPT}" onchange="conversationFilesPicked('${surface}',this.files);this.value=''"><button class="cattach-btn" type="button" data-menu-trigger="quiet" aria-haspopup="menu" aria-expanded="false" title="添加内容" aria-label="添加内容" data-app-i18n-title="composer.add" data-app-i18n-aria-label="composer.add" onpointerdown="event.preventDefault();captureConversationSelection('${surface}')" onclick="conversationAddMenu(event,'${surface}')" ${options.busy||connecting?"disabled":""}>${ICON("plus")}</button>${typeof RunTeamsWorkFolders!=="undefined"?RunTeamsWorkFolders.markup(surface,!!options.busy):""}<div class="cattachments" aria-label="已添加资料" data-app-i18n-aria-label="composer.attachments">${draftItems}</div>${runtimeControls}</div><div class="cfoot-right">${options.busy?`<button type="button" class="conversation-composer-stop" aria-label="${stopping?'正在停止…':'停止回复'}" data-app-i18n-aria-label="composer.${stopping?'stopping':'stop'}" ${stopping?'disabled':''} onclick="${stopAction}()">${ICON('stop')}</button>`:''}<button class="sendbtn" title="${esc(title)}" aria-label="${esc(title)}" data-app-i18n-title="${sendKey}" data-app-i18n-aria-label="${sendKey}" ${connecting&&S.workspaceStartup?.profilePending?'aria-busy="true"':""} onclick="conversationSubmit('${surface}',()=>${action}())" ${conversationSendDisabled(surface,!!options.busy,value)?"disabled":""}>${ICON("arrow")}</button></div></div>${connecting?workspaceStartupNotice():""}`;
-  return `${conversationProviderBanner(surface)}<div data-conversation-queue="${surface}">${conversationQueueMarkup(surface)}</div>${surface==='panel'&&window.RunTeamsAssetOverview?.employee()?'':conversationQuestionDock(surface)}${RunTeamsStaticPages.composer(content,{surface,busy:options.busy,attributes:`data-local-references="${conversationSupportsLocalReferences(surface)}" ondragover="conversationDragOver(event)" ondragleave="this.classList.remove('dragging')" ondrop="conversationDrop(event,'${surface}')"`})}`;
+  return `${conversationProviderBanner(surface)}<div data-conversation-queue="${surface}">${conversationQueueMarkup(surface)}</div>${conversationQuestionDock(surface)}${RunTeamsStaticPages.composer(content,{surface,busy:options.busy,attributes:`data-local-references="${conversationSupportsLocalReferences(surface)}" ondragover="conversationDragOver(event)" ondragleave="this.classList.remove('dragging')" ondrop="conversationDrop(event,'${surface}')"`})}`;
 }
 
 /* module-function:conversationComposerKeydown */

@@ -28,7 +28,7 @@ test('employee overview answers one request, including all its questions, in one
   });
   vm.runInContext(fs.readFileSync('web/modules/conversation.js', 'utf8'), context);
   context.conversationQuestionRefresh = () => {};
-  const show = () => context.conversationQuestionDock('panel');
+  const show = () => context.conversationQuestionDock('panel','overview');
   assert.match(show(), /会议室/);
   assert.doesNotMatch(show(), /下一步|上一步|data-question-id="reply"/);
   context.conversationQuestionSelect('panel', 0, 1, 0);
@@ -43,6 +43,30 @@ test('employee overview answers one request, including all its questions, in one
   });
   assert.equal(other.status, 'pending');
   assert.match(show(), /data-question-id="reply"/);
+});
+
+test('reopening a question from an employee chat moves it from the overview into the composer', async () => {
+  const request = {id:'choice',status:'pending',questions:[
+    {id:'a',question:'Which task?',options:[{label:'Audit'}]},
+    {id:'b',question:'Which file?',options:[]},
+  ]};
+  const message = {streaming:true,trace:{requests:[request]}};
+  const panel = {id:7,messages:[{role:'user',text:'Please check'},message]};
+  const context = vm.createContext({
+    window:{RunTeamsAssetOverview:{employee:()=>true}},document:{activeElement:null},
+    S:{conversationPanel:panel},ICON:()=>'',esc:String,renderMarkdown:String,requestAnimationFrame:()=>{},
+  });
+  vm.runInContext(fs.readFileSync('web/modules/conversation.js','utf8'),context);
+  context.conversationQuestionRefresh=()=>{};
+  const dock=placement=>context.conversationQuestionDock('panel',placement);
+  assert.match(dock('overview'),/data-question-id="choice"/);
+  assert.doesNotMatch(dock('composer'),/data-question-id/);
+  context.conversationQuestionOpen('panel','choice');
+  assert.doesNotMatch(dock('overview'),/data-question-id/);
+  assert.match(dock('composer'),/Which task\?/);
+  context.conversationQuestionSelect('panel',1,0);
+  await context.conversationQuestionSubmit('panel',1);
+  assert.match(dock('composer'),/Which file\?/);
 });
 
 test('late activity reads cannot replace the next asset’s records', async () => {

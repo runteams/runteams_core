@@ -673,6 +673,8 @@
     "web/ui/work-records.css",
     "web/ui/work-records.js",
     "web/ui/work-state.js",
+    "web/ui/work-status.css",
+    "web/ui/work-status.js",
     "web/ui/workspace-theme-preview.css",
     "web/ui/workspace-theme.css",
     "web/ui/workspace-theme.js",

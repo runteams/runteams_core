@@ -799,7 +799,7 @@ const RunTeamsEnvironment = (() => {
    environment:[{name:name||'当前员工',tools:binding.environment_tools??entry?.source?.environment_tools}],
    avatar:workerAvatarMarkup({...record,...binding}),description,runtime,
    examples:exampleChips(examples),versionLoading:directoryLoading,
-   configuration:employeeConfiguration(panel,entry),pending:conversationQuestionDock('panel'),version,publication,versionFooter});
+   configuration:employeeConfiguration(panel,entry),pending:conversationQuestionDock('panel','overview'),version,publication,versionFooter});
  }
  window.RunTeamsAssetOverview={prefetchEmployeeActivity,beginEmployeeActivity,patchDrawer,active,employee,pipeline,employeeEligible,pendingPage,prepare,closed,takeManualMotion,trigger,toggle,section,toggleSection,loadingSection,labels,previewLimit,shell,exampleChips,employeeDrawer,back,backMarkup,openKnowledge,toggleKnowledge,retryKnowledge,refreshKnowledgeAfterTurn,uploadKnowledge,exportKnowledge,openDelivery,deliveryMenu,openRow,toggleActivity,openEmployeeActivity,toggleDeliveries,load};
 })();

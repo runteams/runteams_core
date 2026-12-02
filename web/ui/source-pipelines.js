@@ -203,6 +203,20 @@
   }).join('');
   return {selected,markup:html+(RunTeamsHost.assets?.marketRows?.('pipeline')||'')+catalogErrorMarkup(token,ordered.length)};
  }
+ const sidebarMotion=new Map();
+ function syncSidebarMotion(hidden=document.hidden){
+  const rail=hidden?null:document.getElementById('rgRail');
+  const visible=new Set(rail&&getComputedStyle(rail).visibility==='visible'?
+   [...rail.querySelectorAll(':is(.rail-pipeline-status,.bot-list-task-status) .work-status-icon')].filter(icon=>icon.getClientRects().length):[]);
+  for(const [icon,stop] of sidebarMotion){
+   if(visible.has(icon))continue;
+   stop?.();
+   sidebarMotion.delete(icon);
+  }
+  for(const icon of visible){
+   if(!sidebarMotion.has(icon))sidebarMotion.set(icon,window.RunTeamsWorkStatus.mountMotion(icon));
+  }
+ }
  async function openFromLink(url){await setAppUrl(url);await applyAppRoute();}
  async function openVersion(s,reference,creationMode){
   if(!matches(s)||!referenceKey(reference)||referenceKey(s.reference)===referenceKey(reference))return false;
@@ -1378,7 +1392,7 @@
   const prompt=window.RunTeamsLocale?.t('newConversation.pipelinePrompt',{},'创建一个智能体团队，处理以下工作：')??'创建一个智能体团队，处理以下工作：';
   return newRailChat({draft:prompt});
  }
- function reset(){stopActivity();catalogSequence++;sequence++;rows=[];catalogScope='';catalogError='';catalogErrorScope='';}
+ function reset(){stopActivity();syncSidebarMotion(true);catalogSequence++;sequence++;rows=[];catalogScope='';catalogError='';catalogErrorScope='';}
  window.addEventListener('runteams:business-scope-will-change',reset);
  setInterval(()=>{
   const s=current();
@@ -1401,6 +1415,6 @@
  setInterval(()=>void pollWorkspace(),8000);
  setInterval(()=>void pollWorkspace({detailOnly:true}),2000);
  window.addEventListener('focus',()=>void pollWorkspace());
- document.addEventListener('visibilitychange',()=>{if(document.hidden)stopActivity();else void pollWorkspace();});
- window.RunTeamsSourcePipelines={newDiscussion,sessionMenu,pipelineIcon,cardFeedback,cardKeydown,cardMenu,cardCommand,taskContinue,editCard,draftMenu,restoreCard,taskWorkspace,openEmployeeTask,workCommitted,workContext,ensureWorkContext,request,select,operationError,current,sameScope,refreshCatalog,readCatalog,pageRoute,catalogState,items:()=>catalogScope===scope()?rows.slice():[],sidebar,sidebarAvatar,sidebarMenu,openRoute,openFromLink,openVersion,refresh,retryRecovery,openReference,key,referenceKey,boot,header,editName,editIcon,board,workspace,conversation,dockPanel,quickQuestionChips,insertQuickQuestion,messageToggle,toggleMessages,revealOnSend,animateComposer,retryBoard,control,compose,composeDraft,cancelCompose,composerKeydown,composerFocusin,composerFocusout,submit,openWork,retryWork,refreshOpenWork,applyWorkReply,syncActivity,retainActivity,drawer,reset,newPipeline,retryControl,retryAdmission};
+ document.addEventListener('visibilitychange',()=>{syncSidebarMotion();if(document.hidden)stopActivity();else void pollWorkspace();});
+ window.RunTeamsSourcePipelines={newDiscussion,sessionMenu,pipelineIcon,cardFeedback,cardKeydown,cardMenu,cardCommand,taskContinue,editCard,draftMenu,restoreCard,taskWorkspace,openEmployeeTask,workCommitted,workContext,ensureWorkContext,request,select,operationError,current,sameScope,refreshCatalog,readCatalog,pageRoute,catalogState,items:()=>catalogScope===scope()?rows.slice():[],sidebar,sidebarAvatar,sidebarMenu,syncSidebarMotion,openRoute,openFromLink,openVersion,refresh,retryRecovery,openReference,key,referenceKey,boot,header,editName,editIcon,board,workspace,conversation,dockPanel,quickQuestionChips,insertQuickQuestion,messageToggle,toggleMessages,revealOnSend,animateComposer,retryBoard,control,compose,composeDraft,cancelCompose,composerKeydown,composerFocusin,composerFocusout,submit,openWork,retryWork,refreshOpenWork,applyWorkReply,syncActivity,retainActivity,drawer,reset,newPipeline,retryControl,retryAdmission};
 })();

@@ -458,6 +458,67 @@ class AssetMemoryTests(TestCase):
         with patch.object(source_pipeline_trash, 'hidden_source_references', return_value=[self.team]):
             self.assertEqual(pipeline_chat_binding.directory_rows(rows), [ordinary])
 
+    def test_device_activity_projects_board_and_discussion_replies_separately(self):
+        from runteams_core.employees.employee_directory import with_activity
+
+        board = self.chat(self.team)['chat_id']
+        discussion = product_store.create_chat(channel_id=1, context={
+            'source_pipeline_workspace':self.team,'source_pipeline_discussion':'planning'})
+        deleted = self.chat(self.team)['chat_id']
+        ordinary = product_store.create_chat(channel_id=1)
+        marker = product_store.add_chat_message(board, 'user', '继续讨论')
+        product_store.delete_chat(deleted)
+        activity = with_activity({}, {board:False,discussion:True,deleted:False,ordinary:False})['activity']
+        self.assertEqual(activity['chats'], [])
+        self.assertEqual(activity['pipeline_chats'], [
+            {'id':board,'last_message_id':marker,'task_title':'继续讨论','awaiting_reply':True,'awaiting_user_input':False,
+             'context':{'source_pipeline_workspace':self.team}},
+            {'id':discussion,'last_message_id':None,'task_title':'','awaiting_reply':True,'awaiting_user_input':True,
+             'context':{'source_pipeline_workspace':self.team}},
+        ])
+
+    def test_roster_history_uses_latest_finished_reply_from_visible_team_chats(self):
+        from runteams_core.employees.employee_directory import with_activity
+
+        key = 'source:' + self.team['source_id'] + ':' + self.team['pipeline_source']
+        directory = {'items':[{'key':'member', 'pipeline_groups':[{'key':key}]}], 'errors':{}}
+        earlier, latest, deleted = [self.chat(self.team)['chat_id'] for _ in range(3)]
+        product_store.add_chat_message(earlier, 'bot', '旧回复')
+        product_store.add_chat_message(latest, 'bot', '请查收翻译清单')
+        product_store.add_chat_message(latest, 'user', '继续')
+        product_store.add_chat_message(latest, 'bot', '未完成', metadata={'trace':{'complete':False}})
+        product_store.add_chat_message(deleted, 'bot', '已删除的对话')
+        product_store.delete_chat(deleted)
+        self.assertEqual(with_activity(directory, {})['activity']['recent'], {key:{'reply':'请查收翻译清单'}})
+
+    def test_roster_includes_earlier_participants_in_completed_team_tasks(self):
+        import json
+        from runteams_core.employees.employee_directory import with_activity
+        from runteams_core.storage.repository import Repository
+        from runteams_core.work.device_work import DeviceWorkStorage
+
+        storage = DeviceWorkStorage()
+        repository = Repository(storage.path, storage=storage)
+        workers = [{'key':name, 'source':{'reference':{'employee_source':name}}}
+                   for name in ('inventory','review','unassigned')]
+        directory = {'items':workers, 'errors':{}}
+        timestamp = '2026-12-01T00:00:00Z'
+        with repository.connect() as conn:
+            final = json.dumps(workers[1]['source']['reference'])
+            task = conn.execute("INSERT INTO tasks(employee_reference,title,payload_json,state,created_at,updated_at) "
+                                "VALUES(?,'Localization audit','{}','completed',?,?)", (final,timestamp,timestamp)).lastrowid
+            run = conn.execute("INSERT INTO workflow_runs(task_id,state,cursor_key,snapshot_json,created_at,updated_at) "
+                               "VALUES(?,'completed','review','{}',?,?)", (task,timestamp,timestamp)).lastrowid
+            for worker,state in zip(workers, ('completed','completed','interrupted')):
+                order = json.dumps({'employee_reference':worker['source']['reference']})
+                conn.execute("INSERT INTO employee_runs(workflow_run_id,position_key,attempt,state,input_json,output_json,"
+                             "created_at,updated_at) VALUES(?,?,1,?,?,'{}',?,?)", (run,worker['key'],state,order,timestamp,timestamp))
+        recent = with_activity(directory, {})['activity']['recent']
+        self.assertEqual(recent, {key:{'task':'Localization audit'} for key in ('inventory','review')})
+        with repository.connect() as conn:
+            conn.execute('UPDATE tasks SET trashed_at=? WHERE id=?', (timestamp,task))
+        self.assertEqual(with_activity(directory, {})['activity']['recent'], {})
+
     def test_employee_history_supports_legacy_identity_and_skips_work(self):
         from runteams_core.conversations import asset_history
         from runteams_core.storage import device_data

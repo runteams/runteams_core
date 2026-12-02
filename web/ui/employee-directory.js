@@ -3,13 +3,13 @@
  'use strict';
  const cloudRefreshInterval=5*60*1000,cloudRetryInterval=60*1000;
  let items=[],scope='',pending=null,cloudPending=null,cloudRefresh=null,sequence=0,activationSequence=0;
- let activity=null,activityReadAt=0,installations=[];
+ let activity=null,activityReadAt=0,recent={},installations=[];
  let localError='',cloudError='',downloadsScope='';
  const token=()=>`${_workspaceBusinessGeneration}:${workspaceAccountCacheToken()}`;
  const current=()=>scope===token()?items:[];
  const downloadsReady=()=>downloadsScope===token();
  const isLoading=()=>pending?.scope===token()||cloudPending?.scope===token();
- function reset(){items=[];scope='';downloadsScope='';installations=[];pending=null;cloudPending=null;cloudRefresh=null;activity=null;activityReadAt=0;localError='';cloudError='';sequence++;activationSequence++;}
+ function reset(){items=[];scope='';downloadsScope='';installations=[];pending=null;cloudPending=null;cloudRefresh=null;activity=null;activityReadAt=0;recent={};localError='';cloudError='';sequence++;activationSequence++;}
  const showErrors=()=>{S.coreTeamError=[localError,cloudError].filter(Boolean).join('；');};
  function install(rows,expected){
   if(expected!==token())return false;
@@ -35,6 +35,10 @@
    if(local){
     if(!Array.isArray(reply.activity?.chats)||reply.activity.workflows!==null&&!Array.isArray(reply.activity.workflows))throw Error('员工状态回执无效');
     deviceChatRemember(reply);
+    recent=Object.fromEntries(Object.entries(reply.activity.recent||{}).map(([key,item])=>{
+     const text=item.reply?renderMarkdown(item.reply,{plainText:true}):item.task;
+     return [key,workLabel(text)];
+    }));
     activity=reply.activity;activityReadAt=started;
     localError=[reply.errors?.sources?.error,reply.errors?.downloads?.error].filter(Boolean).join('；');
    }else{
@@ -271,32 +275,34 @@
   const task=taskTitle?` · ${taskTitle}`:'';
   return {text:phase+task,...(key?{textKey:`employeeChat.${key}`,textVars:{task}}:{})};
  };
- function status(entry){return statuses(entry)[0];}
- function statuses(entry){
-  if(!entry||!entryFor(entry.key))return [{kind:'unknown',text:'状态暂不可用',textKey:'employeeChat.statusUnavailable'}];
-  const panels=[...new Set([S.conversationPanel,...Object.values(S.conversationPanelsByChat||{})].filter(panel=>panel&&matches(entry,panel)))];
-  const liveStatuses=panels.filter(panel=>panel.busy).map(live=>{
+ function liveStatus(live){
    const message=[...(live.messages||[])].reverse().find(item=>item.streaming),trace=message?.trace||{};
    const taskTitle=workLabel([...(live.messages||[])].reverse().find(item=>item.role==='user')?.text||live.title);
-   const waiting=!live.stopping&&!live.stopRequested&&!trace.runtimeStatus&&(trace.requests||[]).some(item=>item.status==='pending');
+   const waiting=!live.stopping&&!live.stopRequested&&(trace.requests||[]).some(item=>item.status==='pending');
    const current=workLabel(trace.current);
    const [phase,key]=live.stopping||live.stopRequested?['正在停止','statusStopping']:waiting?['需要处理','statusAttention']:
     trace.runtimeStatus?.phase==='compacting'?['正在整理对话','statusCompacting']:trace.runtimeStatus?.phase==='thinking'?['正在思考','statusThinking']:
     current?[current,null]:['正在处理','statusWorking'];
-   return {kind:waiting?'waiting':'talking',...statusCopy(phase,taskTitle,key),taskTitle,chatId:live.id,state:waiting?'needs_human':'running'};
-  });
+   return {kind:waiting?'waiting':'talking',...statusCopy(phase,taskTitle,key),action:!key?current:'',taskTitle,chatId:live.id,state:waiting?'needs_human':'running'};
+ }
+ function workflowStatus(row){
+   const taskTitle=workLabel(row.task?.title||row.snapshot_json?.task?.title||row.task_title||row.title);
+   const [phase,key]=row.state==='waiting_retry'?['等待重试','statusRetry']:row.state==='ready'?['等待开始','statusQueued']:
+     row.state==='running'?['正在处理','statusWorking']:['需要处理','statusAttention'];
+   return {kind:['ready','running','waiting_retry'].includes(row.state)?'working':'waiting',...statusCopy(phase,taskTitle,key),taskTitle,workflowId:row.link_ready===false?null:row.id,state:row.state,groupKey:groupKey(row.pipeline_reference||row.snapshot_json?.pipeline_work?.reference)};
+ }
+ function status(entry){
+  const items=statuses(entry);
+  return items.find(item=>item.state==='running')||items[0];
+ }
+ function statuses(entry){
+  if(!entry||!entryFor(entry.key))return [{kind:'unknown',text:'状态暂不可用',textKey:'employeeChat.statusUnavailable'}];
+  const panels=[...new Set([S.conversationPanel,...Object.values(S.conversationPanelsByChat||{})].filter(panel=>panel&&matches(entry,panel)))];
+  const liveStatuses=panels.filter(panel=>panel.busy).map(liveStatus);
   // Directory facts also cover work started in another session or client.
-  const active=(activity?.chats||S.chats||[]).filter(row=>{
-   if(!matches(entry,row)||row.awaiting_reply!==true)return false;
-   const local=panels.find(panel=>String(panel.id)===String(row.id));
-   const reply=[...(local?.messages||[])].reverse().find(item=>['bot','assistant'].includes(item.role)&&!item.streaming);
-   return !local?.busy&&!(reply?.id&&Number(reply.id)>=Number(row.last_message_id));
-  });
-  const chats=active.map(row=>{
-   const taskTitle=workLabel(row.title),waiting=row.awaiting_user_input===true;
-   return {kind:waiting?'waiting':'talking',...statusCopy(waiting?'需要处理':'正在处理',taskTitle,waiting?'statusAttention':'statusWorking'),taskTitle,chatId:row.id,state:waiting?'needs_human':'running'};
-  });
-  if(liveStatuses.length||chats.length)return [...liveStatuses,...chats];
+  const active=(activity?.chats||S.chats||[]).filter(row=>matches(entry,row)&&isDirectoryTurnActive(row,panels));
+  const chats=active.map(directoryChatStatus);
+  const result=[...liveStatuses,...chats];
   const panelWork=panels.flatMap(panel=>(panel.work||[]).map(work=>({...work,id:work.workflow_id,employee_reference:work.employee_reference||panelReference(panel)})));
   let workflows;
   if(activity?.workflows){
@@ -319,16 +325,40 @@
    const unique=new Map();
    for(const row of work){
     if(unique.has(String(row.id)))continue;
-    const taskTitle=workLabel(row.task?.title||row.snapshot_json?.task?.title||row.task_title||row.title);
-    const [phase,key]=row.state==='waiting_retry'?['等待重试','statusRetry']:row.state==='ready'?['等待开始','statusQueued']:
-     working.length?['正在处理','statusWorking']:['需要处理','statusAttention'];
-    unique.set(String(row.id),{kind:working.length?'working':'waiting',...statusCopy(phase,taskTitle,key),taskTitle,workflowId:row.link_ready===false?null:row.id,state:row.state});
+    unique.set(String(row.id),workflowStatus(row));
    }
-   return [...unique.values()];
+   result.push(...unique.values());
   }
+  if(result.length)return result;
   if(activity?.workflows===null||!activity&&(S.chatDirectoryError||panels.some(panel=>panel.workError)))return [{kind:'unknown',text:'状态暂不可用',textKey:'employeeChat.statusUnavailable'}];
   if(!activity&&S.chatDirectoryLoaded===false)return [{kind:'unknown',text:'正在读取状态…',textKey:'employeeChat.statusLoading'}];
   return [{kind:'idle',text:'空闲',textKey:'employeeChat.statusIdle'}];
+ }
+
+ function isDirectoryTurnActive(row,panels){
+  if(row.awaiting_reply!==true)return false;
+  const local=panels.find(panel=>String(panel.id)===String(row.id));
+  return !local?.busy&&!local?.messages?.some(message=>['bot','assistant'].includes(message.role)&&
+   !message.streaming&&message.id&&Number(message.id)>=Number(row.last_message_id));
+ }
+ function directoryChatStatus(row){
+  const taskTitle=workLabel(row.task_title||row.title),waiting=row.awaiting_user_input===true;
+  return {kind:waiting?'waiting':'talking',...statusCopy(waiting?'需要处理':'正在处理',taskTitle,waiting?'statusAttention':'statusWorking'),taskTitle,chatId:row.id,state:waiting?'needs_human':'running'};
+ }
+ const groupKey=ref=>ref?.source_id&&ref.pipeline_source?'source:'+ref.source_id+':'+ref.pipeline_source:'';
+ function groupStatuses(key,memberStates){
+  const panels=[...new Set([S.conversationPanel,...Object.values(S.conversationPanelsByChat||{})])].filter(p=>p&&!p.context?.pipeline_work&&groupKey(p.context?.source_pipeline_workspace)===key);
+  const states=panels.filter(p=>p.busy).map(liveStatus);
+  for(const row of activity?.pipeline_chats||[]){
+   if(groupKey(row.context?.source_pipeline_workspace)!==key||!isDirectoryTurnActive(row,panels))continue;
+   states.push(directoryChatStatus(row));
+  }
+  for(const row of activity?.workflows||[]){
+   if(groupKey(row.pipeline_reference)===key)states.push(workflowStatus(row));
+  }
+  // A shared employee's task from a different pipeline belongs to that pipeline alone.
+  states.push(...memberStates.filter(item=>item.state&&(!item.groupKey||item.groupKey===key)));
+  return states;
  }
  function paintStatus(){
   const entry=forPanel();if(!entry||typeof employeeDeskNowMarkup!=='function')return;
@@ -488,6 +518,6 @@
   accept(session.employee);
  }
  const sourceFor=value=>(entryFor(value)||assetEntry(value))?.source||null;
- window.RunTeamsEmployeeDirectory=Object.freeze({entryFor,assetEntry,resolveAsset,forPanel,overviewEntry,rememberSessionEntry,historyDisplay,rememberHistoryDisplay,panelReference,referenceKey,references,matches,employeePanel,status,statuses,paintStatus,rowMenu,pinnedKeys,sourceFor,refresh,refreshAfterMutation,isLoading,accept,current,assets,downloaded,downloadsReady,installations:()=>downloadsReady()?installations:[],assetIdentity,upsertAsset,open,settings,finishCreation,sessions,sessionTitle,sessionMenu,newSession,pageRoute,openPage,workConversation,forgetConversation,reset});
+ window.RunTeamsEmployeeDirectory=Object.freeze({entryFor,assetEntry,resolveAsset,forPanel,overviewEntry,rememberSessionEntry,historyDisplay,rememberHistoryDisplay,panelReference,referenceKey,references,matches,employeePanel,status,statuses,recentText:key=>scope===token()?recent[key]||'':'',groupKey,groupStatuses,paintStatus,rowMenu,pinnedKeys,sourceFor,refresh,refreshAfterMutation,isLoading,accept,current,assets,downloaded,downloadsReady,installations:()=>downloadsReady()?installations:[],pipelineChats:()=>activity?.pipeline_chats||[],assetIdentity,upsertAsset,open,settings,finishCreation,sessions,sessionTitle,sessionMenu,newSession,pageRoute,openPage,workConversation,forgetConversation,reset});
  window.addEventListener('runteams:business-scope-changed',reset);
 })();
