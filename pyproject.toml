@@ -28,6 +28,8 @@ dependencies = [
   "typing_extensions==4.16.0",
   "packaging==26.3",
   "websocket-client==1.9.2",
+  "cryptography==46.0.5",
+  "qrcode==8.2",
   "tzdata==2026.6; sys_platform == 'win32'"
 ]
 

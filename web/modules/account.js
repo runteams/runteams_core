@@ -104,8 +104,42 @@ function accountGeneralRetryDisplay(){
  if(failure)accountSaveDisplaySetting('restore_windows',failure.value);
 }
 
+function mobileDeviceSettingsPanel(){
+ return settingsPageHead('移动设备')+accountSettingsGroup('配对手机',`
+  <div class="settings-row">
+    <div><strong>手机连接这台电脑</strong><p>在 RunTeams App 中扫码，或粘贴连接码。</p></div>
+    <label><input type="checkbox" id="localMobileControl"> 允许手机回复、审批和终止任务</label>
+    <button type="button" class="btn" onclick="localMobilePair(this,'connect')">生成连接码</button>
+    <button type="button" class="btn" onclick="localMobilePair(this,'disconnect')">断开配对</button>
+  </div>
+  <div id="localMobileResult" role="status" style="padding:12px"></div>`);
+}
+
+async function localMobilePair(button, action){
+ const result=document.getElementById('localMobileResult');
+ if(!result)return;
+ const data=action==='connect'?{can_control:document.getElementById('localMobileControl').checked}:{};
+ button.disabled=true;
+ result.replaceChildren();
+ try{
+  const reply=await api('/api/settings/mobile/'+action,'POST',data);
+  if(!result.isConnected)return;
+  if(action==='disconnect'){result.textContent='已断开配对';return;}
+  const image=new Image(220,220);
+  image.alt='手机配对二维码';
+  if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(reply.qr))throw Error('连接码无效');
+  image.src=reply.qr;
+  const copy=document.createElement('button');
+  copy.type='button';copy.className='btn';copy.textContent='复制连接码';
+  copy.onclick=async()=>{await navigator.clipboard.writeText(reply.code);copy.textContent='已复制';};
+  result.append(image,copy);
+  setTimeout(()=>{if(result.contains(image))result.replaceChildren()},300000);
+ }catch(error){result.textContent=error.message;}
+ finally{button.disabled=false;}
+}
+
 /* module-function:normalizeSettingsTab */
-function settingsPanels(){return {general:generalSettingsPanel,appearance:accountAppearanceSettings,notifications:accountNotificationSettings,channels:modelChannelsSettingsPanel,tools:accountToolsSettings,about:accountAboutSettings,...RunTeamsHost.settings.panels};}
+function settingsPanels(){return {mobileDevices:S.localLibrary?.library_id?mobileDeviceSettingsPanel:null,general:generalSettingsPanel,appearance:accountAppearanceSettings,notifications:accountNotificationSettings,channels:modelChannelsSettingsPanel,tools:accountToolsSettings,about:accountAboutSettings,...RunTeamsHost.settings.panels};}
 function normalizeSettingsTab(tab){const panels=settingsPanels();return Object.hasOwn(panels,tab)&&typeof panels[tab]==='function'?tab:'general';}
 
 /* module-function:settingsPanel */
@@ -170,7 +204,7 @@ function settingsContext(){return workspaceAccountCacheToken();}
 
 /* module-function:accountSettingsWorkspace */
 function accountSettingsNavigation(){
- const common=[['应用',[['general','settings','通用','general.title'],['appearance','moon','外观','settingsNav.appearance'],['notifications','bell','通知','settingsNav.notifications']]],['模型与工具',[['channels','plug','模型渠道','settingsNav.channels'],['tools','package','技能与工具','settingsNav.tools']]],['支持',[['about','info','关于']]]];
+ const common=[['应用',[['general','settings','通用','general.title'],['appearance','moon','外观','settingsNav.appearance'],['notifications','bell','通知','settingsNav.notifications'],['mobileDevices','smartphone','移动设备']]],['模型与工具',[['channels','plug','模型渠道','settingsNav.channels'],['tools','package','技能与工具','settingsNav.tools']]],['支持',[['about','info','关于']]]];
  const groupKeys={'应用':'settingsNav.app','模型与工具':'settingsNav.modelsAndTools','支持':'settingsNav.support'};
  const groups=RunTeamsHost.settings.navigation(common);
  return groups.map(([title,items,titleKey=groupKeys[title]])=>[title,items.filter(item=>typeof settingsPanels()[item[0]]==='function'),titleKey]).filter(([,items])=>items.length).map(([title,items,titleKey])=>`<div class="settings-nav-group"><div class="settings-nav-label"${titleKey?` data-app-i18n="${esc(titleKey)}"`:''}>${title}</div>${items.map(item=>settingsNavButton(...item)).join('')}</div>`).join('');

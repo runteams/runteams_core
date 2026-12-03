@@ -52,6 +52,8 @@ class LocalServer(ThreadingHTTPServer):
             self.application.runtime.activate_employee_host()
         self.application.automatic_backups.start()
         stopping = threading.Event()
+        threading.Thread(target=self.application.mobile_device.run, args=(stopping,), daemon=True,
+                         name='runteams-mobile-relay').start()
         if sys.platform == 'win32':
             from runteams_core.conversations.windows_knowledge_viewers import reclaim_abandoned
 

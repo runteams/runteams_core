@@ -36,6 +36,8 @@ class LocalApplication:
         self._maintenance = False
         from runteams_core.storage.backups.local_backup_maintenance import AutomaticBackups
         self.automatic_backups = AutomaticBackups(self)
+        from runteams_core.work.mobile_device import MobileDevice
+        self.mobile_device = MobileDevice(self)
 
     @property
     def runtime(self):
@@ -147,6 +149,8 @@ class LocalApplication:
             from runteams_core.work.work_ledger import work_alerts
             with self.runtime.scope():
                 return work_alerts(self.runtime.work_core().repository, data.get('after'))
+        if method == 'POST' and path in ('/api/settings/mobile/connect', '/api/settings/mobile/disconnect'):
+            return self.mobile_device.configure(path.rsplit('/', 1)[1], data)
         if path == '/api/settings':
             if method == 'GET':
                 _fields(data, set())
