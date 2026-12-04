@@ -34,9 +34,10 @@ class MobileRelayTests(unittest.TestCase):
             with self.subTest(answer=answer, age=age), self.assertRaises(ContractError):
                 open_submission(self.state, self.item('read', answer, read=True, age=age))
 
-    def test_legacy_queue_still_accepts_reads_and_writes(self):
-        for answer in ({'kind': 'document'}, {'choice': 'approved'}):
-            item = self.item('operation', answer, age=61)
-            self.assertEqual(open_submission(self.state, item), answer)
-            receipt = seal_receipt(self.state, item, {'ok': True})
-            self.assertEqual(open_envelope(self.state, 'receipt', self.operation, receipt), {'ok': True})
+    def test_operation_queue_accepts_writes_and_rejects_reads(self):
+        item = self.item('operation', {'choice': 'approved'}, age=61)
+        self.assertEqual(open_submission(self.state, item), {'choice': 'approved'})
+        receipt = seal_receipt(self.state, item, {'ok': True})
+        self.assertEqual(open_envelope(self.state, 'receipt', self.operation, receipt), {'ok': True})
+        with self.assertRaises(ContractError):
+            open_submission(self.state, self.item('operation', {'kind': 'document'}))

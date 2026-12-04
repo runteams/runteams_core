@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 from runteams_core.foundation.contracts import ContractError
 
-READ_KINDS = frozenset({'document', 'avatar', 'task_panel', 'execution'})
+_READ_KINDS = frozenset({'document', 'avatar', 'task_panel', 'execution'})
 
 
 class RelayError(RuntimeError):
@@ -115,8 +115,10 @@ def open_submission(state, item):
     if type(sent) not in (int, float) or not -30 <= time.time() - sent <= (60 if reading else 600):
         raise ContractError('提交已过期，请刷新待办后重试。')
     answer = submission['answer']
-    if reading and (not isinstance(answer, dict) or answer.get('kind') not in READ_KINDS):
-        raise ContractError('读取请求只能查看任务。')
+    if not isinstance(answer, dict):
+        raise ContractError('提交格式无效。')
+    if reading != (answer.get('kind') in _READ_KINDS):
+        raise ContractError('请求与队列类型不匹配。')
     return answer
 
 

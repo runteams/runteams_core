@@ -156,8 +156,6 @@ def _projection(core, storage, active_ids=()):
 
 
 def _apply(runtime, core, operation_id, answer, can_control):
-    if not isinstance(answer, dict):
-        raise ContractError('提交格式无效。')
     identifier = int(answer['workflow'])
     if answer.get('kind') == 'document':
         return mobile_files.read_document(core, identifier, answer['target'], answer.get('offset', 0))
@@ -299,14 +297,13 @@ class MobileDevice:
             with runtime.scope():
                 core = runtime.work_core() if database_path().is_file() else None
                 try:
-                    inbox = relay.request('GET', state, '/operations?reads=1')
+                    inbox = relay.request('GET', state, '/operations')
                     for item in inbox['items']:
                         result = self._run_item(state, item, core, runtime)
                         publish_receipt(relay, state, item, seal_receipt(state, item, result))
                     if core and inbox['paired']:
                         self._poll_files(relay, state, runtime)
                     body = {'host': socket.gethostname()[:128], 'can_control': state['can_control'],
-                            'read_requests': inbox.get('read_requests') is True,
                             'runs': _projection(core, DeviceWorkStorage(), tuple(runtime.employee_jobs)) if core else [],
                             'pipelines': mobile_catalog.projection(include_columns=True)}
                     version = max(time.time_ns() // 1000, state.get('version', 0) + 1)
