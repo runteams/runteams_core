@@ -13,7 +13,7 @@ from cryptography.exceptions import InvalidTag
 
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.foundation.transport.mobile_relay import (
-    Relay, RelayError, open_envelope, pairing_image, save_state, seal,
+    Relay, RelayError, open_submission, pairing_image, publish_receipt, save_state, seal, seal_receipt,
 )
 from runteams_core.pipelines import (
     pipeline_card_actions, pipeline_task_configuration, source_pipeline_control, source_pipeline_flow, source_pipeline_work,
@@ -299,14 +299,14 @@ class MobileDevice:
             with runtime.scope():
                 core = runtime.work_core() if database_path().is_file() else None
                 try:
-                    inbox = relay.request('GET', state, '/operations')
+                    inbox = relay.request('GET', state, '/operations?reads=1')
                     for item in inbox['items']:
                         result = self._run_item(state, item, core, runtime)
-                        receipt = seal(state, 'receipt', item['id'], result)
-                        relay.request('PUT', state, f'/operations/{item["id"]}/receipt', {'envelope': receipt})
+                        publish_receipt(relay, state, item, seal_receipt(state, item, result))
                     if core and inbox['paired']:
                         self._poll_files(relay, state, runtime)
                     body = {'host': socket.gethostname()[:128], 'can_control': state['can_control'],
+                            'read_requests': inbox.get('read_requests') is True,
                             'runs': _projection(core, DeviceWorkStorage(), tuple(runtime.employee_jobs)) if core else [],
                             'pipelines': mobile_catalog.projection(include_columns=True)}
                     version = max(time.time_ns() // 1000, state.get('version', 0) + 1)
@@ -356,13 +356,10 @@ class MobileDevice:
     @staticmethod
     def _run_item(state, item, core, runtime):
         try:
-            value = open_envelope(state, 'operation', item['id'], item['envelope'])
-            sent = value['sent']
-            if type(sent) not in (int, float) or not -30 <= time.time() - sent <= 600:
-                raise ContractError('提交已过期，请刷新待办后重试。')
+            answer = open_submission(state, item)
             if not core:
                 raise ContractError('电脑上暂无这项任务。')
-            return _apply(runtime, core, item['id'], value['answer'], state['can_control'])
+            return _apply(runtime, core, item['id'], answer, state['can_control'])
         except (ContractError, PermissionError, ValueError, TypeError, KeyError, InvalidTag) as error:
             return {'ok': False, 'error': str(error) if isinstance(error, ContractError) else '电脑无法核实这次提交。'}
 

@@ -3,10 +3,15 @@ import base64
 import hashlib
 import json
 import secrets
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from uuid import uuid4
+from uuid import UUID, uuid4
+
+from runteams_core.foundation.contracts import ContractError
+
+READ_KINDS = frozenset({'document', 'avatar', 'task_panel', 'execution'})
 
 
 class RelayError(RuntimeError):
@@ -100,6 +105,34 @@ def open_envelope(state, purpose, object_id, envelope):
     cipher, aad = _cipher(state, purpose, object_id)
     raw = base64.b64decode(envelope, validate=True)
     return json.loads(cipher.decrypt(raw[:12], raw[12:], aad))
+
+
+def open_submission(state, item):
+    reading = item.get('read') is True
+    purpose = 'read' if reading else 'operation'
+    submission = open_envelope(state, purpose, str(UUID(item['id'])), item['envelope'])
+    sent = submission.get('sent') if isinstance(submission, dict) else None
+    if type(sent) not in (int, float) or not -30 <= time.time() - sent <= (60 if reading else 600):
+        raise ContractError('提交已过期，请刷新待办后重试。')
+    answer = submission['answer']
+    if reading and (not isinstance(answer, dict) or answer.get('kind') not in READ_KINDS):
+        raise ContractError('读取请求只能查看任务。')
+    return answer
+
+
+def seal_receipt(state, item, result):
+    purpose = 'read-receipt' if item.get('read') is True else 'receipt'
+    return seal(state, purpose, str(UUID(item['id'])), result)
+
+
+def publish_receipt(relay, state, item, receipt):
+    reading = item.get('read') is True
+    queue = 'reads' if reading else 'operations'
+    try:
+        relay.request('PUT', state, f'/{queue}/{UUID(item["id"])}/receipt', {'envelope': receipt})
+    except RelayError as error:
+        if not reading or error.code != 'read_not_found':
+            raise
 
 
 def save_state(path, value):
