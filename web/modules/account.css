@@ -593,7 +593,9 @@
 .menu.settings-select-menu a:is(:hover,.selected,.active){background:var(--surface-hover);color:var(--text-primary)}
 .menu.settings-select-menu .menu-check .i{width:14px;height:14px}
 .menu.settings-select-menu .menu-check{background:none}
+.nested-scrim:has(> .settings-extension-dialog){grid-template-columns:minmax(0,1fr)}
 .settings-extension-dialog .install-command{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+.settings-extension-dialog > .mf{flex-wrap:wrap}
 @media(max-width:900px){.account-settings-page .account-panel{padding-left:20px;padding-right:20px}.account-settings-page .settings-row{gap:16px}}
 @media(max-width:600px){.account-settings-page .settings-sidebar nav button{padding:0 8px;gap:6px;font-size:calc(12px * var(--interface-font-scale))}.account-settings-page .settings-sidebar nav button .i{width:17px;height:17px;flex-basis:17px}.account-settings-page .account-panel{padding-left:16px;padding-right:16px}.account-settings-page .settings-row{flex-wrap:wrap;gap:10px}.account-settings-page .settings-row-control{margin-left:auto}.account-settings-page .appearance-options{gap:8px}.account-settings-page .appearance-option b{font-size:calc(11px * var(--interface-font-scale))}.account-settings-page .appearance-preview{border-radius:10px}.account-settings-page .settings-row-copy{flex-basis:100%}}
 @media(prefers-reduced-motion:reduce){.account-settings-page .settings-switch span{transition:none}}
@@ -834,6 +836,10 @@ body:has(#settingsToolsAdd[aria-expanded="true"])>#popmenu.settings-select-menu 
 .account-settings-page #accountSettingsOrganization .settings-section{margin-bottom:32px}
 .account-settings-page #settingsOrganizationIdentity .settings-row-copy{flex:1;min-width:0;width:auto}
 .account-settings-page #settingsOrganizationIdentity .settings-row{min-height:56px}
+@media(max-width:600px){
+ .account-settings-page #settingsOrganizationIdentity .settings-row:has([data-app-i18n="officialOrganization.noOrganization"]){flex-direction:column;align-items:flex-start}
+ .account-settings-page #settingsOrganizationIdentity .settings-row:has([data-app-i18n="officialOrganization.noOrganization"]) .settings-row-control{margin-left:0}
+}
 .account-settings-page .organization-asset-note{margin:12px 0 0;color:var(--text-secondary);font-size:calc(13px * var(--interface-font-scale));line-height:1.5}
 .account-settings-page .organization-member:first-child{border-top:0}
 .account-settings-page .organization-stepper input::-webkit-inner-spin-button{appearance:none;margin:0}

@@ -208,7 +208,7 @@ function page(value,options={}){
  const fields=(labels)=>labels.map(label=>`<div class="field"><label>${label}</label>${options.error?'':shape(label,line(label==='详细介绍'?'editor':'field'))}</div>`).join('');
  switch(kind){
  case 'docs':return frame(kind,documentHeader(undefined,{pending:true})+`<div class="list-page-scroll"><div class="docs-body">${body(documentSkeleton())}</div></div>`,'environment-page docs-page list-page list-page--fixed-header','environment-content docs-content list-page-content','data-list-selection="docs"');
- case 'trash':return frame(kind,`<header class="trash-head list-page-header"><div class="trash-head-copy"><h1 data-app-i18n="trash.title">垃圾箱</h1><div class="trash-head-subline"><p data-app-i18n="trash.retention">项目通常保留 30 天。含文档的员工、智能体团队、岗位或任务不会自动清除。</p></div></div></header>`+body(region('trash',undefined,'trash.loading')),'trash-page list-page','trash-content list-page-content');
+ case 'trash':return frame(kind,`<header class="trash-head list-page-header"><div class="trash-head-copy"><h1 data-app-i18n="trash.title">垃圾箱</h1><div class="trash-head-subline"><p data-app-i18n="trash.retention">垃圾箱中的项目通常保留 30 天。仍有关联文档的任务不会自动清除。单独移入垃圾箱的文档按自身的 30 天保留期处理。请查看每项的保留状态。</p></div></div></header>`+body(region('trash',undefined,'trash.loading')),'trash-page list-page','trash-content list-page-content');
  case 'document-reader':return `<main class="doc-reader-page pending-page" data-pending-page="${kind}"><header class="doc-reader-bar">${back('/documents','返回文档列表','documentReader.back')} ${options.error?'':`<div aria-hidden="true">${line('name')}</div>`}</header><div class="doc-reader-column">${body(`<div class="doc-reader-skeleton">${shape('文档',line('title')+line(),'documentReader.opening')}</div>`)}</div></main>`;
  case 'employee-settings':return frame(kind,back('/chats/new')+head(pageCopy('员工设置','employeeSettings.title'))+body(rows('员工设置',1,'employeeSettings.loading')));
  case 'run-detail':return frame(kind,back('/chats/new')+body(rows('工作记录',1,'skeleton.workRecord'))+staticTabs([pageCopy('进度','workflowDetail.progress'),pageCopy('原始记录','workflowDetail.raw')],'工作记录视图','workflowDetail.runViews')+`<h3>${pageCopy('工作过程','workflowDetail.activity')}</h3>`+body(region('history',undefined,'skeleton.workActivity')));
@@ -222,20 +222,23 @@ function page(value,options={}){
   const purpose=global.RunTeamsRoutes?.preview(options.route||global.location.href)?.purpose;
   const layout=employee?'employee':purpose==='create-employee'?'create-employee':'general';
   const header=conversationPendingHeader({route:options.route,layout,failed:!!options.error});
-  const welcome=options.error?`<section class="rail-assistant">${header}<div class="rail-assistant-scroll">${body('')}</div><div class="rail-assistant-input">${composer()}</div></section>`:conversationWelcome(layout,header);
-  return `<main class="conversation-workspace-main pending-page${layout==='general'?' is-new-chat':''}" aria-label="对话工作区" data-app-i18n-aria-label="newConversation.workspace" data-pending-page="${kind}"><div class="conversation-main-frame">${welcome.replace('class="rail-assistant','class="rail-assistant conversation-main')}</div></main>`;
+  const welcome=options.error?`<section class="rail-assistant">${header}<div class="rail-assistant-scroll">${body('')}</div><div class="rail-assistant-input">${composer(null,{runtime:!employee})}</div></section>`:conversationWelcome(layout,header);
+  return `<main class="conversation-workspace-main pending-page${employee?' is-employee-chat':layout==='general'?' is-new-chat':''}" aria-label="对话工作区" data-app-i18n-aria-label="newConversation.workspace" data-pending-page="${kind}"><div class="conversation-main-frame">${welcome.replace('class="rail-assistant','class="rail-assistant conversation-main')}</div></main>`;
  }
  case 'conversation':
   const localId=localConversationId(options.route);
+  const layout=options.conversationLayout??(localId?localConversationLayout(options.route):'');
+  const ownerPath=global.RunTeamsRoutes?.preview(options.route||global.location?.href)?.ownerPath;
+  const employee=layout==='employee'||ownerPath?.startsWith('/employees/');
+  const workspaceClass=employee?' is-employee-chat':'';
   if(!options.error&&(options.conversationLayout!==undefined||localId)){
-   const layout=options.conversationLayout??localConversationLayout(options.route);
    if(layout!=='history'){
     const header=conversationPendingHeader({route:options.route,layout});
     const content=layout?conversationWelcome(layout,header):conversationAwaitingLocal(header);
-    return `<main class="conversation-workspace-main pending-page" aria-label="对话工作区" data-app-i18n-aria-label="newConversation.workspace" data-pending-page="${kind}"${layout||!localId?'':` data-local-conversation-pending="${localId}"`}><div class="conversation-main-frame">${content.replace('class="rail-assistant','class="rail-assistant conversation-main')}</div></main>`;
+    return `<main class="conversation-workspace-main pending-page${workspaceClass}" aria-label="对话工作区" data-app-i18n-aria-label="newConversation.workspace" data-pending-page="${kind}"${layout||!localId?'':` data-local-conversation-pending="${localId}"`}><div class="conversation-main-frame">${content.replace('class="rail-assistant','class="rail-assistant conversation-main')}</div></main>`;
    }
   }
- case 'conversation':return `<main class="conversation-workspace-main pending-page" aria-label="对话工作区" data-app-i18n-aria-label="newConversation.workspace" data-pending-page="${kind}"><div class="conversation-main-frame"><section class="rail-assistant conversation-main">${conversationPendingHeader({route:options.route,failed:!!options.error})}<div class="conversation-scroll-shell"><div class="rail-assistant-scroll">${body(region('conversation-messages'))}</div></div><div class="rail-assistant-input">${composer()}</div></section></div></main>`;
+  return `<main class="conversation-workspace-main pending-page${workspaceClass}" aria-label="对话工作区" data-app-i18n-aria-label="newConversation.workspace" data-pending-page="${kind}"><div class="conversation-main-frame"><section class="rail-assistant conversation-main">${conversationPendingHeader({route:options.route,failed:!!options.error})}<div class="conversation-scroll-shell"><div class="rail-assistant-scroll">${body(region('conversation-messages'))}</div></div><div class="rail-assistant-input">${composer(null,{runtime:!employee})}</div></section></div></main>`;
  case 'design-system':return global.designSystemMain?.()||frame(kind,head('RunTeams 设计系统','所有产品控件必须从这里继承颜色、边框、层级和交互状态。'));
  default:return frame(kind,head(pageCopy('工作区','shell.mode.team'))+body(region('source-list')));
  }

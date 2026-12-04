@@ -91,9 +91,60 @@ test('task and execution drawers filter browser controls before limiting work no
     assert.equal(liveActivityMarkup({state: 'running', live_activity: {steps: [steps[1]]}}, compact),
       compact ? '' : '<p>命令进行中</p>');
     assert.equal(liveActivityMarkup({state: 'running'}, compact),
-      compact ? '' : '<p class="source-work-muted">等待员工发出首条工作进展。</p>');
+      compact ? '' : '<p class="source-work-muted" data-app-i18n="workRecords.liveAwaitingProgress">等待员工发出首条工作进展。</p>');
     assert.match(liveActivityMarkup({state: 'completed', live_activity: {notes: [marker]}}, compact), /^$/);
     const example = '示例：' + marker;
     assert.equal(liveActivityMarkup({state: 'running', live_activity: {notes: [example]}}, compact), `<p>${example}</p>`);
   }
+});
+
+test('historical contract failures localize only the matching system notice', () => {
+  const text = '✗ 操作未完成：智能体团队已更新，请按当前接单合同重新核对。';
+  const key = 'conversationDetail.pipelineContractChanged';
+  const notice = {kind: 'action_failed', text};
+  const historical = {
+    role: 'bot',
+    text: '原始回复',
+    applied: [text],
+    metadata: {notification_kind: 'failure', system_notice: notice},
+  };
+  const host = vm.createContext({
+    esc: String,
+    ICON: () => '',
+    restoredAgentTrace: () => null,
+    RunTeamsLocale: {t: localeKey => localeKey, onChange() {}},
+  });
+  vm.runInContext(source, host);
+  const {storedConversationMessage, conversationSystemNoticeKey, conversationMessageFailure} = host;
+  const message = storedConversationMessage(historical);
+  assert.equal(conversationSystemNoticeKey(message), key);
+  assert.ok(conversationMessageFailure(message).includes(`data-app-i18n="${key}"`));
+  const markup = conversationMessageFailure(message, 0);
+  assert.match(markup, /<details[^>]+data-agent-disclosure="legacy-contract-action:0"/);
+  assert.match(markup, /<summary[^>]*>.*data-app-i18n="conversationDetail.actionList"/);
+  assert.match(markup, /role="region"[^>]+data-app-i18n-aria-label="conversationDetail.actionList"/);
+  assert.equal(markup.split(`data-app-i18n="${key}"`).length - 1, 2);
+  assert.equal(message.text, historical.text);
+  assert.equal(message.applied[0], text);
+  assert.equal(message.systemNotice.text, text);
+
+  for (const variation of [
+    {role: 'user'},
+    {metadata: {system_notice: notice}},
+    {applied: []},
+    {applied: {0: text}},
+    {metadata: {...historical.metadata, system_notice: {...notice, text: text + '附加诊断'}}},
+    {metadata: {...historical.metadata, system_notice: {...notice, code: 'other_failure'}}},
+    {metadata: {}, text},
+  ]) {
+    const other = storedConversationMessage({...historical, ...variation});
+    assert.equal(conversationSystemNoticeKey(other), '');
+    assert.doesNotMatch(conversationMessageFailure(other, 0), /legacy-contract-action/);
+  }
+
+  const coded = storedConversationMessage({
+    role: 'bot',
+    metadata: {system_notice: {kind: 'error', code: 'pipeline_intake_contract_changed'}},
+  });
+  assert.equal(conversationSystemNoticeKey(coded), key);
 });

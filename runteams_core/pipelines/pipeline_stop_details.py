@@ -65,6 +65,8 @@ def project(work):
     timestamp = {'created_at': event['created_at']} if event else {}
 
     if state == 'paused':
+        if frozen.get('task_pause'):
+            return None if frozen['task_pause'].get('settling') else {'kind': 'card_paused'}
         card_pause = frozen.get('pipeline_card_pause') or {}
         if card_pause.get('reason') in ('user_paused', 'restored_from_trash'):
             return {'kind': card_pause['reason']}

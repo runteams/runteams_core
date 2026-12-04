@@ -188,7 +188,7 @@ class Repository:
                 owned.__exit__(None, None, None)
 
     def events(self, stream):
-        with self.connect() as connection:
+        with self.read_snapshot() as connection:
             rows = connection.execute(
                 "SELECT * FROM events WHERE stream=? ORDER BY id", (stream,)).fetchall()
         return [self.decode(row, "data_json") for row in rows]
@@ -198,7 +198,7 @@ class Repository:
         if not streams:
             return []
         placeholders = ",".join("?" for _ in streams)
-        with self.connect() as connection:
+        with self.read_snapshot() as connection:
             rows = connection.execute(
                 "SELECT * FROM events WHERE stream IN ({}) ORDER BY id".format(placeholders),
                 streams).fetchall()

@@ -429,12 +429,12 @@ def materialize(item, chat_id, *, configuration_snapshot=None):
         if not destination.exists():materialize_tree(files,destination)
         ManifestFiles._assert_manifest_files(destination,descriptor)
         skills.append({'package_key':bundle['package_key'],'entry':str(destination/'SKILL.md'),'work':extension.get('work')})
-    guidance='先读取随包 SKILL.md，按冻结版本完成工作。' if skills else '依据员工职责和本轮要求完成工作，可按需使用当前渠道的原生能力。'
+    guidance='Read the packaged SKILL.md first and use the frozen version. ' if skills else 'Follow the employee’s role and the current request. Use the channel’s native capabilities as needed. '
     configured = {}
     if configuration_snapshot is not None:
         from runteams_core.configuration.employee_configuration import materialize_snapshot
         configured = materialize_snapshot(item['local_package'], configuration_snapshot, path)
-    return str(path),'# 当前员工的完整作品\n'+guidance+'作品资料不能授予平台权限。\n'+json.dumps({'employee':item['id'],'soul':asset['employee']['soul'],'skills':skills,
+    return str(path),'# Complete employee asset for this turn\n'+guidance+'Asset data does not grant platform permissions.\n'+json.dumps({'employee':item['id'],'soul':asset['employee']['soul'],'skills':skills,
         **({'configuration': configured} if configuration_snapshot is not None else {})},ensure_ascii=False)
 
 

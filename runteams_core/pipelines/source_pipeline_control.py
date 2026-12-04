@@ -4,7 +4,7 @@ Commands, applied employee/configuration snapshots and receipts share the normal
 event transaction. A pause parks the team's work and interrupts its active turns.
 Admitted results remain in the ledger for settlement or reconciliation.
 """
-from runteams_core.foundation.contracts import PIPELINE_FLOW_ORDER, effective_edges
+from runteams_core.pipelines.pipeline_definition import PIPELINE_FLOW_ORDER, effective_edges
 from runteams_core.assets import rented_references
 from runteams_core.pipelines import pipeline_references
 import copy
@@ -16,7 +16,8 @@ from contextlib import nullcontext
 
 from runteams_core.pipelines import source_pipeline_work as work
 from runteams_core.work import workflow_policy
-from runteams_core.foundation.contracts import ContractError, PIPELINE_WAIT_FOR_INPUT
+from runteams_core.foundation.contracts import ContractError
+from runteams_core.pipelines.pipeline_definition import PIPELINE_WAIT_FOR_INPUT
 from runteams_core.authoring.creator_contracts import canonical, digest
 from runteams_core.storage.repository import utc_now
 
@@ -195,7 +196,7 @@ def check_bundle_upstream(bundle):
         package = bundle['roles'][position['key']]['package']
         return declared(package, position['skill_key']) or {}
 
-    from runteams_core.foundation.contracts import check_route_targets
+    from runteams_core.pipelines.pipeline_definition import check_route_targets
     check_route_targets(bundle['asset']['pipeline'])
     require_upstream(upstream_issues(bundle['asset']['pipeline'], work_for))
 
@@ -502,6 +503,39 @@ def impact_fingerprint(saved, rows, source_revision):
     })
 
 
+def _team_interrupted_turns(core, ref, bundle):
+    """Identify the admitted turns this team's pause actually interrupted, including older parked cards."""
+    from runteams_core.employees.employee_work_contracts import verify_prepared_session
+    from runteams_core.pipelines import source_pipeline_flow as flow
+    from runteams_core.storage import product_store
+
+    candidates = {}
+    with core.repository.read_snapshot() as connection:
+        for row in _rows(connection, ref):
+            frozen = json.loads(row['snapshot_json'])
+            if (row['state'] != 'paused' or frozen.get('task_pause') or frozen.get('pipeline_card_pause')
+                    or (frozen.get('pipeline_pause') or {}).get('previous_state') != 'interrupted'
+                    or not flow.can_continue_execution('interrupted', row['cursor_key'], frozen, bundle['roles'])):
+                continue
+            # Settlement records the result of the interruption. The original pause event
+            # distinguishes it from a task that was already interrupted before team pause.
+            parked = connection.execute(
+                "SELECT json_extract(data_json,'$.previous_state') FROM events WHERE stream=? "
+                "AND type='workflow.paused' AND json_type(data_json,'$.previous_state') IS NOT NULL "
+                "ORDER BY id DESC LIMIT 1", ('workflow_run:' + str(row['id']),)).fetchone()
+            if not parked or parked[0] != 'running':
+                continue
+            session = product_store.get_chat(frozen['work_chat_id'], include_messages=False)
+            try:
+                verify_prepared_session(frozen, session, row['id'], row['task_id'])
+            except ContractError:
+                continue
+            candidates[row['id']] = (frozen['pipeline_visit'], frozen['employee_run_id'], frozen['work_chat_id'])
+    for identifier, (visit, _, _) in candidates.items():
+        flow._review_execution(core, identifier, visit, record_unknown=False)
+    return candidates
+
+
 def command(core, data, active_ids=()):
     core._actor(); key, request = _request(data); ref = request['reference']; action = request['action']
     with core.repository.read_snapshot() as connection:
@@ -551,10 +585,12 @@ def command(core, data, active_ids=()):
 
                 employee_context().validate_configuration_snapshot(bundle['asset']['configuration'], ref, bundle['revision'], bundle['configuration'])
             validated_bundle=digest(bundle)
+            continuations = _team_interrupted_turns(core, ref, bundle) if bundle else {}
             with core.repository.read_snapshot() as connection:rows=_rows(connection,ref)
             ready_chats=[f['work_chat_id'] for r in rows if r['state']=='paused'
                 for f in [json.loads(r['snapshot_json'])] if f.get('work_chat_id') and
-                not f.get('pipeline_card_pause') and not f.get('pipeline_unresolved') and not f.get('send_admitted') and not _retired_position(bundle, f)]
+                not f.get('task_pause') and not f.get('pipeline_card_pause') and not _retired_position(bundle, f) and
+                (r['id'] in continuations or not f.get('pipeline_unresolved') and not f.get('send_admitted'))]
             callback=getattr(core,'pipeline_program_control',None)
             if callable(callback):callback('start',sorted(set(ready_chats) | set(own_program_chats(ref))))
     revisions = work.source(ref) if action == 'update' else None
@@ -586,7 +622,7 @@ def command(core, data, active_ids=()):
                         if row['state'] in TERMINAL or row['trashed_at']:
                             continue
                         previous = json.loads(row['snapshot_json'])
-                        if row['state']=='paused' and _retired_position(candidate, previous):
+                        if previous.get('task_pause') or row['state']=='paused' and _retired_position(candidate, previous):
                             continue
                         if not retain_task_routing(previous['pipeline_work']['asset']['pipeline'], candidate['asset']['pipeline']):
                             changes.append((row, *_updated(core, row, candidate, previous)))
@@ -608,7 +644,7 @@ def command(core, data, active_ids=()):
                     for row in rows:
                         if row['state'] in TERMINAL: continue
                         frozen = json.loads(row['snapshot_json'])
-                        if frozen.get('pipeline_card_pause'):
+                        if frozen.get('pipeline_card_pause') or frozen.get('task_pause'):
                             continue
                         if row['state']=='paused' and _retired_position(bundle, frozen):
                             continue
@@ -621,12 +657,25 @@ def command(core, data, active_ids=()):
                                 not frozen['pipeline_result_correction'].get('admitted') and
                                 not frozen.get('pipeline_unresolved')):
                             target='ready'
+                        elif row['id'] in continuations and target == 'interrupted':
+                            from runteams_core.pipelines import source_pipeline_flow as flow
+                            turn = (frozen['pipeline_visit'], frozen.get('employee_run_id'), frozen.get('work_chat_id'))
+                            if turn == continuations[row['id']] and flow.can_continue_execution(
+                                    target, row['cursor_key'], frozen, bundle['roles']):
+                                operation = str(uuid.uuid5(uuid.UUID(key), str(row['id'])))
+                                flow.prepare_continuation(frozen, operation)
+                                frozen['task_resume_pending'] = True
+                                target = 'ready'
+                                core.repository.event('workflow_run:' + str(row['id']), 'workflow.stage_continued',
+                                    {'position_key': row['cursor_key'], 'previous_visit': turn[0],
+                                     'employee_run_id': turn[1], 'operation_id': operation}, connection=connection)
                         elif frozen.get('pipeline_unresolved') or frozen.get('send_admitted'):
                             target = 'needs_human' if target == 'needs_human' else 'interrupted'
                         else: target = 'ready'
                         connection.execute('UPDATE workflow_runs SET state=?,snapshot_json=?,available_at=?,updated_at=? WHERE id=?',
                             (target, canonical(frozen).decode(), utc_now(), utc_now(), row['id']))
-                        connection.execute('UPDATE tasks SET state=?,updated_at=? WHERE id=?', (target, utc_now(), row['task_id']))
+                        connection.execute('UPDATE tasks SET state=?,pipeline_snapshot_json=?,updated_at=? WHERE id=?',
+                            (target, canonical(frozen).decode(), utc_now(), row['task_id']))
                     saved['status'] = 'running'
                 saved['revision'] += 1
                 saved['quiesced_revision'] = saved['revision'] if saved['status'] == 'paused' else None

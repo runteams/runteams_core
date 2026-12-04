@@ -101,8 +101,10 @@ class SourceWorkService:
         if frozen is not None:
             if frozen.get('pipeline_work'):
                 from runteams_core.pipelines.source_pipeline_flow import recover
-                return recover(self,workflow_run_id)
+                recover(self,workflow_run_id)
             else:finish(self,workflow_run_id,'interrupted','原工作结果需要核对，不会自动重发。')
+            from runteams_core.employees.task_pause import settle
+            settle(self, workflow_run_id)
             return True
         return super().recover_interrupted_workflow(workflow_run_id)
 
@@ -176,7 +178,7 @@ class SourceWorkService:
             ids=[row['id'] for row in connection.execute(
                 "SELECT w.id FROM workflow_runs w JOIN tasks t ON t.id=w.task_id "
                 "WHERE t.trashed_at IS NULL AND (w.state='running' OR json_extract(w.snapshot_json,'$.pipeline_execution.active')=1 "
-                "OR json_extract(w.snapshot_json,'$.pipeline_recovery_pending')=1) "
+                "OR json_extract(w.snapshot_json,'$.pipeline_recovery_pending')=1 OR (w.state='paused' AND json_extract(w.snapshot_json,'$.task_pause.settling')=1)) "
                 "AND json_extract(w.snapshot_json,'$.schema')=? AND (json_type(w.snapshot_json,'$.pipeline_work') IS NULL "
                 "OR NOT EXISTS(SELECT 1 FROM device_work_restore_barriers b WHERE b.workflow_run_id=w.id))", (SCHEMA,))]
         from runteams_core.pipelines.source_pipeline_flow import RecoveryPending

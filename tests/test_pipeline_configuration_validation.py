@@ -2,7 +2,8 @@
 import copy
 import unittest
 from unittest.mock import patch
-from runteams_core.foundation.contracts import ContractError, normalize_pipeline_parameters
+from runteams_core.foundation.contracts import ContractError
+from runteams_core.pipelines.pipeline_definition import normalize_pipeline_parameters
 from runteams_core.pipelines.pipeline_task_configuration import (
     ConfigurationInvalid, configuration_fields, project, validate_values,
 )

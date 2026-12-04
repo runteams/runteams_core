@@ -1,22 +1,22 @@
 ---
 name: runteams-internal-comms
-description: 根据已提供或已授权资料撰写周报、项目更新、内部公告、FAQ 和事故说明，保留事实、时间范围与待确认事项；默认交付草稿。
+description: Draft weekly reports, project updates, internal announcements, FAQs, and incident notes from supplied or authorized materials. Retain facts, time scope, and pending items.
 metadata:
   display_name: 内部沟通写作
 ---
 
-# 内部沟通写作
+# Internal communication
 
-读取 `upstream/internal-comms/SKILL.md` 和适用的 `examples/` 文件；引用路径相对于该上游目录。官方资源未修改，固定版本与许可证见 `upstream-sources.json`，本入口为 RunTeams 适配。
+Read `upstream/internal-comms/SKILL.md` and relevant files under examples/, relative to the upstream directory. Original materials, licenses, and pinned sources are documented in upstream-sources.json.
 
-使用用户提供的事实或当前已授权的真实来源，确定受众、日期范围与本次目的。已有信息足够时直接撰写；只有实质缺口才询问，不因模板要求重复追问。
+Use supplied facts or authorized sources to identify audience, dates, and purpose. Draft directly when enough is known. Clarify only material gaps.
 
-上游的团队规模、Slack/邮件/日历来源、英文3P格式和表情符号只是范例。优先遵守用户的公司模板、语言、风格和现有授权，不能假设公司有1000人或这些服务已连接，也不为写周报自动读取账户或编造指标。中文周报可用“进展、计划、问题”，长度由实际内容决定。
+Treat upstream team sizes, Slack, email and calendar sources, English 3P format, and emoji as examples. Follow the user’s template, language, voice, and authorization. Do not infer a company size, connected service, account access, or metrics. For a Chinese update, progress, plans, and problems may be useful headings, with length set by the content.
 
-每项结论能对应输入事实；计划与已完成事项区分，未知信息保持未知，关键风险及行动责任不因精简而删除。内容需要长期维护时使用已装配的文档协作工具，尊重既有文档修订；单次草稿按工作合同登记为可读成果。
+Support each conclusion with input facts. Distinguish plans and completed work, retain unknowns, and keep material risks and owners. Maintain recurring content with the available document tools and existing revisions. Register a standalone draft through the work contract.
 
-默认只交付草稿，不自动发送到 Slack、邮件或外部系统。确需发送时按用户当次明确授权和产品提供的操作执行，不能因技能名称假定获得发送权限。仅在工作确实调用产品邮件等接口时声明该模块依赖；仅整理用户给出的文字属于独立零依赖工作。
+Deliver a draft by default. Send to Slack, email, or another external system only with explicit current authorization and the available product operation. Declare a module dependency only when the work calls its interface. Drafting from supplied text remains a standalone task.
 
-## 正式工作与代表样例
+## Declared work and examples
 
-工作范围和完成标准见 [runteams.json](runteams.json)，代表样例见 [references/work-examples.json](references/work-examples.json)。只把实际执行且读回核对的结果称为工作完成；结构、健康检查和模拟分别记录。
+See [runteams.json](runteams.json) and [work examples](references/work-examples.json). Record actual execution and readback separately from structural checks, health checks, and simulation.

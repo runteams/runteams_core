@@ -394,6 +394,7 @@
    ${r.status==='interrupted'?`<button class="btn" onclick="closeModal();RunTeamsEmployeeAutomation.resolve(${Number(item.id)},${Number(r.id)})">${copy('scheduledAutomation.markIncomplete','标记为未完成')}</button>`:''}
   </div>`).join('')}</div>`:owner.error?'':`<p>${copy('automationEditor.historyEmpty','还没有运行记录')}</p>`;
   const dialog=openDialog({
+   className:'employee-automation-history',
    title:item.name+'的运行记录',titleKey:'scheduledAutomation.historyFor',titleVars:{name:item.name},
    closeLabelKey:'employeeConsent.close',attrs:`role="dialog" aria-modal="true" aria-label="${esc(item.name)}的运行记录" data-app-i18n-aria-label="scheduledAutomation.historyFor" ${vars(item.name)}`,
    closeAction:`RunTeamsEmployeeAutomation.closeRecords(${Number(item.id)})`,

@@ -3,14 +3,14 @@
   "display_name": "项目运行与试用",
   "work": {
     "name": "运行和试用项目",
-    "summary": "运行目标与待检查功能，交付真实运行证据、覆盖范围及清理结果。",
-    "objective": "每个通过结论对应实际测试或浏览器证据，未覆盖功能明确保留。",
+    "summary": "Use the execution goal and features under test to deliver actual run evidence, coverage, and cleanup status.",
+    "objective": "Back passes with actual test or browser evidence and identify unchecked features.",
     "input_schema": {
       "type": "object",
       "properties": {
         "scenario": {
           "type": "string",
-          "description": "运行目标与待检查功能"
+          "description": "Execution goal and features to check"
         }
       },
       "required": [
@@ -89,27 +89,27 @@
     "steps": [
       {
         "id": "step-1",
-        "instruction": "读取项目规则与启动说明，在授权副本建立临时数据和可停止的前台实例。"
+        "instruction": "Read project and launch instructions and start a stoppable foreground instance with temporary data in the authorized copy."
       },
       {
         "id": "step-2",
-        "instruction": "运行项目测试，按场景真实操作产品，记录请求、页面与可复现问题。"
+        "instruction": "Run project tests and exercise the actual product for each scenario. Record requests, pages, and reproducible issues."
       },
       {
         "id": "step-3",
-        "instruction": "复验发现的问题，停止本任务进程并核实端口、临时目录和原件未改变。"
+        "instruction": "Recheck issues, stop this task’s processes, verify port and temporary-directory cleanup, and confirm originals are intact."
       }
     ],
     "acceptance": [
       {
         "id": "check-1",
         "label": "交付内容",
-        "criterion": "每个通过结论对应实际测试或浏览器证据，未覆盖功能明确保留。"
+        "criterion": "Back passes with actual test or browser evidence and identify unchecked features."
       },
       {
         "id": "check-2",
         "label": "核实与范围",
-        "criterion": "实例退出和端口释放有证据，项目原件指纹保持。"
+        "criterion": "Retain evidence of instance exit and port release and verify the original project fingerprint."
       }
     ],
     "deliverables": [
@@ -135,7 +135,7 @@
     {
       "id": "isolated-env",
       "name": "建立隔离环境",
-      "description": "在工作区 .scratch/ 下建立独立的 HOME、临时目录、XDG 目录和数据目录，分配空闲的本机端口，生成 .scratch/env.sh。",
+      "description": "Create isolated HOME, temporary, XDG, and data directories under .scratch/, allocate available localhost ports, and write .scratch/env.sh.",
       "entry": "scripts/isolated_env.py",
       "runtime": {
         "version": 3,
@@ -168,7 +168,7 @@
     {
       "id": "http-probe",
       "name": "探测本机接口",
-      "description": "请求在工作区里启动的产品实例（只允许本机地址），校验状态码和响应内容，并把请求与响应保存为证据。",
+      "description": "Request the workspace instance through localhost, verify the status and response, and save the request and response as evidence.",
       "entry": "scripts/http_probe.py",
       "runtime": {
         "version": 3,
@@ -210,7 +210,7 @@
     {
       "id": "prepare-runtime",
       "name": "准备隔离依赖",
-      "description": "按项目 requirements.txt 安装依赖，或复用产品已验证安装的微软官方 Playwright CLI 及随附技能；任务内保持同一版本并记录锁文件，临时依赖在 .scratch。",
+      "description": "Install dependencies from requirements.txt or reuse the managed Microsoft Playwright CLI and its skills. Use one version for the task and record the lockfile. Place temporary dependencies under .scratch.",
       "entry": "scripts/prepare_runtime.py",
       "runtime": {
         "version": 3,
@@ -249,7 +249,7 @@
     {
       "id": "browser-cli",
       "name": "调用官方浏览器 CLI",
-      "description": "在本任务隔离环境中执行官方 playwright-cli 参数，保存完整原始调用；浏览器操作直接复用微软 CLI 与当次官方技能。",
+      "description": "Run the official playwright-cli arguments inside the isolated task environment and save the complete raw call. Use Microsoft’s CLI and its current skills for browser actions.",
       "entry": "scripts/browser_cli.py",
       "runtime": {
         "version": 3,
@@ -272,7 +272,7 @@
     {
       "id": "cleanup-verify",
       "name": "核验清理",
-      "description": "提交前确认隔离目录已删除、没有进程仍在引用它、分配过的端口都已释放。",
+      "description": "Before submission, verify the isolated directory was deleted, no processes reference it, and all allocated ports are released.",
       "entry": "scripts/cleanup_verify.py",
       "runtime": {
         "version": 3,

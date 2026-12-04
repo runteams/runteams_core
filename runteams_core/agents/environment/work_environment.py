@@ -70,6 +70,11 @@ def file_identity(path):
 
 def python_identity(python):
     executable = python.get('executable')
+    if not executable and python.get('source') == 'managed':
+        if python.get('reason') == 'runtime_not_bundled':
+            raise EnvironmentError('RunTeams 缺少托管 Python。恢复运行时后重新开始工作，或明确选择已安装的项目 Python。')
+        if python.get('reason') == 'runtime_integrity_failed':
+            raise EnvironmentError('RunTeams 托管 Python 完整性校验失败，请修复应用运行时。')
     if not executable or not os.access(executable, os.X_OK):
         raise EnvironmentError('绑定的 Python 不可用；不会自动改用其他版本。')
     result = {'executable': file_identity(executable)}
@@ -170,19 +175,37 @@ class BindingStore:
                     'requirements': discovered['project_requirement'], 'generation': uuid.uuid4().hex}
         try:
             contract['identity'] = python_identity(selected)
-        except (OSError, ValueError, RuntimeError):
+        except (OSError, ValueError, RuntimeError) as error:
+            if source is not None:
+                raise EnvironmentError(str(error) or '所选的 Python 不可用。') from None
             contract['identity'] = None
         return {'schema': SCHEMA, 'binding_id': digest(contract), 'contract': contract,
                 'verification': None, 'history': (previous.get('history', []) + [{
                     'binding_id': previous['binding_id'], 'contract': previous['contract'],
                     'reason': reason, 'changed_at': time.time()}])[-32:] if previous else []}
 
-    def bind(self, cwd):
+    def bind(self, cwd, *, recover_unavailable=True):
         with self.locked():
             if self.path.exists() or self.path.is_symlink():
                 record = self.load()
-                if record['contract']['cwd'] != str(Path(cwd).absolute()):
+                contract = record['contract']
+                if contract['cwd'] != str(Path(cwd).absolute()):
                     raise EnvironmentError('此工作的执行目录已绑定，不能自动迁移环境。')
+                python = contract['python']
+                # A missing managed runtime never bound an interpreter. Once
+                # installed, fill that binding without replacing any prior executable.
+                if (recover_unavailable and contract['identity'] is None
+                        and python.get('source') == 'managed'
+                        and not python.get('executable')):
+                    try:
+                        if directory_identity(cwd)['realpath'] != contract['directory']['realpath']:
+                            return self.present(record)
+                        recovered = self._new(cwd, 'managed', record, 'managed_runtime_restored')
+                    except (OSError, EnvironmentError):
+                        pass
+                    else:
+                        self.save(recovered)
+                        record = recovered
             else:
                 if self.claim.exists() or self.claim.is_symlink():
                     raise EnvironmentError('原工作环境记录已丢失，不能自动重选。')

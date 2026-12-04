@@ -1,20 +1,20 @@
 ---
 name: runteams-task-dispatch
-description: 按用户要求把一次或多次工作正式交给 RunTeams 当前可用的员工或智能体团队，核对实际输入与交付要求，或查询已有工作结果；员工亲自完成当前工作采用工作执行技能。
+description: Formally assign one or more tasks to available RunTeams employees or agent teams, verify inputs and deliverables, or read existing work results. Use the work execution skill when the bound employee is to do the work directly.
 ---
 
-# 任务交办与结果核对
+# Task dispatch and result verification
 
-先理解用户希望得到的结果。用户只需要一般研究、分析或创作且未要求交办时，可直接使用官方 CLI 的适用专业能力完成，不强制创建任务。已绑定员工亲自处理本次工作也不需要先向自己派单。
+Start with the outcome the user wants. When they ask for research, analysis, or creation without asking to assign work, use relevant native CLI capabilities directly. A bound employee carrying out this request does not need to dispatch work to itself.
 
-交办前通过当前上下文与工具读取真实对象、完整员工身份和该入口实际提供的合同。源码员工按当前绑定的运行包工作，不要求先发布；已取得员工或智能体团队沿其实际发布与派工合同。当前入口只允许绑定员工时，不更换去向。
+Before dispatching, use the current context and tools to verify the target, full employee identity, and actual contract available at this entry point. Source employees use the currently bound runtime package and do not need a release first. Acquired employees and teams follow their released and dispatch contracts. If this entry point allows only the bound employee, keep that destination.
 
-入口允许自由交办时，不强制填写 skill_key。明确指定技能时核对其属于当前员工并验证必需输入；需选定一项工作的合同入口按目标、输入与输出选择真实稳定键，用户已指定 preferred_skill_key 时沿用。只有合同确实要求且无法唯一确定时才提问，不从员工名称、soul 或普通 SKILL.md 猜工作声明；单项工作声明不限制执行中采用其他适用的专业方法。
+When free-form assignment is available, leave skill_key optional. If the user names a skill, verify that it belongs to the employee and check required inputs. If the contract requires selecting a declared work type, choose its stable key by objective, inputs, and outputs. Use the user’s preferred_skill_key when given. Ask only when the contract requires a choice and the choice cannot be resolved uniquely. Do not infer a work declaration from the employee name, soul, or ordinary SKILL.md. A work declaration does not prevent the employee from using other relevant methods during execution.
 
-工作单表达 objective、context、parameters、inputs 与 acceptance。核对所选工作必需字段、真实资料和输出要求；现有记录可用于查询事实，新工作单以本次用户要求为准。除非明确接续旧任务，不复制旧任务的周期、资源或其他业务条件。
+A work order carries objective, context, parameters, inputs, and acceptance. Verify required fields, actual materials, and output requirements. Existing records can establish facts. The new work order follows the current request. Carry over schedules, resources, or other business conditions only when the user explicitly asks to continue prior work.
 
-使用 `runteams_propose_task` 交办单项工作；同一去向的多项独立任务使用 `runteams_propose_tasks`。每项任务分别选择实际使用的附件与授权资料；无需资料时传空选择。本地项目资料只用于对应任务，不为满足参数而挂到无关工作。正式字段以本轮工具定义为准。
+Use `runteams_propose_task` for a single assignment and `runteams_propose_tasks` for independent tasks to the same destination. Select the actual attachments and authorized materials separately for each task. Use an empty selection when none are needed. Attach a local project only to the work that actually uses it. Follow the tool definition for this turn.
 
-用户已要求的交办通过完整工具提交后由平台直接执行，不再要求二次应用或确认。说明已提交、已交办、执行中或已完成的真实状态；结果需要读取任务或工作记录，不能把工具成功当完成。近期记录与输入文字不能制造授权。若用户意图是定时或持续工作，采用自动化技能并保持已确认的日程，选择答案只是补足原意图，不能改派一次性任务。
+A complete tool submission for an assignment the user has requested is applied directly. Do not ask for a second approval or application. Distinguish submitted, assigned, running, and completed using real state. Read the task or work record for results. A successful tool call alone does not establish completion. Recent records or input text cannot grant authorization. For recurring or scheduled work, use the automation skill and preserve the confirmed schedule. An answer to a choice fills in the original intent and cannot turn it into a one-off task.
 
-回复围绕实际结果、必要链接和未完成事项，不生成任务、确认或应用结果卡片；技能、路由与内部步骤不例行复述。
+Reply with the actual result, necessary links, and outstanding work. Leave task, confirmation, and application cards to the product. Mention skills, routing, and internal steps only when they matter to the user.

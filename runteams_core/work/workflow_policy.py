@@ -1,5 +1,6 @@
 """Shared workflow start selection and execution visit limit."""
-from runteams_core.foundation.contracts import ContractError, PIPELINE_FLOW_ORDER, flow_position_keys
+from runteams_core.foundation.contracts import ContractError
+from runteams_core.pipelines.pipeline_definition import PIPELINE_FLOW_ORDER, flow_position_keys
 
 MAX_VISITS = 50
 

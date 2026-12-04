@@ -35,7 +35,16 @@
 }
 
 @media (forced-colors: none) {
+  #rgBody[data-workspace-palette] .is-employee-chat .conversation-composer {
+    --text-primary: var(--workspace-standard-text-primary);
+    --text-secondary: var(--workspace-standard-text-secondary);
+    --text-muted: var(--workspace-standard-text-muted);
+  }
+
   #rgBody[data-workspace-palette] {
+    --workspace-standard-text-primary: var(--text-primary);
+    --workspace-standard-text-secondary: var(--text-secondary);
+    --workspace-standard-text-muted: var(--text-muted);
     /* Keep the divider visible against the workspace background. */
     --workspace-divider: color-mix(in srgb, var(--workspace-palette-seed) 34%, light-dark(white, black));
     --workspace-chrome-divider: color-mix(in srgb, var(--workspace-chrome-background), var(--workspace-palette-ink) 24%);
@@ -70,7 +79,7 @@
   #rgBody[data-workspace-palette] > #rgDrawer > .right-detail-drawer,
   #rgBody[data-workspace-palette] .conversation-panel-header,
   #rgBody[data-workspace-palette] .source-pipeline-workspace .core-pipeline-board,
-  #rgBody[data-workspace-palette] .conversation-main :is(.conversation-composer, .conversation-messages, .conversation-jump-latest, .agent-question-docked),
+  #rgBody[data-workspace-palette] .conversation-main :is(.conversation-composer:not(.is-employee-chat *), .conversation-messages, .conversation-jump-latest, .agent-question-docked),
   #rgBody[data-workspace-palette] .source-pipeline-view-toggle,
   [data-workspace-overlay-palette] {
     --text-primary: color-mix(in srgb, var(--workspace-palette-seed) 12%, var(--workspace-palette-ink));
@@ -89,7 +98,7 @@
   #rgBody[data-workspace-palette] > #rgDrawer > .right-detail-drawer,
   #rgBody[data-workspace-palette] .conversation-panel-header,
   #rgBody[data-workspace-palette] .source-pipeline-workspace .core-pipeline-board,
-  #rgBody[data-workspace-palette] .conversation-main :is(.conversation-composer, .conversation-messages, .conversation-jump-latest, .agent-question-docked),
+  #rgBody[data-workspace-palette] .conversation-main :is(.conversation-composer:not(.is-employee-chat *), .conversation-messages, .conversation-jump-latest, .agent-question-docked),
   #rgBody[data-workspace-palette] .source-pipeline-view-toggle,
   [data-workspace-overlay-palette] {
     --surface-subtle: var(--surface-hover);
@@ -127,7 +136,7 @@
   #rgBody[data-workspace-palette] > #rgDrawer > .right-detail-drawer,
   #rgBody[data-workspace-palette] .conversation-panel-header,
   #rgBody[data-workspace-palette] .source-pipeline-workspace .core-pipeline-board,
-  #rgBody[data-workspace-palette] .conversation-main :is(.conversation-composer, .conversation-messages, .conversation-jump-latest, .agent-question-docked),
+  #rgBody[data-workspace-palette] .conversation-main :is(.conversation-composer:not(.is-employee-chat *), .conversation-messages, .conversation-jump-latest, .agent-question-docked),
   #rgBody[data-workspace-palette] .source-pipeline-view-toggle,
   [data-workspace-overlay-palette] {
     --workspace-palette-ink: var(--workspace-local-ink, light-dark(black, white));
@@ -278,11 +287,11 @@
     --border-strong: color-mix(in srgb, var(--workspace-palette-seed) 34%, transparent);
   }
 
-  #rgBody[data-workspace-palette] .conversation-panel-header :is(.pipeline-avatar, .header-status-slide .header-status-indicator) {
+  #rgBody[data-workspace-palette] .conversation-panel-header :is(.pipeline-avatar, .header-status-slide .work-status-icon) {
     color: var(--text-secondary);
   }
 
-  #rgBody[data-workspace-palette] .conversation-panel-header .header-status-slide:is(:hover, :focus-visible) .header-status-indicator {
+  #rgBody[data-workspace-palette] .conversation-panel-header .header-status-slide:is(:hover, :focus-visible) .work-status-icon {
     color: var(--text-primary);
   }
 
@@ -498,13 +507,13 @@
   }
 }
 
-#rgBody[data-workspace-theme] .conversation-main .conversation-composer {
+#rgBody[data-workspace-theme] .conversation-main .conversation-composer:not(.is-employee-chat *) {
   background: var(--workspace-composer) !important;
   border-color: var(--workspace-composer-border) !important;
 }
 
 @media (forced-colors: none) {
-  #rgBody[data-workspace-palette] .conversation-main .conversation-composer {
+  #rgBody[data-workspace-palette] .conversation-main .conversation-composer:not(.is-employee-chat *) {
     --workspace-composer: color-mix(in srgb, color-mix(in srgb, var(--workspace-palette-seed) 8%, var(--surface)) 96%, transparent);
     --workspace-composer-border: var(--workspace-palette-tint);
     --field-border-rest: var(--workspace-composer-border);
@@ -513,29 +522,29 @@
     color: var(--text-primary);
   }
 
-  #rgBody[data-workspace-palette] .conversation-main .conversation-composer:focus-within {
+  #rgBody[data-workspace-palette] .conversation-main .conversation-composer:not(.is-employee-chat *):focus-within {
     --workspace-composer-border: color-mix(in srgb, var(--workspace-palette-seed) 70%, var(--text-secondary));
   }
 
-  #rgBody[data-workspace-palette] .conversation-main .conversation-composer .cattach-btn {
+  #rgBody[data-workspace-palette] .conversation-main .conversation-composer:not(.is-employee-chat *) .cattach-btn {
     color: var(--text-secondary);
   }
 
-  #rgBody[data-workspace-palette] .conversation-main .conversation-composer :is(.cattach-btn, .csel):enabled:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  #rgBody[data-workspace-palette] .conversation-main .conversation-composer:not(.is-employee-chat *) :is(.cattach-btn, .csel):enabled:is(:hover, :focus-visible, [aria-expanded="true"]) {
     background: var(--surface-hover) !important;
     color: var(--text-primary);
   }
 
-  #rgBody[data-workspace-palette] .conversation-main .conversation-composer .runtime-effort {
+  #rgBody[data-workspace-palette] .conversation-main .conversation-composer:not(.is-employee-chat *) .runtime-effort {
     opacity: 1;
   }
 
-  #rgBody[data-workspace-palette] .conversation-main .conversation-composer :is(.sendbtn, .conversation-composer-stop):enabled:hover {
+  #rgBody[data-workspace-palette] .conversation-main .conversation-composer:not(.is-employee-chat *) :is(.sendbtn, .conversation-composer-stop):enabled:hover {
     background-color: color-mix(in srgb, var(--workspace-palette-seed) 44%, var(--workspace-palette-ink));
     opacity: 1;
   }
 
-  #rgBody[data-workspace-palette] .conversation-main .conversation-composer .sendbtn:enabled:hover {
+  #rgBody[data-workspace-palette] .conversation-main .conversation-composer:not(.is-employee-chat *) .sendbtn:enabled:hover {
     background-color: light-dark(black, white);
   }
 

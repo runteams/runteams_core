@@ -3,7 +3,8 @@
 .context-results-drawer .context-results-body{background:var(--panel)}
 .work-record-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
 .work-record-meta time{color:var(--sub)}
-.unified-task-detail-drawer .detail-drawer-heading{flex:1}
+.task-loading-meta{display:flex;align-items:center;gap:8px;min-width:0;height:23px}
+.unified-task-detail-drawer h2>.route-sk-name{display:inline-block;vertical-align:middle}
 .detail-drawer-inline-row>.work-record-meta{min-width:0}
 .task-description .work-record-report{font-size:calc(var(--detail-content-size,13px) * var(--interface-font-scale,1))}
 .context-results-drawer .context-results-body{padding:20px;min-height:0;overflow:auto}
@@ -58,14 +59,14 @@
 .work-record-list .result-delivery-conclusion,
 .work-delivery-file-copy small{font-size:calc(10px * var(--interface-font-scale,1));line-height:17px;color:var(--text-secondary)}
 .work-record-state{flex:none;display:inline-flex;align-items:center;max-width:100%;padding:3px 7px;border-radius:5px;background:var(--card-hover);color:var(--ink2);font-size:calc(11px * var(--interface-font-scale,1));line-height:17px;font-weight:400;white-space:nowrap}
+.card-head .work-record-state[data-task-list-state]{gap:4px;white-space:normal;max-width:48%;--work-status-icon-size:12px}
 .work-record-list .result-delivery-summary .work-record-state{padding:1px 6px;font-size:calc(10px * var(--interface-font-scale,1))}
 .work-record-role{display:block;overflow:hidden;text-overflow:ellipsis}
 .work-record-row-heading{display:flex;flex:1;align-items:center;gap:6px;min-width:0}
 .work-record-list .work-record-row-heading>b{flex:0 1 auto}
 .work-record-row-heading>.work-record-role{max-width:45%}
 .work-record-state.done{color:var(--ok);background:var(--ok-weak)}
-.source-work-progress .work-record-state[data-work-state="running"]{gap:4px}
-.source-work-progress .work-record-state[data-work-state="running"] .header-status-indicator{width:12px;height:12px}
+.source-work-progress .work-record-state[data-work-state="running"]{gap:4px;--work-status-icon-size:12px}
 .work-record-state.attention{color:var(--run);background:var(--run-weak)}
 .work-record-state.error{color:var(--block);background:var(--block-weak)}
 .work-record-page,.work-record-report{min-width:0;overflow-wrap:anywhere}
@@ -125,3 +126,16 @@
 :root .embedded .bn-editor .bn-block-content[data-content-type="paragraph"]{line-height:1.65}
 :root .embedded .paper :any-link{color:var(--link);text-decoration:underline;text-underline-offset:3px}
 :root .embedded .paper :any-link:is(:hover,:focus-visible){color:var(--link-hover)}
+
+/* Task titles without an avatar keep the same top edge as metadata comes and goes. */
+.unified-task-detail-drawer .detail-drawer-identity:has(> .detail-drawer-identity-icon:empty){
+ grid-template-columns:minmax(0,1fr) auto;
+ grid-template-rows:auto;
+}
+.unified-task-detail-drawer .detail-drawer-identity-icon:empty{display:none}
+.unified-task-detail-drawer .detail-drawer-identity:has(> .detail-drawer-identity-icon:empty)>h2{grid-area:1/1}
+.unified-task-detail-drawer .detail-drawer-identity:has(> .detail-drawer-identity-icon:empty)>.detail-drawer-identity-action{grid-column:2}
+.unified-task-detail-drawer .detail-drawer-identity:has(> .detail-drawer-identity-icon:empty)>.detail-drawer-identity-meta{grid-column:1/-1}
+.unified-task-detail-drawer .detail-drawer-identity{row-gap:3px}
+.detail-drawer-identity-action .task-title-control{display:inline-flex;align-items:center;gap:4px;min-height:24px;padding:0 7px;border-radius:5px;font-size:calc(11px * var(--interface-font-scale,1));line-height:16px;white-space:nowrap}
+.task-title-control>.i{width:11px;height:11px}

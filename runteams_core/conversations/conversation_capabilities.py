@@ -32,12 +32,12 @@ def _normalize_capabilities(value):
 
 def _capability_context(capabilities, provider):
     if not capabilities:
-        return ("# 本轮显式能力\n用户没有为本轮消息指定重点能力。"
-                "这不限制 Agent：仍可按任务需要使用当前渠道已安装并启用的插件、Skills、MCP，"
-                "以及 CLI 原生的文件、终端、搜索等工具。")
-    lines = ["# 本轮显式能力", "用户为本轮消息指定了以下重点能力。"
-             "优先按标记理解它们负责的任务范围，但这不是能力白名单；"
-             "完成任务所需时仍可使用当前渠道其他已安装并启用的能力及 CLI 原生工具："]
+        return ("# Explicit capabilities for this turn\nThe user did not designate a capability for this turn. "
+                "Use installed and enabled plugins, Skills, and MCP servers as appropriate, "
+                "along with the CLI’s native file, terminal, and search tools.")
+    lines = ["# Explicit capabilities for this turn", "The user highlighted these capabilities for this turn. "
+             "Use each marker to determine its scope. The markers are not an allowlist. "
+             "Other enabled capabilities and native CLI tools remain available when needed:"]
     for item in capabilities:
         kind, label = item["kind"], item["label"]
         mention = item.get("mention_token")
@@ -45,13 +45,13 @@ def _capability_context(capabilities, provider):
         if kind == "skill":
             trigger = item.get("trigger_name") or item["id"].split(":")[-1]
             token = model_channels.provider_info(provider)["command_prefix"] + trigger
-            lines.append("- {}Skill {}（显式触发：{}）".format(prefix, label, token))
+            lines.append("- {}Skill {} (explicit trigger: {})".format(prefix, label, token))
         elif kind == "plugin":
-            lines.append("- {}官方扩展 {}（ID：{}）".format(prefix, label, item["id"]))
+            lines.append("- {}Official extension {} (ID: {})".format(prefix, label, item["id"]))
         elif kind == "mcp":
-            lines.append("- {}MCP {}（使用已配置的连接）".format(prefix, label))
+            lines.append("- {}MCP {} (uses configured connection)".format(prefix, label))
     if any(item.get("mention_token") for item in capabilities):
-        lines.append("上述 [[capability:...]] 标记出现在用户原句的具体位置；按标记前后的语义判断该能力负责的任务范围，不要将多个能力的分工混在一起。")
+        lines.append("The [[capability:...]] markers appear at specific positions in the user’s request. Use surrounding wording to resolve each scope and keep different scopes distinct.")
     return "\n".join(lines)
 
 
@@ -63,11 +63,11 @@ def _channel_capability_context(channel):
     assert that this runtime has (or lacks) a capability.
     """
     return (
-        "# 渠道原生能力\n"
-        "插件、Skills、MCP及文件、终端、搜索等原生能力，以本轮官方运行时实际加载和提供的内容为准，"
-        "不要求用户逐项勾选。用户显式标记表示本轮重点，不是能力白名单。\n"
-        "插件、Skill与MCP是不同类型；回答是否安装或配置时必须准确区分。"
-        "本段不是已安装能力清单，未列出某项不表示它不存在；"
-        "需要确认本机状态时，使用本轮实际可用的原生工具按需核实，不要要求用户代为搜索。"
-        "用户明确交办的安装或移除可在当前授权内直接执行；缺少系统权限时使用系统自己的授权流程。"
+        "# Native channel capabilities\n"
+        "Use the plugins, Skills, MCP servers, and native tools actually provided by the official runtime this turn. "
+        "The user need not select each tool. Explicit markers highlight relevant capabilities without restricting others.\n"
+        "Distinguish plugins, Skills, and MCP servers when reporting installation or configuration. "
+        "This guidance does not inventory installed capabilities. "
+        "Verify local state through available native tools when needed instead of asking the user to search. "
+        "Carry out explicitly requested installation or removal within existing authorization. Use the system permission flow when needed."
     )

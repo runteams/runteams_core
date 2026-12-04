@@ -28,7 +28,7 @@ def compiler_identity():
     return {'contracts': contract_catalog()['digest'], 'implementation': {
         name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in
         ('authoring/creator_definitions.py', 'authoring/creator_contracts.py', 'authoring/creator_schema_validation.py', 'authoring/definition_contracts.py', 'authoring/creator_conversation_assets.py',
-         'assets/skills/skill_packages.py', 'assets/skills/skill_provenance.py', 'assets/skills/skill_icons.py', 'assets/workspace_background.py', 'automation/automation_template_contract.py', 'agents/capability_runtime.py', 'configuration/configuration_schema.py', 'configuration/asset_onboarding.py', 'employees/portable_employee.py', 'assets/skills/skill_metadata.py', 'assets/skills/skill_bundles.py', 'assets/collections/collection_schema.py', 'pipelines/portable_pipeline.py', 'pipelines/pipeline_avatars.py', 'authoring/compilation/creator_mcp_source.py', 'employees/mcp/employee_mcp_package.py', 'employees/employee_avatars.py', 'pipelines/pipeline_dependency_contracts.py', 'pipelines/pipeline_closure_contracts.py', 'foundation/identity/resource_ids.py')}}
+         'assets/skills/skill_packages.py', 'assets/skills/skill_provenance.py', 'assets/skills/skill_icons.py', 'assets/workspace_background.py', 'automation/automation_template_contract.py', 'agents/capability_runtime.py', 'configuration/configuration_schema.py', 'configuration/asset_onboarding.py', 'employees/portable_employee.py', 'assets/skills/skill_metadata.py', 'assets/skills/skill_bundles.py', 'assets/collections/collection_schema.py', 'pipelines/portable_pipeline.py', 'pipelines/pipeline_definition.py', 'pipelines/pipeline_avatars.py', 'authoring/compilation/creator_mcp_source.py', 'employees/mcp/employee_mcp_package.py', 'employees/employee_avatars.py', 'pipelines/pipeline_dependency_contracts.py', 'pipelines/pipeline_closure_contracts.py', 'foundation/identity/resource_ids.py')}}
 
 
 def author_schema(kind, *, version='3'):
@@ -43,7 +43,7 @@ def author_schema(kind, *, version='3'):
                 'key': {'type': 'string', 'pattern': '^[a-z][a-z0-9-]{0,79}$'},
                 'name': definitions['portable_employee']['properties']['name'],
                 'avatar': {**definitions['portable_employee']['properties']['avatar'],
-                    'description':'员工包内图片的工程根目录相对路径，如 assets/avatar.webp；图片须随源码保存。未自定义时可用 preset:colleague:colleague-001。'},
+                    'description':'Project-root-relative path to a bundled employee image, such as assets/avatar.webp. Save the image with the source. Use preset:colleague:colleague-001 when no custom avatar is provided.'},
                 'soul_file': {'type': 'string', 'minLength': 1, 'maxLength': 240},
                 'skill_dirs': {'type': 'array', 'items': {'type': 'string', 'minLength': 1, 'maxLength': 240},
                     'maxItems': 64, 'uniqueItems': True},

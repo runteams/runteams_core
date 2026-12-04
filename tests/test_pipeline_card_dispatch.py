@@ -14,7 +14,8 @@ from runteams_core.application.http.local_pipeline_http import dispatch
 from runteams_core.application.local_runtime import LocalRuntime
 from runteams_core.application.local_work_core import LocalWorkCore
 from runteams_core.employees import employee_context
-from runteams_core.foundation.contracts import ContractError, normalize_pipeline_definition, repair_pipeline_definition
+from runteams_core.foundation.contracts import ContractError
+from runteams_core.pipelines.pipeline_definition import normalize_pipeline_definition, repair_pipeline_definition
 from runteams_core.pipelines import pipeline_position_runtime, pipeline_task_report, source_pipeline_control as control
 from runteams_core.pipelines import source_pipeline_flow as flow, source_pipeline_work as work
 from runteams_core.storage import device_data
@@ -91,7 +92,8 @@ class CardDispatchTests(TestCase):
             (flow, 'payload_for', lambda _core, _connection, frozen, _role: copy.deepcopy(frozen['pipeline_input']))]:
             stack.enter_context(patch.object(target, name, side_effect=replacement))
         stack.enter_context(patch('runteams_core.pipelines.pipeline_task_configuration.fields', return_value=[]))
-        stack.enter_context(patch('runteams_core.agents.language_policy.snapshot', return_value={'communication_language': 'zh-CN'}))
+        from runteams_core.agents import language_policy
+        language_policy.save({'communication_language': 'en'})
         def project(core, request, identifier, key):
             with repository.connect() as connection:
                 row = connection.execute('SELECT id,state,cursor_key FROM workflow_runs WHERE id=?', (identifier,)).fetchone()
@@ -103,16 +105,25 @@ class CardDispatchTests(TestCase):
                 'context': {}, 'inputs': [], 'module_bindings': {}, 'asset_bindings': {}}}
 
     def test_admission_starts_selected_position_once_and_receipt_replay_does_not_start_again(self):
-        result = dispatch(self.runtime, 'POST', '/api/device/work/source-pipelines/dispatch', self.command)
+        policy = {'communication_language': 'zh-CN'}
+        command = {**self.command, 'language_policy': policy}
+        result = dispatch(self.runtime, 'POST', '/api/device/work/source-pipelines/dispatch', command)
         self.assertTrue(self.done.wait(2), 'admitted work did not reach the execution boundary')
         for thread in list(self.runtime.employee_jobs.values()): thread.join(2)
         self.assertEqual(self.executed, [(result['workflow']['id'], 'running', 'second', 'second', 'isolated-execution-boundary')])
-        dispatch(self.runtime, 'POST', '/api/device/work/source-pipelines/dispatch', self.command)
+        with patch.object(work, 'work', return_value=result) as read:
+            receipt = dispatch(self.runtime, 'POST', '/api/device/work/source-pipelines/operation', command)
+        self.assertEqual(receipt['status'], 'committed')
+        read.assert_called_once_with(self.core, self.reference, result['workflow']['id'])
+        dispatch(self.runtime, 'POST', '/api/device/work/source-pipelines/dispatch',
+                 {**command, 'language_policy': {'communication_language': 'en'}})
         for thread in list(self.runtime.employee_jobs.values()): thread.join(2)
         self.assertEqual(len(self.executed), 1)
         with self.core.repository.connect() as connection:
             self.assertEqual(connection.execute('SELECT COUNT(*) FROM tasks').fetchone()[0], 1)
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM events WHERE type='workflow.claimed'").fetchone()[0], 1)
+            row = connection.execute('SELECT snapshot_json FROM workflow_runs').fetchone()
+            self.assertEqual(json.loads(row['snapshot_json'])['language_policy'], policy)
 
     def test_paused_pipeline_refuses_admission_and_does_not_wake_executor(self):
         self.state['status'] = 'paused'
@@ -121,6 +132,30 @@ class CardDispatchTests(TestCase):
         with self.assertRaisesRegex(ContractError, '已暂停'):
             dispatch(self.runtime, 'POST', '/api/device/work/source-pipelines/dispatch', self.command)
         wake.assert_not_called(); self.assertEqual(self.executed, [])
+
+    def test_catalog_counts_live_tasks_by_pipeline_without_counting_trashed_work(self):
+        from runteams_core.pipelines import source_pipeline_workspace as workspace
+
+        for state, trashed in [('running', False), ('needs_human', False), ('running', True), ('completed', False)]:
+            command = {**self.command, 'operation_id': str(uuid.uuid4())}
+            identifier = work.create(self.core, command)['workflow']['id']
+            with self.core.repository.connect() as connection:
+                row = flow._row(connection, identifier)
+                flow._save(self.core, connection, row, json.loads(row['snapshot_json']), state)
+                if trashed:
+                    connection.execute('UPDATE tasks SET trashed_at=? WHERE id=?', ('2026-01-01', row['task_id']))
+
+        other = {**self.reference, 'pipeline_source': 'pipelines/other.json'}
+        entries = [{'reference': ref, 'name': 'Team'} for ref in (self.reference, other)]
+        store = SimpleNamespace(reading_project=nullcontext, check_scope=lambda: None)
+        scope = {**device_data.identity(), 'cache_scope': 'card-dispatch-test'}
+        with patch.object(device_data, 'identity', return_value=scope), \
+                patch.object(workspace, 'current_store', return_value=store), \
+                patch.object(workspace, '_source_catalog', return_value=(entries, [])), \
+                patch.object(workspace, 'current', return_value=SimpleNamespace(additional_pipelines=list)):
+            first, second = workspace.catalog(self.core)['items']
+        self.assertEqual(first['work_states'], {'running': 1, 'needs_human': 1})
+        self.assertEqual(second['work_states'], {})
 
     def team_pause_request(self):
         self.state.update(reference=self.reference, revision=1, quiesced_revision=None)

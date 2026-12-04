@@ -53,12 +53,13 @@ export class LocalClient {
       const chatPath=path.replace(/\/stream$/,'');
       try {
         let consecutiveFailures = 0;
+        const receiptPath = `${chatPath}?withdrawal_operation_id=${encodeURIComponent(payload.operation_id)}`;
         for(let attempt=0;attempt<600;attempt++){
           let saved;
           try {
             // A stop request may invalidate an in-flight read. Follow the
             // same operation after that write or a brief service interruption.
-            saved=await this.request(chatPath,'GET',undefined,{readCurrent:true});
+            saved=await this.request(receiptPath,'GET',undefined,{readCurrent:true});
             consecutiveFailures = 0;
           } catch (readError) {
             const transient = readError instanceof TypeError
@@ -68,6 +69,7 @@ export class LocalClient {
             await new Promise(resolve=>setTimeout(resolve,1000));
             continue;
           }
+          if(saved.turn_withdrawal?.withdrawn){deliver(saved.turn_withdrawal);return;}
           const messages=saved.messages||[];
           const user=messages.find(m=>m.role==='user'&&m.metadata?.local_turn_id===payload.operation_id);
           const reply=messages.find(m=>m.role==='bot'&&m.metadata?.local_turn_id===payload.operation_id);

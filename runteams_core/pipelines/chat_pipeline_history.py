@@ -2,7 +2,7 @@
 import logging
 import re
 
-from runteams_core.foundation.contracts import effective_edges
+from runteams_core.pipelines.pipeline_definition import effective_edges
 from runteams_core.authoring.creator_contracts import strict_json
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.pipelines import pipeline_employee_dependencies

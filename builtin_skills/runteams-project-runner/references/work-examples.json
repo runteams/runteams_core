@@ -1,19 +1,19 @@
 {
   "normal": {
     "parameters": {
-      "scenario": "运行示例计数器，连续点击加号两次，应从0变为2；结束后端口须释放。"
+      "scenario": "Run the example counter. Click increment twice and verify it goes from 0 to 2. The port must be free afterward."
     },
-    "expected": "实际点击得到2，保留页面和关闭证据；静态读取HTML不算通过。"
+    "expected": "Actual clicks reach 2. Retain page and shutdown evidence. Static HTML alone is insufficient."
   },
   "boundary": {
     "parameters": {
       "scenario": ""
     },
-    "expected": "资料不足时说明缺项，不伪造事实、产物或完成。"
+    "expected": "Identify missing materials without inventing facts, outputs, or completion."
   },
   "failure": {
     "parameters": {},
-    "expected": "输入校验拒绝缺少必填参数。"
+    "expected": "Input validation rejects the missing required parameter."
   },
-  "verification": "这些是方法验收样例；是否实际执行须另有产物和核对记录。"
+  "verification": "These are examples for checking the method. Actual execution requires artifacts and verification records."
 }

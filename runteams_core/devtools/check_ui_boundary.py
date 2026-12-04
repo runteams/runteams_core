@@ -15,7 +15,7 @@ UI_SUFFIXES = {'.js', '.mjs', '.cjs', '.css', '.html', '.json'}
 EXCLUDED = {'node_modules', '__pycache__', '.git'}
 RULES = {
     'private-host-symbol': re.compile(
-        r'\b(?:RunTeamsOfficial\w*|RunTeamsProduct\w*|RunTeamsAccountShell|'
+        r'\b(?:RunTeamsOfficial\w*|RunTeamsProduct\w*|RunTeamsAccountShell|RunTeamsPipelineMarket|'
         r'RunTeamsNativeAssets|RunTeamsDesktopLogin|RunTeamsSupport|RunTeamsSidebarViews|'
         r'accountNotifyNativeReady|accountOpenWorkNotification)\b'),
     'private-host-path': re.compile(r'/official-ui/|runteams_official[/.]'),

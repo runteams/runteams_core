@@ -8,7 +8,9 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 import json
 from pathlib import Path
+from runteams_core.storage.local_read_errors import log_slow_write
 import sqlite3
+import time
 from runteams_core.conversations.page_paths import chat_key, short_ids
 import stat
 import secrets
@@ -171,12 +173,15 @@ def connect(*, readonly=False):
         path.chmod(0o600)
     c.row_factory = sqlite3.Row
     changed = False
+    acquired_at = None
     try:
         _initialize(c)
         c.execute('PRAGMA foreign_keys=ON')
         if readonly:
             c.execute('PRAGMA query_only=ON')
         c.execute('BEGIN' if readonly else 'BEGIN IMMEDIATE')
+        if not readonly:
+            acquired_at = time.monotonic()
         check(scope)
         state = {'path': path, 'connection': c, 'scope': scope, 'failed': False, 'readonly':readonly}
         token = _active.set(state)
@@ -194,6 +199,7 @@ def connect(*, readonly=False):
         raise
     finally:
         c.close()
+        log_slow_write('personal', acquired_at)
     if changed:
         from runteams_core.storage.storage_context import notify_saved
         notify_saved(scope)

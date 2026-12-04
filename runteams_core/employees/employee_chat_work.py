@@ -37,7 +37,7 @@ def catalog(reference, *, limit=100, core=None):
             return []
         from runteams_core.work.device_work_services import current
         core = current()
-    with core.repository.connect() as c:
+    with core.repository.read_snapshot() as c:
         rows = c.execute('SELECT wr.id,wr.state,wr.snapshot_json,wr.updated_at,t.id AS task_id,t.title '
             'FROM workflow_runs wr JOIN tasks t ON t.id=wr.task_id WHERE t.trashed_at IS NULL '
             'ORDER BY wr.updated_at DESC,wr.id DESC').fetchall()
@@ -56,7 +56,7 @@ def _catalog_rows(rows, matches, core, reference, limit):
             belongs=any(matches(item['snapshot'].get('employee_reference'))
                 for item in value.get('pipeline_history',[]))
         if not owner:
-            with core.repository.connect() as connection:
+            with core.repository.read_snapshot() as connection:
                 refs=connection.execute("SELECT rel.source_ref_json FROM workflow_runs wr,json_each(wr.snapshot_json,'$.definition.positions') p JOIN employee_releases rel ON rel.id=json_extract(p.value,'$.employee_release_id') WHERE wr.id=?",(row['id'],)).fetchall()
             belongs=any(matches(native) for item in refs if (native:=json.loads(item[0]).get('native_asset',{}).get('employee_reference')))
         if belongs:
@@ -191,6 +191,21 @@ def _effect(binding, title, task, run):
 
 
 def execute(core, identifier, frozen, runtime=None):
+    try:
+        return _execute_work(core, identifier, frozen, runtime)
+    except Exception:
+        # Settle a failed transport before releasing an independently paused task.
+        current = snapshot(core, identifier)
+        if not current or current.get('pipeline_work') or not (current.get('task_pause') or {}).get('settling'):
+            raise
+        return finish(core, identifier, 'interrupted')
+    finally:
+        if core._cancel_event(identifier).is_set():
+            from runteams_core.employees.task_pause import settle
+            settle(core, identifier)
+
+
+def _execute_work(core, identifier, frozen, runtime=None):
     if not frozen.get('pipeline_work'):
         return _execute(core, identifier, frozen, runtime)
     # Source pipeline stages use this exact employee runner. Pre-send failures
@@ -414,17 +429,17 @@ def _execute(core, identifier, frozen, runtime=None):
         if not frozen.get('pipeline_work'):
             operation += ':followup:' + followup['operation_id']
         if followup['action'] == 'continue_work':
-            prompt = ('继续同一份原工单。先核对这个工作对话中已完成的步骤和实际结果，只处理剩余工作；'
-                      '已经确认完成的操作不可重做，结果不明的操作先核对。'
-                      '\n\n原工单目标：\n' + prompt)
+            prompt = ('Continue the original work order. Verify completed steps and actual results in this work conversation and handle only what remains. '
+                      'Never repeat confirmed actions. Reconcile unknown outcomes first.'
+                      '\n\nOriginal work objective:\n' + prompt)
             if frozen.get('pipeline_work'):
-                prompt = ('如果中断前的提交、发布或其他外部操作仍无法确认是否生效，不得再次执行该操作。'
-                          '需要用户确认时，请说明具体操作和待确认的结果。\n\n' + prompt)
+                prompt = ('Do not repeat an attempted submission, publication, or external action whose outcome before interruption is still unconfirmed. '
+                          'If user confirmation is needed, specify the original action and the result to verify.\n\n' + prompt)
             if followup['response']:
-                prompt += '\n\n本次用户补充：\n' + followup['response']
+                prompt += '\n\nUser follow-up:\n' + followup['response']
     details = {key: value for key, value in payload.items() if key not in ('schema', 'objective') and value}
     if details:
-        prompt += '\n\n工作资料：\n' + json.dumps(details, ensure_ascii=False)
+        prompt += '\n\nWork data:\n' + json.dumps(details, ensure_ascii=False)
     from runteams_core.pipelines.pipeline_execution_activity import capture
     with capture(core, identifier, frozen):
         result = executor(chat_id, prompt, core._cancel_event(identifier), operation)
@@ -454,6 +469,13 @@ def finish(core, identifier, status, reason='', *, summary='', visit=None):
         if row['state'] == 'canceled':
             state = 'canceled'
         frozen=json.loads(row['snapshot_json']);execution_state=state
+        if row['state'] == 'paused' and frozen.get('task_pause'):
+            if state == 'completed':
+                frozen.pop('task_pause')
+            else:
+                execution_state = 'interrupted'
+                state = 'paused'
+            c.execute('UPDATE workflow_runs SET snapshot_json=? WHERE id=?', (json.dumps(frozen), identifier))
         if frozen.get('pipeline_work'):
             from runteams_core.pipelines.source_pipeline_control import read, TERMINAL
             if read(core,frozen['pipeline_work']['reference'],c)['status']=='paused' and state not in TERMINAL:
@@ -480,7 +502,7 @@ def finish(core, identifier, status, reason='', *, summary='', visit=None):
     return state
 
 
-def _document_reader(core, workflow_ids):
+def document_reader(core, workflow_ids):
     """Read the selected workflows' artifacts and legacy release ownership once."""
     from runteams_core.employees.employee_binding import related_references
     from runteams_core.employees.employee_references import matching_references
@@ -495,7 +517,7 @@ def _document_reader(core, workflow_ids):
                       f"OR json_extract(a.meta_json,'$.workflow_run_id') IN ({ids}) "
                       f"OR r.workflow_run_id IN ({ids}))")
         parameters = (json.dumps(workflow_ids),)
-    with core.repository.connect() as connection:
+    with core.repository.read_snapshot() as connection:
         values = connection.execute(statement + ' ORDER BY a.id DESC', parameters).fetchall()
         releases = connection.execute('SELECT id,employee_id,source_ref_json FROM employee_releases').fetchall()
 
@@ -536,12 +558,25 @@ def _document_reader(core, workflow_ids):
 
 def documents(core, reference, workflow_id=None):
     reference = checked_reference(reference)
-    read = _document_reader(core, None if workflow_id is None else [workflow_id])
+    read = document_reader(core, None if workflow_id is None else [workflow_id])
     return read(reference, workflow_id)
 
 
+def work_artifacts(frozen, attempts, identifier, read_documents):
+    artifacts = read_documents(frozen['employee_reference'], identifier)
+    owned = {canonical_reference(frozen['employee_reference']): artifacts}
+    if frozen.get('pipeline_work'):
+        for attempt in attempts:
+            reference = json.loads(attempt['input_json'])['employee_reference']
+            key = canonical_reference(reference)
+            if key not in owned:
+                owned[key] = read_documents(reference, identifier)
+        artifacts = list({item['id']: item for items in owned.values() for item in items}.values())
+    return artifacts, owned
+
+
 def detail(core, identifier, *, read_documents=None):
-    with core.repository.connect() as connection:
+    with core.repository.read_snapshot() as connection:
         run=connection.execute('SELECT * FROM workflow_runs WHERE id=?',(identifier,)).fetchone()
         task=connection.execute('SELECT * FROM tasks WHERE id=?',(run['task_id'],)).fetchone()
         attempts=connection.execute('SELECT * FROM employee_runs WHERE workflow_run_id=? ORDER BY id DESC',(identifier,)).fetchall()
@@ -549,18 +584,12 @@ def detail(core, identifier, *, read_documents=None):
     if frozen.get('schema')!=employee_work_contracts.SCHEMA:return core.workflow(identifier)
     delivery_files = []
     if read_documents is None:
-        read_documents = _document_reader(core, [identifier])
+        read_documents = document_reader(core, [identifier])
         if not frozen.get('pipeline_work'):
             from runteams_core.pipelines.pipeline_task_delivery import files_for_task
-            with core.repository.connect() as connection:
+            with core.repository.read_snapshot() as connection:
                 delivery_files = files_for_task(core, connection, identifier, frozen, run['state'], run['cursor_key'])
-    artifacts=read_documents(frozen['employee_reference'],identifier)
-    owned={canonical_reference(frozen['employee_reference']):artifacts}
-    if frozen.get('pipeline_work'):
-        for attempt in attempts:
-            reference=json.loads(attempt['input_json'])['employee_reference'];key=canonical_reference(reference)
-            if key not in owned:owned[key]=read_documents(reference,identifier)
-        artifacts=list({item['id']:item for items in owned.values() for item in items}.values())
+    artifacts, owned = work_artifacts(frozen, attempts, identifier, read_documents)
     decoded=[]
     for attempt in attempts:
         item=dict(attempt);item['input_json']=json.loads(item['input_json']);item['output_json']=json.loads(item['output_json'])
@@ -620,7 +649,7 @@ def _results(core, reference, workflow_id):
     if workflow_id is not None:
         jobs = [job for job in jobs if job['id'] == workflow_id]
     sdk_ids = [job['id'] for job in jobs if snapshot(core, job['id']) is not None]
-    read_documents = _document_reader(core, sdk_ids) if sdk_ids else None
+    read_documents = document_reader(core, sdk_ids) if sdk_ids else None
     sdk_ids = set(sdk_ids)
     reports = report_catalog(core)
     report_groups = {}

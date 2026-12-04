@@ -32,6 +32,22 @@ test('library switch rejects stale selection and protected contexts stay hidden'
  s.S.workspaceOpen=false;s.S.localLibrary=null;assert.equal(s.feature.markup('panel'),'');
 });
 
+test('source employee conversations show a workspace without requiring a selection', async () => {
+ const s=subject();
+ s.S.conversationPanel={kind:'employee_design',id:31,context:{creator_local_source_id:'bundle',creator_employee_source:'employees/main.json',creator_authoring:true}};
+ const managed={...s.folder,id:'managed',custom:false};
+ s.context.api=async path=>{
+   assert.equal(path,'/api/work-folders?chat_id=31');
+   return {folder:managed};
+ };
+ assert.match(s.feature.markup('panel'),/data-work-folder="panel"/);
+ assert.equal(await s.feature.prepare('panel'),null);
+ s.context.api=async()=>({folder:s.folder});
+ await s.feature.menu({currentTarget:{}},'panel');
+ assert.equal((await s.feature.prepare('panel')).selection_id,'selected');
+ assert.match(s.feature.markup('panel'),/>Project</);
+});
+
 test('returning after clear keeps the original frozen project controls usable',async()=>{
  const s=subject(),original=s.S.conversationPanel;const ready=s.feature.prepare('panel');s.resolve();await ready;
  const managed={...s.folder,id:'managed',custom:false};

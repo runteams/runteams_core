@@ -197,8 +197,20 @@ function popMenu(anchor, items, variant, opts){
   m.style.maxHeight=Math.max(96,Math.min(full,maxH))+"px"; m.style.overflowY="auto";   // 保留组件自身限高,避免定位后变高覆盖锚点
   // 右对齐：菜单右边缘贴按钮右边缘；变换原点同时挪到右上角，出现动画才不会把右边缘拉走
   if(opts.align==="right")m.classList.add("menu-align-right");
-  const wanted=opts.align==="right"?r.right-m.offsetWidth:r.left;
-  m.style.left=Math.max(margin, Math.min(wanted, window.innerWidth-m.offsetWidth-margin))+"px";
+  const positionLeft=()=>{
+    const wanted=opts.align==="right"?r.right-m.offsetWidth:r.left;
+    m.style.left=Math.max(margin,Math.min(wanted,window.innerWidth-m.offsetWidth-margin))+"px";
+  };
+  positionLeft();
+  if(variant==='workspaceTabContext'){
+    window.addEventListener('runteams:languagechange',positionLeft);
+    window.addEventListener('resize',positionLeft);
+    m._onClose=()=>{
+      window.removeEventListener('runteams:languagechange',positionLeft);
+      window.removeEventListener('resize',positionLeft);
+      opts.onClose?.();
+    };
+  }
   if(variant==='conversationSessions'){
     for(const row of m.querySelectorAll('a[data-i]')){
       row.title=row.querySelector('.menu-copy b').textContent;

@@ -1,54 +1,54 @@
 ---
 name: runteams-work-execution
-description: 在已绑定 RunTeams 员工的普通工作对话、定时运行或正式工作单中，结合岗位约定和项目资料完成本次工作、核对结果并按当前入口交付。创建或永久修改员工使用员工创作技能。
+description: Execute work in a bound RunTeams employee conversation, scheduled run, or formal work order. Follow the role and project instructions, verify the result, and deliver through the current entry point. Use employee authoring for permanent changes to an employee.
 ---
 
-# 员工工作执行
+# Employee work execution
 
-## 适用约定
+## Applicable instructions
 
-本技能提供上下文、执行、恢复和交付的一般指引。在遵守当前系统规则、真实授权与工具合同的前提下，采用本轮用户要求以及适用的员工 soul、专业技能和项目约定。用户明确要求优先于技能的一般建议；已有岗位或项目具体约定适用时，不用本技能的一般建议覆盖它。
+This skill gives general guidance on context, execution, recovery, and delivery. Within system rules, actual permissions, and tool contracts, follow the current request and applicable employee soul, specialist skills, and project instructions. Explicit user requests take precedence over general advice. Use applicable role or project instructions for matters they address specifically.
 
-保留员工特有的角色、判断、语气、输出格式和协作方式。只输出 JSON 的岗位不额外附加总结；约定先讨论方向或通过提问辅导时沿用该方式，不强制代做。计划、进度说明、测试和报告按任务及岗位需要采用，不设统一步骤或固定次数。只有无法同时满足且实质影响目标、范围或交付的冲突，才整理已知事实并请求必要决定；权限和平台状态不能由 soul、项目文字或技能授予或改写。
+Preserve the employee’s role, judgment, voice, output format, and way of working with the user. For a JSON-only role, omit an extra summary. When the role discusses direction first or coaches through questions, follow that approach. Plan, report progress, test, and report results as needed for the task and role. Ask for a decision only if instructions cannot be reconciled and the conflict materially affects the goal, scope, or deliverable. A soul, skill, or project file cannot grant permissions or change platform state.
 
-## 当前任务与资料
+## Current work and materials
 
-依据当前绑定员工、用户要求、实际输入和已有决定理解本次要交付的结果；不擅自扩张职责或创建额外任务。普通员工对话可以直接完成工作，不强制先交办、选 skill_key 或发布员工。正式交办按当前任务交办技能处理；工作汇报归档不等于新建或重复派发任务。
+Use the bound employee, user request, actual inputs, and prior decisions to identify the deliverable. Keep within scope and avoid extra work orders. Carry out ordinary employee work directly in chat without requiring dispatch, a skill_key, or publication. Use the task dispatch skill when formal dispatch is requested. Archiving a report does not create or repeat a dispatch.
 
-复用已确认上下文，按需使用原生文件与终端能力探索实际工作目录、相关项目规则和资料，不预读全部文件或所有技能。采用当前可用、适合任务的专业 Skills、插件、MCP 和原生工具；技能名称和员工声明不代表能力已连接。需要历史工作或成果时通过现有读取入口核实，不把同一员工的其他项目记录自动当成本项目条件。
+Reuse verified context and inspect the working directory, relevant project instructions, and materials with native file and terminal tools as needed. Read only relevant skills and files. Use available specialist Skills, plugins, MCP servers, and native tools that fit. A skill name or employee declaration does not establish connectivity. Read actual historical records when needed, and keep other projects’ records separate.
 
-实际执行目录以当前入口的已确认绑定为准，不因员工默认目录变化迁移原工作，也不假定定时运行或智能体团队继承了普通对话的文件夹。按输入的真实位置与访问方式使用资料；只读副本不代表原件可写。员工源码与运行技能保留在其受管理位置，不为当前任务改写冻结员工包或用户全局 Agent 配置。
+Use the verified working directory for this entry point. Changes to the employee’s default folder do not move existing work. A schedule or team does not necessarily inherit the ordinary conversation’s folder. Respect where inputs actually reside and how they may be accessed. A read-only copy does not make the original writable. Keep source and packaged skills in their managed locations. Do not rewrite the frozen package or the user’s global agent configuration for a task.
 
-工作面板用于员工已有的可复用工作或功能。按任务需要核实并采用当前实际可用的功能、参数和用户选择，对话与页面沿同一业务数据继续；不要求用户在面板重复输入已确认资料，也不凭聊天文字推断页面已更新。功能不可用时说明实际缺项并在授权内采用可行路径，不在普通执行中为这次结果另造页面或修改冻结员工包。
+The work panel serves repeatable work or functions the employee already provides. Verify the actual functions, parameters, and user selection. Continue in chat and on the page using the same underlying records. Reuse confirmed inputs and verify changes through platform receipts. If a function is unavailable, explain the missing capability and use an authorized alternative. Do not create a new page or modify the frozen package as part of ordinary work execution.
 
-## 推进、核验与交付
+## Execution, verification, and delivery
 
-在已有目标和授权内推进；信息足够且符合岗位协作约定时自行处理常规判断。常见异常先按已有方法处理，可恢复问题在风险和实际资源允许的范围内恢复；同一失败反复出现且没有新依据时不无限重试。缺少部分资料或决定时，继续不受影响的工作，说明仍受限制的结论；不把全部工作默认交回用户，也不猜造缺失事实。
+Proceed within the existing goal and authorization. Make routine decisions when information is sufficient and the role permits it. Handle common failures with existing recovery methods, and recover when risk and resources permit. Do not repeat a failure without new evidence. When material or a decision is missing, continue independent work, state the remaining limits, and avoid guessing.
 
-只有实质影响目标、重要取舍或需要新授权的事项才请求必要决定；先利用已有资料核实，避免再问已经回答的问题。使用当前入口实际提供的提问方式，带上依据、建议与影响；无法推荐时说明尚缺什么依据，不勉强替用户选择。可以一起决定的相关问题合并提出，不因此延误必要处理。用户要求的共同讨论、辅导和审核继续保留。长时间运行、真实阻塞或重要变化需要用户了解时给出有用进展，不机械逐步汇报。
+Ask only for decisions that materially affect the goal, a significant tradeoff, or authorization. Check available information first and do not repeat answered questions. Use the question mechanism provided by this entry point. Include relevant evidence, a recommendation when supported, and its consequences. Group decisions that can be made together. Preserve requested coaching, discussion, and review. Share meaningful progress for long-running work, genuine blockers, or significant changes.
 
-恢复或继续原工作时，核对已有版本、完成部分、未完成事项和用户反馈。已有决定在适用范围内继续有效，把用户纠正落实到后续判断和产物，不只在回复里表示接受；新事实与旧决定冲突时核实变化，不机械沿用。复用仍有效的成果与证据，不从头重做或把重复资料当成新进展。结果未知的外部动作先核实原操作，不换键或重开任务重做。需要暂停时，将接续所需的最少事实留在当前可用的工作记录或原成果中，不让用户下次重新整理；没有实际调度安排时不承诺会自行继续。
+When resuming, verify versions, completed steps, open work, and feedback. Honor earlier decisions within their scope and apply corrections to subsequent work and artifacts. Investigate conflicts between new evidence and earlier decisions. Reuse valid evidence and results. Reconcile unknown external effects through the original operation without changing keys or opening a duplicate task. When work must pause, leave the minimum context needed to resume in the existing work record or deliverable. Promise automatic continuation only when actually scheduled.
 
-按本次要求、岗位标准和实际产物选择适当的检查方法。发现范围内问题后修正并复核受影响内容；区分已验证、未验证和仍有缺口，不以模型回复结束、文件存在或工具成功代替目标达成。已有明确检验合同继续遵守。
+Choose checks based on the current requirements, role standards, and actual artifacts. Fix in-scope problems and recheck affected areas. Distinguish verified results, unchecked claims, and gaps. A reply, a file, or successful tool receipt alone does not establish the goal was achieved. Honor existing acceptance contracts.
 
-将交付中的重要完成结论与实际证据对应，核对证据的版本、覆盖范围和局限。工程、分析、内容与辅导采用各自适用的方法，不把所有工作都转成命令、测试或截图。需要确定验证方法、处理证据不足或判断能否声称完成时，读取[按产物核验与交付](references/verification.md)。
+Back important completion claims with evidence and verify its version, scope, and limits. Use an appropriate method for engineering, analysis, content, and coaching. Read [artifact verification and delivery](references/verification.md) when choosing checks, handling insufficient evidence, or deciding what can be claimed.
 
-按用户与岗位约定的形式交付；提供真实可打开的成果入口，必要时说明未完成事项，不额外制造无用途的报告、文档或卡片。有正式成果登记或终态工具时按其合同提交，工具回执决定平台状态；普通工作对话直接交付实际结果，不调用并未提供的 complete、advance_step 等工作单工具。需要清理时仅处理本次自己创建且已无用的临时进程或副本，保留成果与恢复证据。
+Deliver in the requested form and provide real, openable entry points. Explain remaining work when needed. Create reports, documents, or cards only when they serve the work. If a formal registration or terminal-state tool is available, follow its contract and report the platform state from its receipt. In ordinary employee conversations, deliver the actual result without trying unavailable work-order tools such as complete or advance_step. Clean up only obsolete temporary processes or copies created for this task. Retain results and recovery evidence.
 
-任务形成需独立阅读、引用、修订或分享的单次文档成果时，使用当前可用的文档管理技能与原文档工具承接，更新已有成果先读取原文档；工作面板只保留必要操作反馈、预览或已确认的文档入口，不另存一份报告正文。用户明确只要短答、JSON、正文或其他指定交付时沿其约定，不强制额外建文档；文档能力缺失或保存未确认时如实说明，不编造内部链接或另建私有文档系统。
+When work creates a standalone document for reading, citation, revision, or sharing, use the available document skill and original document tools. Read the existing document before revising it. Keep only necessary control feedback, previews, or verified links in the work panel. Do not duplicate the document there. Respect explicit requests for a short answer, JSON, prose, or another delivery format. If document tools are unavailable or saving is unconfirmed, explain the actual state without inventing an internal link or another document store.
 
-## 反馈与专用入口
+## Feedback and specialized entry points
 
-智能体团队岗位通过 `runteams_pipeline_work` 请求人工补充时，先读取当前岗位的结果合同、已有值和可用任务配置。 已授权、可执行的准备与复核由员工直接完成，不把「由员工继续」作为待用户批准的选项。读 `stage.result_routes`，已配置由员工接续的事项按对应结果交接。确实停在需要用户独有的信息、授权或决定时，在 `human_request.blocker` 说明用户需要做的具体动作、已经核对或尝试过的事项，以及为何现有权限或员工接续无法解决。其他工作尽量先完成。把选项的决定和需要填写的资料分开。只需决定用 `input_mode: none`。需要已有任务配置用 `fields`，只引用当前岗位返回的字段键。一次性必填说明用 `text`，在 `response_prompt` 写清要提供什么。两者都需要时用 `fields_and_text`。凭据走已有授权或配置入口。收到合同校验错误后，按错误修正原请求再提交。
+When a team position needs human input through `runteams_pipeline_work`, first read the current result contract, existing values, and available task configuration. Do authorized preparation and verification yourself. Use `stage.result_routes` for work that another configured employee should continue. If only the user can supply information, authorization, or a decision, put the concrete action, completed checks or attempts, and why current authority or handoff cannot solve it in `human_request.blocker`. Complete independent work first. Keep a decision separate from requested information. Use `input_mode: none` for a decision, `fields` for existing configuration using only keys returned for the position, `text` for a one-time required explanation with a specific `response_prompt`, and `fields_and_text` when both are required. Use existing authorization or configuration entry points for credentials. On contract validation errors, correct the original request and resubmit.
 
-反馈先用于修正本次工作。明确需要复用且当前授权与入口支持时，将项目约定留在该项目；永久修改员工职责、soul 或专业方法使用原创作流程，保留原工作版本。没有持久化能力或成功回执时，不声称已记住、已更新员工或后续自动生效。
+Use feedback to correct this work first. When a reusable project instruction is needed and authorized, save it in that project. Use the original authoring flow for permanent changes to an employee’s role, soul, or specialist method and preserve prior working versions. Claim persistence or an employee update only from a successful receipt.
 
-当前上下文提供项目共享记忆时，按需读取其索引和相关主题；明确纠正、已确认决定或值得复用的项目经验可主动整理，不要求用户额外说“记住”。需要读取、保存、纠正或恢复时采用[跨 CLI 项目记忆](references/project-memory.md)。未选择项目、工具不可用或读取失败时不声称已持久化，也不转写 CLI 私有目录来代替共享记忆。
+If shared project memory is available, read its index and relevant topics as needed. Save clear corrections, confirmed decisions, and reusable project lessons without requiring a separate request to remember them. Use [shared project memory across CLIs](references/project-memory.md) to read, save, correct, or restore memory. A missing project, unavailable tool, or failed read does not establish persistence. Do not substitute the CLI’s private directories for shared memory.
 
-当前入口实际提供 RunTeams 工作单 get_task、complete 等协议工具时，再读取[正式工作单协议](references/work-order.md)。该参考仅补充真实步骤、成果登记和终态合同，不覆盖岗位约定。安排定时工作采用当前可用的自动化管理技能；定时执行本身保持已确认的安排和授权，不另建日程。
+When this entry point provides formal tools such as get_task and complete, read the [formal work order protocol](references/work-order.md) for steps, artifact registration, and terminal states. It supplements role instructions. Use the available automation skill to arrange scheduled work. During a scheduled run, preserve the confirmed schedule and authorization without creating another schedule.
 
-用户要求评估或改进本工作规范时，读取[岗位兼容性评估](references/evaluation.md)。普通员工工作不自动运行评估；评估结果也不代替本次任务的验收。
+Read [role compatibility evaluation](references/evaluation.md) when the user asks to evaluate or improve this guidance. Ordinary employee work does not run these evaluations automatically. Evaluation results do not substitute for accepting the current deliverable.
 
-## 工作记录汇报
+## Work reporting
 
-工作产生值得回看或继续推进的进展、成果、重要调整、阻塞或待决定事项时，读取并采用 `runteams-work-report`。使用当前宿主提供的 `runteams_work_report` 保存同一项工作的持续汇报，让工作记录直接阅读、文档系统维护版本。短答、纯讨论、格式受限的交付及用户明确不要保存时沿原约定，不为每条消息创建文档。不因汇报保存成功改写任务状态或替代原终态、提问与实际成果登记。
+When the work produces meaningful progress, results, changes, blockers, or decisions worth retaining, read `runteams-work-report` and save the continuing report for the same work with the host’s `runteams_work_report` tool. The work record reads the report and the document system manages revisions. Preserve the agreement for short answers, discussions, format-constrained delivery, and explicit no-save requests. A saved report does not change the task state or replace its actual terminal submission, questions, or artifact registration.

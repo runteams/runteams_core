@@ -72,6 +72,7 @@ final class CommunityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKN
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"runteamsCreatorWork")
         configuration.websiteDataStore = .nonPersistent()
+        configuration.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"runteamsWorkspace")
         configuration.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"runteamsLanguage")
         updateLanguageSeed(configuration.userContentController)
         let nativeStyle = "const apply=()=>document.documentElement?.setAttribute('data-native','');if(document.documentElement)apply();else{const o=new MutationObserver(()=>{if(document.documentElement){apply();o.disconnect()}});o.observe(document,{childList:true,subtree:true})}"
@@ -265,6 +266,16 @@ final class CommunityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKN
     }
 
     func userContentController(_ controller: WKUserContentController,didReceive message: WKScriptMessage,replyHandler: @escaping (Any?,String?) -> Void) {
+        if message.name == "runteamsWorkspace" {
+            let source = message.frameInfo.securityOrigin
+            guard controller === webView.configuration.userContentController, message.webView === webView,
+                  message.frameInfo.isMainFrame, let origin,
+                  source.protocol == origin.scheme, source.host == origin.host, source.port == origin.port
+            else { replyHandler(nil,"workspace_unavailable");return }
+            do { replyHandler(try workspaceState(message.body),nil) }
+            catch { replyHandler(nil,"workspace_unavailable") }
+            return
+        }
         if message.name == "runteamsLanguage" {
             let source = message.frameInfo.securityOrigin
             guard controller === webView.configuration.userContentController, message.webView === webView,
@@ -281,6 +292,44 @@ final class CommunityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKN
         }
         guard message.name=="runteamsCreatorWork",let host=employeeDesktop,host.accepts(message,controller:controller) else { replyHandler(nil,"work_owner_unavailable");return }
         host.handle(message.body,reply:replyHandler)
+    }
+
+    private struct WorkspaceState: Codable {
+        var restoreWindows = true
+        var scope: String?
+        var windows: String?
+    }
+
+    private func workspaceState(_ body: Any) throws -> [String: Any] {
+        guard let request = body as? [String: Any],
+              let action = request["action"] as? String,
+              let library = (request["library"] as? String).flatMap(UUID.init(uuidString:)),
+              let generation = (request["generation"] as? String).flatMap(UUID.init(uuidString:))
+        else { throw CommunityBootstrap.Failure.invalid }
+        let scope = library.uuidString + "/" + generation.uuidString
+        let directory = URL(fileURLWithPath: arguments.dataDirectory).appendingPathComponent("community-desktop")
+        let file = directory.appendingPathComponent("workspace.json")
+        var state = WorkspaceState()
+        do { state = try JSONDecoder().decode(WorkspaceState.self, from: Data(contentsOf: file)) }
+        catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {}
+        switch action {
+        case "workspace-read":
+            let windows = state.scope == scope ? state.windows : nil
+            return ["windows": windows.map { $0 as Any } ?? NSNull(), "restoreWindows": state.restoreWindows]
+        case "workspace-write":
+            guard let raw = request["value"] as? String, raw.utf8.count <= 65536,
+                  (try JSONSerialization.jsonObject(with: Data(raw.utf8))) is [[String: Any]]
+            else { throw CommunityBootstrap.Failure.invalid }
+            state.scope = scope
+            state.windows = raw
+        case "workspace-restore-setting":
+            guard let enabled = request["value"] as? Bool else { throw CommunityBootstrap.Failure.invalid }
+            state.restoreWindows = enabled
+        default:
+            throw CommunityBootstrap.Failure.invalid
+        }
+        try JSONEncoder().encode(state).write(to: file, options: .atomic)
+        return ["saved": true]
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { pageReady = true; loading?.removeFromSuperview() }

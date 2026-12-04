@@ -13,6 +13,8 @@ function syncLanguage(){
 globalThis.RunTeamsLocale?.onChange(()=>{syncLanguage().catch(error=>console.error('Language preference could not be saved',error));});
 let connected,revision=0,operation=null,pending=0,host,closing=false;
 const desktopSettings=windowsSettingsBridge(window.chrome?.webview);
+const macWorkspace=window.webkit?.messageHandlers?.runteamsWorkspace;
+const workspaceBridge=desktopSettings||macWorkspace;
 let alertCursor=null,readingAlerts=false;
 function alertError(value){
  const state=host?.state;
@@ -99,12 +101,12 @@ async function saveDesktopWorkspace(raw){
  if(!workspaceScope||closing||raw===lastWorkspace)return;
  lastWorkspace=raw;pending++;
  try{
-  const result=await desktopSettings.postMessage({action:'workspace-write',...workspaceScope,value:raw});
+  const result=await workspaceBridge.postMessage({action:'workspace-write',...workspaceScope,value:raw});
   if(result.saved!==true)throw Error('工作窗口未能保存。');
   if(lastWorkspace===raw)workspaceSaveError=false;
  }catch(error){
   if(lastWorkspace===raw){lastWorkspace=null;workspaceSaveError=true;}
-  console.error('Windows workspace could not be saved',error);
+  console.error('Desktop workspace could not be saved',error);
  }finally{pending--;}
 }
 async function saveDesktopDrafts(raw){
@@ -135,6 +137,15 @@ async function saveDesktopPreference(key,value){
   const confirmed=key==='language'?saved.language:saved.appearance?.[key];
   if(confirmed!==value)throw Error('本机设置未确认');
   return true;
+ }finally{pending--;}
+}
+async function saveMacRestoreSetting(key,value){
+ if(key!=='restore_windows')return;
+ if(!workspaceScope||closing)throw Error('标签页恢复设置暂时无法保存。');
+ pending++;
+ try{
+  const result=await macWorkspace.postMessage({action:'workspace-restore-setting',...workspaceScope,value});
+  if(result.saved!==true)throw Error('标签页恢复设置未确认。');
  }finally{pending--;}
 }
 async function connect(){
@@ -227,15 +238,19 @@ export async function boot(value){
     }};
    }
    try{
-    const saved=await desktopSettings.postMessage({action:'workspace-read',...scope});
-    savedWindows=saved.windows;loadedScope=scope;
-   }catch(error){console.error('Windows workspace could not be read',error);}
-   try{
     const saved=await desktopSettings.postMessage({action:'workspace-drafts-read',...scope});
     if(saved.drafts!==null&&typeof saved.drafts!=='string')throw Error('对话草稿读取结果无效。');
     savedDrafts=saved.drafts;draftScope=scope;
     durableDrafts=requestedDrafts=savedDrafts??'{}';draftSaveError=false;
    }catch(error){console.error('Windows conversation drafts could not be read',error);}
+  }
+  if(workspaceBridge){
+   const scope={library:identity.library_id,generation:identity.generation};
+   try{
+    const saved=await workspaceBridge.postMessage({action:'workspace-read',...scope});
+    if(macWorkspace&&!desktopSettings)host.restoreAppearance({restore_windows:saved.restoreWindows});
+    savedWindows=saved.windows;loadedScope=scope;
+   }catch(error){console.error('Desktop workspace could not be read',error);}
   }
   await syncLanguage();
   S.localLibrary=identity;S.accountSessionReady=true;S.accountSessionError='';
@@ -244,7 +259,7 @@ export async function boot(value){
    void saveDesktopDrafts(JSON.stringify(S.conversationPanelDrafts));
   lastWorkspace=savedWindows;workspaceScope=loadedScope;
   const startupLocation=location.href;
-  const route=host.route(),deferRoutePaint=!new URL(startupLocation).searchParams.has('settings')&&!['home','chat-new'].includes(route.kind);
+  const route=host.route(),deferRoutePaint=!['home','chat-new'].includes(route.kind);
   S.settingsPreferencesState='loading';
   Object.assign(S,{surface:'team',railMode:'assistant',railNavTab:S.railNavTab==='bots'?'bots':'team',booting:deferRoutePaint,bootRoute:route,bootError:null,
    workspaceStartup:null,navigationLoading:false,navigationError:'',
@@ -295,6 +310,6 @@ const closeGuard=new NativeCloseGuard(()=>{
  const documentPending=reader?.tableDirty||reader?.richDirty||reader?.richSaving||['saving','error'].includes(reader?.saveStatus);
  return {pending:Boolean(configuration?.pending||globalThis.RunTeamsWorkState?.pendingSave&&!globalThis.RunTeamsWorkState?.saveRejected||source?.saving||source?.pending||source?.buildSending||source?.build?.latest?.state==='running'||pending||operation||S?.conversationPanel?.busy||S?.settingsPreferencePending||globalThis.RunTeamsBackups?.pending||documentPending),dirty:workspaceSaveError||draftSaveError||!!configuration?.dirty||!!globalThis.RunTeamsWorkState?.saveRejected||!!source?.editing||unstored||!draftsSaved&&(hasUnconfirmedDraft||Object.values(drafts).some(draft=>hasDraft(draft)||hasRecoveryDraft(draft)))};
 },()=>{closing=true;document.body?.setAttribute('inert','');});
-window.RunTeamsLocalDesktop=Object.freeze({settings:desktopSettings,boardStorage:()=>boardStorage,saveDrafts:desktopSettings?saveDesktopDrafts:null,saveAppearance:desktopSettings?saveDesktopPreference:null,
- saveLanguage:desktopSettings?value=>saveDesktopPreference('language',value):null,saveWorkspace:desktopSettings?saveDesktopWorkspace:null,
+window.RunTeamsLocalDesktop=Object.freeze({settings:desktopSettings,boardStorage:()=>boardStorage,saveDrafts:desktopSettings?saveDesktopDrafts:null,saveAppearance:desktopSettings?saveDesktopPreference:macWorkspace?saveMacRestoreSetting:null,
+ saveLanguage:desktopSettings?value=>saveDesktopPreference('language',value):null,saveWorkspace:workspaceBridge?saveDesktopWorkspace:null,
  checkClose:discard=>closeGuard.checkClose(discard),prepareClose:discard=>closeGuard.prepareClose(discard)});

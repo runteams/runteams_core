@@ -5,7 +5,7 @@ _TRASH_PATHS = {'/api/device/work/source-employees/' + action for action in ('tr
 _LOCAL_REFERENCE_PATHS = {'/api/local-references/' + action for action in ('pick', 'confirm', 'paste', 'drop', 'prepare')}
 
 def handles(path):
-    return path in _TRASH_PATHS or path in _LOCAL_REFERENCE_PATHS or path in {'/api/employee-configuration/pick-location','/api/employee-directory','/api/employee-directory/open','/api/employee-workbench/prepare','/api/employee-configuration/resources','/api/employee-configuration/resources/import','/api/device/work/results','/api/device/work/files'} or bool(re.fullmatch(r'/api/chat/[1-9][0-9]*/(?:employee-configuration|employee-mcp|pipeline-mcp|pipeline-work|work)',path) or re.fullmatch(r'/api/device/work/chats/[1-9][0-9]*',path) or re.fullmatch(r'/api/(?:core|device/work)/workflows/[1-9][0-9]*(?:/(?:cancel|retry))?',path))
+    return path in _TRASH_PATHS or path in _LOCAL_REFERENCE_PATHS or path in {'/api/employee-configuration/pick-location','/api/employee-directory','/api/employee-directory/open','/api/employee-workbench/prepare','/api/employee-configuration/resources','/api/employee-configuration/resources/import','/api/device/work/results','/api/device/work/files'} or bool(re.fullmatch(r'/api/chat/[1-9][0-9]*/(?:employee-configuration|employee-mcp|pipeline-mcp|pipeline-work|work)',path) or re.fullmatch(r'/api/device/work/chats/[1-9][0-9]*',path) or re.fullmatch(r'/api/(?:core|device/work)/workflows/[1-9][0-9]*(?:/(?:cancel|retry|pause|resume))?',path))
 
 def dispatch(runtime,method,path,data):
     from runteams_core.employees.employee_directory import read, open_entry, with_activity
@@ -116,12 +116,18 @@ def dispatch(runtime,method,path,data):
         result=results(core,ref) if path.endswith('results') else {'files':documents(core,ref)}
         links = core.overview_page_ids(result['results']) if overview else core.page_ids()
         return {**result,'storage_scope':'device','device_page_ids':links}
-    match=re.fullmatch(r'/api/(?:core|device/work)/workflows/([1-9][0-9]*)(?:/(cancel|retry))?',path)
+    match=re.fullmatch(r'/api/(?:core|device/work)/workflows/([1-9][0-9]*)(?:/(cancel|retry|pause|resume))?',path)
     if match:
         from runteams_core.employees.employee_chat_work import snapshot
         identifier=int(match[1]);frozen=snapshot(core,identifier)
         if not frozen:raise KeyError('工作不存在。')
         if method=='GET' and not match[2] and not data:return core.workflow(identifier)
+        if method=='POST' and match[2] in ('pause','resume'):
+            from runteams_core.employees.task_pause import command
+            result = command(core, identifier, match[2], data)
+            if result['state'] == 'ready':
+                runtime.schedule_employee_work([{'workflow_id': identifier}])
+            return result
         if method=='POST' and not data:
             if match[2]=='cancel':return core.cancel_workflow(identifier)
             if match[2]=='retry':return core.retry_workflow(identifier)

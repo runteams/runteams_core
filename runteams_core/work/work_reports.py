@@ -21,12 +21,13 @@ from runteams_core.documents import reply_visualizations
 SCHEMA = 'runteams.work-report/v1'
 TOOL = 'runteams_work_report'
 ATTACHMENTS = {'attach_image': ('image', 'image'), 'attach_audio': ('file', 'audio'), 'attach_video': ('video', 'video')}
+_ATTACHMENT_REQUIRED = {'operation', 'report_id', 'base_revision', 'path'}
 INPUT_SCHEMA = {'type':'object','properties':{
     'operation':{'type':'string','enum':['read','write',*ATTACHMENTS,'followup_list','followup_read','followup_append']},
     'report_id':{'type':'integer','minimum':1},
-    'title':{'type':'string','minLength':1,'maxLength':200},
+    'title':{'type':'string','minLength':1,'maxLength':200,'description':'Report title for write, or optional media display name for an attach operation.'},
     'content':{'type':'string','minLength':1},
-    'document':{'type':'object','description':'可选的 runteams.rich-document/1 内容，包含 blocks 与随文档保存的 sources 快照；不是实时查询。'},
+    'document':{'type':'object','description':'Optional runteams.rich-document/1 content with blocks and sources snapshots saved with the document. It is not a live query.'},
     'workflow_id':{'type':'integer','minimum':1}, 'revision':{'type':'integer','minimum':1},
     'cursor':{'type':'integer','minimum':0}, 'observed_at':{'type':'string'}, 'source_url':{'type':'string'},
     'metrics':{'type':'object'}, 'visualization':reply_visualizations.INPUT,
@@ -36,17 +37,24 @@ INPUT_SCHEMA = {'type':'object','properties':{
 
 
 def _arguments(value):
-    if not isinstance(value,dict) or set(value)-{'operation','report_id','title','content','document','visualization','path','base_revision'}:
+    if not isinstance(value,dict):
         raise ContractError('汇报参数无效。')
-    if value.get('operation') not in ('read','write',*ATTACHMENTS):
+    operation = value.get('operation')
+    if operation not in ('read','write',*ATTACHMENTS):
         raise ContractError('请选择读取或保存汇报。')
+    if operation in ATTACHMENTS:
+        if 'revision' in value:
+            raise ContractError('添加附件请使用 base_revision，值为刚读取的 document.revision。')
+        if set(value) - (_ATTACHMENT_REQUIRED | {'title'}):
+            raise ContractError('添加附件只接受 operation、report_id、base_revision、path 和可选的 title。')
+        if not _ATTACHMENT_REQUIRED <= value.keys() or not isinstance(value['path'],str):
+            raise ContractError('添加附件需要 report_id、base_revision 和 output 下的文件 path。')
+    elif set(value)-{'operation','report_id','title','content','document','visualization','path','base_revision'}:
+        raise ContractError('汇报参数无效。')
     for key,minimum in [('report_id',1),('base_revision',0)]:
         if key in value and (type(value[key]) is not int or value[key]<minimum):
-            raise ContractError('汇报标识或版本无效。')
-    if value['operation'] in ATTACHMENTS:
-        if set(value)!={'operation','report_id','base_revision','path'} or not isinstance(value['path'],str):
-            raise ContractError('添加附件需要汇报编号、当前修订号和 output 下的文件路径。')
-    elif 'path' in value:
+            raise ContractError(f'汇报参数 {key} 无效。')
+    if operation not in ATTACHMENTS and 'path' in value:
         raise ContractError('请使用对应的添加附件操作。')
     if value['operation']=='write':
         if 'base_revision' not in value:raise ContractError('保存汇报需要刚读取的版本；首次创建使用0。')
@@ -66,7 +74,7 @@ def _arguments(value):
 def catalog(core, *, reference=None, workflow_id=None, chat_id=None):
     """Return references only; listing records must not boot the document editor."""
     from runteams_core.employees.employee_references import same
-    with core.repository.connect() as c:
+    with core.repository.read_snapshot() as c:
         rows=c.execute('SELECT id,name,created_at,meta_json FROM artifacts WHERE trashed_at IS NULL ORDER BY id DESC').fetchall()
     seen=set();items=[]
     for row in rows:
@@ -215,7 +223,10 @@ def _operate(core, arguments, binding, *, owner=nullcontext(), output_directory=
     args=_arguments(arguments)
     # This lock/transaction is the same serialization boundary as document edits.
     # It also makes a first-save retry resolve the same document key.
-    with owner, core.repository.definition_lock(),core.repository.connect() as c:
+    reading = args['operation'] == 'read'
+    lock = nullcontext() if reading else core.repository.definition_lock()
+    transaction = core.repository.read_snapshot() if reading else core.repository.connect()
+    with owner, lock, transaction as c:
         items=catalog(core,workflow_id=binding.get('workflow_id')) if binding.get('workflow_id') else catalog(core,reference=binding['employee_reference'],chat_id=binding['chat_id'])
         if binding.get('employee_run_id'):items=[i for i in items if i['binding'].get('employee_run_id')==binding['employee_run_id']]
         selected=next((item for item in items if item['id']==args.get('report_id')),None)
@@ -233,7 +244,8 @@ def _operate(core, arguments, binding, *, owner=nullcontext(), output_directory=
                     'internal_link':'runteams://document/'+str(selected['id'])}
         current=core.document_detail(selected['id']) if selected else None
         revision=int(current['revision']) if current else 0
-        title=(args.get('title') or (current or {}).get('name') or '').strip()
+        title=((args.get('title') if args['operation']=='write' else None)
+               or (current or {}).get('name') or '').strip()
         if not title:raise ContractError('首次保存汇报需要工作名称。')
         from runteams_core.documents import rich_documents
         if current and current.get('content_model')!=rich_documents.MODEL:
@@ -261,7 +273,9 @@ def _operate(core, arguments, binding, *, owner=nullcontext(), output_directory=
                         'message':'汇报已变化，请重新读取后再添加附件。'}
             rich_document_assets.upload(core,selected['id'],file)
             value['blocks'].append({'id':'work-'+kind+'-'+attachment, 'type':block_type,
-                                    'props':{'assetId':attachment,'name':file['name'],'mime':file['type']}})
+                                    'props':{'assetId':attachment,
+                                             'name':args['title'].strip() if 'title' in args else file['name'],
+                                             'mime':file['type']}})
         else:
             value = args.get('document') or rich_documents.from_markdown(args['content'])
             # Stable block identity makes a retried Markdown save byte-identical.
@@ -338,7 +352,7 @@ def employee_call(arguments, context):
     output_directory=None
     workflow_id=(session.get('context') or {}).get('employee_work',{}).get('workflow_id')
     if workflow_id:
-        with work.repository.connect() as c:
+        with work.repository.read_snapshot() as c:
             row=c.execute('SELECT snapshot_json FROM workflow_runs WHERE id=?',(workflow_id,)).fetchone()
         frozen=json.loads(row[0]) if row else {}
         if frozen.get('work_chat_id')!=session['id'] or not same(frozen.get('employee_reference'),employee['reference']):
@@ -362,7 +376,7 @@ def employee_call(arguments, context):
                         output_directory=output_directory)
         if binding.get('kind') == 'pipeline_stage':
             from runteams_core.pipelines.pipeline_task_report import _root
-            with work.repository.connect() as connection:
+            with work.repository.read_snapshot() as connection:
                 task = connection.execute('SELECT task_id FROM workflow_runs WHERE id=?', (workflow_id,)).fetchone()
                 document = _root(connection, task['task_id']) if task else None
             if document and not document['trashed_at']:

@@ -14,13 +14,14 @@ function fixture() {
     RunTeamsAssetOverview: {backMarkup: () => ''},
     detailDrawerHeader: (heading, className, actions, back) => heading + back + actions,
     detailDrawerShell: options => options, detailDrawerActions: actions => `<actions>${actions}</actions>`,
-    RunTeamsSkeletons: {drawerHeading: () => 'loading title', region: () => 'loading body'},
+    RunTeamsSkeletons: {shapes: {line: kind => `<span class="skeleton-block route-sk-${kind}"></span>`}, region: () => 'loading body'},
     RunTeamsEmployeeDrawerHeader: {section: options => `<section id="${options.id}">${options.title}${options.body}</section>`},
     ResizeObserver: class {},
     RunTeamsLoadFailure: {markup: options => 'retry:' + options.retry},
   });
   vm.runInContext(fs.readFileSync('web/ui/employee-drawer-header.js', 'utf8'), context);
   context.RunTeamsEmployeeDrawerHeader = {...context.window.RunTeamsEmployeeDrawerHeader,...context.RunTeamsEmployeeDrawerHeader};
+  vm.runInContext(fs.readFileSync('web/ui/work-status.js', 'utf8'), context);
   vm.runInContext(fs.readFileSync('web/ui/work-records.js', 'utf8'), context);
   return {context, ui: context.window.RunTeamsWorkRecords};
 }
@@ -92,7 +93,15 @@ test('independent and pipeline tasks use the same task shell while loading', () 
   assert.equal(independent.className, pipeline.className);
   assert.equal(independent.bodyClass, pipeline.bodyClass);
   assert.equal(independent.attrs, pipeline.attrs);
-  assert.equal(independent.header, pipeline.header);
+  for(const view of [independent,pipeline]){
+    assert.match(view.header,/<header class="detail-drawer-identity">[^]*<h2 title="Original task">Original task<\/h2>/);
+    assert.match(view.header,/task-loading-meta" aria-hidden="true"/);
+  }
+  assert.match(independent.header,/detail-drawer-identity-icon" aria-hidden="true"><span class="av skeleton-block"/);
+  assert.match(pipeline.header,/detail-drawer-identity-icon" aria-hidden="true"><\/span>/);
+  const unknown=ui.employeeTaskDrawer({type:'core-workflow',id:43,loading:true});
+  assert.match(unknown.header,/<h2 title=""><span class="skeleton-block route-sk-name"/);
+  assert.doesNotMatch(unknown.header,/未命名工作/);
   assert.equal(independent.body, pipeline.body);
 });
 
@@ -119,15 +128,29 @@ test('a completed independent task shows the latest result with no conversation 
   assert.doesNotMatch(view.body, /查看对话|继续处理|确认并继续|continueEmployeeTask/);
 });
 
-test('running task drawers reuse the header activity indicator beside the status label', () => {
+test('task headers and drawers share the status icon rules', () => {
   const {context, ui} = fixture();
+  context.ICON = name => `<svg><use href="#i-${name}"></use></svg>`;
   context.window.matchMedia = () => ({matches: false, addEventListener() {}});
   vm.runInContext(fs.readFileSync('web/ui/header-status.js', 'utf8'), context);
   const header = context.window.RunTeamsHeaderStatus;
-  const indicator = header.indicator('running');
+  const status = context.window.RunTeamsWorkStatus;
+  const indicator = status.icon('running',{animated:true});
   assert.equal((indicator.match(/<circle /g) || []).length, 9);
   assert.match(indicator, /aria-hidden="true"/);
-  assert.ok(header.markup('team', [{state: 'running', text: 'Review'}]).includes(indicator));
+  for (const [state, glyph] of Object.entries({needs_approval:'bell', needs_human:'bell', blocked:'alert',
+    interrupted:'alert', failed:'octagon-alert', ready:'clock', waiting_retry:'refresh', paused:'pause'})) {
+    assert.ok(status.icon(state).includes(`href="#i-${glyph}"`));
+    assert.ok(header.markup('team', [{state, text: 'Review'}]).includes(status.icon(state)));
+  }
+  const attributes = new Set();
+  const stopFailureMotion = status.mountMotion({dataset: {workStatusIcon: 'failed'},
+    setAttribute: name => attributes.add(name), removeAttribute: name => attributes.delete(name)});
+  assert.ok(attributes.has('data-work-status-animated'));
+  stopFailureMotion();
+  assert.equal(attributes.size, 0);
+  assert.equal(status.icon('completed'), '');
+  assert.ok(header.markup('team', [{state: 'running', text: 'Review'}]).includes(status.icon('running')));
   assert.ok(ui.employeeTaskDrawer(task('running')).header.includes(indicator));
   assert.ok(!ui.employeeTaskDrawer(task('paused')).header.includes(indicator));
 
@@ -135,12 +158,11 @@ test('running task drawers reuse the header activity indicator beside the status
   context.RunTeamsWorkRecords = ui;
   context.workLabel = (_key, fallback) => fallback;
   vm.runInContext(panels.slice(panels.indexOf('function workProgress('), panels.indexOf('function taskReportDelivery(')), context);
-  const pipeline = {positions: [{key: 'review', name: 'Review'}]};
-  const workflow = {state: 'running', cursor_key: 'review'};
-  const metadata = context.workProgress(workflow, pipeline, pipeline, null, null);
+   const workflow = {state: 'running', cursor_key: 'review'};
+  const metadata = context.workProgress({workflow}, workflow, '', null);
   assert.ok(metadata.includes(indicator));
   assert.ok(metadata.includes('data-app-i18n="state.running">running</span>'+indicator));
-  assert.ok(!context.workProgress({...workflow, state: 'completed'}, pipeline, pipeline, null, null).includes(indicator));
+  assert.ok(!context.workProgress({workflow}, {...workflow, state: 'completed'}, '', null).includes(indicator));
 });
 
 test('task progress shows employee updates and questions without appending tool status', () => {
@@ -163,6 +185,18 @@ test('failed execution rows preserve diagnostic identifiers and Windows filename
   const run = {id: 17, state: 'failed', failure_reason: reason};
   const row = ui.attemptsMarkup({snapshot_json: {}}, [run]);
   assert.ok(row.includes(`title="${reason}">${reason}</span>`));
+});
+
+test('pipeline attempt titles preserve the original recorded text', () => {
+  const {ui} = fixture();
+  const work = {id:42,task:{title:'Translate',payload_json:{context:{project_name:'Travel'}}},
+    snapshot_json:{pipeline_work:{}}};
+  const attempt={id:17,state:'completed',output_json:{title:'Travel · Review translations',summary:'Five items passed.'}};
+  const row=ui.attemptsMarkup(work,[attempt]);
+  assert.match(row,/<b title="Travel · Review translations">Travel · Review translations<\/b>/);
+  assert.doesNotMatch(row,/work-record-project/);
+  attempt.output_json.title='Checklist · Review translations';
+  assert.match(ui.attemptsMarkup(work,[attempt]),/>Checklist · Review translations<\/b>/);
 });
 
 test('interrupted execution rows show the detail empty state or the saved report description', () => {
@@ -262,6 +296,96 @@ test('running and waiting independent tasks expose only their actual supported a
   assert.match(waiting.body, /Need source material/);
   assert.match(waiting.body, /continueEmployeeTask/);
   assert.doesNotMatch(waiting.body, /source_pipeline_choice|确认并继续|cancelCoreWorkflow/);
+});
+
+test('task title offers Pause or Resume only once the current transition settles', () => {
+  const {ui} = fixture();
+  const selection = task('running');
+  const draw = () => ui.employeeTaskDrawer(selection);
+  assert.match(draw().header, /detail-drawer-identity-action[^]*controlTask\('pause'\)/);
+  selection.workflow.state = 'paused';
+  selection.workflow.snapshot_json.task_pause = {settling: true};
+  assert.match(draw().header, /正在暂停/);
+  assert.doesNotMatch(draw().header, /class="btn sm task-title-control/);
+  selection.workflow.snapshot_json.task_pause.settling = false;
+  assert.match(draw().header, /controlTask\('resume'\)/);
+  selection.workflow.state = 'ready';
+  selection.workflow.snapshot_json.task_resume_pending = true;
+  assert.match(draw().header, /正在恢复工作/);
+  assert.doesNotMatch(draw().header, /class="btn sm task-title-control/);
+});
+
+test('a team-paused board card resumes the team from the execution footer and hides the action during transitions', () => {
+  const {context,ui} = fixture();
+  const team = {data:{runtime:{status:'paused'},pipeline:{positions:[],states:[]}},flowStates:{42:{}}};
+  const selection = task('paused');
+  Object.assign(selection,{type:'source-pipeline',id:'work',workflowId:42});
+  Object.assign(selection.workflow.snapshot_json,{pipeline_work:{},pipeline_pause:{previous_state:'ready'}});
+  selection.workflow.stop_detail = {kind:'team_paused'};
+  selection.workflow.task.payload_json.context = {project_name:'RunTeams Core'};
+  context.S.sel = selection;
+  Object.assign(context,{
+    RunTeamsSourcePipelines:{taskWorkspace:()=>team,taskCardControl:()=>({})},
+    RunTeamsWorkRecords:ui,RunTeamsConfigurationFields:{bindCredentialEditor() {}},
+  });
+  vm.runInContext(fs.readFileSync('web/ui/source-pipeline-panels.js','utf8'),context);
+  context.RunTeamsSourcePipelinePanels = context.window.RunTeamsSourcePipelinePanels;
+  const draw = () => context.RunTeamsSourcePipelinePanels.workDrawer(selection);
+  const paused = draw();
+  assert.match(paused.body,/source-work-state-control[^>]*control\('start'\)[^>]*aria-label="继续运行团队"[^>]*>[^]*?>paused<\/span>/);
+  assert.match(paused.header, /<h2 title="Original task">Original task<\/h2>[^]*source-work-objective[^]*Original instructions/);
+  assert.doesNotMatch(paused.header, /RunTeams Core|control\('start'\)|task-description-42/);
+  assert.match(paused.body, /source-work-project[^]*RunTeams Core/);
+  assert.doesNotMatch(paused.body,/source-work-role|<time[^>]*>11:30/);
+  team.controlPending = {action:'start'};
+  team.controlBusy = 'submitting';
+  assert.match(draw().body,/正在恢复工作/);
+  assert.doesNotMatch(draw().body,/source-work-state-control/);
+  team.controlBusy = false;
+  team.controlPending = null;
+  team.data.runtime.status='running';
+  for(const state of ['ready','running']){
+    team.data.runtime.workflows=[{id:42,state}];
+    assert.match(draw().body,/正在恢复工作/);
+    assert.doesNotMatch(draw().body,/source-work-state-control/);
+  }
+  team.data.runtime.workflows=[{id:42,state:'paused'},{id:43,state:'running'}];
+  assert.doesNotMatch(draw().body,/正在恢复工作/);
+  team.data.runtime.status = 'pausing';
+  assert.match(draw().body,/正在暂停/);
+  assert.doesNotMatch(draw().body,/source-work-state-control/);
+  team.data.runtime.status='running';
+  team.data.runtime.applied_revision='active';team.data.runtime.positions=[];
+  selection.workflow.snapshot_json.pipeline_work.position_key='removed';
+  for(const status of ['running','paused']){
+    team.data.runtime.status=status;
+    const retired=draw();
+    assert.match(retired.body,/原岗位已移除/);
+    assert.doesNotMatch(retired.body,/团队已暂停/);
+    assert.doesNotMatch(retired.body,/source-work-state-control/);
+  }
+  team.data.runtime.status='pausing';team.data.runtime.positions=[{kind:'employee',key:'removed'}];
+  selection.workflow.state='running';
+  assert.match(draw().body,/正在暂停/);
+  assert.doesNotMatch(draw().body,/source-work-state-control/);
+  team.data.runtime.status='running';
+  team.controlBusy='submitting';team.controlPending={action:'pause'};
+  assert.match(draw().body,/正在暂停/);
+  assert.doesNotMatch(draw().body,/source-work-state-control/);
+  team.controlBusy=false;team.controlPending=null;
+  selection.workflow.state='interrupted';selection.workflow.can_continue_execution=true;
+  const interrupted=draw();
+  assert.match(interrupted.body,/source-work-state-control[^>]*flow\('continue'\)[^>]*data-stage-recovery[^]*?>interrupted<\/span>/);
+  assert.doesNotMatch(interrupted.header,/flow\('continue'\)/);
+  team.flowStates[42]={busy:'submitting',pending:{action:'continue'}};
+  assert.match(draw().body,/正在恢复工作/);
+  assert.doesNotMatch(draw().body,/source-work-state-control/);
+  assert.doesNotMatch(draw().body,/flow\('continue'\)/);
+  team.flowStates[42]={};selection.workflow.can_continue_execution=false;
+  selection.workflow.state='ready';selection.workflow.snapshot_json.employee_followup={action:'continue_work'};
+  assert.match(draw().body,/正在恢复工作/);
+  assert.doesNotMatch(draw().body,/source-work-state-control/);
+
 });
 
 test('an outdated independent task read cannot replace a newer selection', async () => {

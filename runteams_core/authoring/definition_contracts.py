@@ -20,7 +20,7 @@ from jsonschema.exceptions import SchemaError
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
 
-from runteams_core.foundation.contracts import ContractError, digest
+from runteams_core.foundation.contracts import ContractError, InvalidWorkInputEnvelope, digest
 
 SCHEMA_PATH = resource_root() / "contracts" / "product-model-v2.json"
 
@@ -126,7 +126,7 @@ def _work(value):
     envelope = {'schema','objective','context','parameters','inputs','module_bindings','asset_bindings','skill_key','recovery'}
     for schema in (value['input_schema'],):
         if envelope & (set(schema.get('properties',{})) | set(schema.get('required',[]))):
-            raise ContractError('工作输入只声明业务参数，不能再包一层任务信封')
+            raise InvalidWorkInputEnvelope('工作输入只声明业务参数，不能再包一层任务信封')
     _business_schema(value["input_schema"])
     _business_schema(value["output_schema"])
     for field, key in (("steps", "id"), ("acceptance", "id"),
@@ -436,3 +436,11 @@ def validate_work_parameters(work_unit, parameters):
     if errors:
         raise ContractError("工作输入不符合技能声明：" + errors[0].message)
     return copy.deepcopy(parameters)
+
+
+def employee_direct_assignment(draft):
+    return validate_definition("employee_draft", draft)["direct_assignment"]
+
+
+def normalize_employee_avatar(value):
+    return validate_definition("identity", {"id": 1, "name": "员工", "avatar": value})["avatar"]

@@ -62,6 +62,7 @@ test('switching the interface language updates employee suggestions in place and
     S: {conversationPanel: panel},
     document: {getElementById: () => null, querySelectorAll: () => buttons},
     scheduleConversationPanelDraftSave: () => { draftSaves++; },
+    setConversationInputValue: () => {},
     render: () => {},
     ICON: () => '',
     esc: value => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;'),
@@ -70,6 +71,7 @@ test('switching the interface language updates employee suggestions in place and
   for (const name of ['workExampleItems', 'workExamplePreview']) {
     vm.runInContext(shell.match(new RegExp('function '+name+'\\([^]*?\\n}'))[0], host);
   }
+  vm.runInContext(shell.match(/^function setConversationDraftValue\(.*$/m)[0], host);
   vm.runInContext(fs.readFileSync('web/modules/conversation.js', 'utf8'), host);
   const guidance = {employee: {skills: [{key: 'reports', examples: [example], assets: [{name: 'brief'}]}]}};
   const rendered = host.conversationEmployeeEmpty(panel, guidance, '');

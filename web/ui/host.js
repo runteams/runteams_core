@@ -27,6 +27,7 @@
    positionRuntime:(request,body)=>request('position-runtime',body),
    referenceFields:ref=>ref?.schema==='runteams.local-pipeline-reference/1'&&ref.storage_kind==='local'
     ?['schema','source_id','pipeline_source','storage_kind','library_id']:null,
+   overviewAction:()=>null,overviewPopover:empty,
    creationModeControl:empty,readCreationMode:nothing},
   assets:{remember:nothing,reset:nothing,marketRows:empty,placeholderEmployee:no,placeholderPipeline:no},
   workspace:{savedScope:()=>undefined,savedWindows:()=>undefined,storage:()=>null,boardStorage:()=>null,saveDrafts:nothing,reset:nothing},

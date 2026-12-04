@@ -335,8 +335,19 @@
     }
   }
   async function close(){const old=active;if(old&&get(old.chat))return workNotice('checkBeforeLeaving','请先核对上一条消息的发送状态。');hide();active=null;await release(old);repaint();}
-  async function retryPanel(){
+  const retryControl='[data-read-retry="RunTeamsCreatorWork.retryPanel(this)"], #eva_summary_refresh';
+  function hasRetryFocus(drawer){
+    const viewport=drawer.querySelector('#creator_work_viewport'),focused=document.activeElement;
+    return viewport&&(focused===viewport||viewport.contains(focused)&&focused.matches(retryControl));
+  }
+  function restoreRetryFocus(drawer){
+    const viewport=drawer.querySelector('#creator_work_viewport');
+    if(viewport&&document.activeElement===document.body)
+      (viewport.querySelector(retryControl)||viewport).focus({preventScroll:true});
+  }
+  async function retryPanel(trigger){
     const owner=generation;if(retrying===owner)return;
+    trigger?.focus({preventScroll:true});
     lastRead=0;retrying=owner;
     if(active?.reopenRequired)active.reopenRequired=false;
     repaint();
@@ -346,10 +357,7 @@
       if(active?.summary)return;
       await sync(true);
     }catch{if(generation===owner)readError='openFailed';}
-    finally{if(retrying===owner)retrying=null;if(generation===owner){repaint();
-      if(visibleWork()?.summary&&document.activeElement===document.body)
-        document.getElementById('eva_summary_refresh')?.focus({preventScroll:true});
-    }}
+    finally{if(retrying===owner)retrying=null;if(generation===owner)repaint();}
   }
   const evaCategories={reply:'需要回复',action:'需要行动',waiting:'等待跟进',reference:'仅供参考',archived:'已归档',drafts:'已留存草稿'};
   const evaServices={gmail:'Gmail',outlook:'Outlook',googlecalendar:'Google Calendar',googlemeet:'Google Meet'};
@@ -378,7 +386,7 @@
     const copyButton=task=>`<button type="button" class="btn sm" onclick="RunTeamsCreatorWork.copyEvaPrompt('${task}')" data-app-i18n="evaWorkbench.copy">复制交办指令</button>`;
     return `<div class="employee-inbox-summary">
       <section aria-labelledby="eva_mail_heading">
-        <header><h3 id="eva_mail_heading" data-app-i18n="evaWorkbench.mail">邮件处理</h3><button id="eva_summary_refresh" type="button" class="btn sm" onclick="RunTeamsCreatorWork.retryPanel()" data-app-i18n="evaWorkbench.refresh">刷新</button></header>
+        <header><h3 id="eva_mail_heading" data-app-i18n="evaWorkbench.mail">邮件处理</h3><button id="eva_summary_refresh" type="button" class="btn sm" onclick="RunTeamsCreatorWork.retryPanel(this)" data-app-i18n="evaWorkbench.refresh">刷新</button></header>
         <p role="status">${data.total?evaCopy(data.limited?'limited':'loaded',`${data.limited?'已读取前':'已记录'} ${data.total} 封邮件。`,{count:data.total}):evaCopy('empty','暂无邮件处理记录。')}</p>
         ${data.total?`<dl>${Object.entries(evaCategories).map(([key,label])=>`<div><dt data-app-i18n="evaWorkbench.${key}">${label}</dt><dd>${esc(String(data.counts[key]))}</dd></div>`).join('')}</dl>`:''}
         ${data.connections.gmail?`<p>${data.gmail_initialized?evaCopy('progressSaved','Gmail 增量同步进度已保存。'):evaCopy('progressEmpty','Gmail 暂无已保存的同步进度。')}</p>`:''}
@@ -401,7 +409,7 @@
       const titles={runtimeChanged:'原工作使用的运行资源与当前版本不一致。',readFailed:'无法读取工作页面',reopen:'工作台已关闭',openFailed:'无法打开工作台',windowTooSmall:'请放大窗口以打开工作台。'};
       const [label,labelKey]=readError==='reopen'?['重新打开工作台','employeeWork.reopenAction']:
         readError==='windowTooSmall'?['打开工作台','employeeWork.openAction']:['重试','employeeHistory.retry'];
-      return `<div class="creator-work-placeholder">${RunTeamsLoadFailure.markup({variant:'local',title:titles[readError],titleKey:'employeeWork.'+readError,label,labelKey,busyLabelKey:'employeeWork.loading',retry:'RunTeamsCreatorWork.retryPanel()',focusFallback:'#creator_work_header [data-app-i18n-aria-label="employeeWork.close"]'})}</div>`;
+      return `<div class="creator-work-placeholder">${RunTeamsLoadFailure.markup({variant:'local',title:titles[readError],titleKey:'employeeWork.'+readError,label,labelKey,busyLabelKey:'employeeWork.loading',retry:'RunTeamsCreatorWork.retryPanel(this)',directRetry:true})}</div>`;
     }
     if(items.some(work=>work.views?.length))return `<div class="creator-work-placeholder"><button type="button" class="btn" onclick="RunTeamsCreatorWork.menu(event)" data-app-i18n="employeeWork.view">查看工作内容</button></div>`;
     return '<div class="creator-work-placeholder-note" role="status" data-app-i18n="employeeWork.empty">还没有可用的工作页面。</div>';
@@ -422,7 +430,7 @@
       active.summary?(readError?emptyContent():evaPanel(active.summary)):active.empty||active.readUnavailable?emptyContent():'';
     const attrs=full?`data-rt-ui aria-label="${esc(active.title)}"${active.titleKey?` data-app-i18n-aria-label="${esc(active.titleKey)}"`:''}`:shell.attrs;
     return detailDrawerShell({...shell,attrs,bodyClass:`creator-work-native-body${(active.id||active.summary)&&!loading||full?' is-mounted':''}`,
-      body:`<div id="creator_work_viewport" class="creator-work-viewport" aria-busy="${loading}">${content}</div>`});
+      body:`<div id="creator_work_viewport" class="creator-work-viewport" tabindex="-1" aria-busy="${loading}">${content}</div>`});
   }
   function decorate(){
     const node=document.getElementById('creator_work_header'),kit=window.RunTeamsUIComponents;
@@ -704,7 +712,7 @@
     return panel?.id===chat&&employeeWorkbench&&employeeWorkbenchTarget(panel)
       ?{panel,workbenchId:employeeWorkbench.id}:null;
   }
-  window.RunTeamsCreatorWork={closeWindow,hide,suspend,reveal,retryPanel,copyEvaPrompt,applyDisplay,clearDisplay,togglePanel,sync,controls,toggleEmployeeWork,showPanel,menu,open,close,drawer,layout,pendingMarkup,retry,retryFromButton,send,beforeSend,beforeRender:refreshContext,sidebarChoices,pinCurrent,openShortcut,authorizationContext,
+  window.RunTeamsCreatorWork={closeWindow,hide,suspend,reveal,retryPanel,copyEvaPrompt,applyDisplay,clearDisplay,togglePanel,sync,controls,hasRetryFocus,restoreRetryFocus,toggleEmployeeWork,showPanel,menu,open,close,drawer,layout,pendingMarkup,retry,retryFromButton,send,beforeSend,beforeRender:refreshContext,sidebarChoices,pinCurrent,openShortcut,authorizationContext,
     current:visibleWork,hasWorkbench,
     hasPending:id=>!!get(id),pendingInput:id=>get(id)?.input,
     requestStop:id=>{const p=get(id);if(!p||p.phase==='dispatch_unknown')return false;p.cancelRequested=true;return true;}};

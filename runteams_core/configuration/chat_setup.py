@@ -20,12 +20,15 @@ DESCRIPTION = (
     'the supplied settings link. Never request credentials or absolute paths in chat.'
 )
 GUIDANCE = (
-    '\n\n用户问当前员工、团队或岗位在这台设备能否开工、还缺哪些配置或要求补齐时，用 runteams_configure_work。'
-    '先 inspect，团队按团队自身和各员工岗位汇报。用户本轮明确要求保存且已给出普通配置值时才 save，'
-    '复制要求保存的原话为 intent，使用查得的配置范围和版本。问进度或询问建议时只读。'
-    '凭据、目录、文件、应用连接和资料授权须通过返回的 settings_link 打开原设置，由用户在该入口完成。'
-    '不要要求用户在聊天中粘贴凭据、文件路径或连接令牌。用户回到对话后再 inspect，'
-    '只按实际状态说明配置结果。配置就绪不代表已派发或运行工作。'
+    '\n\n'
+    'Use runteams_configure_work to check readiness and missing settings for the current employee, team, or '
+    'position on this device. Inspect first and report the team and each role when relevant. Save ordinary '
+    'values only on an explicit current request with the actual values. Quote intent and use the inspected '
+    'scope and revision. Keep progress and advice requests read-only. For credentials, directories, files, app '
+    'connections, or material permissions, send the settings_link so the user can use the original control. Do '
+    'not ask for credentials, paths, or tokens in chat. Inspect again after the user returns. Report verified '
+    'configuration. Readiness does not imply dispatch or execution.'
+
 )
 INPUT_SCHEMA = {
     'type': 'object', 'additionalProperties': False, 'required': ['operation'],

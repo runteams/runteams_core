@@ -12,7 +12,8 @@ from runteams_core.application.local_application import LocalApplication
 from runteams_core.authoring.creator_contracts import canonical, strict_json
 from runteams_core.authoring.source.creator_source_tool import _team_files
 from runteams_core.pipelines import source_pipeline_workspace, source_pipeline_settings
-from runteams_core.foundation.contracts import ContractError, normalize_pipeline_definition
+from runteams_core.foundation.contracts import ContractError
+from runteams_core.pipelines.pipeline_definition import normalize_pipeline_definition
 from runteams_core.pipelines.pipeline_avatars import image_src, preset_items, prepare_picture
 from runteams_core.pipelines.portable_pipeline import _validator as portable_validator, portable_definition
 from runteams_core.storage import device_data, product_store

@@ -3,18 +3,20 @@
 Reading/opening this workspace never builds an employee, admits work, resumes a
 pipeline or mutates its source. The work ledger remains the board's only truth.
 """
-from runteams_core.conversations.page_paths import asset_key, page_id, short_ids
-from runteams_core.pipelines import pipeline_references
-from runteams_core.pipelines.pipeline_context import current
 import copy
 import json
+import sqlite3
 import uuid
 
 from runteams_core.pipelines.pipeline_choice_index import ChoiceIndex
 
 from runteams_core.storage import device_data
+from runteams_core.conversations.page_paths import asset_key, page_id, short_ids
+from runteams_core.pipelines import pipeline_references
+from runteams_core.pipelines.pipeline_context import current
 from runteams_core.pipelines import source_pipeline_work as work, source_pipeline_control as control
-from runteams_core.foundation.contracts import ContractError, PIPELINE_FLOW_ORDER, missing_route_targets
+from runteams_core.foundation.contracts import ContractError
+from runteams_core.pipelines.pipeline_definition import PIPELINE_FLOW_ORDER, missing_route_targets
 from runteams_core.authoring.creator_contracts import canonical, digest, strict_json
 from runteams_core.authoring.source.creator_local_source import current_store
 from runteams_core.authoring.source.creator_source_revisions import Revisions
@@ -42,21 +44,65 @@ def _pipeline_definition(files, path):
     return asset
 
 
-def catalog(core):
-
-    core._actor()
-    scope = device_data.identity()
+def _catalog_entries(scope, removed):
     store = current_store(scope['cache_scope'])
-    from runteams_core.pipelines import source_pipeline_trash
-    removed = {(item['reference']['source_id'], item['reference']['pipeline_source']) for item in source_pipeline_trash.catalog(core)}
     with store.reading_project() as reader:
         rows, errors = _source_catalog(reader, scope, removed)
     rows.extend(current().additional_pipelines())
+    store.check_scope()
+    return rows, errors
+
+
+def catalog_entries():
+    from runteams_core.pipelines import source_pipeline_trash
+    scope = device_data.identity()
+    references = source_pipeline_trash.hidden_source_references()
+    removed = {(ref['source_id'], ref['pipeline_source']) for ref in references}
+    return _catalog_entries(scope, removed)
+
+
+def catalog(core):
+    from runteams_core.pipelines import source_pipeline_trash
+
+    core._actor()
+    scope = device_data.identity()
+    removed = {(item['reference']['source_id'], item['reference']['pipeline_source']) for item in source_pipeline_trash.catalog(core)}
+    rows, errors = _catalog_entries(scope, removed)
     ids = short_ids(asset_key(row['reference']) for row in rows)
+    try:
+        states = _catalog_work_states(core, rows)
+    except (OSError, ValueError, sqlite3.Error):
+        states = {}
     for row in rows:
         row['page_id'] = ids[asset_key(row['reference'])]
-    store.check_scope()
+        row['work_states'] = states.get(canonical(row['reference']))
+    device_data.check(scope)
     return {'items': rows, 'errors': errors, 'storage_scope': 'device'}
+
+
+def _catalog_work_states(core, entries):
+    from runteams_core.pipelines.source_pipeline_flow import launch_failure
+
+    counts = {canonical(entry['reference']): {} for entry in entries}
+    if not counts:
+        return counts
+    with core.repository.read_snapshot() as connection:
+        rows = connection.execute(
+            "SELECT w.id,w.state,w.cursor_key,json_extract(w.snapshot_json,'$.pipeline_work.reference') AS reference, "
+            "CASE WHEN w.state='needs_human' THEN w.snapshot_json END AS snapshot_json "
+            "FROM workflow_runs w JOIN tasks t ON t.id=w.task_id "
+            "WHERE t.trashed_at IS NULL AND w.state IN "
+            "('needs_approval','needs_human','blocked','interrupted','failed','running','ready','waiting_retry') "
+            "AND json_type(w.snapshot_json,'$.pipeline_work.reference')='object'")
+        for row in rows:
+            summary = counts.get(canonical(json.loads(row['reference'])))
+            if summary is None:
+                continue
+            state = row['state']
+            if state == 'needs_human' and launch_failure(connection, row, json.loads(row['snapshot_json'])):
+                state = 'blocked'
+            summary[state] = summary.get(state, 0) + 1
+    return counts
 
 
 _catalog_snapshot = None
@@ -139,6 +185,32 @@ def preferences(ref, data=None):
         return value
 
 
+def task_list_state(row, frozen, runtime, positions, active, retry):
+    from runteams_core.pipelines.source_pipeline_flow import can_continue_execution
+
+    state = row['state']
+    if state in ('ready', 'waiting_retry'):
+        return 'ready'
+    if state in ('running', 'paused', 'interrupted', 'superseded'):
+        return state
+    if state == 'needs_approval':
+        return 'attention'
+    can_continue = can_continue_execution(state, row['cursor_key'], frozen, positions)
+    if state == 'needs_human' and can_continue:
+        return 'interrupted'
+    waiting = frozen.get('pipeline_waiting') or {}
+    can_respond = (waiting.get('kind') == 'result'
+                   and (waiting.get('result') or {}).get('status') in ('blocked', 'needs_human'))
+    can_prepare = (not frozen.get('send_admitted') and (frozen.get('pipeline_setup_required')
+                   or (frozen.get('pipeline_handoff') or {}).get('requires_user_input_or_authorization')))
+    if runtime == 'running' and not active and not frozen.get('pipeline_recovery_pending'):
+        if can_continue:
+            return 'attention'
+        if state in ('blocked', 'needs_human') and (can_respond or can_prepare or retry in ('retry', 'launch')):
+            return 'attention'
+    return 'ended' if state in ('completed', 'failed', 'canceled') else 'blocked'
+
+
 def workspace(core, ref, active_ids=(), *, background_revision=None):
     from runteams_core.assets.workspace_background import display_fields
     from runteams_core.pipelines.pipeline_card_actions import capabilities
@@ -173,14 +245,18 @@ def workspace(core, ref, active_ids=(), *, background_revision=None):
             if (snapshot.get('pipeline_work') or {}).get('reference') != ref:
                 raise PermissionError('工作不属于这个智能体团队。')
             error = launch_failure(connection, row, snapshot)
+            retry = retry_mode(row['state'], row['cursor_key'], snapshot, positions,
+                               active=row['id'] in active, launch_error=error)
+            payload = json.loads(row['payload_json'])
             workflows.append({'id': row['id'], 'state': 'blocked' if error else row['state'], 'cursor_key': row['cursor_key'],
+                              'list_state': task_list_state(row, snapshot, runtime['status'], positions, row['id'] in active, retry),
                               'created_at': row['created_at'], 'updated_at': row['updated_at'],
-                              'title': row['title'], 'objective': json.loads(row['payload_json']).get('objective', ''),
+                              'title': row['title'], 'objective': payload.get('objective', ''),
+                              'project_name': (payload.get('context') or {}).get('project_name', ''),
                               'summary': error or (snapshot.get('pipeline_submission') or {}).get('result', {}).get('summary', ''),
                               'pipeline_reference': ref, 'work_chat_id': snapshot.get('work_chat_id'),
                               'card_actions': capabilities(row, snapshot, active_ids, connection=connection),
-                              'retry_mode': retry_mode(row['state'],row['cursor_key'],snapshot,positions,
-                                                       active=row['id'] in active, launch_error=error)})
+                              'retry_mode': retry})
     with device_data.connect(readonly=True) as connection:
         ui = _ui(connection, ref)
         chat_id = _existing_chat_id(connection, ref) if background_revision is None else None

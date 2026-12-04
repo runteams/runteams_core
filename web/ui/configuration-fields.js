@@ -2,7 +2,10 @@
 (function(){
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const message=(key,fallback)=>({key,fallback});
- const labelError=value=>'<span data-app-i18n="employeeSettings.'+esc(value.key)+'">'+esc(window.RunTeamsLocale?.t('employeeSettings.'+value.key,{},value.fallback)??value.fallback)+'</span>';
+ const labelError=value=>{
+  const key=(value.namespace||'employeeSettings')+'.'+value.key;
+  return '<span data-app-i18n="'+esc(key)+'">'+esc(window.RunTeamsLocale?.t(key,{},value.fallback)??value.fallback)+'</span>';
+ };
 const fieldErrors=new Map([
  ["请填写此项。",message("fieldError.required","此项为必填项。")],
  ["此项还需配置。",message("fieldError.needsConfiguration","请完成此项配置。")],

@@ -4,9 +4,17 @@ Desktop language is the default for employee conversation, live progress, report
 
 Deliverable language follows the explicit task requirement first, then an explicit asset requirement, then the communication language. The language in which an asset prompt was written is not an output-language requirement. Asset prompts, skill sources, quotations, identifiers, code, schema keys and enum values remain unchanged. Language selection grants no permission and changes no workflow transition.
 
-The shared core policy is `runteams_core.agents.language_policy`. Desktop hosts send the resolved `en` or `zh-CN` preference, including when following the system. The backend stores a device preference; each new conversation turn or pipeline task captures a `language_policy` snapshot with `communication_language`. Pipeline handoffs and retries retain the task snapshot. Changing the desktop preference does not translate history or mutate a running task. Legacy pipeline tasks retain Chinese as the pre-policy default.
+The shared core policy is `runteams_core.agents.language_policy`. Desktop hosts send the resolved `en` or `zh-CN` preference, including when following the system. The backend stores a device preference for work without an initiating language. A pipeline task created from a conversation inherits the initiating message’s language snapshot. A task submitted from the board captures the language of that submission. Pipeline handoffs and retries retain the task snapshot. Changing the desktop preference does not translate history or mutate a running task. Legacy pipeline tasks retain Chinese as the pre-policy default.
 
 The first release adds no asset language controls. Model-facing guidance and system-generated text use the same policy; external platform message bodies and original deliverables are not translated. A model instruction establishes requested behavior, not a guarantee about arbitrary model output.
+
+## Platform-authored instructions
+
+Maintain one English version of platform-authored model instructions, tool descriptions, built-in skill
+methods, and execution guidance. Set the requested output language through the runtime language policy.
+Keep localized UI and user-facing text in the relevant locale layer. Preserve authored prompts, skill
+sources, localized examples, and recorded work as supplied. Keep existing parser literals compatible
+with saved records.
 
 ## Ownership
 

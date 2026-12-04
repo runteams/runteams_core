@@ -319,7 +319,7 @@ class LocalClipboardAttachmentsTests(unittest.TestCase):
                     if provider == 'codex':
                         self.assertEqual(json.loads(payload), [{'type': 'text', 'text': message}])
                     else:
-                        self.assertTrue(payload.endswith('# 当前消息\n' + message))
+                        self.assertTrue(payload.endswith('# Current message\n' + message))
                     saved = app.dispatch('GET', f'/api/chat/{chat}', {})['messages'][0]
                     self.assertEqual(saved['id'], mid)
                     self.assertEqual(saved['text'], message)

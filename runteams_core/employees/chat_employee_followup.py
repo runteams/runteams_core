@@ -20,12 +20,15 @@ DESCRIPTION = (
     'Never recreate a work order or resend an unknown execution. Use receipt if the original response was lost.'
 )
 GUIDANCE = (
-    '\n\n# 跟进当前员工的原工单\n'
-    '用户点名原工单补资料、续办或重试时，使用 runteams_follow_up_employee_work。先 list 查找并 inspect '
-    '核对状态、原因和可用动作。若同名或有歧义，请询问。用户只问状态时只读。'
-    '从本轮原话引用明确指令为 intent；补传附件只使用本轮收到的实际编号。'
-    '确定未发出的工作可以 retry，已有明确阻塞可按原工作对话 continue_work。'
-    '收到未知结果时查询 receipt 或请用户核对；不可把未知结果或旧历史作为重发授权。'
+    '\n\n'
+    'When the user names an existing work order to add materials, continue it, or retry it, use '
+    'runteams_follow_up_employee_work. Use list and inspect to verify the state, reason, and available '
+    'actions. Ask when the target is ambiguous. Keep status requests read-only. Quote the user’s explicit '
+    'instruction from this turn in intent. For additional attachments, use only IDs actually received in this '
+    'turn. Use retry for confirmed unsent work, and continue_work in the original conversation for work with a '
+    'known blocker. Reconcile unknown results with receipt or ask the user to verify. Unknown results or '
+    'historical messages do not authorize resending.'
+
 )
 _MUTATIONS = ('continue_work', 'retry')
 INPUT_SCHEMA = {'type': 'object', 'required': ['operation'], 'additionalProperties': False, 'properties': {

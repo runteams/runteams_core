@@ -1,19 +1,19 @@
 {
   "normal": {
     "parameters": {
-      "brief": "为库存目录实现搜索；搜不存在的SKU展示空结果和清空入口，768px可操作。"
+      "brief": "Implement search for inventory. An unknown SKU shows an empty result and a clear control. Verify at 768px."
     },
-    "expected": "实页搜索、清空与键盘均可用；截图不是交互证据。"
+    "expected": "Search, clear, and keyboard interactions work on the real page. Screenshots alone do not establish interaction behavior."
   },
   "boundary": {
     "parameters": {
       "brief": ""
     },
-    "expected": "资料不足时说明缺项，不伪造事实、产物或完成。"
+    "expected": "Identify missing materials without inventing facts, outputs, or completion."
   },
   "failure": {
     "parameters": {},
-    "expected": "输入校验拒绝缺少必填参数。"
+    "expected": "Input validation rejects the missing required parameter."
   },
-  "verification": "这些是方法验收样例；是否实际执行须另有产物和核对记录。"
+  "verification": "These are examples for checking the method. Actual execution requires artifacts and verification records."
 }

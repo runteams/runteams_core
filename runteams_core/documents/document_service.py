@@ -205,7 +205,7 @@ class Documents(RepositoryService):
 
     def document_detail(self, document_id, include_content=True, *, refresh_task_report=True):
         """Return metadata and optional live data bindings for one document."""
-        with self.repository.connect() as connection:
+        with self.repository.read_snapshot() as connection:
             row = connection.execute("SELECT * FROM artifacts WHERE id=? AND trashed_at IS NULL",
                                      (int(document_id),)).fetchone()
             if row is None:
@@ -254,7 +254,7 @@ class Documents(RepositoryService):
             item.update(task_id=task_report['task_id'], workflow_id=task_report['workflow_id'], **_document_author('RunTeams'))
         if current_meta.get("source") == employee_documents.SOURCE:
             owner_id = int(current_meta.get("employee_id") or 0)
-            with self.repository.connect() as connection:
+            with self.repository.read_snapshot() as connection:
                 owner_names = self._document_owner_names(connection, [owner_id])
             # workflow_id/task_title stay unset: this document spans many runs,
             # so there is no single run to jump back to (unlike a deliverable).
@@ -265,7 +265,7 @@ class Documents(RepositoryService):
                 "run_sequence": int(current_meta.get("run_sequence") or 0),
             })
         elif current["employee_run_id"]:
-            with self.repository.connect() as connection:
+            with self.repository.read_snapshot() as connection:
                 lineage = connection.execute(
                     "SELECT er.workflow_run_id,er.position_key,wr.task_id,wr.snapshot_json "
                     "FROM employee_runs er JOIN workflow_runs wr ON wr.id=er.workflow_run_id "
@@ -294,7 +294,7 @@ class Documents(RepositoryService):
         return item
 
     def historical_document_detail(self, document_id):
-        with self.repository.connect() as connection:
+        with self.repository.read_snapshot() as connection:
             row = connection.execute("SELECT * FROM artifacts WHERE id=? AND trashed_at IS NULL", (int(document_id),)).fetchone()
         if row is None:
             return None
@@ -731,7 +731,7 @@ class Documents(RepositoryService):
         """
         limit = max(1, min(2000, int(limit)))
         query = str(query or "").strip().lower()
-        with self.repository.connect() as connection:
+        with self.repository.read_snapshot() as connection:
             rows = connection.execute(
                 "SELECT a.id,a.name,a.ref,a.meta_json,a.created_at,"
                 "a.employee_run_id,er.position_key,er.workflow_run_id,"
@@ -742,7 +742,7 @@ class Documents(RepositoryService):
                 "WHERE a.trashed_at IS NULL " + self._task_document_filter() +
                 "ORDER BY a.id DESC LIMIT ?",
                 (max(limit, min(4000, limit * 4)),)).fetchall()
-        with self.repository.connect() as connection:
+        with self.repository.read_snapshot() as connection:
             current_by_ref = self._latest_revision_by_ref(
                 connection, None,
                 same_format_only=False)   # 包括 Agent Chat 文档
@@ -780,7 +780,7 @@ class Documents(RepositoryService):
             folder_column='placement.folder_id AS folder_id, '
             folder_filter=' AND placement.folder_id=?' if folder_id else '' if query else ' AND placement.folder_id IS NULL'
         collected=[];sort_values={}
-        with self.repository.connect() as connection:
+        with self.repository.read_snapshot() as connection:
             while len(collected)<=size:
                 params=[folder_id] if folder_id else [];position=''
                 if after is not None:
@@ -902,7 +902,7 @@ class Documents(RepositoryService):
         for this per employee, so it is a separate call, not part of
         ``employee()``/``employee_catalog()``.
         """
-        with self.repository.connect() as connection:
+        with self.repository.read_snapshot() as connection:
             owned = employee_documents.owned_documents(connection, int(employee_id))
         items = [employee_documents.summary(row, length) for row, length in owned.values()]
         items.sort(key=lambda item: item["updated_at"], reverse=True)

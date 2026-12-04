@@ -37,6 +37,15 @@
   const value=client(state),identifier=String(number(id));if(!value.read.has(identifier)){const row=(state.chats||[]).find(item=>number(item.id)===number(id));value.read.set(identifier,number(row?.last_bot_message_id));save(value);}return true;
  }
  function status(state,row){const value=client(state);if(!identity(state))return '';const fact=facts(value,row);if(fact.waiting)return 'waiting';if(fact.running)return 'running';return fact.reply.completed&&fact.reply.id>(value.read.get(String(number(row.id)))??fact.reply.id)?'unread':'';}
+ function replyStatus(state,row){
+  if(!identity(state))return '';
+  const value=client(state),panels=value.panels.get(String(number(row.id)))||[];
+  if(panels.some(panel=>panel.stopping||panel.stopRequested))return '';
+  const {waiting,reply}=facts(value,row);
+  if(waiting)return 'waiting';
+  const streaming=panels.some(panel=>panel.busy&&panel.messages?.some(message=>message.streaming));
+  return streaming||row.awaiting_reply&&(!reply.id||reply.id<number(row.last_message_id))?'running':'';
+ }
  function indicator(kind,label,key,glyph=''){
   return `<span class="rail-chat-status ${kind}" role="img" aria-label="${label}" title="${label}" data-app-i18n-aria-label="${key}" data-app-i18n-title="${key}">${glyph}</span>`;
  }
@@ -66,5 +75,5 @@
   return changed&&scope===context(state);
  }
  function storageChanged(state,event){const value=client(state);if(!value.key||event.key!==value.key)return false;value.read=stored(value.key);return true;}
- return Object.freeze({context,sync,started,status,runningMarkup,waitingMarkup,markup,needsRefresh,refreshWaiting,storageChanged});
+ return Object.freeze({context,sync,started,status,replyStatus,runningMarkup,waitingMarkup,markup,needsRefresh,refreshWaiting,storageChanged});
 });

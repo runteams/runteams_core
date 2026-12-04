@@ -71,6 +71,12 @@ class LocalStorageReadFailureTests(unittest.TestCase):
         self.assertEqual((status, payload['code']), (507, 'local_storage_full'))
         self.assertIn('磁盘空间', payload['error'])
 
+    def test_busy_storage_has_its_own_recoverable_read_error(self):
+        error = sqlite3.OperationalError('busy')
+        error.sqlite_errorcode = sqlite3.SQLITE_BUSY
+        payload, status = read_failure(error)
+        self.assertEqual((status, payload['code']), (503, 'local_storage_busy'))
+
     def test_other_io_failures_never_claim_corruption_or_expose_private_details(self):
         error = sqlite3.OperationalError('/private/account-token: inaccessible')
         error.sqlite_errorcode = sqlite3.SQLITE_IOERR_READ

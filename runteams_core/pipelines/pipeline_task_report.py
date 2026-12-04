@@ -54,7 +54,7 @@ def _root(connection, task_id):
 
 def final_delivery_reference(core, work):
     """Read the canonical document link without composing a document during list rendering."""
-    with core.repository.connect() as connection:
+    with core.repository.read_snapshot() as connection:
         root = _root(connection, work['task_id'])
     if root and not root['trashed_at']:
         return {'id': root['id'], 'name': work['task']['title']}
@@ -91,7 +91,7 @@ def add_followup(document, update, frozen):
     return document
 
 
-def sync(core, connection, identifier, *, reference=None, expected_root=None, use_current_layout=True):
+def sync(core, connection, identifier, *, reference=None, expected_root=None, use_current_layout=True, check_only=False):
     row = _workflow(connection, identifier)
     frozen = json.loads(row['snapshot_json']) if row else {}
     stored = (frozen.get('pipeline_work') or {}).get('reference')
@@ -140,6 +140,8 @@ def sync(core, connection, identifier, *, reference=None, expected_root=None, us
         meta = connection.execute('SELECT meta_json FROM artifacts WHERE id=?', (current['id'],)).fetchone()
         if json.loads(meta[0])['pipeline_task_report'] == marker and current['name'] == title[:200]:
             return current
+    if check_only:
+        return None
     if policy:
         try:
             document, attachments = pipeline_task_delivery.compose(core, connection, identifier, frozen, policy)
@@ -169,9 +171,8 @@ def sync(core, connection, identifier, *, reference=None, expected_root=None, us
 
 
 def open_report(core, reference, identifier):
-    with core.repository.definition_lock(), core.repository.connect() as connection:
-        report = sync(core, connection, identifier, reference=reference)
-        return {'document_id': report['document_root_id'], 'revision': report['revision']}
+    report = _read_or_sync(core, identifier, reference=reference)
+    return {'document_id': report['document_root_id'], 'revision': report['revision']}
 
 
 def revise_text(core, reference, identifier, base_revision, text):
@@ -225,8 +226,18 @@ def save_completion(core, connection, identifier):
 
 
 def refresh_document(core, marker, root):
-    with core.repository.definition_lock(), core.repository.connect() as connection:
-        # A retained report is still readable after its task has been removed.
-        if not _workflow(connection, marker['workflow_id']):
+    return _read_or_sync(core, marker['workflow_id'], expected_root=root)
+
+
+def _read_or_sync(core, identifier, **options):
+    with core.repository.read_snapshot() as connection:
+        if options.get('expected_root') is not None and not _workflow(connection, identifier):
             return None
-        return sync(core, connection, marker['workflow_id'], expected_root=root)
+        report = sync(core, connection, identifier, check_only=True, **options)
+        if report is not None:
+            return report
+    # A concurrent worker can change the report after the read. Recompute under the lock.
+    with core.repository.definition_lock(), core.repository.connect() as connection:
+        if options.get('expected_root') is not None and not _workflow(connection, identifier):
+            return None
+        return sync(core, connection, identifier, **options)

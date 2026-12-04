@@ -1,19 +1,19 @@
 {
   "normal": {
     "parameters": {
-      "brief": "制作1080×1080活动海报，文案“开放日 10月20日”，不得添加地点。"
+      "brief": "Create a 1080×1080 event poster with the exact copy “开放日 10月20日”. Do not add a location."
     },
-    "expected": "成品尺寸1080×1080，日期完整可读，没有虚构地点。"
+    "expected": "The design is 1080×1080, the entire date is legible, and no location is invented."
   },
   "boundary": {
     "parameters": {
       "brief": ""
     },
-    "expected": "资料不足时说明缺项，不伪造事实、产物或完成。"
+    "expected": "Identify missing materials without inventing facts, outputs, or completion."
   },
   "failure": {
     "parameters": {},
-    "expected": "输入校验拒绝缺少必填参数。"
+    "expected": "Input validation rejects the missing required parameter."
   },
-  "verification": "这些是方法验收样例；是否实际执行须另有产物和核对记录。"
+  "verification": "These are examples for checking the method. Actual execution requires artifacts and verification records."
 }

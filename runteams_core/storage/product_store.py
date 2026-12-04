@@ -23,7 +23,7 @@ now = local_database.now
 _lock = local_database.lock
 
 
-PRODUCT_SCHEMA = "CREATE TABLE IF NOT EXISTS credential_entries(\n  name TEXT PRIMARY KEY,\n  pos INTEGER NOT NULL DEFAULT 0,\n  source_name TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);\nCREATE TABLE IF NOT EXISTS model_channels(\n  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,\n  provider TEXT NOT NULL DEFAULT 'claude-code', executable TEXT NOT NULL DEFAULT '',\n  config_dir TEXT NOT NULL DEFAULT '', default_model TEXT NOT NULL DEFAULT '',\n  default_effort TEXT NOT NULL DEFAULT '',\n  enabled INTEGER NOT NULL DEFAULT 1, is_default INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);\nCREATE TABLE IF NOT EXISTS local_asset_grants(\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL, path TEXT NOT NULL,\n  dev INTEGER NOT NULL DEFAULT 0, ino INTEGER NOT NULL DEFAULT 0,\n  is_git INTEGER NOT NULL DEFAULT 0, git_root_commit TEXT NOT NULL DEFAULT '',\n  excluded_json TEXT NOT NULL DEFAULT '[]',\n  revoked_at TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_used_at TEXT NOT NULL DEFAULT '');\n"
+PRODUCT_SCHEMA = "CREATE TABLE IF NOT EXISTS credential_entries(\n  name TEXT PRIMARY KEY,\n  pos INTEGER NOT NULL DEFAULT 0,\n  source_name TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);\nCREATE TABLE IF NOT EXISTS model_channels(\n  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,\n  provider TEXT NOT NULL DEFAULT 'claude-code', executable TEXT NOT NULL DEFAULT '',\n  config_dir TEXT NOT NULL DEFAULT '', default_model TEXT NOT NULL DEFAULT '',\n  default_effort TEXT NOT NULL DEFAULT '',\n  enabled INTEGER NOT NULL DEFAULT 1, is_default INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL,\n  name_is_builtin INTEGER NOT NULL DEFAULT 0);\nCREATE TABLE IF NOT EXISTS local_asset_grants(\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL, path TEXT NOT NULL,\n  dev INTEGER NOT NULL DEFAULT 0, ino INTEGER NOT NULL DEFAULT 0,\n  is_git INTEGER NOT NULL DEFAULT 0, git_root_commit TEXT NOT NULL DEFAULT '',\n  excluded_json TEXT NOT NULL DEFAULT '[]',\n  revoked_at TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_used_at TEXT NOT NULL DEFAULT '');\n"
 
 # 本地资产授权：只存在本机，和凭据保险箱同一类数据。
 # 默认排除项：机密文件、依赖/虚拟环境目录和超限二进制；授权时展示，用户可逐项放开。
@@ -284,8 +284,8 @@ def _ensure_channels(connection):
             continue
         is_default = 1 if item.get("default") and not has_default else 0
         connection.execute(
-            "INSERT INTO model_channels(name,provider,default_model,default_effort,enabled,is_default,created_at,updated_at) "
-            "VALUES(?,?,?,?,?,?,?,?)",
+            "INSERT INTO model_channels(name,provider,default_model,default_effort,enabled,is_default,created_at,updated_at,name_is_builtin) "
+            "VALUES(?,?,?,?,?,?,?,?,1)",
             (item["channel_name"], provider, "", "", 1, is_default, timestamp, timestamp),
         )
         existing.add(provider)
@@ -305,6 +305,11 @@ def init_host_db():
     """Initialize host configuration without creating a cloud/account client."""
     with _lock, local_database.host_conn() as connection:
         connection.executescript(PRODUCT_SCHEMA)
+        connection.execute("BEGIN IMMEDIATE")
+        columns = {row["name"] for row in connection.execute("PRAGMA table_info(model_channels)")}
+        if "name_is_builtin" not in columns:
+            # Legacy rows have no reliable name provenance. Keep their saved names.
+            connection.execute("ALTER TABLE model_channels ADD COLUMN name_is_builtin INTEGER NOT NULL DEFAULT 0")
         _ensure_channels(connection)
         connection.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_model_channels_provider ON model_channels(provider)")
         connection.execute("PRAGMA user_version=300")
@@ -316,6 +321,9 @@ def _channel_record(row):
         return None
     item = dict(row)
     item['id'] = provider_catalog.channel_id(item['provider'])
+    builtin_name = item.pop('name_is_builtin')
+    if builtin_name and item['provider'] == 'codex' and item['name'] == provider_catalog.provider_info('codex')['channel_name']:
+        item['default_name_key'] = 'tools.codexSubscription'
     return item
 
 
@@ -355,6 +363,8 @@ def upsert_channel(channel_id, fields):
     columns = ("name", "provider", "executable", "config_dir", "enabled", "is_default")
     values = {key: fields[key] for key in columns if key in fields}
     values["updated_at"] = now()
+    if "name" in values:
+        values["name_is_builtin"] = 0
     with _lock, local_database.host_conn() as connection:
         provider = provider_catalog.channel_provider(channel_id) if channel_id else values.get('provider')
         if provider not in provider_catalog.CHANNEL_IDS or (values.get('provider') and values['provider'] != provider):
@@ -957,6 +967,42 @@ def rewind_chat(chat_id, message_id):
         return _message(row)
 
 
+def withdrawn_chat_messages(chat_id, operation=None, *, message_id=None):
+    from runteams_core.storage import device_data
+    prefix = f'chat-withdrawal:{int(chat_id)}:'
+    with device_data.connect(readonly=True) as connection:
+        if operation is not None:
+            rows = connection.execute('SELECT value FROM device_settings WHERE key=?', (prefix+operation,))
+        elif message_id is not None:
+            rows = connection.execute("SELECT value FROM device_settings WHERE key GLOB ? AND json_extract(value,'$.id')=?",
+                                      (prefix+'*', message_id))
+        else:
+            rows = connection.execute('SELECT value FROM device_settings WHERE key GLOB ?', (prefix+'*',))
+        return [json.loads(row['value']) for row in rows]
+
+
+def withdraw_chat_message(chat_id, message_id, operation, *, previous_title=None):
+    """Keep an exact replay receipt while removing only the unreplied tail."""
+    from runteams_core.storage import device_data
+    with device_data.connect() as connection:
+        row = connection.execute('SELECT id FROM chat_messages WHERE chat_id=? ORDER BY id DESC LIMIT 1',
+                                 (chat_id,)).fetchone()
+        if not row or row['id'] != message_id:
+            return None
+        message = get_chat_message(chat_id, message_id)
+        if message['role'] != 'user' or message['metadata'].get('local_turn_id') != operation:
+            return None
+        # The receipt also retains the same-chat attachment references for editing and resending.
+        withdrawal = {**message, 'metadata': {key: value for key, value in message['metadata'].items()
+                      if key in ('local_turn_id', 'local_turn_request_sha256', 'folder_refs')}}
+        rewind_chat(chat_id, message_id)
+        connection.execute('INSERT INTO device_settings(key,value) VALUES(?,?)',
+                           (f'chat-withdrawal:{chat_id}:{operation}', json.dumps(withdrawal, ensure_ascii=False)))
+        if previous_title is not None:
+            connection.execute("UPDATE chats SET title=?,title_source='pending' WHERE id=?", (previous_title, chat_id))
+        return withdrawal
+
+
 def _runtime_account():
     from runteams_core.storage.business_storage import storage_for
     storage = storage_for(local_database.DB_PATH)
@@ -1025,6 +1071,9 @@ def find_chat_attachment(chat_id, attachment_id):
         for item in items:
             if item.get("id") == attachment_id:
                 return item
+    if device_chat(chat_id):
+        return next((item for message in withdrawn_chat_messages(chat_id)
+                     for item in message['attachments'] if item.get('id') == attachment_id), None)
     return None
 
 
@@ -1044,5 +1093,6 @@ def delete_chat(chat_id):
     if device_chat(chat_id):
         from runteams_core.storage import device_data
         with device_data.connect() as connection:
+            connection.execute('DELETE FROM device_settings WHERE key GLOB ?', (f'chat-withdrawal:{int(chat_id)}:*',))
             connection.execute('UPDATE device_chat_index SET deleted=1 WHERE chat_id=?', (chat_id,))
 

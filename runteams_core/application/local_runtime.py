@@ -211,6 +211,8 @@ class LocalRuntime:
         with self.scope():result=self.completed(chat_id,op)
         if not result:return 'interrupted',system_text('unconfirmed', policy)
         notice = result.get('system_notice') or {}
+        if notice.get('code') == 'local_storage_busy':
+            return 'interrupted', notice['text']
         if result['incomplete']:
             return 'cancelled', notice.get('text', '')
         if result['failed']:
@@ -332,7 +334,12 @@ class LocalRuntime:
                             **({'session':self.public_chat(self.chat(chat_id,include_live=False))}
                                if self.source_chat(session) or session.get('context', {}).get('source_pipeline_workspace') else {}),
                             **({'device_page_ids':self.work_core().page_ids()} if json.loads(row['applied'] or '[]') else {})}
-        return None
+        return self.withdrawal_result(chat_id, operation)
+
+    def withdrawal_result(self, chat_id, operation):
+        from runteams_core.conversations.local_conversation_inputs import withdrawal_payload
+        rows = self.store.withdrawn_chat_messages(chat_id, operation)
+        return {'type': 'result', **withdrawal_payload(rows[0])} if rows else None
 
     def finish(self, chat_id, operation, text='', *, stopped=False, failed=False, system_notice=None,
                events=None, document_result=None, knowledge_reads=None):
@@ -354,8 +361,12 @@ class LocalRuntime:
         if not device_data.contains(chat_id):
             raise KeyError('本机对话不存在。')
         data = data or {}
-        value = self.store.get_chat(chat_id, message_limit=int(data['messages_limit']) if 'messages_limit' in data else None,
-                                    message_cursor=data.get('cursor'))
+        operation = data.get('withdrawal_operation_id')
+        with device_data.connect(readonly=True) if operation else nullcontext():
+            value = self.store.get_chat(chat_id, message_limit=int(data['messages_limit']) if 'messages_limit' in data else None,
+                                        message_cursor=data.get('cursor'))
+            if value and operation:
+                value['turn_withdrawal'] = self.withdrawal_result(chat_id, operation)
         return self._chat_state(chat_id, value, include_live)
 
     def opened_conversation(self, value):
@@ -382,7 +393,8 @@ class LocalRuntime:
                        if m.get('metadata', {}).get('question_receipt')]
             return {'active': False, 'requests': [], 'answers': answers, 'can_steer': False}
         broker = turn['cancel'].questions
-        return {'active': True, 'requests': broker.pending(broker.owner),
+        return {'active': True, 'message_id': turn['message_id'], 'operation_id': turn['operation'],
+                'requests': broker.pending(broker.owner),
                 'answers': broker.receipts(broker.owner), 'can_steer': False,
                 'events': [e for e in turn['events'] if e['type'] == 'agent_event']}
 
@@ -411,6 +423,11 @@ class LocalRuntime:
         from runteams_core.conversations import chat_attachments
         with self.scope():
             value = self.store.get_chat_message(chat_id, message_id)
+            if value is None:
+                rows = self.store.withdrawn_chat_messages(chat_id, message_id=message_id)
+                if not rows:
+                    raise KeyError('本机对话消息不存在。')
+                value = rows[0]
             return {'type': 'accepted', 'message_id': message_id,
                     'operation_id': value['metadata']['local_turn_id'],
                     'attachments': chat_attachments.public(value.get('attachments')), 'capabilities': value.get('capabilities') or []}
@@ -560,9 +577,12 @@ class LocalRuntime:
                     source_session = self.chat(chat_id, include_live=False)
                 if source_session and self.source_chat(source_session):
                     from runteams_core.authoring.creator_local_authoring import source, _work_root
-                    workspace = _work_root(source(source_session),chat_id)/'source'
-                    if workspace.is_symlink():raise ValueError('源码工作目录无效。')
-                    folder={'available':True,'path':str(workspace),'id':source_session['context']['creator_local_source_id']}
+                    from runteams_core.conversations.conversation_folders import read as read_folder
+                    folder = read_folder(chat_id) if source_session['context'].get('creator_employee_source') else {}
+                    if not folder.get('custom'):
+                        workspace = _work_root(source(source_session),chat_id)/'source'
+                        if workspace.is_symlink():raise ValueError('源码工作目录无效。')
+                        folder={'available':True,'path':str(workspace),'id':source_session['context']['creator_local_source_id']}
                 elif source_session and self.employee_chat(source_session):
                     from runteams_core.employees.employee_workspaces import workspace
                     folder={'available':True,'path':str(workspace(chat_id)),'id':str(chat_id)}
@@ -632,9 +652,14 @@ class LocalRuntime:
             if method == 'POST' and action == 'interaction':
                 return self.answer(cid, data)
             if method == 'POST' and action == 'cancel':
-                if cid in self.active:
-                    self.active[cid]['cancel'].set()
-                    self.active[cid]['cancel'].questions.close()
+                with self.lock:
+                    turn = self.active.get(cid)
+                    if turn and ('message_id' not in data or data['message_id'] == turn['message_id']):
+                        if data.get('withdraw') is True and data.get('message_id') == turn['message_id'] and turn['can_withdraw']:
+                            turn['withdraw_requested'] = True
+                        turn['stop_requested'] = True
+                        turn['cancel'].set()
+                        turn['cancel'].questions.close()
                 return {'ok': True}
             if cid in self.active:
                 raise RuntimeBusy('请先停止当前回复。')
@@ -689,8 +714,13 @@ class LocalRuntime:
                 raise ValueError('技能选择无效。')
             capabilities = _normalize_capabilities(raw_capabilities)
             if len(capabilities) != len(raw_capabilities or []):raise ValueError('技能选择无效。')
-            from runteams_core.conversations.local_conversation_inputs import request_digest, prepare
+            from runteams_core.conversations.local_conversation_inputs import request_digest, prepare, response_started
             digest = request_digest(data)
+            recalled = self.store.withdrawn_chat_messages(chat_id, operation)
+            if recalled:
+                if recalled[0]['metadata']['local_turn_request_sha256'] != digest:
+                    raise ValueError('原操作内容不能改变。')
+                return recalled[0]['id'], operation
             if any(operation in m.get('metadata',{}).get('superseded_local_turns',{}) for m in chat['messages']):
                 raise RuntimeBusy('这条消息已被回退替换，请重新打开当前对话。')
             prior = next((m for m in chat['messages'] if m.get('metadata', {}).get('local_turn_id') == operation and m['role'] == 'user'), None)
@@ -711,9 +741,7 @@ class LocalRuntime:
                 rewind_source = next((m for m in chat['messages'] if m['id']==rewind_id and m['role']=='user'),None)
                 if not rewind_source:raise RuntimeBusy('要编辑的消息已经不存在，请重新打开当前对话。')
             channel, model, effort, _ = self.config(chat, session=chat)
-            from runteams_core.conversations.conversation_folders import runtime as folder_runtime
-            # Source authoring owns its exact checkout; ordinary chats retain
-            # their existing explicit folder authorization.
+            from runteams_core.conversations.conversation_folders import authoring_workspace, runtime as folder_runtime
             authoring = self.source_chat(chat)
             employee=self.employee_chat(chat)
             configuration=None
@@ -732,7 +760,13 @@ class LocalRuntime:
                         raise
                     setup_only = True
             from runteams_core.employees.employee_workspaces import workspace as employee_workspace
-            workspace = None if authoring else Path(folder_runtime(chat_id, employee_workspace(chat_id) if employee else self.store.assistant_workspace()))
+            def working_folder():
+                if authoring:
+                    selected = authoring_workspace(chat)
+                    return Path(selected) if selected is not None else None
+                return Path(folder_runtime(chat_id, employee_workspace(chat_id) if employee else self.store.assistant_workspace()))
+
+            workspace = working_folder()
             if not authoring:
                 chat = {**chat, 'context': {**chat.get('context', {}), 'language_policy': policy}}
             mid, attachments = prepare(self, chat, data, operation, digest, capabilities=capabilities, rewind_source=rewind_source, employee_configuration=configuration, language_policy=policy)
@@ -743,7 +777,8 @@ class LocalRuntime:
                 for item in capabilities:
                     if item.get('mention_token'):title = title.replace(item['mention_token'], item['label'])
                 self.store.rename_chat(chat_id, title.strip()[:60] or '附件对话')
-            turn = {'cancel': threading.Event(), 'events': [], 'done': threading.Event(), 'operation': operation}
+            turn = {'cancel': threading.Event(), 'events': [], 'done': threading.Event(), 'operation': operation,
+                    'message_id': mid, 'can_withdraw': work_id is None and not background, 'reply': '', 'responded': False}
             turn['cancel'].background_employee_work = work_id is not None
             turn['cancel'].background_chat_turn = background
             turn['cancel'].language_policy = policy
@@ -753,8 +788,15 @@ class LocalRuntime:
             turn['cancel'].questions = TurnQuestions(turn['cancel'], (self.app.binding.library_id, chat_id, operation))
             self.active[chat_id] = turn
             def run():
+                from runteams_core.foundation.contracts import InvalidWorkInputEnvelope, PipelineIntakeContractChanged
                 from runteams_core.foundation.errors import Cancelled
                 knowledge_reads = []
+                chat_context = chat.get('context') or {}
+                ordinary_chat = (work_id is None and not (employee or authoring)
+                                 and chat.get('kind') == 'general'
+                                 and chat_context.get('context_type', 'general') == 'general'
+                                 and not chat_context.get('source_pipeline_workspace')
+                                 and not chat_context.get('purpose'))
                 class Activity:
                     def record_knowledge_read(self, evidence):
                         if len(knowledge_reads) < 100 and evidence not in knowledge_reads:
@@ -774,6 +816,13 @@ class LocalRuntime:
                         if work_activity:
                             work_activity.record(event, approval_pending)
                         with self_outer.lock:
+                            kind = event.get('kind')
+                            if kind == 'reply_delta':
+                                turn['reply'] += event.get('delta') or ''
+                            elif kind == 'reply_reset':
+                                turn['reply'] = event.get('text') or ''
+                            if response_started(event, turn['reply']):
+                                turn['responded'] = True
                             # Reconnect uses saved final text; cap live observations.
                             if len(turn['events']) < 10000:
                                 turn['events'].append({'type': 'agent_event', 'event': event})
@@ -781,17 +830,29 @@ class LocalRuntime:
                 def approval_pending():
                     host = self_outer._employee_mcp
                     return host is not None and host.has_pending_approval(chat_id)
+                def finish_stopped():
+                    from runteams_core.documents.local_document_tools import receipt
+                    document_result = receipt(chat_id, operation)
+                    if turn.get('withdraw_requested') and not turn['responded'] and not document_result:
+                        previous_title = chat['title'] if chat.get('title_source') == 'pending' else None
+                        if self.store.withdraw_chat_message(chat_id, mid, operation, previous_title=previous_title):
+                            return self.withdrawal_result(chat_id, operation)
+                    notice = {'kind': 'stopped', 'text': system_text('reply_stopped', policy)}
+                    if ordinary_chat and turn.get('stop_requested'):
+                        notice['code'] = 'response_generation_stopped'
+                    return self.finish(chat_id, operation, turn['reply'], stopped=True, document_result=document_result or {},
+                        system_notice=notice,
+                        knowledge_reads=knowledge_reads, events=[e for e in turn['events'] if e['type'] == 'agent_event'])
                 try:
                     with self.scope():
-                        from runteams_core.conversations.conversation_folders import runtime as folder_runtime
-                        if not authoring and Path(folder_runtime(chat_id, employee_workspace(chat_id) if employee else self.store.assistant_workspace())) != workspace:
+                        if working_folder() != workspace:
                             raise PermissionError('工作文件夹已变化，请重新打开对话。')
                         from runteams_core.conversations.local_conversation_tools import run
                         from runteams_core.automation.chat_automation_tool import host_call
                         activity = Activity()
                         from runteams_core.authoring.creator_local_authoring import workspace as source_workspace
-                        with (source_workspace(chat) if authoring else nullcontext(workspace)) as working:
-                            text, incomplete, system_notice = run(channel, chat, message, attachments, working, activity,
+                        with (source_workspace(chat) if authoring else nullcontext()) as source_directory:
+                            text, incomplete, system_notice = run(channel, chat, message, attachments, workspace or source_directory, activity,
                                                    turn['cancel'], self.store, self.app.binding.library_id, capabilities,
                                                    employee_host=self.employee_mcp_work() if employee or authoring else None,
                                                    configuration=configuration, setup_only=setup_only,
@@ -799,7 +860,8 @@ class LocalRuntime:
                                                    user_message_id=mid,
                                                    automation_invoke=host_call(self.schedule_host),
                                                    wake_pipeline_work=lambda identifier: self.schedule_employee_work([{'workflow_id': identifier}]),
-                                                   pipeline_active_ids=lambda: tuple(self.employee_jobs))
+                                                   pipeline_active_ids=lambda: tuple(self.employee_jobs),
+                                                   **({'source_directory': source_directory} if authoring else {}))
                         if turn['cancel'].is_set():raise Cancelled(system_text('stopped', policy))
                         from runteams_core.conversations.local_conversation_tools import apply_completed
                         activity.document_result=apply_completed(chat_id,getattr(activity,'native_tool_results',[]),turn['cancel'])
@@ -812,17 +874,22 @@ class LocalRuntime:
                 except Cancelled:
                     turn['cancel'].questions.close()
                     with self.scope():
-                        final = self.finish(chat_id, operation, stopped=True,
-                            system_notice={'kind': 'stopped', 'text': system_text('reply_stopped', policy)},
-                            knowledge_reads=knowledge_reads,
-                            events=[e for e in turn['events'] if e['type'] == 'agent_event'])
+                        final = finish_stopped()
                 except Exception as error:
                     turn['cancel'].questions.close()
                     with self.scope():
                         # Persist a recoverable failure; never rerun a user turn automatically.
                         error_text = str(error)[:4000] or system_text('failed', policy)
-                        final = self.finish(chat_id, operation, failed=True,
-                            system_notice={'kind': 'error', 'text': error_text},
+                        notice = {'kind': 'error', 'text': error_text}
+                        if sqlite_busy(error):
+                            notice = {'kind': 'runtime_interrupted', 'code': 'local_storage_busy',
+                                      'text': system_text('storage_busy', policy)}
+                        elif isinstance(error, PipelineIntakeContractChanged):
+                            notice['code'] = 'pipeline_intake_contract_changed'
+                        elif isinstance(error, InvalidWorkInputEnvelope):
+                            notice['code'] = 'invalid_work_input_envelope'
+                        final = finish_stopped() if turn.get('withdraw_requested') else self.finish(chat_id, operation, failed=True,
+                            system_notice=notice,
                             knowledge_reads=knowledge_reads,
                             events=[e for e in turn['events'] if e['type'] == 'agent_event'])
                 finally:

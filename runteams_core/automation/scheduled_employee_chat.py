@@ -66,6 +66,8 @@ def outcome(chat_id,after_message_id=None,*,response_message_id=None):
             return 'blocked', '工作需要确认，请查看原对话。'
         if trace.get('cancelled'):
             return 'cancelled', (metadata.get('system_notice') or {}).get('text') or FAILURE_IN_CHAT
+        if (metadata.get('system_notice') or {}).get('code') == 'local_storage_busy':
+            return 'interrupted', _failure_notice(metadata) or FAILURE_IN_CHAT
         if trace.get('failed') or metadata.get('incomplete'):
             return 'failed', _failure_notice(metadata) or FAILURE_IN_CHAT
         if trace.get('complete'):
@@ -104,9 +106,9 @@ def execute(host, backend, job, asset, cancel_event=None):
 
 
 def consume(host,backend,job,chat_id,payload,cancel_event=None):
-    prompt=('这是一项已授权的定时工作，请现在完成并交付结果。需要人工决定时使用原有提问流程；'
-            '不得重做结果未知的外部操作。\n\n'+payload['objective'])
-    if payload['parameters']:prompt+='\n\n任务信息：\n'+json.dumps(payload['parameters'],ensure_ascii=False)
+    prompt=('This scheduled work is authorized. Complete it now and deliver the result. Use the existing question flow if a human decision is needed. '
+            'Do not repeat external actions with unknown outcomes.\n\n'+payload['objective'])
+    if payload['parameters']:prompt+='\n\nTask information:\n'+json.dumps(payload['parameters'],ensure_ascii=False)
     from runteams_core.employees.employee_context import current
     status,reason=current().scheduled_turn(host,backend.scope,job['operation_id'],chat_id,prompt,cancel_event)
     with backend.connection(write=True) as c:

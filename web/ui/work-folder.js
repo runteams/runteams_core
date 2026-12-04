@@ -29,7 +29,13 @@
  const scope=()=>`${_workspaceBusinessGeneration}:${workspaceAccountCacheToken()}`;
  const owner=surface=>surface==='panel'?S.conversationPanel:S.chatCfg;
  const chatId=surface=>surface==='panel'?S.conversationPanel?.id:S.chatId;
- function supported(surface){const p=owner(surface);return !!p&&!RunTeamsHost.session.workspace(S)&&(S.localLibrary?.library_id||RunTeamsHost.session.ready(S))&&p.kind!=='employee_design'&&(surface!=='panel'||p.kind==='general')&&!p.scope_pipeline_id&&!p.scope_run_id&&!['pipeline-create','employee-design'].includes(S.chatMode)&&!p.context?.creator_authoring;}
+ const sourceEmployee=panel=>panel?.kind==='employee_design'&&!!panel.context?.creator_local_source_id&&!!panel.context?.creator_employee_source;
+ function supported(surface){
+  const p=owner(surface);
+  if(!p||RunTeamsHost.session.workspace(S)||!(S.localLibrary?.library_id||RunTeamsHost.session.ready(S))||p.scope_pipeline_id||p.scope_run_id)return false;
+  if(surface==='panel'&&sourceEmployee(p))return !p.employee_error;
+  return p.kind!=='employee_design'&&(surface!=='panel'||p.kind==='general')&&!['pipeline-create','employee-design'].includes(S.chatMode)&&!p.context?.creator_authoring;
+ }
  function state(surface){const p=owner(surface);if(!p||!supported(surface))return null;let s=states.get(p);if(!s||s.scope!==scope()){s={scope:scope(),folder:null,pending:null,picking:false,error:'',version:0};states.set(p,s);}return s;}
  function current(surface,s,p){return scope()===s.scope&&owner(surface)===p&&states.get(p)===s;}
  function validate(folder){if(!folder||typeof folder.id!=='string'||typeof folder.path!=='string'||typeof folder.display_path!=='string'||typeof folder.available!=='boolean')throw Error('工作文件夹未能读取，请重试。');return folder;}
@@ -142,7 +148,7 @@
    if(document.activeElement===document.body)document.querySelector(`[data-work-folder="${surface}"]:not(:disabled)`)?.focus({preventScroll:true});
   }
  }}
- async function prepare(surface){const s=state(surface);if(!s)return null;if(s.picking){toast('请先完成文件夹选择。','info','workFolder.finishPicking');return false;}const p=owner(surface),f=await ensure(surface);if(!current(surface,s,p))return false;if(!f||!f.available){if(s.error)toast('无法读取工作文件夹。请重试。','err','workFolder.readFailed');else toast('工作文件夹不可用，请重新选择。','err','workFolder.unavailable');return false;}return {selection_id:f.id,scope:s.scope};}
+ async function prepare(surface){const s=state(surface);if(!s)return null;if(s.picking){toast('请先完成文件夹选择。','info','workFolder.finishPicking');return false;}const p=owner(surface),f=await ensure(surface);if(!current(surface,s,p))return false;if(sourceEmployee(p)&&f?.custom===false)return null;if(!f||!f.available){if(s.error)toast('无法读取工作文件夹。请重试。','err','workFolder.readFailed');else toast('工作文件夹不可用，请重新选择。','err','workFolder.unavailable');return false;}return {selection_id:f.id,scope:s.scope};}
  async function bind(id,selection){if(scope()!==selection.scope)throw Error('账户已变化，请重新打开对话。');const result=await api('/api/work-folders/bind','POST',{chat_id:id,selection_id:selection.selection_id});if(result.error)throw Error(result.error);if(scope()!==selection.scope)throw Error('账户已变化，请重新打开对话。');return validate(result.folder);}
  window.RunTeamsWorkFolders=Object.freeze({markup,menu,clear,prepare,bind,compactPath});
  window.addEventListener('runteams:business-scope-changed',()=>{states=new WeakMap();});

@@ -37,7 +37,7 @@ def _visit_limit_stop(connection, row, frozen):
 def capabilities(row, frozen, active_ids=(), *, connection=None):
     state = row['state']
     interrupting = (frozen.get('pipeline_pause') or {}).get('requested_while_running')
-    live = (state == 'running' or bool(frozen.get('pipeline_recovery_pending')) or
+    live = (state == 'running' or (state == 'paused' and (frozen.get('task_pause') or {}).get('settling')) or bool(frozen.get('pipeline_recovery_pending')) or
             bool((frozen.get('pipeline_execution') or {}).get('active')) or
             row['id'] in active_ids and (interrupting or state not in ('ready', 'waiting_retry', 'paused')))
     can_resume = False
@@ -266,6 +266,7 @@ def command(core, data, active_ids=(), *, read_only=False, guard=None, chat_fing
                                           connection=connection)
                     paused, state = {}, 'ready'
                 elif row['state'] == 'canceled':
+                    frozen.pop('task_pause', None)
                     paused = frozen.pop('pipeline_card_stop', {})
                     state = _restart_state(frozen, paused)
                     frozen.pop('pipeline_card_pause', None)

@@ -1419,6 +1419,8 @@ def environment_summary(channels, refresh=False, workspace_root="", status_only=
             "diagnostics": inv.get("diagnostics") or [],
             "read_states": inv.get("read_states") or {},
         }
+        if channel.get("default_name_key") == "tools.codexSubscription":
+            channel_row["default_name_key"] = channel["default_name_key"]
         channel_rows.append(channel_row)
         for section, state in channel_row["read_states"].items():
             if state in ("error", "partial"):

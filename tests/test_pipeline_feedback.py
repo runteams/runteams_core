@@ -76,6 +76,34 @@ class PipelineReturnHandoffTests(TestCase):
 
 
 class PipelineFeedbackTests(TestCase):
+    def test_list_status_distinguishes_feedback_interruption_and_blockers(self):
+        from runteams_core.pipelines.source_pipeline_workspace import task_list_state
+
+        waiting = {'pipeline_waiting': {'kind': 'result', 'result': {'status': 'blocked'}}}
+        recovery = {'pipeline_work': {'position_key': 'review'}, 'send_admitted': True,
+                    'work_chat_id': 1, 'employee_run_id': 2}
+        cases = (
+            ('blocked', {}, 'running', False, 'blocked'),
+            ('blocked', waiting, 'running', False, 'attention'),
+            ('needs_human', waiting, 'running', False, 'attention'),
+            ('blocked', waiting, 'paused', False, 'blocked'),
+            ('interrupted', recovery, 'running', False, 'interrupted'),
+            ('interrupted', recovery, 'running', True, 'interrupted'),
+            ('interrupted', recovery, 'paused', False, 'interrupted'),
+            ('interrupted', {}, 'running', False, 'interrupted'),
+            ('needs_human', recovery, 'running', False, 'interrupted'),
+            ('needs_human', recovery, 'paused', False, 'interrupted'),
+            ('waiting_retry', {}, 'running', False, 'ready'),
+            ('needs_approval', {}, 'running', False, 'attention'),
+            ('paused', {}, 'running', False, 'paused'),
+            ('failed', {}, 'running', False, 'ended'),
+            ('completed', {}, 'running', False, 'ended'),
+        )
+        for state, frozen, runtime, active, expected in cases:
+            with self.subTest(state=state, expected=expected):
+                row = {'state': state, 'cursor_key': 'review'}
+                self.assertEqual(task_list_state(row, frozen, runtime, {'review'}, active, None), expected)
+
     def setUp(self):
         stack = ExitStack()
         self.addCleanup(stack.close)
@@ -230,6 +258,36 @@ class PipelineFeedbackTests(TestCase):
         self.assertNotIn('send_admitted', frozen)
         self.assertNotIn('employee_run_id', frozen)
 
+    def test_phone_continuation_uses_current_task_and_reuses_the_desktop_receipt(self):
+        from runteams_core.employees import employee_work_contracts
+        from runteams_core.storage import product_store
+        from runteams_core.work import mobile_task_control
+
+        self.launch_failure(schema=employee_work_contracts.SCHEMA, send_admitted=True,
+                            pipeline_unresolved=True, work_chat_id=17, employee_run_id=12)
+        operation = str(uuid.uuid4())
+        with (patch.object(flow.control, 'read', return_value={'status': 'running', 'bundle': {'roles': {'test': {}}}}),
+              patch.object(flow, '_review_execution') as review,
+              patch.object(product_store, 'get_chat', return_value={'id': 17}),
+              patch.object(employee_work_contracts, 'verify_prepared_session'),
+              patch.object(mobile_task_control.source_pipeline_trash, 'check_available')):
+            with self.repo.read_snapshot() as connection:
+                row = flow._row(connection, self.identifier)
+                offer = mobile_task_control.projection(connection, row, json.loads(row['snapshot_json']))
+            self.assertEqual(offer['action'], 'continue')
+            token = offer['token']
+            resume = mobile_task_control.continue_execution
+            with self.assertRaises(ContractError):
+                resume(self.core, operation, self.identifier, token + 'old', ())
+            with self.assertRaises(ContractError):
+                resume(self.core, operation, self.identifier, token, (self.identifier,))
+            receipt = resume(self.core, operation, self.identifier, token, ())
+            self.assertEqual(receipt, resume(self.core, operation, self.identifier, token, ()))
+            with self.assertRaises(ContractError):
+                resume(self.core, str(uuid.uuid4()), self.identifier, token, ())
+        review.assert_called_once_with(self.core, self.identifier, 4, record_unknown=False)
+        self.assertEqual(self.read()['state'], 'ready')
+
     def test_pipeline_followup_sends_under_the_original_work_authorization(self):
         from contextlib import closing, nullcontext
         from runteams_core.conversations import conversation_folders
@@ -337,7 +395,7 @@ class PipelineFeedbackTests(TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0][0], 17)
         self.assertIn(proof['submission_id'], calls[0][1])
-        self.assertIn('不要重新执行上传、发布', calls[0][1])
+        self.assertIn('Do not redo the work or repeat uploads, publications, or other external effects', calls[0][1])
 
     def test_material_wait_stays_on_the_original_position_and_accepts_saved_configuration(self):
         snapshot = {**self.snapshot, 'pipeline_input': {'parameters': {}}}

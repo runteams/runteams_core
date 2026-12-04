@@ -116,40 +116,9 @@ class ChatPipelineControlTests(TestCase):
         self.assertEqual(self.command.call_args[0][1]['action'], 'start')
         self.wake.assert_called_once_with(48)
 
-    def test_market_download_needs_named_version_and_original_dialogue(self):
-        from runteams_core.assets.rented_references import PIPELINE
-        self.reference['schema'] = PIPELINE
-        self.bound.market = Mock(return_value={'status': 'downloaded'})
-        market = runtime.chat_pipeline_market
-        self.enterContext(patch.object(market.device_data, 'personal', return_value=True))
-        self.enterContext(patch.object(market.product_store, 'get_chat', return_value={'context': {}}))
-        self.enterContext(patch.object(market, '_previous', return_value=None))
-        self.assertEqual(self.execute('market_versions'), {'status': 'downloaded'})
-        self.message['text'] = '请下载本团队 11.0.0，先不应用。'
-        with self.assertRaises(PermissionError):
-            self.execute('download_market_version', version='1.0.0', intent=self.message['text'])
-        with self.assertRaises(PermissionError):
-            self.execute('download_market_version', version='11.0.0', intent='下载其他版本 11.0.0')
-        for text in (
-                '请下载 11.0.0。先不下载。',
-                'Download v11.0.0. Do not download it yet.',
-                'Download v11.0.0. Please download v12.0.0.',
-                'Download v11.0.0, v12.0.0.',
-                '请下载 11.0.0。再下载 12.0.0。'):
-            with self.subTest(text=text), self.assertRaises(PermissionError):
-                self.message['text'] = text
-                self.execute('download_market_version', version='11.0.0', intent=text)
-        self.message['text'] = 'Download v11.0.0. Leave the current version running.'
-        self.execute('download_market_version', version='11.0.0', intent=self.message['text'])
-        arguments = self.bound.market.call_args[0]
-        self.assertEqual(arguments[:4], (self.core, self.reference, 'download_market_version', '11.0.0'))
-        self.binding.return_value = {'source_id': 'b' * 64}
-        with self.assertRaises(PermissionError):
-            arguments[4]()
-        self.command.assert_not_called()
-
-    def test_market_control_is_unavailable_for_local_source(self):
-        self.bound.market = Mock()
-        with self.assertRaises(PermissionError):
-            self.execute('market_versions')
-        self.bound.market.assert_not_called()
+    def test_local_tool_only_advertises_local_operations(self):
+        from runteams_core.agents.tools import agent_tool_registry
+        for definitions in (agent_tool_registry.mcp_definitions, agent_tool_registry.codex_dynamic_definitions):
+            tool, = definitions([runtime.TOOL])
+            operations = tool['inputSchema']['properties']['operation']['enum']
+            self.assertTrue({'market_versions', 'download_market_version'}.isdisjoint(operations))

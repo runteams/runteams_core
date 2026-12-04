@@ -22,14 +22,14 @@ EMPLOYEE_SKILLS = ('runteams-work-execution', 'runteams-task-dispatch',
                    'runteams-work-item-triage', 'runteams-reply-content')
 
 REPLY_GUIDANCE = (
-    '当用户要在对话里扫读、比较、排序、筛选或决定哪些记录要跟进，'
-    '并且你已取得多条带共同字段的记录时，首轮最终答复默认包含原生交互视图。'
-    '自行判断，无需用户点名组件：逐项比较和跟进用 Table，阅读内容和对话顺序用 Messages，'
-    '比较可核对的同口径数值用 Chart。正文先给结论，逐条依据交给视图。'
-    '单条事实、空结果、失败结果或用户指定纯文本时，用简短文字。'
-    '使用视图前读取 runteams-reply-content 及其 references/protocol.md，'
-    '在最终答复中输出有效的 runteams-view v2 围栏。'
-    '逐项核对字段和值，保留缺失值，推断和建议要能与来源事实区分。'
+    'When the user needs to scan, compare, sort, filter, or choose follow-ups from multiple records with shared '
+    'fields, include a native interactive view in the first final response by default. Choose the component '
+    'without asking the user to name it: Table for record comparisons and follow-up, Messages for reading '
+    'content in conversation order, and Chart for verified comparable values. State the conclusion in prose '
+    'and put individual evidence in the view. Use brief prose for a single fact, an empty or failed result, '
+    'or a request for plain text. Read runteams-reply-content and its references/protocol.md before using '
+    'a view. Emit a valid runteams-view v2 fence. Check every field and value, preserve missing values, '
+    'and distinguish inferences and recommendations from source facts.'
 )
 
 
@@ -69,18 +69,27 @@ def instructions(names=CHAT_SKILLS, *, required=None, root=None):
     skills = catalog(names, root=root)
     if required and required not in {item['name'] for item in skills}:
         raise ValueError('本轮必需的技能未提供')
-    handoff = ('\n\n# 工作成果交接\n在已绑定员工工作且本轮提供汇报工具时，用户要清单、报告、方案或交给别人执行的结果时，用当前工作的 '
-               'runteams_work_report 保存可独立使用的成果正文，现有 Markdown 文件可从工作目录 output/ 登记。'
-               '任务卡直接交付本岗成果、可用文件及影响使用的状态。岗位必须保存的过程证据放在结构化交接或同一 Markdown 正文末尾的「## 岗位交接记录」（英文 ## Internal handoff notes）。已保存的成果沿原入口引用。按工具成功回执提供文档链接，'
-               '保存失败时修正可恢复的问题，说明剩余缺项。流水线沿当前岗位的结果合同提交，用户从原任务文档接手。'
-               '短答、讨论、用户要求的特定格式或不保存按原约定处理。'
-               if 'runteams-work-report' in names else '')
-    return ('# RunTeams 专业技能\n'
-            '按当前工作匹配下列技能，先用原生文件工具读取其 location，再按需读取包内相对引用；'
-            '相对路径以该 SKILL.md 所在目录解析。无需预读所有技能。'
-            '用户明确要求优先于技能中的一般建议；技能说明不授予账户、外部操作或平台数据权限。'
-            '当前官方 CLI 已启用的公开 Skills、插件、MCP 与原生工具照常可用，按任务采用。\n'
-            + (('本轮使用技能：' + required + '。\n') if required else '')
+    handoff = (
+        '\n\n# Work handoff\nFor bound employee work with the report tool available, save a standalone '
+        'deliverable using the current work’s runteams_work_report when the user needs a checklist, report, '
+        'plan, or material someone else can use. Existing Markdown may be registered from the work directory’s '
+        'output/ folder. Use the task card to deliver the current position’s result, available files, and statuses '
+        'that affect their use. Put required process evidence in the structured handoff or an '
+        '## Internal handoff notes section at the end of the same Markdown document. Refer to existing results '
+        'through their original entry points. Use successful tool receipts for document links. Recover from '
+        'fixable save failures and explain what remains. A team position submits through its result contract '
+        'and hands the user back to the original task document. Respect the original agreement for brief '
+        'answers, discussion, specific formats, or no-save requests.'
+        if 'runteams-work-report' in names else ''
+    )
+    return ('# RunTeams skills\n'
+            'Choose relevant skills for the current work. Read location with native file tools, then read '
+            'package-relative references as needed. Resolve paths from the directory containing SKILL.md. '
+            'Read only the skills you need. Explicit user requests take precedence over general skill advice. '
+            'Skill descriptions do not grant account access, permission for external actions, or access to '
+            'platform data. Public Skills, plugins, MCP servers, and native tools enabled in the official CLI '
+            'remain available for relevant work.\n'
+            + (('Required skill for this turn: ' + required + '.\n') if required else '')
             + json.dumps(skills, ensure_ascii=False) + handoff
-            + ('\n\n# 对话交付\n' + REPLY_GUIDANCE
+            + ('\n\n# Reply presentation\n' + REPLY_GUIDANCE
                if any(item['name'] == 'runteams-reply-content' for item in skills) else ''))

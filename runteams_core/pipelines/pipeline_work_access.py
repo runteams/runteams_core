@@ -13,16 +13,16 @@ import uuid
 from runteams_core.storage import device_data
 from runteams_core.pipelines import source_pipeline_work as work, source_pipeline_control as control
 from runteams_core.authoring.creator_contracts import canonical, digest
-from runteams_core.foundation.contracts import ContractError
+from runteams_core.foundation.contracts import ContractError, PipelineIntakeContractChanged
 
 READ_TOOL = 'runteams_pipeline_workspace'
 PROPOSE_TOOL = 'runteams_propose_pipeline_work'
 PROJECT_GUIDANCE_REVISION = 3
 PROJECT_GUIDANCE = (
-    f'用户委托团队检查、梳理或处理一个项目时，先用 {READ_TOOL} 读取 contract，'
-    '按其中的 intake_guidance（如有）理解项目范围。团队提供只读审计工单时，用户交办项目检查即可提交该工单。'
-    '只读检查交实查结果，实施工作须有用户明确委托。'
-    f'交办使用 {PROPOSE_TOOL}，按原受理回执说明进度。'
+    f'For work involving a project, read contract using {READ_TOOL} first. '
+    'Use intake_guidance when present to determine scope. When the team offers a read-only audit order, a request to review the project authorizes submitting that order. '
+    'Deliver verified findings for read-only reviews. Implementation requires an explicit assignment. '
+    f'Use {PROPOSE_TOOL} for assignment and report progress from the original admission receipt.'
 )
 READ_SCHEMA = {'type':'object','properties':{
     'operation':{'type':'string','enum':['list','read','read_report','contract','receipt']},
@@ -41,6 +41,8 @@ INTAKE_SCHEMA = {'type': 'object', 'properties': {
     'cards': {'type': 'array', 'minItems': 1, 'maxItems': 32, 'items': {
         'type': 'object', 'properties': {
             'title': PROPOSE_SCHEMA['properties']['title'],
+            'project_name': {'type': 'string', 'minLength': 1, 'maxLength': 120,
+                             'description': 'Optional project name. Use the title for the work itself.'},
             'objective': {'type': 'string', 'minLength': 1, 'maxLength': 8000},
             'parameters': {'type': 'object', 'description': 'Only the user input fields in the dispatch contract.'},
             'inputs': {'type': 'array', 'items': {'type': 'object'}},
@@ -299,6 +301,8 @@ def _intake_requests(arguments):
             'parameters': copy.deepcopy(card['parameters']), 'context': {'intake_write_keys': card['write_keys'].copy()},
             'inputs': copy.deepcopy(card.get('inputs', [])), 'module_bindings': {},
             'asset_bindings': copy.deepcopy(card.get('asset_bindings', {}))}
+        if 'project_name' in card:
+            payload['context']['project_name'] = card['project_name']
         requests.append({'operation_id': str(uuid.uuid5(batch_id, str(index))), 'title': title, 'payload': payload,
             **({'start_column_key': arguments['start_column_key']} if 'start_column_key' in arguments else {})})
     return requests
@@ -379,7 +383,8 @@ def _apply_card(core, action, source):
             # professional conclusion, bypass pause, or approve an edge.
             proposal(core,chat_id,{k:action[k] for k in ('operation_id','title','payload','start_column_key') if k in action},
                 composer=grant.get('surface')!='pipeline-app')
-        result=work.create(core,request,expected_revision=action['source_revision'])
+        result=work.create(core,request,expected_revision=action['source_revision'],
+                           language_policy=source.get('language_policy'))
         stream='source-pipeline-workspace-operation:'+key
         if not connection.execute("SELECT 1 FROM events WHERE stream=? AND type='pipeline.workspace_admitted'",(stream,)).fetchone():
             core.repository.event(stream,'pipeline.workspace_admitted',{'chat_identity':device_data.epoch(chat_id),
@@ -415,7 +420,7 @@ def apply_action(core, action, source):
         generation = (saved['bundle'] or {}).get('generation', 0)
         if (not asset['pipeline'].get('intake_guidance') or action['source_revision'] != revision
                 or action['generation'] != generation):
-            raise ContractError('智能体团队已更新，请按当前接单合同重新核对。')
+            raise PipelineIntakeContractChanged('智能体团队已更新，请按当前接单合同重新核对。')
         receipts = []
         for card in requests:
             _, effect = _apply_card(core, {**card, 'op': action['op'], 'reference': ref,

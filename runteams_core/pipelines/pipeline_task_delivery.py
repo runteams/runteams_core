@@ -291,6 +291,38 @@ def _file_rows(core, connection, identifier, reports, *, images_only=False):
                    'asset_id': asset, 'name': name, 'mime': mime}
 
 
+def task_deliveries(core, connection, identifier, frozen, state, cursor, artifacts):
+    """Project the task's published or currently reviewable items for both clients."""
+    files = files_for_task(core, connection, identifier, frozen, state, cursor)
+    waiting = frozen.get('pipeline_waiting') or {}
+    lineage = frozen.get('pipeline_lineage')
+    accepted = set(lineage) if isinstance(lineage, list) else None
+    if (accepted is not None and state in ('blocked', 'needs_human') and waiting.get('kind') == 'result'
+            and waiting.get('position_key') == cursor):
+        accepted.add(waiting.get('source_run_id'))
+
+    seen = set()
+    for item in sorted(artifacts, key=lambda item: (item['created_at'], item['id']), reverse=True):
+        meta = item['meta_json']
+        root = meta.get('revision_of') or item['id']
+        if root in seen:
+            continue
+        seen.add(root)
+        binding = meta.get('work_report') or {}
+        if meta.get('source') == 'pipeline_task_report' or (
+                binding.get('schema') == 'runteams.work-report/v1' and binding.get('workflow_id') != identifier):
+            continue
+        if (item.get('purpose') or meta.get('purpose')) in ('document', 'evidence'):
+            continue
+        producer = item.get('employee_run_id') or binding.get('employee_run_id')
+        if accepted is None or not producer or producer in accepted:
+            files.append(item)
+
+    has_stage_report = any((item.get('purpose') or item['meta_json'].get('purpose')) == 'document'
+                           for item in artifacts)
+    return {'files': files, 'show_report': state != 'completed' or not files or has_stage_report}
+
+
 def files_for_task(core, connection, identifier, frozen, state, cursor):
     """Expose published report attachments and files requested for the current review."""
     waiting = frozen.get('pipeline_waiting') or {}

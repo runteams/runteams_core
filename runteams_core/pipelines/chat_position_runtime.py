@@ -16,11 +16,14 @@ DESCRIPTION = (
     'work and do not alter already admitted work, other positions, or device-wide defaults.'
 )
 GUIDANCE = (
-    '\n\n用户问当前团队各岗位使用哪个模型时，用 runteams_pipeline_position_models 的 inspect，'
-    '按实际回执区分有效模型、推理档位和继承来源。设置前按 position_key 单独 inspect 目标岗位，核对可用选项。'
-    '恢复默认前也先核对岗位和当前选择，复制用户明确指令原文为 intent。'
-    '只根据该岗位可选渠道、模型和档位提交 set，用户未指定且有多个可选项时先问清。明确要求恢复默认时用 reset，'
-    '检查回执确认恢复后的实际模型。每次变更只作用于目标岗位的新工作，已受理工作继续使用原模型快照。'
+    '\n\n'
+    'Use inspect in runteams_pipeline_position_models to answer which models the team positions use. Report '
+    'effective model, effort, and inheritance from verified results. Inspect the specific position_key and '
+    'available choices before set or reset. Quote explicit user intent. Set only a channel, model, and effort '
+    'available for that position. Ask when multiple options remain. Use reset for an explicit return to '
+    'defaults and verify the effective model from the receipt. Changes apply to new work at the position. '
+    'Accepted work keeps its original model snapshot.'
+
 )
 
 _SELECTION = {

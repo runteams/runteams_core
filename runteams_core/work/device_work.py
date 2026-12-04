@@ -13,7 +13,9 @@ import os
 from pathlib import Path
 import secrets
 import shutil
+from runteams_core.storage.local_read_errors import log_slow_write
 import sqlite3
+import time
 from functools import lru_cache
 import threading
 import uuid
@@ -249,11 +251,14 @@ class DeviceWorkStorage:
         connection.storage = self
         connection.row_factory = sqlite3.Row
         changed = False
+        acquired_at = None
         try:
             connection.execute('PRAGMA foreign_keys=ON')
             if readonly:
                 connection.execute('PRAGMA query_only=ON')
             connection.execute('BEGIN' if readonly else 'BEGIN IMMEDIATE')
+            if not readonly:
+                acquired_at = time.monotonic()
             if readonly:
                 if connection.execute('PRAGMA user_version').fetchone()[0] != VERSION:
                     raise ContractError('本机工作数据版本不受支持，原资料保持不变。')
@@ -275,6 +280,7 @@ class DeviceWorkStorage:
             raise
         finally:
             connection.close()
+            log_slow_write('work', acquired_at)
         if changed:
             from runteams_core.storage.storage_context import notify_saved
             notify_saved(self.scope)

@@ -14,7 +14,8 @@ from contextlib import nullcontext
 
 from runteams_core.storage import device_data
 from runteams_core.work import workflow_policy
-from runteams_core.foundation.contracts import ContractError, PIPELINE_FLOW_ORDER
+from runteams_core.foundation.contracts import ContractError
+from runteams_core.pipelines.pipeline_definition import PIPELINE_FLOW_ORDER
 from runteams_core.authoring.creator_contracts import canonical, digest, relative, strict_json
 from runteams_core.storage.repository import utc_now
 
@@ -276,6 +277,48 @@ def work_activity(core, ref, identifier, run_id):
         return observe(core, identifier, run_id, frozen.get('work_chat_id'))
 
 
+# Frozen tasks from before approval positions could declare their note choices.
+_PREDECLARATION_NOTE_CHOICES = {
+    ('production', 'choose-topic'): {'source_position': 'topic', 'output_key': 'topic_brief',
+                                     'allowed_ids': ('A', 'B', 'C')},
+}
+
+
+def approval_note_choices(connection, identifier, state, cursor, frozen):
+    """Read approval notes from the supplying run recorded for this visit."""
+    waiting = frozen.get('pipeline_waiting') or {}
+    if state != 'needs_approval' or waiting.get('kind') != 'approval' or waiting.get('position_key', cursor) != cursor:
+        return []
+    asset = (frozen.get('pipeline_work') or {}).get('asset') or {}
+    graph = asset.get('pipeline') or frozen.get('definition') or {}
+    position = next((p for p in graph.get('positions', ()) if p['key'] == cursor), {})
+    declaration = position.get('note_choices') or _PREDECLARATION_NOTE_CHOICES.get((asset.get('key'), cursor))
+    if not declaration:
+        return []
+    row = connection.execute(
+        "SELECT output_json FROM employee_runs WHERE id=? AND workflow_run_id=? AND position_key=?",
+        (waiting.get('source_run_id'), identifier, declaration['source_position'])).fetchone()
+    output = json.loads(row[0] or '{}') if row else None
+    result = output.get('output') if isinstance(output, dict) else None
+    brief = result.get(declaration['output_key']) if isinstance(result, dict) else None
+    candidates = brief.get('candidates') if isinstance(brief, dict) else None
+    if not isinstance(candidates, list):
+        return []
+    choices = []
+    ids = set()
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            return []
+        key, title = candidate.get('id'), candidate.get('title')
+        if (not isinstance(key, str) or not key.strip() or key != key.strip() or len(key) > 160
+                or key in ids or not isinstance(title, str) or not title.strip()
+                or ('allowed_ids' in declaration and key not in declaration['allowed_ids'])):
+            return []
+        choices.append({'id': key, 'label': f'{key} · {title}', 'recommended': key == brief.get('recommended_id')})
+        ids.add(key)
+    return choices
+
+
 def work(core, ref, identifier):
     core._actor(); ref = pipeline_references.checked_reference(ref)
     with core.repository.read_snapshot() as connection:
@@ -285,6 +328,7 @@ def work(core, ref, identifier):
         result = employees.work_detail(core, identifier)
         if core.repository.storage.restore_blocks_execution(connection, identifier):
             result['execution_blocked_by_restore'] = True
+        result['approval_note_choices'] = approval_note_choices(connection, identifier, result['state'], result['cursor_key'], frozen)
         attempts = result.get('employee_runs', ())
         _project_execution_names(attempts, employees)
         if result['state'] == 'running':
@@ -327,8 +371,9 @@ def work(core, ref, identifier):
         if stop_detail := project_stop(result):
             result['stop_detail'] = stop_detail
         needs_feedback = result['state'] in ('blocked', 'needs_human')
-        from runteams_core.pipelines.pipeline_task_delivery import files_for_task
-        result['delivery_files'] = files_for_task(core, connection, identifier, frozen, result['state'], result['cursor_key'])
+        from runteams_core.pipelines.pipeline_task_delivery import task_deliveries
+        result['task_delivery'] = task_deliveries(core, connection, identifier, frozen, result['state'],
+                                                  result['cursor_key'], result.get('artifacts', []))
         signing = signing_setup(frozen) if needs_feedback else None
         waiting = frozen.get('pipeline_waiting') or {}
         return {'pipeline_reference': ref, 'position_key': result['cursor_key'],
@@ -433,7 +478,7 @@ def stage_snapshot(package, context, configuration):
 
 
 def create(core, data, *, rerun=None, repeat_order=None, prepare_inputs=None,
-           expected_revision=None, schedule_origin=None):
+           expected_revision=None, schedule_origin=None, language_policy=None):
     core._actor(); key, request = _request(data)
     previous = _receipt(core, key, request)
     if previous is not None:
@@ -491,7 +536,8 @@ def create(core, data, *, rerun=None, repeat_order=None, prepare_inputs=None,
                     (canonical(package['reference']).decode(), request['title'], canonical(initial_input).decode(),
                      'ready', cursor, now, now)).lastrowid
                 initial_input = prepare_inputs(task_id)
-            frozen, payload = flow.initial(core, connection, selected, bundle, initial_input, cursor)
+            frozen, payload = flow.initial(core, connection, selected, bundle, initial_input, cursor,
+                                           language_policy=language_policy)
             frozen['initial_pipeline_input'] = copy.deepcopy(initial_input)
             if rerun is not None:
                 frozen['rerun'] = {key: rerun[key] for key in ('source_run_key', 'knowledge')}

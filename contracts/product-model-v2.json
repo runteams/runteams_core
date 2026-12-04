@@ -1113,7 +1113,14 @@
           "type": "object"
         },
         "context": {
-          "type": "object"
+          "type": "object",
+          "properties": {
+            "project_name": {
+              "type": "string",
+              "maxLength": 120,
+              "pattern": "^\\S(?:[^\\r\\n]*\\S)?$"
+            }
+          }
         },
         "inputs": {
           "type": "array",

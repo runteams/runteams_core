@@ -42,10 +42,10 @@ def binding(core, chat_id):
 def guidance(assistance):
     target = assistance['target']
     return (
-        f"\n本对话从任务 {target['workflow_id']} 的真机签名阻塞打开。用户要求处理该阻塞时，"
-        "先核对原工作；实际完成开发签名、安装并启动后，调用 runteams_verify_pipeline_signing "
-        "提交原任务编号、本机已签名 App 的绝对路径和该 iPhone 的设备标识。工具会直接核对设备与签名，"
-        "只有收到成功回执才说明任务已更新。不要用工具代做人工决定或更新其他工作。")
+        f"\nThis conversation was opened for a physical-device signing blocker on task {target['workflow_id']}. When asked to resolve it, "
+        "verify the original work first. After actually signing, installing, and launching, call runteams_verify_pipeline_signing "
+        "with the original task ID, absolute path of the signed local app, and iPhone device ID. The tool verifies device and signing. "
+        "Claim an update only on a successful receipt. Do not make human decisions or update unrelated work.")
 
 
 def _target(row, frozen):

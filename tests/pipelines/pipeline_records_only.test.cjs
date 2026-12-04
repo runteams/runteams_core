@@ -78,18 +78,111 @@ test('ordinary completions remain visible and the setting is reversible', () => 
   assert.equal(env.boardWorkflows(state).length, 4);
 });
 
-test('header status retains work from a position removed in a newer release', () => {
-  const source = fs.readFileSync('web/ui/source-pipelines.js', 'utf8');
+test('header status rotates all eligible tasks, including work from a removed position', () => {
   const context = {referenceKey: () => 'team', RunTeamsHeaderStatus: {
-    phases: {running: [3, '正在处理']}, markup: (_owner, items) => items,
+    phases: {needs_human: [1, '需要处理'], failed: [2, '运行失败'], running: [3, '正在处理'],
+      ready: [4, '等待开始'], waiting_retry: [4, '等待重试']},
+    markup: (_owner, items) => items,
   }};
   vm.createContext(context);
-  vm.runInContext(source.slice(source.indexOf(' function statusMarkup('), source.indexOf(' function editName(')), context);
+  vm.runInContext(workspace.slice(workspace.indexOf(' function statusMarkup('), workspace.indexOf(' function editName(')), context);
   const state = {reference: {}, data: {runtime: {status: 'running'}, pipeline: {positions: [], states: []},
-    workflows: [{id: 1, cursor_key: 'old-position', state: 'running', title: 'Original work'}]}};
-  assert.equal(context.statusMarkup(state)[0].id, 1);
+    workflows: [
+      {id: 1, cursor_key: 'old-position', state: 'running', title: 'Original work'},
+      {id: 2, state: 'needs_human'}, {id: 3, state: 'waiting_retry'}, {id: 4, state: 'failed'},
+      {id: 5, state: 'completed'}, {id: 6, state: 'paused'}, {id: 7, state: 'ready'},
+    ]}};
+  assert.deepEqual(Array.from(context.statusMarkup(state), row => row.id), [2, 4, 1, 3, 7]);
   state.data.runtime.status = 'paused';
   assert.equal(context.statusMarkup(state), '');
+});
+
+test('sidebar keeps running visible alongside attention and falls back when running ends', () => {
+  const team = {source_id: 'team'};
+  const context = vm.createContext({
+    rows: [
+      {reference: team, name: 'Team', page_id: '1ateam00', work_states: {running: 2}},
+      {reference: {source_id: 'installed'}, creator_reference: team, work_states: {needs_approval: 1}},
+    ],
+    scope: () => 'library', catalogScope: 'library', current: () => null,
+    referenceKey: ref => ref?.source_id, sidebarPins: () => [], catalogErrorMarkup: () => '',
+    pageRoute: () => '/pipelines/1ateam00', document: {getElementById: () => null},
+    RunTeamsHost: {}, esc: String, ICON: () => '',
+    RunTeamsLocale: {formatNumber: String, t: (_key, {count}, fallback) => fallback.replace('{count}', count)},
+  });
+  context.window = context;
+  vm.runInContext(fs.readFileSync('web/ui/work-status.js', 'utf8'), context);
+  vm.runInContext(workspace.slice(workspace.indexOf(' function sidebarAvatar('), workspace.indexOf(' async function openFromLink(')), context);
+  const view = context.sidebar({active: false}).markup;
+  assert.match(view, /aria-describedby="rail-pipeline-status-1ateam00 rail-pipeline-status-1ateam00-reply"/);
+  assert.match(view, /title="2 项运行中 · 1 项待处理" data-status-notice="attention"/);
+  assert.match(view, /data-work-status-icon="running"/);
+  assert.match(context.sidebarStatus('status', {running: 1, failed: 1}), /data-status-notice="error"/);
+  assert.match(context.sidebarStatus('status', {needs_human: 1}), /data-work-status-icon="needs_human"/);
+  assert.match(context.sidebarStatus('status', {blocked: 1}), /data-work-status-icon="blocked"/);
+  assert.match(context.sidebarStatus('status', {waiting_retry: 1}), /data-work-status-icon="waiting_retry"/);
+  assert.equal(context.sidebarStatus('status'), '<span class="rail-pipeline-status" id="status" hidden></span>');
+});
+
+test('pipeline conversation status follows local and device questions independently of task status', () => {
+  const team = {source_id: 'team'}, installed = {source_id: 'installed'};
+  const slot = id => ({innerHTML: '', get firstElementChild() {
+    const classes = this.innerHTML.match(/class="([^"]+)"/)?.[1].split(' ');
+    return classes ? {classList: {contains: kind => classes.includes(kind)}} : null;
+  },
+    closest: () => ({dataset: {pipelineRow: id}})});
+  const [active, other] = ['team', 'other'].map(slot);
+  const remote = {id: 25, last_message_id: 40, awaiting_reply: true, awaiting_user_input: false,
+    context: {source_pipeline_workspace: installed}};
+  let turns = [remote];
+  const state = {};
+  const context = vm.createContext({S: state, ICON: name => `<svg data-icon="${name}"></svg>`,
+    rows: [{reference: installed, creator_reference: team}, {reference: team}],
+    document: {querySelectorAll: () => [active, other]}, referenceKey: ref => ref?.source_id,
+    RunTeamsHost: {session: {activityIdentity: () => 'library', activityKey: () => '', epoch: () => 'same'}},
+    RunTeamsLocale: {apply() {}}, RunTeamsEmployeeDirectory: {pipelineChats: () => turns},
+  });
+  context.window = context;
+  vm.runInContext(fs.readFileSync('web/ui/chat-activity.js', 'utf8'), context);
+  vm.runInContext(workspace.slice(workspace.indexOf(' function syncSidebarReplyActivity('), workspace.indexOf(' const sidebarMotion=')), context);
+  const update = panels => {
+    context.RunTeamsChatActivity.sync(state, [], panels);
+    context.syncSidebarReplyActivity(panels);
+  };
+  update([]);
+  assert.equal(active.innerHTML, context.RunTeamsChatActivity.runningMarkup());
+  assert.equal(other.innerHTML, '');
+  remote.awaiting_user_input = true;
+  turns.push({...remote, id: 26, awaiting_user_input: false, context: {source_pipeline_workspace: team}});
+  update([]);
+  assert.match(active.innerHTML, /rail-chat-status waiting.*title="等待你回复".*data-icon="question"/);
+  assert.equal(other.innerHTML, '');
+  turns.reverse();
+  update([]);
+  assert.equal(active.innerHTML, context.RunTeamsChatActivity.waitingMarkup());
+
+  turns = [];
+  const message = {role: 'bot', streaming: true};
+  const panel = {id: 25, storage_scope: 'device', kind: 'general', context: remote.context, busy: true, messages: [message]};
+  update([panel]);
+  assert.match(active.innerHTML, /rail-chat-status running/);
+  message.trace = {requests: [{status: 'pending'}]};
+  update([panel]);
+  assert.equal(active.innerHTML, context.RunTeamsChatActivity.waitingMarkup());
+  panel.stopRequested = true;
+  update([panel]);
+  assert.equal(active.innerHTML, '');
+  panel.stopRequested = false;
+  message.trace.requests[0].status = 'answered';
+  update([panel]);
+  assert.equal(active.innerHTML, context.RunTeamsChatActivity.runningMarkup());
+
+  panel.busy = false;
+  Object.assign(message, {id: 41, streaming: false, failed: true});
+  remote.awaiting_user_input = false;
+  turns = [remote];
+  update([panel]);
+  assert.equal(active.innerHTML, '', 'A finished local reply supersedes the cached active turn');
 });
 
 test('sidebar applies shared motion to every visible status and releases detached icons', () => {

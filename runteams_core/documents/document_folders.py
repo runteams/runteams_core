@@ -11,6 +11,12 @@ _UUID = r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
 _MOVE_EVENT = 'document_folder.documents_moved'
 
 
+class FolderOperationError(ContractError):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
 def _require_device(core):
     if not isinstance(core.repository.storage, DeviceWorkStorage):
         raise PermissionError('请在个人工作区打开本机文档。')
@@ -31,7 +37,7 @@ def _folder(connection, identifier):
     folder = connection.execute(
         'SELECT id,parent_id,name FROM document_folders WHERE id=?', (identifier,)).fetchone()
     if folder is None:
-        raise ContractError('文件夹已不存在，请返回文档根目录。')
+        raise FolderOperationError('folder_missing', '文件夹已不存在，请返回文档根目录。')
     return folder
 
 
@@ -99,7 +105,7 @@ def mutate(core, data):
             if connection.execute('SELECT 1 FROM document_folders WHERE parent_id=? '
                                   'UNION ALL SELECT 1 FROM document_folder_entries WHERE folder_id=? LIMIT 1',
                                   (identifier, identifier)).fetchone():
-                raise ContractError('请先移出此文件夹中的文档和子文件夹。')
+                raise FolderOperationError('folder_not_empty', '请先移出此文件夹中的文档和子文件夹。')
             connection.execute('DELETE FROM document_folders WHERE id=?', (identifier,))
         else:
             documents = [data['document']] if action == 'move_document' else data['documents']
@@ -129,7 +135,7 @@ def _move(core, connection, documents, folder, operation_id):
         row = connection.execute('SELECT * FROM artifacts WHERE id=? AND trashed_at IS NULL',
                                  (document,)).fetchone()
         if row is None or not core.is_document_artifact(core._decode_meta(row['meta_json']), row['name']):
-            raise ContractError('文档已不存在，请刷新文档列表。')
+            raise FolderOperationError('folder_documents_missing', '文档已不存在，请刷新文档列表。')
         _place(connection, core._document_root_id(row), folder)
     if operation_id:
         core.repository.event(stream, _MOVE_EVENT, {'request_digest': request_digest}, connection=connection)
@@ -138,7 +144,7 @@ def _move(core, connection, documents, folder, operation_id):
 def _save_folder(connection, identifier, name, *, parent=None, rename=False):
     name = name.strip() if isinstance(name, str) else ''
     if not 0 < len(name) <= 100 or re.search(r'[\x00-\x1f\x7f/\\]', name):
-        raise ContractError('请输入有效的文件夹名称，最多 100 个字。')
+        raise FolderOperationError('folder_invalid_name', '请输入有效的文件夹名称，最多 100 个字。')
     try:
         if rename:
             connection.execute('UPDATE document_folders SET name=? WHERE id=?', (name, identifier))
@@ -149,4 +155,4 @@ def _save_folder(connection, identifier, name, *, parent=None, rename=False):
     except sqlite3.IntegrityError as error:
         if error.sqlite_errorname != 'SQLITE_CONSTRAINT_UNIQUE':
             raise
-        raise ContractError('这个位置已有同名文件夹。') from None
+        raise FolderOperationError('folder_duplicate', '这个位置已有同名文件夹。') from None

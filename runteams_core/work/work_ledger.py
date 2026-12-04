@@ -4,9 +4,8 @@ import re
 import threading
 from datetime import datetime, timezone
 from runteams_core.storage.repository import utc_now
-from runteams_core.foundation.contracts import (
-    ContractError, effective_edges, match_route,
-)
+from runteams_core.foundation.contracts import ContractError
+from runteams_core.pipelines.pipeline_definition import effective_edges, match_route
 
 def work_alerts(repository, after=None):
     """Read newly committed transitions. Opening a window starts at the ledger head."""
@@ -72,6 +71,8 @@ class WorkLedger:
                         if self._workflow_has_execution_slot(item, active)), None)
             if row is None:
                 return None
+            if json.loads(row['snapshot_json']).get('task_resume_pending'):
+                connection.execute("UPDATE workflow_runs SET snapshot_json=json_remove(snapshot_json,'$.task_resume_pending') WHERE id=?", (row['id'],))
             self._cancel_event(row["id"], reset=True)
             changed = connection.execute(
                 "UPDATE workflow_runs SET state='running',available_at=NULL,updated_at=? "

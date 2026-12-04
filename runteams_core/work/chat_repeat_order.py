@@ -27,11 +27,14 @@ DESCRIPTION = (
     'of an existing order use their own tools.'
 )
 GUIDANCE = (
-    '\n\n用户要求照已完成的手动工单另开新单时，用 runteams_repeat_manual_order。'
-    '按名称或时间范围查找，查看原目标、参数和附件；有多个符合条件的工单时，请用户选择。'
-    '本轮明确要求开新单才调用 create，填写本轮要求的变更和附件选择，沿用其余有效任务输入。'
-    '工具会显示原工单、拟派发的内容和附件并等待用户点击确认。已有回执直接核对编号和关联。'
-    '只询问、原工单继续办理、计划运行重跑分别走已有入口。'
+    '\n\n'
+    'When the user asks for a new order based on a completed manual order, use runteams_repeat_manual_order. '
+    'Search by name or time range and read the original goal, parameters, and attachments. Resolve multiple '
+    'matches with the user. Call create only for an explicit new assignment in this turn. Apply requested '
+    'changes and attachment choices and carry forward other valid inputs. The tool shows the original, '
+    'proposed work, and attachments for user confirmation. Reconcile existing receipts using their IDs and '
+    'links. Use the respective existing paths for inspection, continuation, and scheduled reruns.'
+
 )
 INPUT_SCHEMA = {'type': 'object', 'required': ['operation'], 'additionalProperties': False, 'properties': {
     'operation': {'enum': ['list', 'inspect', 'create', 'receipt']},
@@ -441,7 +444,8 @@ def _admit(core, turn, plan, revision, operation, arguments_digest):
                     if row['start_column_key']:
                         request['start_column_key'] = row['start_column_key']
                     work = create(core, request, repeat_order=link, prepare_inputs=prepare_inputs,
-                                  expected_revision=runtime['revision'])['workflow']
+                                  expected_revision=runtime['revision'],
+                                  language_policy=source['language_policy'])['workflow']
                     runtime = {**runtime, 'generation': work['snapshot_json']['pipeline_generation']}
                     card = {'workflow_id': work['id'], 'task_id': work['task_id'], 'title': plan['title'],
                             'state': work['state'], 'pipeline_reference': turn.reference}

@@ -113,7 +113,6 @@ class LanguagePolicyTests(unittest.TestCase):
             with patch('runteams_core.conversations.chat_attachments.history_context', return_value=('', [])), \
                  patch('runteams_core.conversations.chat_attachments.prompt_context', return_value=('', [])), \
                  patch('runteams_core.agents.agent_guidance.runtime_facts', return_value={}), \
-                 patch('runteams_core.agents.agent_guidance.runtime_guidance', return_value=''), \
                  patch('runteams_core.conversations.conversation_capabilities._capability_context', return_value=''), \
                  patch('runteams_core.conversations.conversation_capabilities._channel_capability_context', return_value=''), \
                  patch('runteams_core.conversations.project_memory.prompt_context', return_value=''), \
@@ -126,9 +125,12 @@ class LanguagePolicyTests(unittest.TestCase):
                 self.assertEqual(codex.call_args.args[2], original)
                 policy = language_policy.guidance(cancel.language_policy)
                 self.assertIn(policy, codex.call_args.args[3])
+                self.assertIn('Execution environment for this turn', codex.call_args.args[3])
+                self.assertNotRegex(codex.call_args.args[3], r'[\u4e00-\u9fff]')
                 self.assertEqual(codex.call_args.kwargs['tool_context']['language_policy'], cancel.language_policy)
                 run({'provider': 'claude'}, chat, original, [], Path(directory), activity, cancel, store, 'library')
                 self.assertIn(policy, runner.call_args.args[1])
+                self.assertNotRegex(runner.call_args.args[1], r'[\u4e00-\u9fff]')
                 self.assertTrue(runner.call_args.args[1].endswith(original))
                 self.assertIn('explicit task language requirement first', policy)
                 self.assertIn('schema keys', policy)
@@ -148,6 +150,11 @@ class LanguagePolicyTests(unittest.TestCase):
                     self.assertIn(asset_prompt, runner.call_args.args[1])
                     self.assertIn(policy, runner.call_args.args[1])
                     self.assertEqual(employee_chat['context'], {'local_employee_package': {'immutable': True}})
+                    cancel.language_policy = {'communication_language': 'zh-CN'}
+                    run({'provider': 'codex'}, employee_chat, original, [], Path(directory), activity, cancel, store, 'library', employee_host=employee_host)
+                    self.assertIn('use Simplified Chinese for conversation, progress', codex.call_args.args[3])
+                    self.assertIn(asset_prompt, codex.call_args.args[3])
+                    self.assertEqual(codex.call_args.args[2], original)
 
 
 

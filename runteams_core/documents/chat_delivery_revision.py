@@ -17,11 +17,16 @@ DESCRIPTION = (
     'team reports and read-only evidence cannot be restored.'
 )
 GUIDANCE = (
-    '\n\n用户询问交付文档版本或明确要求恢复历史内容时，先用 runteams_restore_delivery_revision 的 inspect。'
-    '按名称查找可传 query，读取一份文档的修订时传 document_id。若同名或版本指代不明确，先让用户明确文档和修订。'
-    '只有用户本轮明确要求恢复时才 restore，复制原话为 intent，传明确的文档、历史修订号及回执里的当前修订号和 current_revision_token。'
-    '系统和正式提交的团队汇报及只读附件只能按原链接查看。恢复成功后只按回执给出新版本及历史链接。'
-    '如果当前版本已经改变，重新检查并告知用户，不能用新的当前版本自动覆盖。'
+    '\n\n'
+    'When the user asks about document versions or asks to restore earlier content, start with inspect in '
+    'runteams_restore_delivery_revision. Use query to find by name and document_id for revisions. Resolve '
+    'ambiguous documents or revisions with the user. Use restore only on an explicit request in this turn. '
+    'Quote intent and provide the exact document, historical revision, current revision, and '
+    'current_revision_token from the receipt. System and formally submitted team reports and read-only '
+    'attachments remain accessible at the original links. Report the new revision and history link only from '
+    'the actual receipt. If the current version changed, inspect again and report the difference. Do not '
+    'automatically overwrite the newer revision.'
+
 )
 _ID = {'type': 'integer', 'minimum': 1, 'maximum': 9007199254740991}
 INPUT_SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['operation'], 'properties': {

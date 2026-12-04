@@ -20,6 +20,37 @@ class WorkHandoffTests(unittest.TestCase):
             with storage.connect(readonly=True) as reader:
                 self.assertEqual(reader.execute('PRAGMA database_list').fetchone()[2], filename)
 
+    def test_report_and_document_reads_finish_while_another_worker_holds_the_writer(self):
+        import sqlite3
+        from runteams_core.documents.document_service import Documents
+        from runteams_core.storage import device_data
+        from runteams_core.storage.repository import Repository
+        from runteams_core.work.device_work import DeviceWorkStorage
+        from runteams_core.work.work_reports import catalog
+
+        scope = {'storage_kind': 'local', 'library_id': 'test', 'storage_namespace': 'test'}
+        with TemporaryDirectory() as folder, patch.object(device_data, 'root', return_value=Path(folder)), \
+                patch.object(device_data, 'identity', return_value=scope), patch.object(device_data, 'personal', return_value=True):
+            storage = DeviceWorkStorage()
+            core = Documents()
+            core.repository = Repository(storage.path, storage=storage)
+            core.root = Path(folder) / 'work'
+            binding = {'schema': 'runteams.work-report/v1', 'workflow_id': 7}
+            report = _operate(core, {'operation': 'write', 'title': 'Handoff',
+                                     'content': 'Approved', 'base_revision': 0}, binding)
+            writer = sqlite3.connect(storage.path)
+            try:
+                writer.execute('BEGIN IMMEDIATE')
+                with patch.object(storage, 'definition_lock', side_effect=AssertionError('reader requested writer lock')):
+                    self.assertEqual(catalog(core, workflow_id=7)[0]['id'], report['report_id'])
+                    self.assertTrue(_operate(core, {'operation': 'read'}, binding)['exists'])
+                    self.assertEqual(core.document_detail(report['report_id'])['name'], 'Handoff')
+            finally:
+                writer.close()
+            updated = _operate(core, {'operation': 'write', 'title': 'Handoff',
+                                      'content': 'Accepted', 'base_revision': 1}, binding)
+            self.assertEqual(updated['document']['revision'], 2)
+
     def test_author_workspace_routes_only_bound_delivery_to_current_work(self):
         from runteams_core.documents.native_document_tools import dispatch
         from runteams_core.agents.tools.agent_tool_registry import AgentToolError
@@ -83,3 +114,44 @@ class WorkHandoffTests(unittest.TestCase):
                 _operate(None,args,{})
             with self.assertRaises(ContractError):
                 _operate(None,{**args,'content':'different'},{},output_directory=root)
+
+    def test_attachment_accepts_a_title_and_uses_the_report_revision(self):
+        from PIL import Image
+        from runteams_core.documents import rich_documents
+        from runteams_core.documents.document_service import Documents
+        from runteams_core.storage import device_data
+        from runteams_core.storage.repository import Repository
+        from runteams_core.work.device_work import DeviceWorkStorage
+
+        scope = {'storage_kind':'local','library_id':'test','storage_namespace':'test'}
+        with TemporaryDirectory() as directory, patch.object(device_data,'root',return_value=Path(directory)), \
+                patch.object(device_data,'identity',return_value=scope), patch.object(device_data,'personal',return_value=True):
+            root = Path(directory)
+            storage = DeviceWorkStorage()
+            core = Documents()
+            core.root = root / 'work'
+            core.repository = Repository(storage.path, storage=storage)
+            binding = {'schema':'runteams.work-report/v1','workflow_id':7}
+            first = _operate(core, {'operation':'write','title':'检查汇报',
+                                   'content':'已核对界面。','base_revision':0}, binding)
+            (root / 'output').mkdir()
+            Image.new('RGB', (8, 6)).save(root / 'output/V001.png')
+            Image.new('RGB', (6, 8)).save(root / 'output/V002.png')
+            attach = {'operation':'attach_image','report_id':first['report_id'],
+                      'base_revision':1,'path':'output/V001.png','title':'V001 中文界面'}
+
+            with self.assertRaisesRegex(ContractError, 'base_revision'):
+                _operate(core, {**attach, 'revision':1}, binding, output_directory=root)
+            saved = _operate(core, attach, binding, output_directory=root)
+            repeat = _operate(core, attach, binding, output_directory=root)
+            self.assertEqual(saved['document']['revision'], 2)
+            self.assertEqual(repeat['document']['revision'], 2)
+            self.assertEqual(saved['document']['name'], '检查汇报')
+            detail = core.document_detail(first['report_id'])
+            media = rich_documents.validate(detail['content'])['blocks'][-1]
+            self.assertEqual(media['props']['name'], 'V001 中文界面')
+            self.assertEqual(media['props']['assetId'], saved['image']['asset_id'])
+
+            stale = _operate(core, {**attach, 'path':'output/V002.png'}, binding, output_directory=root)
+            self.assertTrue(stale['conflict'])
+            self.assertEqual(stale['current_revision'], 2)

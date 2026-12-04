@@ -348,7 +348,8 @@ def _overview_record(core, connection, row, task_id, frozen, reports):
     if row['state'] == 'recorded':
         return None
     record = {'key': f'workflow-{identifier}', 'workflow_id': identifier, 'state': row['state'],
-              'created_at': row['created_at'], 'updated_at': row['updated_at']}
+              'created_at': row['created_at'], 'updated_at': row['updated_at'],
+              'project_name': row['project_name']}
     if row['state'] == 'completed':
         record['delivery_document'] = pipeline_task_report.final_delivery_reference(core, {'task_id': task_id, 'task': row})
     attempt = connection.execute(
@@ -390,6 +391,7 @@ def records(core, ref, *, overview=False):
                     continue
             projected = delivery(core, {**row, 'workflow_id': row['id']},
                                  reports)
+            projected['project_name'] = row['project_name']
             projected['origin'] = {'kind':'workflow','workflow_id':row['id']}
             deliveries.append(projected)
         return {'schema': 'runteams.result-view/v1', 'scope': {'source_pipeline_reference': ref},

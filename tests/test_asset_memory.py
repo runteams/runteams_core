@@ -68,7 +68,7 @@ class AssetMemoryTests(TestCase):
                 turn = {'chat_id': team['chat_id']}
                 guidance = memory.turn(turn)
                 self.assertIn('持续偏好', guidance)
-                self.assertIn('按任务输入列出的路径读取本单附件', guidance)
+                self.assertIn('Read work-order attachments at the paths listed in its inputs', guidance)
                 self.assertEqual(turn['asset_memory_binding'], {'bank': bank, 'writable': False, 'reference': self.team})
                 with self.assertRaises(PermissionError):
                     memory.tool({'action': 'save', 'text': '', 'revision': ''}, turn)

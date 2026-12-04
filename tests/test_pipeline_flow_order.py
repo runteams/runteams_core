@@ -2,10 +2,8 @@
 import copy
 import unittest
 
-from runteams_core.foundation.contracts import (
-    ContractError, PIPELINE_FLOW_ORDER, check_route_targets, effective_edges,
-    missing_route_targets, normalize_pipeline_definition,
-)
+from runteams_core.foundation.contracts import ContractError
+from runteams_core.pipelines.pipeline_definition import PIPELINE_FLOW_ORDER, check_route_targets, effective_edges, missing_route_targets, normalize_pipeline_definition
 from runteams_core.pipelines.pipeline_dependency_contracts import upstream_issues
 from runteams_core.pipelines.source_pipeline_control import retain_task_routing
 from runteams_core.pipelines.source_pipeline_work import check_manual_entry

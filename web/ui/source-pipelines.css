@@ -35,6 +35,7 @@
 #rgWorkspaceContent .pipeline-chat-dock .rail-assistant-input .conversation-composer .ccomposer-editor {
  height:auto!important;min-height:calc(1lh + var(--composer-editor-inset-top) + var(--editor-padding-bottom))!important;
  max-height:min(120px,20cqh)!important;
+ line-height:1.6!important;
  padding:var(--composer-editor-inset-top) var(--editor-padding-right) var(--editor-padding-bottom) var(--composer-editor-inset-start)!important;
 }
 #rgWorkspaceContent .pipeline-chat-dock .conversation-composer .cfoot {
@@ -222,19 +223,52 @@
 .source-work-retry-link{display:inline;padding:0;border:0;border-radius:2px;background:transparent;color:var(--link);font:inherit;text-decoration:none;cursor:pointer;vertical-align:baseline}
 .source-work-retry-link:hover{color:var(--accent)}
 .source-work-retry-link:focus-visible{outline:2px solid var(--text-secondary);outline-offset:2px}
-.source-work-role{min-width:0;overflow-wrap:anywhere}
-.source-work-current-execution{display:inline-flex;align-items:center;gap:3px;max-width:100%;padding:0;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;text-align:start;cursor:pointer}
-.source-work-current-execution>.i{width:12px;height:12px;flex:none}
-.source-work-current-execution:hover{color:var(--text-primary)}
-.source-work-current-execution:focus-visible{outline:2px solid var(--text-secondary);outline-offset:2px}
 .source-work-progress time{white-space:nowrap}
+.pipeline-task-project{
+ color:var(--text-secondary);font-size:calc(11px * var(--interface-font-scale,1));line-height:1.35;
+ overflow-wrap:anywhere;
+}
+.core-workflow-card>.ex+.pipeline-task-project{margin-block-start:7px}
+.unified-task-detail-drawer .source-work-objective{
+ margin-block-start:5px;color:var(--text-primary);overflow-wrap:anywhere;
+}
+.unified-task-detail-drawer .detail-drawer-identity:has(>.detail-drawer-identity-icon:empty)>h2{
+ font-size:calc(20px * var(--interface-font-scale,1));line-height:1.35;
+ white-space:normal;overflow-wrap:anywhere;text-wrap:pretty;
+}
+.unified-task-detail-drawer>.right-detail-body>.detail-drawer-intro:has(.source-work-objective){
+ margin-block-end:var(--detail-space-5,16px);
+}
+.source-work-objective>.work-record-report{
+ color:inherit;font-size:calc(13px * var(--interface-font-scale,1));line-height:1.65;
+}
+.source-work-objective>.work-record-report>:first-child{margin-block-start:0}
+.source-work-objective>.work-record-report>:last-child{margin-block-end:0}
 .source-work-content,.source-work-content>*{min-width:0}
 .source-work-group .settings-section-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .source-work-group>.settings-section-body>.settings-section-content>:not(:first-child,.settings-section-action){margin-top:12px}
 .source-work-context{display:grid;gap:12px;min-width:0}
-.source-work-live{display:grid;justify-items:start;gap:8px;min-width:0}
-.source-work-view-current{display:inline-flex;align-items:center;gap:4px;min-height:24px;margin-block-start:0}
-.source-work-view-current>.i{width:12px;height:12px;flex:none}
+.source-work-execution{gap:8px}
+.source-work-execution.is-current{
+ border-inline-start:2px solid color-mix(in srgb,var(--text-secondary) 48%,transparent);
+ padding-inline-start:10px;
+}
+.source-work-execution>p{
+ margin:0;color:var(--text-secondary);font-size:calc(13px * var(--interface-font-scale,1));line-height:1.6;
+}
+.source-work-execution-footer,.source-work-execution-actions{display:flex;align-items:center;gap:6px 8px;min-width:0}
+.source-work-execution-footer{flex-wrap:wrap}
+.source-work-execution-actions{margin-inline-start:auto;justify-content:flex-end;flex-wrap:wrap}
+.source-work-project{
+ display:inline-flex;align-items:center;gap:5px;min-width:0;
+ color:var(--text-secondary);font-size:calc(12px * var(--interface-font-scale,1));line-height:1.5;overflow-wrap:anywhere;
+}
+.source-work-project .i{display:block;width:13px;height:13px}
+.source-work-project>[aria-hidden]{flex:none}
+.source-work-state-control{color:var(--text-primary)}
+.source-work-execution-actions .work-record-state[data-work-state="running"]{gap:4px;--work-status-icon-size:12px}
+.source-work-execution-description{position:relative;cursor:pointer}
+.source-work-execution-description:has(>button:focus-visible){outline:2px solid var(--text-secondary);outline-offset:3px;border-radius:2px}
 .source-work-signing{display:grid;gap:8px;min-width:0}
 .source-work-signing>p{margin:0;color:var(--ink2);font-size:calc(13px * var(--interface-font-scale,1));line-height:1.6}
 .source-work-content .work-record-report{font-size:calc(14px * var(--interface-font-scale,1));line-height:calc(22px * var(--interface-font-scale,1))}

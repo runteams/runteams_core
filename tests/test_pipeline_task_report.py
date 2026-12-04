@@ -1,4 +1,5 @@
 """Task reports have one durable identity and preserve stage report history."""
+from base64 import b64decode
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
@@ -17,7 +18,7 @@ from runteams_core.foundation.contracts import ContractError
 from runteams_core.pipelines import pipeline_task_delivery, pipeline_task_report, source_pipeline_flow
 from runteams_core.storage import device_data
 from runteams_core.storage.repository import Repository
-from runteams_core.work import device_work
+from runteams_core.work import device_work, mobile_files
 
 
 class PipelineTaskReportTests(unittest.TestCase):
@@ -123,6 +124,23 @@ class PipelineTaskReportTests(unittest.TestCase):
                 self.assertNotIn('runteams://document/123', data.decode())
                 self.assertEqual(list(exported['assets'].values()), [attachment])
                 self.assertNotIn(png_id, exported['assets'])
+
+                # The mobile catalog uses the same accepted attachment and canonical task report.
+                stage_artifact = {'id': accepted['id'], 'created_at': timestamp,
+                                  'meta_json': {'purpose': 'document', 'revision_of': stage['id']}}
+                with patch('runteams_core.employees.employee_chat_work.work_artifacts', return_value=([stage_artifact], {})):
+                    with core.repository.read_snapshot() as connection:
+                        published = pipeline_task_delivery.task_deliveries(
+                            core, connection, workflow, frozen, 'completed', 'design', [stage_artifact])
+                        mobile = mobile_files.documents(core, connection, [workflow])[workflow]
+                    self.assertEqual([row['id'] for row in mobile],
+                                     [f'{workflow}/{row["id"]}' for row in published['files']] + [f'{workflow}/report'])
+                    self.assertEqual([row['name'] for row in mobile], ['cover.png', '最终交付'])
+                    with mobile_files._transfer_source(core, workflow, mobile[0]['id']) as (source, _):
+                        self.assertEqual(source[0].read(), b64decode(png.split(',', 1)[1]))
+                    with self.assertRaises(ContractError):
+                        mobile_files.read_document(core, workflow, f'{workflow}/{accepted["id"]}', 0)
+                    self.assertIn('验收稿', mobile_files.read_document(core, workflow, f'{workflow}/report', 0)['document']['content'])
 
                 # A team without a declared delivery layout uses the same root and pinned file.
                 del frozen['pipeline_work']['asset']['pipeline']['delivery']

@@ -8,7 +8,7 @@ from runteams_core.authoring.creator_contracts import CreatorContractError, rela
 
 
 SOURCE_SCHEMA = {'type': 'string', 'minLength': 1, 'maxLength': 240,
-                 'description': '工程根目录相对路径。支持随包保存的静态 PNG、JPEG 或 WebP。'}
+                 'description': 'Project-root-relative path to a bundled static PNG, JPEG, or WebP image.'}
 _SUFFIXES = {'.png', '.jpg', '.jpeg', '.webp'}
 _MAX_BYTES = 5 * 1024 * 1024
 _ERROR = '背景图必须是包内不超过 5 MB、最长边不超过 4096 像素的静态 PNG、JPEG 或 WebP。'

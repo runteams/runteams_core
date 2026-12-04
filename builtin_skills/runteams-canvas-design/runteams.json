@@ -3,14 +3,14 @@
   "display_name": "海报与视觉设计",
   "work": {
     "name": "制作静态视觉作品",
-    "summary": "文案、用途、尺寸及视觉要求，交付作品文件与视觉核对。",
-    "objective": "成品文字逐字符合给定内容，无伪造标志或素材来源。",
+    "summary": "Use the copy, purpose, size, and visual requirements to deliver the finished file and visual checks.",
+    "objective": "Match supplied copy character for character and do not fabricate logos or asset provenance.",
     "input_schema": {
       "type": "object",
       "properties": {
         "brief": {
           "type": "string",
-          "description": "文案、用途、尺寸及视觉要求"
+          "description": "Copy, purpose, dimensions, and visual requirements"
         }
       },
       "required": [
@@ -63,27 +63,27 @@
     "steps": [
       {
         "id": "step-1",
-        "instruction": "读取用户文案、尺寸与已批准品牌要求，选择原创视觉方向。"
+        "instruction": "Read supplied copy, dimensions, and approved brand requirements, then choose an original visual direction."
       },
       {
         "id": "step-2",
-        "instruction": "按上游设计方法生成真实PNG或PDF，检查实际字体和输出尺寸。"
+        "instruction": "Produce an actual PNG or PDF using the design method and check fonts and output dimensions."
       },
       {
         "id": "step-3",
-        "instruction": "打开实际成品核对文字、裁切、对齐和分辨率，修正后重新导出查看。"
+        "instruction": "Open the output and check copy, cropping, alignment, and resolution. Fix problems and reopen the export."
       }
     ],
     "acceptance": [
       {
         "id": "check-1",
         "label": "交付内容",
-        "criterion": "成品文字逐字符合给定内容，无伪造标志或素材来源。"
+        "criterion": "Match supplied copy character for character and do not fabricate logos or asset provenance."
       },
       {
         "id": "check-2",
         "label": "核实与范围",
-        "criterion": "最终文件真实可打开，尺寸正确，关键文字未裁切，保留最终目视证据。"
+        "criterion": "The final file opens at the correct size, key text is not clipped, and final visual evidence is retained."
       }
     ],
     "deliverables": [

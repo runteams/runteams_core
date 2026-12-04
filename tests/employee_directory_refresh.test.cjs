@@ -283,7 +283,7 @@ test('a shared employee can be busy without showing that assignment under anothe
  assert.equal(directory.groupStatuses(first,[directory.status(employee)]).length,0);
 });
 
-test('reply indicators stay beside the previous roster description until a new reply arrives', () => {
+test('reply indicators appear beside the name while the previous description stays visible', () => {
  const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
  const start = html.indexOf('function botListActivityCopy(');
  let recent = 'Previous reply';
@@ -292,11 +292,13 @@ test('reply indicators stay beside the previous roster description until a new r
   RunTeamsEmployeeDirectory: {recentText: () => recent},
   RunTeamsChatActivity: {runningMarkup: () => '<spinner/>', waitingMarkup: () => '<question/>'},
  };
- vm.runInNewContext(html.slice(start, html.indexOf('\n}', start) + 2), context);
- const render = kind => context.botListActivityCopy(kind ? [{chatId: 1, kind}] : [], 'worker');
- assert.match(render(), />Previous reply<\/span><\/small>/);
- assert.match(render('talking'), />Previous reply<\/span><spinner\/><\/small>/);
- assert.match(render('waiting'), />Previous reply<\/span><question\/><\/small>/);
+ vm.runInNewContext(html.slice(start, html.indexOf('function botListDeskRow(', start)), context);
+ const render = kind => context.botListRowCopy('<b>Employee</b>',context.botListActivityCopy(kind ? [{chatId: 1, kind}] : [], 'worker'));
+ for(const [kind,icon] of [[null,''],['talking','<spinner/>'],['waiting','<question/>']]){
+  const row=render(kind);
+  assert.ok(row.includes(`<b>Employee</b><span class="bot-list-status-icons">${icon}</span></span>`));
+  assert.match(row, /<small[^>]*>Previous reply<\/small>/);
+ }
  recent = 'New reply';
- assert.match(render(), />New reply<\/span><\/small>/);
+ assert.match(render(), /<small[^>]*>New reply<\/small>/);
 });

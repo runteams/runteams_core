@@ -58,7 +58,7 @@ def requires_handoff(graph, position, work):
 
 
 def _possible_targets(edges, position, work_for):
-    from runteams_core.foundation.contracts import PIPELINE_FLOW_ORDER, PIPELINE_OUTCOME_PREFIX, match_route
+    from runteams_core.pipelines.pipeline_definition import PIPELINE_FLOW_ORDER, PIPELINE_OUTCOME_PREFIX, match_route
     if position['kind'] == 'approval':
         return {edge['to'] for edge in edges}
     routes = {edge['when'][len(PIPELINE_OUTCOME_PREFIX):] for edge in edges
@@ -80,7 +80,7 @@ def _possible_targets(edges, position, work_for):
 
 
 def upstream_issues(graph, work_for):
-    from runteams_core.foundation.contracts import PIPELINE_FLOW_ORDER, effective_edges, flow_position_keys
+    from runteams_core.pipelines.pipeline_definition import PIPELINE_FLOW_ORDER, effective_edges, flow_position_keys
     positions = graph['positions']
     by_key = {p['key']: p for p in positions}
     keys = by_key.keys()

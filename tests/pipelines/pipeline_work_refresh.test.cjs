@@ -178,7 +178,16 @@ test('a failed team pause can be retried after active work stops', () => {
   assert.match(render(board, false), /disabled/);
   runtime.status = 'paused';
   assert.match(render(board, false), /control\('start'\)/);
+  board.controlBusy = 'submitting';
+  board.controlPending = {action:'start'};
+  const starting = render(board, false);
+  assert.match(starting, /disabled[^>]*aria-busy="true"/);
+  assert.match(starting, /aria-label="正在启动" title="正在启动"/);
+  assert.match(starting, /data-app-i18n="pipelineBoard\.starting">正在启动</);
+  board.controlPending = null;
   runtime.status = 'running';
+  assert.match(render(board, false), /data-app-i18n="pipelineBoard\.runtimeRunning">运行中</);
+  assert.doesNotMatch(render(board, false), /正在启动|aria-busy="true"/);
   board.controlPending = {action:'pause'};
   board.controlBusy = 'submitting';
   const pausing = render(board, false);
@@ -203,26 +212,19 @@ test('only the exact execution that supplied the current pending result moves to
   assert.equal(currentExecution({...work, state: 'needs_approval'}), null);
 });
 
-test('task headers use the board role name and fall back to the recorded role for retired positions', () => {
-  const env = vm.createContext({window: {addEventListener() {}}, ICON: () => '', esc: String,
-    workLabel: (_key, fallback) => fallback});
+test('the pipeline status control uses the task state without the old role and timestamp', () => {
+  const env = vm.createContext({window: {addEventListener() {}}, ICON: name => `<i>${name}</i>`, esc: String,
+    workRecordStateCopy: state => ({key: 'state.' + state, label: state}), workLabel: (_key, fallback) => fallback});
   vm.runInContext(fs.readFileSync('web/ui/work-records.js', 'utf8'), env);
-  env.RunTeamsWorkRecords = {...env.window.RunTeamsWorkRecords, stateMarkup: () => '', timeMarkup: () => ''};
+  env.RunTeamsWorkRecords = {...env.window.RunTeamsWorkRecords, stateMarkup: state => state};
   vm.runInContext(panels.slice(panels.indexOf('function workProgress('), panels.indexOf('function taskReportDelivery(')), env);
-  const run = {id: 8, position_key: 'review', employee_name: '员工名称',
-    input_json: {payload: {context: {pipeline_stage: {position_name: '执行时的岗位名'}}}}};
-  const task = {state: 'paused', cursor_key: 'review', employee_runs: [run]};
-  const frozen = {positions: [{key: 'review', name: '旧岗位名'}]};
-  const board = {positions: [{key: 'review', name: '当前岗位名'}]};
-  const paused = env.workProgress(task, frozen, board, null, null);
-  assert.match(paused, /当前岗位名/);
-  assert.doesNotMatch(paused, /旧岗位名|员工名称/);
-  const running = env.workProgress({...task, state: 'running'}, frozen, board, null, run);
-  assert.match(running, /当前岗位名/);
-  assert.doesNotMatch(running, /员工名称/);
-  const completed = env.workProgress({...task, state: 'completed'}, {positions: []}, {positions: []}, null, null);
-  assert.match(completed, /最后执行岗位 执行时的岗位名/);
-  assert.doesNotMatch(completed, /员工名称/);
+  const work = {state: 'paused', cursor_key: 'review', updated_at: '11:30',
+    employee_runs: [{id: 8, employee_name: '员工名称'}]};
+  const result = env.workProgress({workflow: work}, work, '', {action: 'resume', command: 'resume()'});
+  assert.match(result, /source-work-state-control[^]*onclick="resume\(\)"[^]*aria-label="继续"[^]*<i>play<\/i><span data-app-i18n="state.paused">paused/);
+  assert.doesNotMatch(result, /11:30|员工名称|review|task-title-control/);
+  const waiting = {state: 'blocked', snapshot_json: {pipeline_waiting: {kind: 'result'}}};
+  assert.equal(env.workProgress({workflow: waiting}, waiting, '', null), '');
 });
 
 function fixture() {
@@ -309,25 +311,20 @@ test('a confirmed continue keeps the drawer and applies the receipt before backg
   assert.equal(owner.error, '');
 });
 
-test('topic approval uses candidates from the exact source run and submits the chosen ID', async () => {
+test('topic approval displays the projected candidates and submits the chosen ID', async () => {
   const {context, work, requests} = fixture();
   work.state = 'needs_approval';
   work.cursor_key = 'choose-topic';
   work.snapshot_json.pipeline_work = {asset: {key: 'production'}};
   work.snapshot_json.pipeline_waiting = {kind: 'approval', source_run_id: 10};
-  work.employee_runs = [
-    {id: 9, position_key: 'topic', output_json: {output: {topic_brief: {
-      candidates: [{id: 'C', title: '旧题'}], recommended_id: 'C',
-    }}}},
-    {id: 10, position_key: 'topic', output_json: {output: {topic_brief: {
-      candidates: [{id: 'A', title: '首推题'}, {id: 'B', title: '另一个题'}], recommended_id: 'A',
-    }}}},
+  work.approval_note_choices = [
+    {id:'A', label:'A · 首推题', recommended:true}, {id:'B', label:'B · 另一个题', recommended:false},
   ];
-  const choices = context.topicApprovalChoices(work);
+  const choices = context.approvalNoteChoices(work);
   assert.deepEqual(Array.from(choices, choice => [choice.label, choice.recommended]), [
     ['A · 首推题', true], ['B · 另一个题', false],
   ]);
-  assert.equal(context.topicApprovalChoices({...work, cursor_key: 'review'}).length, 0);
+  assert.equal(context.approvalNoteChoices({...work, approval_note_choices: []}).length, 0);
 
   context.workText = (_key, fallback) => fallback;
   context.document.getElementById = () => ({value: '退回时再改'});
@@ -359,6 +356,26 @@ test('an older read cannot overwrite a newer confirmed drawer state', async () =
   respond({workflow: {...work, state: 'running', updated_at: 'stale'}});
   await pending;
   assert.equal(owner.workflow, latest);
+});
+
+test('a post-start task read supersedes a poll that still reports the old pause', async () => {
+  const {context, owner, work, pipeline} = fixture();
+  owner.workflow={...work,state:'paused'};
+  const reads=[];
+  context.reply=()=>new Promise(resolve=>reads.push(resolve));
+  const oldRead=context.refreshOpenWork(pipeline,owner,{force:true});
+  const afterStart=context.refreshOpenWork(pipeline,owner,{force:true});
+  assert.equal(reads.length,1);
+  reads[0]({workflow:{...work,state:'paused',updated_at:'stale'}});
+  await oldRead;
+  assert.notEqual(owner.workflow.updated_at,'stale');
+  assert.equal(reads.length,2);
+  assert.ok(owner.refreshingWork);
+  const resumed={...work,state:'running'};
+  reads[1]({workflow:resumed});
+  await afterStart;
+  assert.equal(owner.workflow,resumed);
+  assert.ok(!owner.refreshingWork);
 });
 
 test('a running drawer applies new activity and saved revisions without a workflow timestamp change', async () => {
@@ -595,29 +612,52 @@ test('a choice-based wait shows configuration only within its selected response'
   assert.match(render(''), /all-configuration-fields/);
 });
 
-test('a running task links to its current execution before and after progress arrives', () => {
+test('a task uses its current description to open the execution and falls back to history without a description', () => {
   const {context, owner} = fixture();
   const no = () => '';
-  Object.assign(context, {esc: String, ICON: () => '<i></i>', workLabel: (_key, fallback) => fallback,
+  Object.assign(context, {esc: String, ICON: name => `<i>${name}</i>`, workLabel: (_key, fallback) => fallback,
     detailDrawerActions: no, taskConfigurationMarkup: no,
-    RunTeamsWorkRecords: {executionSummary: no, executionSectionMarkup: () => '<history>',
+    RunTeamsWorkRecords: {executionSummary: run => run.summary, prose: value => `<p>${value}</p>`,
+      executionSectionMarkup: (_work, runs) => `<history>${runs.map(run => run.id).join(',')}</history>`,
       taskDeliveriesMarkup: () => '<deliverables>', liveActivityMarkup: run => run.live_activity || ''},
   });
   vm.runInContext(panels.slice(panels.indexOf('function feedbackBlocker('), panels.indexOf('function workDrawer(')), context);
   const run = {id: 17, state: 'running'};
   const work = {id: 42, state: 'running', cursor_key: 'review', employee_runs: [run]};
   const definition = {positions: [{key: 'review'}]};
-  const render = current => context.workContent(owner, work, definition, new Map(), '', '', current, null);
-  const button = /data-attempt-focus="current-17" onclick="RunTeamsWorkRecords\.openAttempt\(17\)">查看当前执行/;
+  const render = current => context.workContent(owner, work, definition, new Map(), '<textarea></textarea>', '', current, null);
+  const button = /class="sr-only" data-attempt-focus="current-17" onclick="RunTeamsWorkRecords\.openAttempt\(17\)">查看执行/;
   const initial = render(run);
   assert.match(initial, /data-pipeline-activity="17" hidden><\/div>/);
-  assert.match(initial, button);
+  assert.match(initial, /<history>17<\/history>/);
+  assert.doesNotMatch(initial, button);
   run.live_activity = '<p>正在复核样本。</p>';
-  const progressing = render(run);
-  assert.match(progressing, /正在复核样本。<\/p><\/div>\s*<button/);
-  assert.match(progressing, button);
-  assert.ok(progressing.indexOf('查看当前执行') < progressing.indexOf('<deliverables>'));
+  assert.match(render(run), /data-pipeline-activity="17"><p>正在复核样本。<\/p>/);
+  run.summary = '已核对样本。';
+  const described = render(run);
+  assert.match(described, button);
+  assert.match(described, /class="source-work-execution-description"[^]*已核对样本。<\/p><\/div><div class="[^"]*source-work-response"><textarea>/);
+  assert.doesNotMatch(described, /source-work-execution-footer|<history>/);
   assert.doesNotMatch(render(null), button);
+});
+
+test('clicking the current description preserves inline links and text selection', () => {
+  let selected = '';
+  const context = vm.createContext({window: {addEventListener() {}, getSelection: () => selected}});
+  vm.runInContext(fs.readFileSync('web/ui/work-records.js', 'utf8'), context);
+  const events = [];
+  const control = {focus() { events.push('focus'); }, click() { events.push('open'); }};
+  const event = {
+    target: {closest: () => null}, currentTarget: {querySelector: () => control},
+  };
+  const open = context.window.RunTeamsWorkRecords.openAttemptFromDescription;
+  open({...event, target: {closest: () => ({tagName: 'A'})}});
+  selected = 'report text';
+  open(event);
+  assert.deepEqual(events, []);
+  selected = '';
+  open(event);
+  assert.deepEqual(events, ['focus', 'open']);
 });
 
 test('a parked result shows its summary once and retains the execution and earlier summaries', () => {
@@ -653,7 +693,7 @@ test('a parked result shows its summary once and retains the execution and earli
   delete work.launch_error;
   run.state = 'blocked';
   work.stop_detail = {kind: 'recorded', text: '缺少审核范围', run_id: run.id};
-  assert.match(render(), /source-work-context.*缺少审核范围/);
+  assert.match(render(), /source-work-context[^]*data-attempt-focus="current-7"[^]*缺少审核范围/);
   work.cursor_key = 'review';
   work.stop_detail = {kind: 'visit_limit', limit: 50};
   assert.match(render(), /source-work-context.*达到 50 次执行上限/);
@@ -764,6 +804,19 @@ test('either task delivery opens the same file list at the item clicked', async 
   S.sel = {type: 'source-pipeline', id: 'work', workflow: {id: 43}};
   assert.equal(previews[1].options.isCurrent(), false);
   assert.equal(await previews[1].files[1].resolveDocumentId(), null);
+});
+
+test('repainting task deliveries leaves the shared file list unchanged', () => {
+  const taskDelivery = {files: [{id: 60, name: 'final.mp4'}], show_report: true};
+  const selection = {type: 'source-pipeline', id: 'work', workflow: {
+    id: 42, state: 'completed', task: {title: 'Task report'}, task_delivery: taskDelivery,
+  }};
+  const {records} = deliveryFixture(selection);
+  for (let repeat = 0; repeat < 3; repeat++) {
+    const markup = records.taskDeliveriesMarkup(selection, true);
+    assert.equal([...markup.matchAll(/data-delivery-file="task-report-42"/g)].length, 1);
+  }
+  assert.deepEqual(taskDelivery.files, [{id: 60, name: 'final.mp4'}]);
 });
 
 test('independent task documents are listed alongside files from the same task', () => {

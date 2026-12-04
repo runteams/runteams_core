@@ -14,7 +14,8 @@ import re
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
-from runteams_core.foundation.contracts import ContractError, normalize_pipeline_definition
+from runteams_core.foundation.contracts import ContractError
+from runteams_core.pipelines.pipeline_definition import normalize_pipeline_definition
 from runteams_core.authoring.definition_contracts import contract_catalog, marketplace_employee_validation_view
 
 SCHEMA = 'runteams.marketplace-pipeline/v2'
@@ -164,7 +165,7 @@ def verified_pipeline_asset(value):
     positions = {row['key'] for row in [*pipeline['positions'], *pipeline.get('states', [])]}
     if any(row['start_column_key'] not in positions for row in validate_templates(value.get(FIELD, []), 'pipeline')):
         raise ContractError('资产自动化模板引用了智能体团队未提供的起始岗位。')
-    from runteams_core.foundation.contracts import check_route_targets
+    from runteams_core.pipelines.pipeline_definition import check_route_targets
     check_route_targets(pipeline)
     validate_pipeline_bindings(pipeline, {
         ref: [entry['package_key'] for entry in asset['employee']['skill_refs']]

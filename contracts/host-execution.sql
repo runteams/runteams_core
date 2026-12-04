@@ -10,7 +10,8 @@ CREATE TABLE IF NOT EXISTS model_channels(
   config_dir TEXT NOT NULL DEFAULT '', default_model TEXT NOT NULL DEFAULT '',
   default_effort TEXT NOT NULL DEFAULT '',
   enabled INTEGER NOT NULL DEFAULT 1, is_default INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+  name_is_builtin INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS local_asset_grants(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL, path TEXT NOT NULL,

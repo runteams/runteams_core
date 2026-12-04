@@ -17,6 +17,24 @@ test('lost acceptance recovers stored reply without running model twice',async()
  });client.libraryId=lib;const events=[];await client.stream('/api/chat/123/stream',{message:'hello'},e=>events.push(e));
  assert.equal(posts,1);assert.deepEqual(events.map(e=>e.type),['accepted','result']);assert.equal(events[1].reply,'saved');
 });
+test('a dropped stop reply recovers the withdrawal without sending the message again', async () => {
+ let operation, posts = 0;
+ const terminal = {type: 'result', incomplete: true, withdrawn: {id: 7, text: 'return to draft'}};
+ const client = createLocalClient(async (path, options) => {
+  if (path.endsWith('/stream')) {
+   posts++;
+   operation = JSON.parse(options.body).operation_id;
+   return stream([{type: 'accepted', message_id: 7, operation_id: operation}]);
+  }
+  assert.equal(path, '/api/chat/123?withdrawal_operation_id=' + operation);
+  return Response.json({messages: [], turn_withdrawal: terminal});
+ });
+ client.libraryId = lib;
+ const events = [];
+ await client.stream('/api/chat/123/stream', {message: 'return to draft'}, event => events.push(event));
+ assert.equal(posts, 1);
+ assert.deepEqual(events.at(-1), terminal);
+});
 test('unconfirmed loss retains the session and prevents blind cleanup',async()=>{
  let operation;
  const client=createLocalClient(async(path,options)=>{

@@ -12,6 +12,38 @@ function bindDrawerSections(context) {
   context.RunTeamsWorkRecords = {...context.window.RunTeamsWorkRecords,...context.RunTeamsWorkRecords};
 }
 
+test('pipeline quick questions replace the live draft even when it already contains the question', () => {
+  const question = {title:'检查翻译',prompt:'检查项目漏译。'};
+  const other = {title:'扩展语言',prompt:'给项目增加一种语言。'};
+  const folder = {kind:'folder_path',path:'/project'};
+  const panel = {id:7,input:'旧草稿',attachments:[folder]};
+  const workspace = {workPanel:panel,data:{pipeline:{quick_questions:[question,other]}}};
+  const editor = {isContentEditable:true,textContent:panel.input,style:{},scrollHeight:82,focus() {},closest:() => null};
+  const context = vm.createContext({
+    S:{conversationPanel:panel},document:{getElementById:() => editor},
+    current:() => workspace,recoveryBlocked:() => false,
+    setConversationDraftValue:(_surface,value) => {panel.input = value;},
+    setConversationInputValue:(box,value) => {box.textContent = value;},
+    render() {},restoreConversationSelection() {},
+  });
+  vm.runInContext(fs.readFileSync('web/modules/conversation.js', 'utf8'), context);
+  const pipelines = fs.readFileSync('web/ui/source-pipelines.js', 'utf8');
+  vm.runInContext(pipelines.slice(pipelines.indexOf(' function dockPanel('), pipelines.indexOf(' function dockSessionKey(')), context);
+  const click = item => context.insertQuickQuestion({dataset:{workExample:JSON.stringify(item)}});
+
+  click(question);
+  assert.equal(panel.input, question.prompt);
+  assert.equal(editor.textContent, question.prompt);
+  panel.input = editor.textContent = question.prompt + '\n后来补的文字';
+  click(question);
+  assert.equal(panel.input, question.prompt);
+  assert.equal(editor.textContent, question.prompt);
+  click(other);
+  assert.equal(panel.input, other.prompt);
+  assert.equal(editor.textContent, other.prompt);
+  assert.deepEqual(panel.attachments, [folder]);
+});
+
 test('employee overview answers one request, including all its questions, in one submission', async () => {
   const request = {id: 'meeting', status: 'pending', questions: [
     {id: 'time', question: '时段', options: [{label: '上午'}, {label: '下午'}]},
@@ -88,7 +120,7 @@ test('late activity reads cannot replace the next asset’s records', async () =
   assert.equal(first.overviewRecords, undefined);
 });
 
-test('overview lists finalized documents and files directly, with overflow only above two items', () => {
+test('overview lists finalized documents and files directly, with overflow only above two items', async () => {
   const selection = {type: 'employee-overview', overviewLoading: true};
   const context = vm.createContext({
     RunTeamsHost: {session: {workspace: () => true}},
@@ -104,7 +136,12 @@ test('overview lists finalized documents and files directly, with overflow only 
   context.RunTeamsLoadFailure=context.window.RunTeamsLoadFailure;
   vm.runInContext(fs.readFileSync('web/ui/asset-overview.js', 'utf8'), context);
   const opened=[];
-  context.openDocumentReaderById=id=>opened.push(id);
+  context.api=async route=>({id:Number(route.split('/').at(-1)),device_page_ids:[{resource:'documents',id:'10'}]});
+  context.deviceChatRemember=detail=>assert.equal(detail.device_page_ids[0].id,'10');
+  context.openDocumentReaderById=(id,options)=>{
+    if(id===10)assert.equal(options.detail.id,id);
+    opened.push(id);
+  };
   context.openResultEvidenceFile=(id,files)=>opened.push([id,files[0].name]);
   const hostSource=fs.readFileSync('web/index.html','utf8');
   for(const name of ['resultEvidencePreviewKind','resultEvidenceIcon']){
@@ -155,7 +192,7 @@ test('overview lists finalized documents and files directly, with overflow only 
     const row=context.RunTeamsWorkRecords.overviewDeliveryRowMarkup({name:filename},'file');
     for(const token of [`data-icon="${icon}"`,filename,'aria-haspopup="dialog"'])assert.ok(row.includes(token));
   }
-  context.window.RunTeamsAssetOverview.openDelivery('doc-10');
+  await context.window.RunTeamsAssetOverview.openDelivery('doc-10');
   context.window.RunTeamsAssetOverview.openDelivery('file-33');
   assert.deepEqual(opened,[10,[33,'final.pdf']]);
   const downloaded=[];
@@ -343,6 +380,7 @@ test('pipeline overview uses collapsible sections with full-row deliveries and l
     key:'workflow-'+id,state:'completed',title:'Work '+id,summary:'Summary '+id,
     delivery_document:{id,name:'Report '+id},
   }));
+  rows[0].project_name='Travel';
   const selection = {type:'source-pipeline',id:'settings',overviewWorkRevision:JSON.stringify(rows.map(row=>[row.key,row.state,row.updated_at])),
     overviewRecords:rows};
   const context = vm.createContext({
@@ -361,6 +399,12 @@ test('pipeline overview uses collapsible sections with full-row deliveries and l
   const deliveries = section('deliveries');
   assert.match(deliveries,/settings-section-toggle[^>]*aria-expanded="true"[^>]*>[\s\S]*data-icon="chev"/);
   assert.match(deliveries,/work-delivery-file-row is-document[\s\S]*data-result-key="doc-1"[\s\S]*Report 1[\s\S]*任务报告[\s\S]*work-delivery-more/);
+  assert.match(deliveries,/<b class="work-deliverable-title" title="Report 1">Report 1<\/b><small data-app-i18n="pipelineWork.deliveryReport">任务报告<\/small>/);
+  assert.doesNotMatch(deliveries,/Travel/);
+  const ordinaryDocument=context.RunTeamsWorkRecords.overviewDeliveryRowMarkup(
+    {id:4,name:'Notes · Report',purpose:'document'},'doc-4');
+  assert.match(ordinaryDocument,/>Notes · Report<\/b>/);
+  assert.doesNotMatch(ordinaryDocument,/work-record-project/);
   assert.match(deliveries,/<\/div>\s*<button[^>]+settings-section-footer-action[^>]*aria-controls="overview-delivery-files"[^>]*>.*查看全部/);
   assert.doesNotMatch(deliveries,/Report 3/);
   overview.toggleDeliveries();
@@ -369,6 +413,8 @@ test('pipeline overview uses collapsible sections with full-row deliveries and l
   assert.match(section('deliveries'),/id="overview-deliveries-section" hidden/);
 
   assert.match(section('activity'),/work-execution-list[\s\S]*result-delivery-summary[\s\S]*settings-section-footer-action[^>]*aria-controls="overview-activity-records"[^>]*>.*查看全部/);
+  assert.match(section('activity'),/<b title="Work 1">Work 1<\/b><\/span><span class="result-delivery-line"><span class="result-delivery-conclusion"[^>]*>Summary 1<\/span>/);
+  assert.doesNotMatch(section('activity'),/Travel/);
   assert.doesNotMatch(section('activity'),/Work 3/);
   overview.toggleActivity();
   assert.match(section('activity'),/Work 3[\s\S]*settings-section-footer-action[^>]*>.*收起/);

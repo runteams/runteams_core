@@ -55,7 +55,7 @@ class EmployeePipelineRecordTests(TestCase):
             (7, 1, {}, 'deleted'),
         ]:
             db.execute('INSERT INTO artifacts VALUES (?, ?, ?, ?)', (identifier, attempt, json.dumps(meta), trashed))
-        core = SimpleNamespace(repository=SimpleNamespace(connect=lambda: nullcontext(db)))
+        core = SimpleNamespace(repository=SimpleNamespace(read_snapshot=lambda: nullcontext(db)))
         trace = []
         db.set_trace_callback(trace.append)
         with patch.object(employee_chat_work, 'checked_reference', side_effect=lambda value: value), \
@@ -63,7 +63,7 @@ class EmployeePipelineRecordTests(TestCase):
                       side_effect=lambda value: [author, alias] if value == author else [value]), \
                 patch('runteams_core.employees.employee_references.matching_references',
                       side_effect=lambda owners: nullcontext(owners.__contains__)):
-            read = employee_chat_work._document_reader(core, [100, 200])
+            read = employee_chat_work.document_reader(core, [100, 200])
             self.assertEqual([row['id'] for row in read(author, 100)], [6, 2])
             self.assertEqual([row['id'] for row in read(other, 100)], [3])
             self.assertEqual([row['id'] for row in read(author, 200)], [4])

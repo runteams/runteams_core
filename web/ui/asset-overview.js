@@ -350,9 +350,10 @@ const RunTeamsEnvironment = (() => {
  }
  const previewLimit=2;
  function activity(records){
-  if(!pipeline()&&!S.sel.overviewRecords&&!S.sel.overviewError)return loadingSection('overview-activity');
+  const pipelineOverview=pipeline();
+  if(!pipelineOverview&&!S.sel.overviewRecords&&!S.sel.overviewError)return loadingSection('overview-activity');
   const expanded=S.sel.activityExpanded;
-  const workspace=pipeline()?RunTeamsSourcePipelines.current():null;
+  const workspace=pipelineOverview?RunTeamsSourcePipelines.current():null;
   const reports=new Map((S.sel.overviewRecords||[]).map(row=>[row.key,row]));
   const recent=(expanded?records:records.slice(0,previewLimit)).map(row=>{
    const report=reports.get(row.key);
@@ -368,7 +369,8 @@ const RunTeamsEnvironment = (() => {
    variant:list?'local':'section',title:list?'无法读取最新工作记录':'无法读取工作记录',
    titleKey:list?'workRecords.refreshFailed':'workRecords.readFailed',
    note:list&&!pipeline()?'这里显示的是上次载入的结果。':'',noteKey:'workRecords.cachedNote',
-   retry:'RunTeamsAssetOverview.load()',busyLabelKey:'workRecords.loading'
+   retry:'RunTeamsAssetOverview.load()',busyLabelKey:'workRecords.loading',
+   focusFallback:'.overview-activity .settings-section-toggle'
   }):'';
   const {title,listAttrs}=RunTeamsWorkRecords.sectionCopy('executions');
   const content=failure+(list?`<div class="work-record-list overview-activity-rows work-execution-list" id="overview-activity-records" role="list" ${listAttrs}>${list}</div>`:failure?'':RunTeamsEmptyStates.markup('records',{titleKey:'workRecords.noExecutions'}));
@@ -402,12 +404,23 @@ const RunTeamsEnvironment = (() => {
   }
   return items;
  }
- function openDelivery(key,button){
+ async function openDelivery(key,button){
   if(!active())return;
   const item=deliveryItems().get(key);
   if(!item)return;
-  if(item.document)return openDocumentReaderById(item.id);
   const selection=S.sel;
+  if(item.document){
+   if(!item.file.taskReport)return openDocumentReaderById(item.id);
+   const isCurrent=()=>S.sel===selection;
+   try{
+    const detail=await api('/api/device/work/documents/'+item.id);
+    if(!isCurrent())return;
+    if(detail?.error)throw Error(detail.error);
+    deviceChatRemember(detail);
+    return await openDocumentReaderById(item.id,{detail});
+   }catch(error){if(isCurrent())toast(error.message,'err');}
+   return;
+  }
   return openResultEvidenceFile(item.id,[item.file],{trigger:button,isCurrent:()=>S.sel===selection});
  }
  function deliveryMenu(button){

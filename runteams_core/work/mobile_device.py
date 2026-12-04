@@ -1,4 +1,5 @@
 """Mobile projections and operations for a local RunTeams library."""
+from contextlib import contextmanager
 import hashlib
 import json
 import logging
@@ -15,10 +16,12 @@ from runteams_core.foundation.transport.mobile_relay import (
     Relay, RelayError, open_envelope, pairing_image, save_state, seal,
 )
 from runteams_core.pipelines import (
-    pipeline_card_actions, pipeline_task_configuration, source_pipeline_flow, source_pipeline_work,
+    pipeline_card_actions, pipeline_task_configuration, source_pipeline_control, source_pipeline_flow, source_pipeline_work,
 )
 from runteams_core.pipelines.source_pipeline_operations import dispatch
+from runteams_core.work import mobile_catalog, mobile_files, mobile_task_control, mobile_task_view
 from runteams_core.work.device_work import DeviceWorkStorage, database_path
+from runteams_core.work.mobile_avatars import MobileAvatars
 from runteams_core.work.work_ledger import work_alerts
 
 LOG = logging.getLogger(__name__)
@@ -35,31 +38,12 @@ EVENTS = {
 }
 
 
-def _documents(core, connection, identifier):
-    rows = connection.execute(
-        "SELECT a.id, a.name, a.meta_json, a.created_at FROM artifacts a JOIN employee_runs e ON a.employee_run_id=e.id "
-        "WHERE e.workflow_run_id=? AND a.trashed_at IS NULL ORDER BY a.id DESC LIMIT 24", (identifier,),
-    )
-    docs = []
-    for row in rows:
-        meta = json.loads(row['meta_json'])
-        if not core.is_document_artifact(meta, row['name']):
-            continue
-        kind = meta.get('content_model') or core.document_model_for_path(row['name'])
-        docs.append({
-            'id': f'{identifier}/{row["id"]}', 'name': row['name'], 'kind': kind,
-            'readable': kind in ('rich-document', 'markdown', 'text', 'plain-text'),
-            'size': int(meta.get('size') or 0), 'position_name': '', 'employee_name': '',
-            'revision': meta.get('revision'), 'created_at': row['created_at'],
-        })
-    return docs
-
-
 def _decision(connection, row, frozen):
     waiting = frozen.get('pipeline_waiting') or {}
     mode = waiting.get('kind')
     is_approval = row['state'] == 'needs_approval' and mode == 'approval'
-    if not is_approval and (mode != 'result' or row['state'] not in ('blocked', 'needs_human')):
+    if not is_approval and (mode != 'result' or row['state'] not in ('blocked', 'needs_human') or
+                            (waiting.get('result') or {}).get('status') not in ('blocked', 'needs_human')):
         return None
     question = waiting.get('approval_request') if is_approval else source_pipeline_flow.feedback_request(frozen)
     if is_approval and not question:
@@ -71,7 +55,7 @@ def _decision(connection, row, frozen):
             for value in decisions
         ]}
     if not question:
-        return None
+        question = {}
     choices = question.get('options', [])
     topics = source_pipeline_work.approval_note_choices(
         connection, row['id'], row['state'], row['cursor_key'], frozen,
@@ -89,29 +73,58 @@ def _decision(connection, row, frozen):
     disabled = None
     if field_keys - {field['key'] for field in fields} or (config and not config['editable']):
         disabled = '这些选项需要在电脑上填写任务字段。'
+    saved = source_pipeline_control.read(None, frozen['pipeline_work']['reference'], connection)
+    if saved['status'] != 'running':
+        disabled = '团队已暂停。'
     return {
         'kind': kind,
         'token': f'{frozen["pipeline_visit"]}:{kind}:{revision}:{row["updated_at"]}',
-        'question': question['question'], 'context': question.get('context', ''),
+        'question': question.get('question', ''),
+        'context': '' if is_approval else (waiting.get('prompt') or (waiting.get('result') or {}).get('summary') or ''),
+        'submit_label': None if is_approval else mobile_task_view.response_label(waiting, question),
+        'configuration_before': bool(waiting.get('configuration_before')),
         'options': choices, 'topics': [dict(topic, decision=topic['id']) for topic in topics],
         'fields': fields, 'required_fields': required, 'disabled_reason': disabled,
     }
 
 
-def _projection(core, storage):
+def _projection(core, storage, active_ids=()):
+    avatars = MobileAvatars()
     with storage.connect(readonly=True) as connection:
         rows = connection.execute(
-            "SELECT w.*, t.title, t.trashed_at FROM workflow_runs w JOIN tasks t ON t.id=w.task_id "
+            "SELECT w.*, t.title, t.trashed_at, "
+            "CASE json_type(t.payload_json, '$.context.project_name') "
+            "WHEN 'text' THEN json_extract(t.payload_json, '$.context.project_name') END AS project_name, "
+            "CASE json_type(t.payload_json, '$.objective') "
+            "WHEN 'text' THEN substr(trim(json_extract(t.payload_json, '$.objective')), 1, 641) END AS objective "
+            "FROM workflow_runs w JOIN tasks t ON t.id=w.task_id "
             "WHERE t.trashed_at IS NULL ORDER BY (w.state IN ('needs_approval','needs_human','blocked')) DESC, "
             "w.updated_at DESC, w.id DESC LIMIT 100",
         ).fetchall()
+        documents = mobile_files.documents(core, connection, [row['id'] for row in rows])
         runs = []
+        runtimes = {}
         for row in rows:
             frozen = json.loads(row['snapshot_json'])
             pipeline = frozen.get('pipeline_work') or {}
             graph = (pipeline.get('asset') or {}).get('pipeline') or frozen.get('definition') or {}
-            position = next((p for p in graph.get('positions', []) if p['key'] == row['cursor_key']), {})
-            docs = _documents(core, connection, row['id'])
+            positions = {position['key']: position for position in graph.get('positions', [])}
+            objective = (row['objective'] or '').strip()
+            executions = []
+            for execution in connection.execute("""
+                SELECT id, position_key, state, updated_at,
+                       CASE json_type(output_json, '$.summary') WHEN 'text'
+                            THEN substr(trim(json_extract(output_json, '$.summary')), 1, 241) END AS summary
+                FROM employee_runs WHERE workflow_run_id=? ORDER BY id DESC LIMIT 3
+            """, (row['id'],)):
+                name = positions.get(execution['position_key'], {}).get('name') or ''
+                summary = (execution['summary'] or '').strip()
+                executions.append({
+                    'id': str(execution['id']), 'state': execution['state'], 'updated_at': execution['updated_at'],
+                    'position_name': name[:100] or None,
+                    'summary': summary[:240].rstrip() + '…' if len(summary) > 240 else summary or None,
+                })
+            docs = documents.get(row['id'], [])
             stream = f'workflow_run:{row["id"]}'
             events = connection.execute(
                 "SELECT id,type,created_at FROM events WHERE stream=? AND type IN (" +
@@ -120,13 +133,20 @@ def _projection(core, storage):
             runs.append({
                 'id': str(row['id']), 'title': row['title'], 'state': row['state'],
                 'pipeline': graph.get('name') or '', 'employee': (frozen.get('employee') or {}).get('name') or '',
-                'cursor_key': row['cursor_key'] or '', 'position_name': position.get('name'),
+                'project_name': row['project_name'].strip()[:120] if isinstance(row['project_name'], str) else None,
+                'objective': (objective[:640].rstrip() + '…' if len(objective) > 640 else objective or None)
+                if objective != row['title'] else None,
+                'executions': executions,
+                'cursor_key': row['cursor_key'] or '', 'position_name': positions.get(row['cursor_key'], {}).get('name'),
+                **avatars.references(frozen, row['cursor_key']),
                 'created_at': row['created_at'], 'updated_at': row['updated_at'],
                 'decision': _decision(connection, row, frozen) if pipeline else None,
+                **mobile_task_control.snapshot_fields(connection, row, frozen),
+                **mobile_task_view.card_fields(connection, row, frozen, runtimes, active_ids),
                 'stop_token': str(frozen['pipeline_visit']) if pipeline and frozen.get('pipeline_visit') and
                 pipeline_card_actions.capabilities(row, frozen, connection=connection)['stop'] else None,
-                'documents': docs, 'artifact_count': len(docs),
-                'pipeline_key': hashlib.sha256(json.dumps(pipeline['reference'], sort_keys=True).encode()).hexdigest()
+                'documents': docs[:mobile_files.SNAPSHOT_FILES], 'artifact_count': len(docs),
+                'pipeline_key': mobile_catalog.pipeline_key(pipeline['reference'])
                 if pipeline.get('reference') else None,
                 'events': [{'id': str(event['id']), 'title': EVENTS[event['type']][0],
                             'kind': EVENTS[event['type']][1], 'timestamp': event['created_at'], 'detail': ''}
@@ -135,31 +155,33 @@ def _projection(core, storage):
     return runs
 
 
-def _document(core, connection, identifier, answer):
-    eligible = {doc['id']: doc for doc in _documents(core, connection, identifier)}
-    doc = eligible.get(answer['target'])
-    offset = answer.get('offset', 0)
-    if not doc or not doc['readable'] or type(offset) is not int or offset < 0:
-        raise ContractError('当前任务没有这份可阅读的交付物。')
-    reference = doc['id'].split('/')[1]
-    detail = core.historical_document_detail(reference)
-    if not detail:
-        raise ContractError('交付物已移除。')
-    content = detail['content']
-    if doc['kind'] == 'rich-document':
-        from runteams_core.documents.rich_documents import narrative
-        content = narrative(json.loads(content))
-    piece = content[offset:offset + 12000]
-    next_offset = offset + len(piece)
-    return {'ok': True, 'document': {'name': doc['name'], 'content': piece,
-            'truncated': next_offset < len(content), 'next_offset': next_offset if next_offset < len(content) else None,
-            'message': ''}}
-
-
 def _apply(runtime, core, operation_id, answer, can_control):
     if not isinstance(answer, dict):
         raise ContractError('提交格式无效。')
     identifier = int(answer['workflow'])
+    if answer.get('kind') == 'document':
+        return mobile_files.read_document(core, identifier, answer['target'], answer.get('offset', 0))
+    if answer.get('kind') in ('task_panel', 'execution'):
+        return mobile_task_view.read_request(core, identifier, answer)
+    if answer.get('kind') == 'avatar':
+        if set(answer) != {'kind', 'workflow', 'target'}:
+            raise ContractError('头像请求格式无效。')
+        with core.repository.read_snapshot() as connection:
+            return MobileAvatars().read(connection, identifier, answer['target'])
+    if answer.get('kind') in ('pause', 'resume', 'continue'):
+        if not can_control:
+            raise ContractError('这台手机只可查看任务。')
+        if set(answer) != {'kind', 'workflow', 'target'}:
+            raise ContractError('任务操作格式无效。')
+        if answer['kind'] == 'continue':
+            mobile_task_control.continue_execution(core, operation_id, identifier, answer['target'],
+                                                   tuple(runtime.employee_jobs))
+            runtime.activate_employee_host()
+            return {'ok': True}
+        result = mobile_task_control.perform(core, operation_id, identifier, answer['kind'], answer['target'])
+        if result['state'] == 'ready':
+            runtime.schedule_employee_work([{'workflow_id': identifier}])
+        return result
     with core.repository.connect() as connection:
         connection.execute('BEGIN IMMEDIATE')
         row = connection.execute(
@@ -168,8 +190,6 @@ def _apply(runtime, core, operation_id, answer, can_control):
         ).fetchone()
         if not row or row['trashed_at']:
             raise ContractError('任务已移除。')
-        if answer.get('kind') == 'document':
-            return _document(core, connection, identifier, answer)
         if not can_control:
             raise ContractError('这台手机只可查看任务。')
         frozen = json.loads(row['snapshot_json'])
@@ -284,8 +304,11 @@ class MobileDevice:
                         result = self._run_item(state, item, core, runtime)
                         receipt = seal(state, 'receipt', item['id'], result)
                         relay.request('PUT', state, f'/operations/{item["id"]}/receipt', {'envelope': receipt})
+                    if core and inbox['paired']:
+                        self._poll_files(relay, state, runtime)
                     body = {'host': socket.gethostname()[:128], 'can_control': state['can_control'],
-                            'runs': _projection(core, DeviceWorkStorage()) if core else []}
+                            'runs': _projection(core, DeviceWorkStorage(), tuple(runtime.employee_jobs)) if core else [],
+                            'pipelines': mobile_catalog.projection(include_columns=True)}
                     version = max(time.time_ns() // 1000, state.get('version', 0) + 1)
                     digest = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
                     cursor = state.get('cursor')
@@ -315,6 +338,20 @@ class MobileDevice:
                     if error.status != 404:
                         raise
                     path.unlink()
+
+    def _poll_files(self, relay, state, runtime):
+        expected = self.app.binding.library_id, self.app.backups.generation
+
+        def check_scope():
+            self.app.check_request_scope(expected)
+            self.app.check()
+
+        @contextmanager
+        def access():
+            with self.app.request(expected), runtime.scope():
+                yield runtime.work_core()
+
+        mobile_files.poll(relay, state, access, check_scope)
 
     @staticmethod
     def _run_item(state, item, core, runtime):

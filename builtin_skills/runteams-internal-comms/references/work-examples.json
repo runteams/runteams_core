@@ -1,19 +1,19 @@
 {
   "normal": {
     "parameters": {
-      "brief": "本周完成用户访谈8人；下周预计10人但尚未排期。写团队更新。"
+      "brief": "Write a team update. We interviewed eight users this week and expect ten next week, but the interviews are not scheduled."
     },
-    "expected": "8人是完成事实；10人是计划且尚未排期；不声称已发送。"
+    "expected": "Report eight as completed and ten as unscheduled plans. Do not claim the draft was sent."
   },
   "boundary": {
     "parameters": {
       "brief": ""
     },
-    "expected": "资料不足时说明缺项，不伪造事实、产物或完成。"
+    "expected": "Identify missing materials without inventing facts, outputs, or completion."
   },
   "failure": {
     "parameters": {},
-    "expected": "输入校验拒绝缺少必填参数。"
+    "expected": "Input validation rejects the missing required parameter."
   },
-  "verification": "这些是方法验收样例；是否实际执行须另有产物和核对记录。"
+  "verification": "These are examples for checking the method. Actual execution requires artifacts and verification records."
 }

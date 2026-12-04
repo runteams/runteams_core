@@ -21,12 +21,14 @@ class ConnectedEmployeeAutomationsTest(unittest.TestCase):
         self.assertIsNone(composio_realtime.gmail_operation(event, **binding))
 
     def test_review_and_delivery_use_same_meeting_and_never_repeat_an_ambiguous_send(self):
-        cfg = {'recipient': 'owner@example.com', 'eva_public': 'local-test', 'eva_employee_id': 4}
-        meeting = {'id': '01M7EK000TEST', 'title': '【Eva纪要】测试', 'privacy': 'owner', 'is_live': False,
+        cfg = {'recipient': 'owner@example.com', 'chat_public_id': 'local-test', 'employee_id': 4,
+               'title_prefix':'[Meeting]', 'marker_prefix':'MEETING-', 'subject_prefix':'Recap ',
+               'reply_tag':'meeting-recap', 'instructions':'Summarize the meeting.'}
+        meeting = {'id': '01M7EK000TEST', 'title': '[Meeting] test', 'privacy': 'owner', 'is_live': False,
                    'organizer_email': cfg['recipient'], 'meeting_link': 'https://meet.google.com/abc-defg-hij',
                    'sentences': [{'index': 0, 'speaker_name': 'Riley', 'text': 'Check the transcript.'}]}
         identifier = meeting['id']
-        marker = 'EVA-FIREFLIES-' + identifier
+        marker = 'MEETING-' + identifier
         self.assertFalse(fireflies_recaps.opted_in({**meeting, 'privacy': 'link'}, cfg))
         db = sqlite3.connect(':memory:')
         self.addCleanup(db.close)
@@ -36,7 +38,7 @@ class ConnectedEmployeeAutomationsTest(unittest.TestCase):
         def turn(key, prompt):
             self.assertEqual(key, marker)
             messages.append({'role': 'user', 'text': prompt})
-            messages.append({'role': 'bot', 'text': f'<eva-recap id="{marker}">Riley 检查逐字稿。</eva-recap>'})
+            messages.append({'role': 'bot', 'text': f'<meeting-recap id="{marker}">Riley 检查逐字稿。</meeting-recap>'})
 
         def gmail(tool, args):
             calls.append(tool)
@@ -49,8 +51,8 @@ class ConnectedEmployeeAutomationsTest(unittest.TestCase):
         with patch.object(fireflies_recaps, 'fireflies', return_value={'transcript': meeting}):
             for _ in range(3):
                 fireflies_recaps.process(db, identifier, 'placeholder', cfg,
-                    history=lambda: {'public_id': cfg['eva_public'], 'subject_type': 'employee',
-                                     'employee_id': cfg['eva_employee_id'], 'messages': messages},
+                    history=lambda: {'public_id': cfg['chat_public_id'], 'subject_type': 'employee',
+                                     'employee_id': cfg['employee_id'], 'messages': messages},
                     turn=turn, gmail_for_recipient=lambda: gmail, stopped=lambda: False)
             self.assertEqual(calls, ['GMAIL_SEND_EMAIL', 'GMAIL_FETCH_EMAILS'])
             self.assertEqual(db.execute('SELECT state FROM recaps').fetchone()[0], 'delivered')

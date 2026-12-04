@@ -3,14 +3,14 @@
   "display_name": "前端设计与实现",
   "work": {
     "name": "设计并实现前端界面",
-    "summary": "品牌、内容、行为及已有确认稿，交付实现、截图与交互验收。",
-    "objective": "有确认稿时结构与视觉遵循最新设计，语义颜色和组件沿用项目来源。",
+    "summary": "Use the brand, content, behavior, and approved design to deliver an implementation, screenshots, and interaction checks.",
+    "objective": "Follow the latest approved layout and visuals and reuse the project’s semantic colors and components.",
     "input_schema": {
       "type": "object",
       "properties": {
         "brief": {
           "type": "string",
-          "description": "品牌、内容、行为及已有确认稿"
+          "description": "Brand, content, behavior, and any approved design"
         }
       },
       "required": [
@@ -66,27 +66,27 @@
     "steps": [
       {
         "id": "step-1",
-        "instruction": "读取项目规则和正式设计，先确定用户操作流程，再采用产品与UI设计方法。"
+        "instruction": "Read project rules and the approved design. Identify the user flow before designing the interface."
       },
       {
         "id": "step-2",
-        "instruction": "使用项目组件与主题实现可运行界面，核对正常、加载、空和失败状态。"
+        "instruction": "Implement a runnable interface with project components and themes. Check normal, loading, empty, and failure states."
       },
       {
         "id": "step-3",
-        "instruction": "运行真实页面，验证交互、键盘、响应式和浅深主题，修正后重新检查。"
+        "instruction": "Run the actual page and check interactions, keyboard access, responsive layout, and light and dark themes. Fix and recheck."
       }
     ],
     "acceptance": [
       {
         "id": "check-1",
         "label": "交付内容",
-        "criterion": "有确认稿时结构与视觉遵循最新设计，语义颜色和组件沿用项目来源。"
+        "criterion": "Follow the latest approved layout and visuals and reuse the project’s semantic colors and components."
       },
       {
         "id": "check-2",
         "label": "核实与范围",
-        "criterion": "实际页面在桌面和窄屏可操作、无内容溢出，键盘焦点和失败恢复可用。"
+        "criterion": "The actual page works at desktop and narrow widths without overflow, and focus and failure recovery work."
       }
     ],
     "deliverables": [],

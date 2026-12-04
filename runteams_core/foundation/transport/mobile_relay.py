@@ -35,10 +35,18 @@ class Relay:
         self.opener = build_opener(_NoRedirect())
 
     def request(self, method, state, path='', value=None):
+        raw = self._request(method, state, path,
+                            None if value is None else json.dumps(value, separators=(',', ':')).encode(),
+                            'application/json')
+        return json.loads(raw) if raw else None
+
+    def put_file_part(self, state, path, data):
+        return self._request('PUT', state, path, data, 'application/octet-stream')
+
+    def _request(self, method, state, path, body, content_type):
         request = Request(
             f'{self.origin}/v1/links/{state["link"]}{path}',
-            None if value is None else json.dumps(value, separators=(',', ':')).encode(),
-            {'Authorization': 'Bearer ' + state['desktop'], 'Content-Type': 'application/json'},
+            body, {'Authorization': 'Bearer ' + state['desktop'], 'Content-Type': content_type},
             method=method,
         )
         try:
@@ -46,7 +54,7 @@ class Relay:
                 raw = response.read(2**21 + 1)
                 if len(raw) > 2**21:
                     raise RelayError(502, 'relay_response_too_large')
-                return json.loads(raw) if raw else None
+                return raw
         except HTTPError as exc:
             with exc:
                 try:
@@ -78,10 +86,14 @@ def _cipher(state, purpose, object_id):
 
 
 def seal(state, purpose, object_id, value):
+    body = json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
+    return base64.b64encode(seal_bytes(state, purpose, object_id, body)).decode()
+
+
+def seal_bytes(state, purpose, object_id, body):
     cipher, aad = _cipher(state, purpose, object_id)
     nonce = secrets.token_bytes(12)
-    body = json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
-    return base64.b64encode(nonce + cipher.encrypt(nonce, body, aad)).decode()
+    return nonce + cipher.encrypt(nonce, body, aad)
 
 
 def open_envelope(state, purpose, object_id, envelope):

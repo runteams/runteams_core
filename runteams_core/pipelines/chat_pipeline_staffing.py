@@ -27,15 +27,20 @@ DESCRIPTION = (
     'copy the choice_id and inspected source_revision. This saves a draft only.'
 )
 GUIDANCE = (
-    '\n\n# 用实际员工和技能编辑作者团队草稿\n'
-    '要查询员工技能或换岗，先用 inspect_draft 核对岗位，再用 staffing_choices 查可选员工和技能。'
-    '如果只要求添加团队成员，用 add_member 登记员工，保留现有岗位和流转。'
-    '需要缩小结果时用 query 搜索员工名、技能名、项目名或版本。若有重名员工、多个技能或不同版本，'
-    '且不能从本轮指令唯一确定，用返回的名称、项目或版本让用户选。只用工具返回的精确 choice_id。'
-    '用户本轮明确要求保存时，用 save_staffing 传岗位 key、刚核对的 source_revision 和明确指令原话 intent。'
-    '换人时保留该岗位名称及其余设置。添加新岗位时，用小写字母、数字和连字符组成未使用的 position_key，并传 position_name。flow-order 团队按共享岗位顺序交接，只有指定去向时才传保留其他路由的完整 edges。其他团队须传完整 edges。'
-    '若需要指定去向但目标不明确，先向用户核对。不得用 save_draft 伪造员工或技能引用。'
-    '只按草稿保存回执汇报实际变更，遇到未知结果用 draft_receipt。'
+    '\n\n'
+    '# Staff an authored team draft'
+    '\n\n'
+    'Use inspect_draft to verify the position, then staffing_choices to find employees and skills. When asked '
+    'to add a member only, use add_member and retain current positions and routes. Filter by employee, skill, '
+    'project, or version. When ambiguous, show the returned names, projects, or versions. Use the exact '
+    'choice_id. On explicit save intent, pass the position key, verified source_revision, and exact intent to '
+    'save_staffing. Keep the position name and unrelated settings on reassignment. For new positions, use an '
+    'unused lowercase letter, digit, and hyphen position_key and provide position_name. flow-order teams use '
+    'shared ordering for handoff. Send complete edges preserving other routes only when a destination is '
+    'specified. Other teams require complete edges. Ask when a needed destination is ambiguous. Never use '
+    'save_draft to fabricate a reference. Report real save receipts and reconcile unknown results with '
+    'draft_receipt.'
+
 )
 
 

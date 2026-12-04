@@ -13,9 +13,8 @@ import tempfile
 
 from runteams_core.pipelines import source_pipeline_work as work, source_pipeline_control as control
 from runteams_core.work import workflow_policy
-from runteams_core.foundation.contracts import (
-    ContractError, PIPELINE_COMPLETE_HERE, PIPELINE_STATUS_FIRST, STATUS_ROUTING_POLICIES, effective_edges, PIPELINE_WAIT_FOR_INPUT, normalize_work_result,
-)
+from runteams_core.foundation.contracts import ContractError, normalize_work_result
+from runteams_core.pipelines.pipeline_definition import PIPELINE_COMPLETE_HERE, PIPELINE_STATUS_FIRST, STATUS_ROUTING_POLICIES, effective_edges, PIPELINE_WAIT_FOR_INPUT
 from runteams_core.authoring.creator_contracts import canonical, digest
 from runteams_core.storage.repository import utc_now
 
@@ -140,6 +139,14 @@ def _row(connection, identifier):
 
 
 def _save(core, connection, row, frozen, state, cursor=None, payload=None):
+    marker = frozen.get('task_pause')
+    if marker and marker.get('settling') and state not in ('completed', 'canceled'):
+        if state == 'paused':
+            state = (frozen.pop('pipeline_pause', {}) or {}).get('previous_state', marker['previous_state'])
+        marker['previous_state'] = state
+        state = 'paused'
+    elif state in ('completed', 'canceled'):
+        frozen.pop('task_pause', None)
     if state not in control.TERMINAL and state!='paused' and control.read(core,frozen['pipeline_work']['reference'],connection)['status']=='paused':
         frozen['pipeline_pause']={'previous_state':state};state='paused'
     now = utc_now(); encoded = canonical(frozen).decode()
@@ -258,10 +265,10 @@ def stage_assignment(frozen, context=None):
 def stage_prompt(stage):
     prompt = stage['assignment']
     if 'project_background' in stage:
-        prompt += ('\n\n按本岗技能合同、当前交接和输入工作。project_background 是项目最初的说明，'
-                   '用于理解范围和验收约束；其中上游岗位的动作不属于本岗。'
-                   '上游反馈中只把影响本岗工作或验收的问题视为当前阻塞。'
-                   'approval_history 是本任务已记录的人工决定，适用范围以决定说明为准。')
+        prompt += ('\n\nFollow this position’s skill contract, current handoff, and inputs. project_background is the original project brief. '
+                   'Use it for scope and acceptance constraints. Upstream actions are outside this position. '
+                   'Treat upstream feedback as blocking only when it affects this position’s work or acceptance. '
+                   'approval_history contains recorded human decisions. Follow the scope in each decision.')
     return prompt
 
 
@@ -355,10 +362,10 @@ def payload_for(core, connection, frozen, role, extra=None):
     return payload
 
 
-def initial(core, connection, role, bundle, payload,start_column_key=None):
+def initial(core, connection, role, bundle, payload,start_column_key=None, *, language_policy=None):
     from runteams_core.agents.language_policy import snapshot
     frozen = work.stage_snapshot(role['package'], role['context'], role['configuration'])
-    frozen.update(language_policy=snapshot(), pipeline_generation=bundle['generation'], pipeline_visit=1,
+    frozen.update(language_policy=snapshot(language_policy), pipeline_generation=bundle['generation'], pipeline_visit=1,
         pipeline_input=copy.deepcopy(payload), pipeline_lineage=[])
     if payload.get('skill_key') not in (None,'',work._position(role['context']['asset'],role['context']['position_key'])[0]['skill_key']):
         raise ContractError('工作技能必须使用智能体团队岗位绑定。')
@@ -622,25 +629,25 @@ def correct_rejected_result(core,identifier,executor):
         core.repository.event('workflow_run:'+str(identifier),'workflow.result_correction_admitted',
             {'visit':frozen['pipeline_visit'],'message_id':proof['message_id']},connection=connection)
     if repair.get('approval'):
-        purpose = ('原结果尚未交给审批人。只补齐审批说明，不重做原任务，不代替用户作决定，也不重新执行外部操作。'
-            '根据本轮已核实的结果、汇报和原审批要求，说明需要用户决定什么、每个选项会发生什么。'
-            '沿原结果补充 approval_request，每个配置的决定对应一个选项。未知的事实请如实说明。\n审批要求：'
+        purpose = ('The original result has not reached the approver. Supply only the missing approval explanation. Do not redo the task, decide for the user, or repeat external effects. '
+            'Use verified results, reports, and original approval requirements to explain the decision and the effect of each choice. '
+            'Add approval_request to the original result, with one option per configured decision. Disclose unknown facts.\nApproval requirements:'
             + json.dumps(repair['approval'], ensure_ascii=False))
     elif repair.get('handoff'):
-        purpose = ('系统确认下一岗位没有接收到交付。请用本轮已获准的汇报和已有证据核对缺项，'
-            '补齐能从原证据确认的内容。不要重做原任务，也不要重新执行上传、发布等外部操作。'
-            '如果已有证据表明应退回其他员工，请按你岗位的已配置结果提交。只有确实需要用户独有的资料、'
-            '权限或决定时，才提交 needs_human，并说明缺什么、为何需要、用户具体要做什么。'
-            '不能从现有证据确认的值不得猜填。\n交接检查：'
+        purpose = ('The next position did not receive the handoff. Check missing items against approved reports and existing evidence. '
+            'Fill only what the original evidence supports. Do not redo the work or repeat uploads, publications, or other external effects. '
+            'If existing evidence supports returning the work to another employee, submit the configured result for this position. '
+            'Submit needs_human only for user-only information, permission, or decisions. Specify what is missing, why it matters, and the user’s action. '
+            'Do not guess values that available evidence does not establish.\nHandoff check:'
             + json.dumps(repair['handoff'], ensure_ascii=False))
     else:
-        purpose = ('原回合已停止，正式提交未形成交接回执。'
-            '这是一回合提交格式纠正，不是重做原任务。先 read 核对原报告、receipt 和 result_schema，'
-            '沿你已形成的专业判断，由你重新提交；不得重新采集、执行业务操作、改稿、派工或代做人工决定。'
-            '若原判断不能确认，停止并如实说明；不要补造结论。')
-    prompt = (purpose + '\nresult.status、result.summary 是外层字段，全部技能产出放在 result.output 中。'
-        '沿原被拒绝的 operation_id='+proof['submission_id']+'。校验提示：'+proof['error']+
-        '\n提交结构：'+json.dumps(result_schema(frozen['package'],frozen['pipeline_work']),ensure_ascii=False))
+        purpose = ('The original turn stopped without a formal handoff receipt. '
+            'This turn corrects the submission format only. Read the original report, receipt, and result_schema first. '
+            'Resubmit your existing professional judgment. Do not collect again, perform business operations, revise drafts, dispatch work, or make a user decision. '
+            'If you cannot confirm the previous judgment, stop and explain why. Do not invent a conclusion.')
+    prompt = (purpose + '\nresult.status and result.summary are outer fields. Put all skill outputs in result.output. '
+        'Reuse the rejected operation_id='+proof['submission_id']+'. Validation: '+proof['error']+
+        '\nSubmission schema: '+json.dumps(result_schema(frozen['package'],frozen['pipeline_work']),ensure_ascii=False))
     from runteams_core.pipelines.pipeline_execution_activity import capture
     with capture(core, identifier, frozen):
         status,reason=executor(frozen['work_chat_id'],prompt,core._cancel_event(identifier),
@@ -950,7 +957,7 @@ def _move(core, connection, row, frozen, target, result, run_id=None, *, configu
     next_frozen.update(pipeline_history=archive(frozen), pipeline_visit=frozen['pipeline_visit'] + 1,
         pipeline_generation=frozen['pipeline_generation'], pipeline_input=frozen['pipeline_input'],
         pipeline_lineage=frozen['pipeline_lineage'])
-    for key in ('rerun', 'initial_pipeline_input', 'queued_pipeline_input', 'repeat_order', 'schedule_origin', 'manual_order'):
+    for key in ('task_pause', 'task_control_revision', 'rerun', 'initial_pipeline_input', 'queued_pipeline_input', 'repeat_order', 'schedule_origin', 'manual_order'):
         if key in frozen:
             next_frozen[key] = frozen[key]
     if frozen.get('pipeline_execution'):next_frozen['pipeline_execution'] = frozen['pipeline_execution']
@@ -1069,13 +1076,14 @@ def finish_turn(core, identifier, status, reason='', *, expected_visit=None, res
         if frozen.get('pipeline_result_invalidated'):
             submitted=None;reason=frozen['pipeline_result_invalidated']
         result = submitted['result'] if submitted else None
-        paused_execution = (frozen.get('pipeline_pause') or {}).get('requested_while_running')
+        paused_execution = ((frozen.get('pipeline_pause') or {}).get('requested_while_running')
+                            or (frozen.get('task_pause') or {}).get('settling'))
         correction = frozen.get('pipeline_result_correction') or {}
         if paused_execution and not result and (not frozen.get('send_admitted') or
                 correction and not correction.get('admitted') and not frozen.get('pipeline_unresolved')):
             _save(core, connection, row, frozen, 'ready')
             return connection.execute('SELECT state FROM workflow_runs WHERE id=?', (identifier,)).fetchone()[0]
-        if (not result and status in ('completed','interrupted')
+        if (not result and not paused_execution and status in ('completed','interrupted')
                 and _queue_result_correction(core,connection,row,frozen)):
             return connection.execute('SELECT state FROM workflow_runs WHERE id=?',(identifier,)).fetchone()[0]
         if result:
@@ -1084,7 +1092,9 @@ def finish_turn(core, identifier, status, reason='', *, expected_visit=None, res
         else:
             state = {'completed': 'needs_human', 'blocked': 'needs_human', 'failed': 'failed',
                 'cancelled': 'canceled', 'canceled': 'canceled'}.get(status, 'interrupted')
-            if paused_execution and state == 'canceled':
+            if paused_execution:
+                # An admitted turn can report a late tool error after pause closes admission.
+                # Preserve this attempt. Resumption uses an explicit follow-up in the same chat.
                 state = 'interrupted'
             reason = reason or ('岗位尚未提交可验收结果，不会将对话结束当作交接完成。' if status == 'completed' else '原工作结果需要核对，不会自动重发。')
             result = {'status': state, 'summary': '', 'output': {}, 'issues': [reason], 'artifacts': []}
@@ -1146,6 +1156,9 @@ def recover(core, identifier):
                 if paused:frozen['pipeline_pause']={'previous_state':'ready'}
                 _save(core,connection,row,frozen,'paused' if paused else 'ready')
     control.end_execution(core, identifier,(frozen.get('pipeline_execution') or {}).get('token'))
+    if frozen.get('task_pause'):
+        from runteams_core.employees.task_pause import settle
+        settle(core, identifier)
     core.__dict__.get('_pending_pipeline_recoveries',set()).discard(identifier)
     return True
 
@@ -1342,6 +1355,17 @@ def _review_execution(core, identifier, visit, *, record_unknown=True):
             core.repository.event(stream, 'workflow.result_checked', {'visit': visit}, connection=connection)
 
 
+def prepare_continuation(frozen, operation):
+    frozen['pipeline_history'] = archive(frozen)
+    frozen.pop('employee_run_id')
+    for key in ('send_admitted', 'pipeline_unresolved', 'pipeline_result_correction',
+                'pipeline_result_invalidated', 'pipeline_program_error', 'pipeline_pause'):
+        frozen.pop(key, None)
+    frozen['pipeline_visit'] = frozen['pipeline_visit'] + 1
+    frozen['employee_followup'] = {'operation_id': operation, 'action': 'continue_work',
+                                   'response': '', 'attachments': []}
+
+
 def _continue_execution(core, request):
     """Recover a saved result or queue a follow-up in the original work chat."""
     identifier, visit = request['workflow_id'], request['expected_visit']
@@ -1365,14 +1389,8 @@ def _continue_execution(core, request):
         session = product_store.get_chat(frozen['work_chat_id'], include_messages=False)
         verify_prepared_session(frozen, session, identifier, row['task_id'])
 
-        frozen['pipeline_history'] = archive(frozen)
-        run_id = frozen.pop('employee_run_id')
-        for key in ('send_admitted', 'pipeline_unresolved', 'pipeline_result_correction',
-                    'pipeline_result_invalidated', 'pipeline_program_error', 'pipeline_pause'):
-            frozen.pop(key, None)
-        frozen['pipeline_visit'] = visit + 1
-        frozen['employee_followup'] = {'operation_id': request['operation_id'], 'action': 'continue_work',
-                                       'response': '', 'attachments': []}
+        run_id = frozen['employee_run_id']
+        prepare_continuation(frozen, request['operation_id'])
         _save(core, connection, row, frozen, 'ready')
         core.repository.event('workflow_run:' + str(identifier), 'workflow.stage_continued',
             {'position_key': row['cursor_key'], 'previous_visit': visit, 'employee_run_id': run_id},

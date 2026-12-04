@@ -20,7 +20,7 @@ IDENTIFIER = re.compile(r'[a-f0-9]{64}')
 
 def _document(core, identifier, write=False):
     core._actor()
-    with core.repository.connect() as connection:
+    with core.repository.read_snapshot() as connection:
         row = connection.execute('SELECT * FROM artifacts WHERE id=? AND trashed_at IS NULL',
                                  (int(identifier),)).fetchone()
         if row is None or core._decode_meta(row['meta_json']).get('content_model') != 'rich-document':

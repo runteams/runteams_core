@@ -124,10 +124,14 @@ def dispatch(core,action,data,active_ids=(),wake=lambda:None):
     if action == 'contract' and set(data) in ({'reference'},{'reference','start_column_key'}):
         from runteams_core.pipelines.source_pipeline_control import dispatch_contract
         return dispatch_contract(core, data['reference'],data.get('start_column_key')), 200
-    if action == 'operation':
-        return pipelines.operation(core, data), 200
-    if action == 'dispatch':
-        result = pipelines.create(core, data)
+    if action in ('operation', 'dispatch'):
+        request = dict(data)
+        policy = request.pop('language_policy', None)
+        if action == 'operation':
+            return pipelines.operation(core, request), 200
+        if policy is None and 'language_policy' in data:
+            raise ContractError('沟通语言无效。')
+        result = pipelines.create(core, request, language_policy=policy)
         wake()
         return result, 200
     if action == 'work' and set(data) == {'reference', 'workflow_id'} and type(data['workflow_id']) is int:

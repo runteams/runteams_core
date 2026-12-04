@@ -15,6 +15,8 @@ def snapshot(value=None):
 
 def save(value):
     policy = snapshot(value)
+    if policy == snapshot():
+        return policy
     from runteams_core.storage import device_data
     with device_data.connect() as connection:
         connection.execute("INSERT INTO device_settings(key,value) VALUES('language_policy',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(policy),))
@@ -33,6 +35,7 @@ def guidance(policy):
 
 
 _SYSTEM_TEXT = {
+    'storage_busy': ('本机数据库正忙，本轮结果尚未确认。请在原对话核对进度后继续。', 'Local storage is busy. Check progress in the original conversation before continuing.'),
     'save_unknown': ('回复的保存状态需要核对，请勿重复发送。', 'The reply save status needs checking. Do not send it again.'),
     'stop_save_unknown': ('停止后的保存状态需要核对，请勿重复发送。', 'Check the saved reply after stopping. Do not send it again.'),
     'processing_unknown': ('处理状态需要核对，请勿重复发送。', 'The processing status needs checking. Do not send it again.'),

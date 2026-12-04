@@ -406,6 +406,7 @@ for (const surface of ['chat', 'panel']) {
       RunTeamsEmployeeConfiguration: {prepareApplications: async () => {}},
       conversationPanelSendConfig: () => ({}),
       handleAgentChannelError: () => false,
+      newAgentTrace: () => ({}),
       render: () => {},
       requestAnimationFrame: () => {},
       scrollConversationPanel: () => {},
@@ -415,7 +416,6 @@ for (const surface of ['chat', 'panel']) {
     host.conversationCapabilitiesForSend = () => [];
     host.document.getElementById = () => ({});
     host.conversationInputValue = () => '';
-    host.newLiveAgentMessage = () => ({role: 'bot'});
     vm.runInContext(shell.match(/async function sendConversationPanel\(options=\{\}\)\{[^]*?\n\}/)[0], host);
 
     const result = await (surface === 'panel' ? host.sendConversationPanel() : host.sendChat());

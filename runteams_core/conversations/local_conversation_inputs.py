@@ -57,6 +57,9 @@ def prepare(runtime, chat, data, operation, digest, *, capabilities=None, rewind
     folder_refs = normalize_folder_refs(data.get('message') or '', data.get('folder_refs'))
     source_messages = [rewind_source] if rewind_source else chat['messages']
     known = {item['id']: item for m in source_messages for item in m.get('attachments') or []}
+    if set(reuse) - known.keys():
+        for message in runtime.store.withdrawn_chat_messages(chat['id']):
+            known.update((item['id'], item) for item in message['attachments'] if item['id'] in reuse)
     if len(set(reuse)) != len(reuse) or set(reuse) - known.keys():
         raise ValueError('只能引用当前对话已保存的附件。')
     reused = [known[key] for key in reuse]
@@ -120,7 +123,7 @@ def prepare(runtime, chat, data, operation, digest, *, capabilities=None, rewind
         identifier = claim['operation_id']
         return any((metadata := row.get('metadata') or {}).get('local_turn_id') == identifier
                    or identifier in metadata.get('superseded_local_turns', {})
-                   for row in owner['messages'])
+                   for row in owner['messages']) or bool(runtime.store.withdrawn_chat_messages(claim['chat_id'], identifier))
 
     try:
         uploaded = attachments.save(chat['id'], uploads)
@@ -143,6 +146,20 @@ def prepare(runtime, chat, data, operation, digest, *, capabilities=None, rewind
         if isinstance(error, ImportError):
             raise RuntimeError('附件解析组件尚未准备好，请安装所需依赖或重新构建本机版。') from error
         raise
+
+
+def withdrawal_payload(message):
+    from runteams_core.conversations import chat_attachments
+    return {'incomplete': True, 'withdrawn': {
+        'id': message['id'], 'text': message['text'], 'capabilities': message['capabilities'],
+        'folder_refs': message['metadata'].get('folder_refs', []),
+        'attachments': chat_attachments.public(message['attachments'])}}
+
+
+def response_started(event, reply):
+    kind = event.get('kind')
+    return bool(reply.strip() or kind in ('user_input', 'employee_app_authorization')
+                or kind == 'step' and (event.get('meta') or {}).get('changes'))
 
 
 def file_for(runtime, chat_id, attachment_id):

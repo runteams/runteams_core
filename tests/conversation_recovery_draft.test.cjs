@@ -11,12 +11,12 @@ const draftLoader = html.match(/^function loadConversationPanelDrafts[^\n]+/m)[0
 const operationId = 'bf14b2c1-d096-4776-87e4-efe35ee40012';
 const generation = 'library-generation';
 
-function draftsHost(drafts = {}, libraryGeneration = generation) {
+function draftsHost(drafts = {}, libraryGeneration = generation, editor = null) {
   let stored, desktop;
   const state = {conversationPanelDrafts: drafts, localLibrary: {generation: libraryGeneration}};
   const host = vm.createContext({
     S: state,
-    document: {getElementById: () => null},
+    document: {getElementById: () => editor}, conversationInputValue: box => box.textContent,
     CONVERSATION_DRAFTS_KEY: 'drafts',
     workspaceBusinessStorage: {setItem: (_key, value) => { stored = JSON.parse(value); }},
     RunTeamsHost: {workspace: {saveDrafts: value => { desktop = JSON.parse(value); }}},
@@ -28,6 +28,19 @@ function draftsHost(drafts = {}, libraryGeneration = generation) {
   vm.runInContext(draftFunctions, host);
   return {host, saved: () => stored, desktop: () => desktop};
 }
+
+test('saving during IME composition preserves the committed draft', () => {
+  const editor = {dataset: {composing: 'true'}, textContent: '已保存pin yin'};
+  const {host, saved} = draftsHost({}, generation, editor);
+  host.S.conversationPanel = {id: 25, input: '已保存'};
+  host.captureConversationPanelDraft();
+  assert.equal(saved()['chat:25'].input, '已保存');
+
+  delete editor.dataset.composing;
+  editor.textContent = '已保存拼音';
+  host.captureConversationPanelDraft();
+  assert.equal(saved()['chat:25'].input, '已保存拼音');
+});
 
 test('pending operation and next draft reopen separately with native file and folder tokens', () => {
   const {host, saved} = draftsHost();

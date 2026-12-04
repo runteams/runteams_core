@@ -1,7 +1,10 @@
 """Document-only ingress to shared services; never an employee/core API bridge."""
 from dataclasses import dataclass
+import mimetypes
+import os
 from pathlib import Path
 import re
+import stat
 from runteams_core.foundation.contracts import ContractError
 
 
@@ -18,6 +21,37 @@ def handles(path):
 
     return bool(delivery_export_path.fullmatch(path)) or path in ('/api/device/work/trash', '/api/device/work/document-folders', '/api/device/work/documents/export') or bool(re.fullmatch(
         r'/api/(?:core|device/work)/(?:documents(?:/[1-9][0-9]*(?:/(?:download|assets(?:/[a-f0-9]{64})?|templates(?:/[a-f0-9]{64})?))?)?|artifacts/[1-9][0-9]*/(?:revisions|content|revert|trash|restore|delete))', path))
+
+
+def _preview_content(core, identifier):
+    from runteams_core.documents.document_export import MAX_EXPORT_BYTES
+    from runteams_core.foundation.regular_files import open_beneath
+
+    artifact = core.artifact(identifier)
+    unavailable = DocumentResponse({'error': 'unavailable'}, 404)
+    if not artifact or artifact.get('trashed_at') or not artifact.get('ref'):
+        return unavailable
+    try:
+        root = (Path(core.root) / 'artifacts').resolve()
+        path = Path(artifact['ref']).resolve(strict=True)
+        if not path.is_relative_to(root):
+            return unavailable
+        suffix = path.suffix.lower()
+        if suffix not in ('.png', '.jpg', '.jpeg', '.gif', '.webp', '.html', '.htm', *core.DOCUMENT_TEXT_SUFFIXES):
+            return unavailable
+        with os.fdopen(open_beneath(root, path.relative_to(root).parts), 'rb') as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                return unavailable
+            if info.st_size > MAX_EXPORT_BYTES:
+                return DocumentResponse({'error': 'tooLarge'}, 413)
+            raw = source.read(MAX_EXPORT_BYTES + 1)
+        if len(raw) > MAX_EXPORT_BYTES:
+            return DocumentResponse({'error': 'tooLarge'}, 413)
+        mime = mimetypes.guess_type(path.name)[0] or 'application/octet-stream'
+        return DocumentResponse(raw, 200, path.name, mime)
+    except OSError:
+        return unavailable
 
 
 def dispatch(core, method, path, data):
@@ -38,7 +72,10 @@ def dispatch(core, method, path, data):
     if path == '/api/device/work/document-folders':
         from runteams_core.documents import document_folders
         if method != 'POST':raise ContractError('不支持的文件夹操作。')
-        return DocumentResponse(document_folders.mutate(core, data))
+        try:
+            return DocumentResponse(document_folders.mutate(core, data))
+        except document_folders.FolderOperationError as error:
+            return DocumentResponse({'error': str(error), 'code': error.code}, 400)
     if path == '/api/device/work/trash':
         if method != 'GET':raise ContractError('不支持的垃圾箱操作。')
         core.purge_expired_documents()
@@ -107,6 +144,8 @@ def dispatch(core, method, path, data):
             return DocumentResponse({'error': str(error)}, 422)
         except OSError:
             return DocumentResponse({'error': 'unavailable'}, 404)
+    elif method == 'GET' and action == 'content' and not data:
+        return _preview_content(core, identifier)
     elif method=='POST' and action=='content':
         with core.repository.definition_lock():
             detail=core.document_detail(identifier)

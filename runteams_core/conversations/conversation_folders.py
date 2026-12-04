@@ -15,6 +15,11 @@ from runteams_core.storage import device_data
 _lock = threading.RLock()
 
 
+def _source_employee(item):
+    return (item and item.get('kind') == 'employee_design'
+            and (item.get('context') or {}).get('creator_employee_source'))
+
+
 def session(chat_id=None):
     from runteams_core.storage import product_store as store
     if not device_data.personal():
@@ -24,14 +29,22 @@ def session(chat_id=None):
     if not str(chat_id).isdigit() or not device_data.contains(int(chat_id)):
         raise PermissionError('本机对话不存在。')
     item = store.get_chat(int(chat_id))
-    if not item or item['kind'] != 'general' or item.get('scope_pipeline_id') or item.get('scope_run_id'):
+    if not item or item.get('scope_pipeline_id') or item.get('scope_run_id'):
+        raise PermissionError('此对话不支持更换工作文件夹。')
+    if _source_employee(item):
+        from runteams_core.authoring.creator_local_authoring import source
+        source(item)
+    elif item['kind'] != 'general':
         raise PermissionError('此对话不支持更换工作文件夹。')
     return item
 
 
 def context_key(item):
     context = (item or {}).get('context') or {}
-    if (item or {}).get('subject_type') == 'employee':
+    if _source_employee(item):
+        from runteams_core.employees.employee_context import current as employee_context
+        value = {'employee': employee_context().verify_authoring(item)}
+    elif (item or {}).get('subject_type') == 'employee':
         reference = context.get('employee_binding') or context.get('employee_reference') or (context.get('local_employee_package') or {}).get('reference')
         if not reference:
             raise ValueError('\u5458\u5de5\u5b8c\u6574\u8eab\u4efd\u672a\u80fd\u786e\u8ba4\uff0c\u8bf7\u4ece\u5458\u5de5\u76ee\u5f55\u91cd\u65b0\u6253\u5f00\u3002')
@@ -66,7 +79,7 @@ def records(expected=None):
 
 def original(item):
     from runteams_core.storage import product_store as store
-    if item and item.get('subject_type') == 'employee':
+    if item and item.get('subject_type') == 'employee' and not _source_employee(item):
         from runteams_core.employees.employee_context import current as employee_context
         return str(employee_context().workspace(item['id']))
     return store.assistant_workspace()
@@ -197,6 +210,19 @@ def runtime(chat_id, fallback):
             # Existing/other callers retain the actual runtime's original directory.
             choice = {'id': 'managed', 'path': str(fallback), 'custom': False, 'sealed': True}
             data['chats'][_chat_key(item)] = choice
+        if not present(choice, item)['available']:
+            raise ValueError('工作文件夹不可用，请重新选择后开始新对话。')
+        return choice['path']
+
+
+def authoring_workspace(item):
+    """Return the explicitly bound work folder for a source employee turn."""
+    if not _source_employee(item):
+        return None
+    with records() as data:
+        choice = data['chats'].get(_chat_key(item))
+        if not choice or not choice.get('custom'):
+            return None
         if not present(choice, item)['available']:
             raise ValueError('工作文件夹不可用，请重新选择后开始新对话。')
         return choice['path']

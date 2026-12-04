@@ -38,9 +38,12 @@ test('an obsolete contract read does not reopen a closed column composer',async(
 });
 test('uncertain submission checks the same operation without dispatching another task',async()=>{
  const f=fixture();await f.context.compose('a');f.nodes[0].value='Task';f.nodes[1].value='Goal';let dispatches=0;
+ f.context.RunTeamsLocale.language='zh-CN';
  f.context.request=async(action,data)=>{f.calls.push({action,data:structuredClone(data)});if(action==='dispatch'){dispatches++;throw Error('receipt missing');}return {status:'committed',result:{workflow:{id:42}}};};
  await f.context.submit();assert.equal(f.s.pending.operation_id,'original-operation');assert.equal(f.s.pending.start_column_key,'a');assert.equal(f.s.admissionUnknown,true);
+ f.context.RunTeamsLocale.language='en';
  await f.context.submit();assert.equal(dispatches,1);assert.equal(f.calls.at(-1).action,'operation');assert.equal(f.calls.at(-1).data.operation_id,'original-operation');assert.equal(f.s.pending,null);assert.equal(f.saved.size,0);assert.equal(f.context.refreshed,true);
+ assert.deepEqual(f.calls.at(-1).data.language_policy,{communication_language:'zh-CN'});
 });
 test('a removed starting column can recover its pending operation from a visible column',async()=>{
  const f=fixture();f.s.pending={operation_id:'retained',start_column_key:'removed',title:'Task',payload:{objective:'Goal'}};f.s.composer={position:'removed'};await f.context.compose('b');
@@ -123,7 +126,7 @@ test('queued title conflicts preserve the draft and only retry after an explicit
   f.s.data.workflows=[row];
   const controls=new Map(),commands=[];
   const modal={isConnected:true,querySelector(selector){
-   if(!controls.has(selector))controls.set(selector,{focus(){},select(){}});
+   if(!controls.has(selector))controls.set(selector,{dataset:{},focus(){},select(){},removeAttribute(){}});
    return controls.get(selector);
   }};
   Object.assign(f.context,{
@@ -220,16 +223,31 @@ test('stopped cards can start after settlement and show why a settling card cann
  const settling=f.context.cardMenuItems(f.s,{id:7,state:'canceled',card_actions:{settling:true}},{});
  assert.equal(settling[2].disabled,true);assert.match(settling[2].disabledReason,/正在结束这次执行/);
 });
-test('the detail offers continuation only when the current card can resume and can check its saved request',()=>{
- const f=fixture(),work={id:7,state:'blocked'};
- f.context.referenceKey=()=> 'fixture';
+test('card title actions follow the current visit, capability, team state and command receipt',()=>{
+ const f=fixture(),work={id:7,state:'blocked',snapshot_json:{pipeline_visit:4}};
+ f.context.referenceKey=()=> 'fixture';f.context.esc=String;
  f.context.RunTeamsWorkState.getItem=()=>null;
- f.s.data.workflows=[{...work,card_actions:{resume:false}}];
- assert.equal(f.context.taskContinue(work),'');
- f.s.data.workflows[0].card_actions.resume=true;
- assert.match(f.context.taskContinue(work),/cardCommand\(7,'resume'\).*继续任务/);
- f.s.data.runtime.status='paused';
- assert.equal(f.context.taskContinue(work),'');
- f.s.cardStates[7].pending={action:'resume'};
- assert.match(f.context.taskContinue(work),/cardCommand\(7\).*检查操作状态/);
+ const caps={visit:4,resume:false};
+ const row={...work,card_actions:caps};f.s.data.workflows=[row];
+ const draw=()=>f.context.taskCardControl(work);
+ assert.equal(draw().titleAction,undefined);
+ caps.resume=true;
+ for(const state of ['blocked','canceled','paused']){
+  work.state=row.state=state;
+  assert.equal(draw().titleAction.command,"RunTeamsSourcePipelines.cardCommand(7,'resume')");
+ }
+ caps.resume=false;caps.pause=true;
+ for(const state of ['ready','waiting_retry']){
+  work.state=row.state=state;
+  assert.equal(draw().titleAction.command,"RunTeamsSourcePipelines.cardCommand(7,'pause')");
+ }
+ caps.visit=5;assert.equal(draw().titleAction,undefined);caps.visit=4;
+ row.state='running';assert.equal(draw().titleAction,undefined);row.state=work.state;
+ f.s.data.runtime.status='paused';assert.equal(draw().titleAction,undefined);
+ const pending=f.s.cardStates[7];pending.busy=true;pending.unknown=false;
+ for(const [action,phase] of [['resume','resuming'],['pause','pausing']]){
+  pending.pending={action};assert.equal(draw().phase,phase);assert.equal(draw().titleAction,undefined);
+ }
+ pending.busy=false;pending.unknown=true;
+ assert.match(draw().feedback,/cardCommand\(7\).*检查操作状态/);assert.equal(draw().locked,true);
 });

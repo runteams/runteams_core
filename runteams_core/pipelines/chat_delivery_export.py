@@ -22,9 +22,12 @@ DESCRIPTION = (
     'List takes an optional query and export requires the selected workflow_ids.'
 )
 GUIDANCE = (
-    '\n\n用户要求打包原工单的正式交付和附件时，用 runteams_export_submitted_deliveries。'
-    '不确定工单编号时先用 list 按名称查找；范围明确才用 export 传 workflow_ids。'
-    '只给出工具返回的下载链接、工单和缺失情况，不自行读取当前文档或工作目录补齐。'
+    '\n\n'
+    'When asked for a ZIP of original submitted deliveries and attachments, use '
+    'runteams_export_submitted_deliveries. If the order ID is unknown, list by name first. Export only the '
+    'resolved workflow_ids. Report the link, orders, and missing items returned by the tool. Do not fill gaps '
+    'with current document content or workspace files.'
+
 )
 INPUT_SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['operation'], 'properties': {
     'operation': {'type': 'string', 'enum': ['list', 'export']},

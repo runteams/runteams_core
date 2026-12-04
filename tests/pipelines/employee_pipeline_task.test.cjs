@@ -120,12 +120,13 @@ test('opening a record sets its durable detail URL after the previous drawer has
 test('another open pipeline refreshes the same task after a committed change and ignores other owners', async () => {
   const updates = source.slice(source.indexOf(' const workUpdateOwner='), source.indexOf(' let activityConnection;'));
   const workspace = {reference}, owner = {type: 'source-pipeline', id: 'work', workflowId: 42};
-  let boardReads = 0, taskReads = 0;
+  let boardReads = 0, taskReads = 0, catalogReads = 0;
   const context = createHostContext({
     workspaceAccountCacheToken: () => 'account', workspaceDeviceStorageScope: () => 'library',
     S: {sel: owner}, window: {}, document: {hidden: false},
     referenceKey: ref => JSON.stringify(ref), taskWorkspace: () => workspace,
     ownsTask: value => value === workspace,
+    refreshCatalog: async options => {assert.equal(options.readPriority, 'background'); catalogReads++;},
     refresh: async () => {boardReads++;},
     refreshOpenWork: async (value, selection, options) => {
       assert.equal(value, workspace); assert.equal(selection, owner); assert.equal(options.force, true); taskReads++;
@@ -134,9 +135,11 @@ test('another open pipeline refreshes the same task after a committed change and
   vm.runInContext(updates, context);
   await context.receiveWorkUpdate({owner: JSON.stringify(['other', 'library']), reference, workflowId: 42});
   assert.equal(boardReads, 0);
+  assert.equal(catalogReads, 0);
   await context.receiveWorkUpdate({owner: JSON.stringify(['account', 'library']), reference, workflowId: 42});
   assert.equal(boardReads, 1);
   assert.equal(taskReads, 1);
+  assert.equal(catalogReads, 1);
 });
 
 test('confirming from the employee commits once and updates another open pipeline task', async () => {

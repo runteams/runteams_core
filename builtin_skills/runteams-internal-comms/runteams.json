@@ -3,14 +3,14 @@
   "display_name": "内部沟通写作",
   "work": {
     "name": "撰写内部沟通稿",
-    "summary": "受众、事实、时间范围与语气，交付可审阅稿与待确认事实。",
-    "objective": "事实与来源一致，未批准计划和猜测不写成承诺。",
+    "summary": "Use the audience, facts, period, and voice to deliver a reviewable draft and open factual questions.",
+    "objective": "Match the sources and keep unapproved plans and guesses out of commitments.",
     "input_schema": {
       "type": "object",
       "properties": {
         "brief": {
           "type": "string",
-          "description": "受众、事实、时间范围与语气"
+          "description": "Audience, facts, time period, and voice"
         }
       },
       "required": [
@@ -53,27 +53,27 @@
     "steps": [
       {
         "id": "step-1",
-        "instruction": "读取已授权事实，确定受众、文稿类型和报告时间范围。"
+        "instruction": "Read authorized facts and identify the audience, type of draft, and reporting period."
       },
       {
         "id": "step-2",
-        "instruction": "区分成果、风险和下一步，制作适合该受众的沟通草稿。"
+        "instruction": "Distinguish results, risks, and next steps in a draft appropriate for the audience."
       },
       {
         "id": "step-3",
-        "instruction": "逐项核对日期、数字和承诺，未知事项保留待确认，按来源修正。"
+        "instruction": "Verify dates, numbers, and commitments against sources and preserve unresolved items."
       }
     ],
     "acceptance": [
       {
         "id": "check-1",
         "label": "交付内容",
-        "criterion": "事实与来源一致，未批准计划和猜测不写成承诺。"
+        "criterion": "Match the sources and keep unapproved plans and guesses out of commitments."
       },
       {
         "id": "check-2",
         "label": "核实与范围",
-        "criterion": "稿件优先显示结果和必要限制，未发送或发布的稿件明确为草稿。"
+        "criterion": "Lead with results and material limits and label unsent or unpublished copy as a draft."
       }
     ],
     "deliverables": [],

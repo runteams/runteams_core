@@ -3,14 +3,14 @@
   "display_name": "技能创建与评估",
   "work": {
     "name": "创建与评估产品技能",
-    "summary": "用户目标和代表性输入，交付技能文件、评估产物及限制。",
-    "objective": "work与SKILL.md方法一致，依赖来自真实接口，包内无模型凭据或本机账户身份。",
+    "summary": "Use the user goal and representative inputs to deliver skill files, evaluation artifacts, and known limits.",
+    "objective": "Keep work aligned with the SKILL.md method, declare only actual interface dependencies, and omit model credentials and local accounts.",
     "input_schema": {
       "type": "object",
       "properties": {
         "goal": {
           "type": "string",
-          "description": "用户目标和代表性输入"
+          "description": "User goal and representative inputs"
         }
       },
       "required": [
@@ -79,27 +79,27 @@
     "steps": [
       {
         "id": "step-1",
-        "instruction": "读取用户目标和上游创建方法，确定稳定的正式工作、输入和交付标准。"
+        "instruction": "Read the goal and upstream method and define stable work, inputs, and acceptance."
       },
       {
         "id": "step-2",
-        "instruction": "制作完整标准技能包，按真实模块目录声明所需员工操作，保持方法与资源分离。"
+        "instruction": "Build a complete standard skill package, declare required operations from the actual module catalog, and keep method and resources separate."
       },
       {
         "id": "step-3",
-        "instruction": "用正常、边界和不适用样例实际执行方法，读回产物、纠错并再次验证。"
+        "instruction": "Run normal, edge, and inapplicable cases. Read back artifacts, fix problems, and verify again."
       }
     ],
     "acceptance": [
       {
         "id": "check-1",
         "label": "交付内容",
-        "criterion": "work与SKILL.md方法一致，依赖来自真实接口，包内无模型凭据或本机账户身份。"
+        "criterion": "Keep work aligned with the SKILL.md method, declare only actual interface dependencies, and omit model credentials and local accounts."
       },
       {
         "id": "check-2",
         "label": "核实与范围",
-        "criterion": "评估记录分别说明实际执行、模拟与未验证项，发现问题有修复后复验。"
+        "criterion": "Distinguish actual runs, simulations, and unchecked cases, and recheck fixes."
       }
     ],
     "deliverables": [

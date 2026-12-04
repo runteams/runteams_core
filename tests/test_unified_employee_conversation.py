@@ -107,6 +107,38 @@ def verify(directory):
         with app.runtime.scope():
             original = session_for(store, single_source, device_data.identity()['cache_scope'], {})
         check.assertEqual(open_employee(single_source)['id'], original['id'])
+
+        from uuid import uuid4
+        from runteams_core.conversations import conversation_folders as folders
+
+        project = Path(directory, 'working-project')
+        project.mkdir()
+        with app.runtime.scope():
+            check.assertFalse(folders.read(fresh['id'])['custom'])
+        with patch.dict(os.environ, {'RUNTEAMS_ATTACHMENT_PICKER': 'fixture'}), patch(
+            'runteams_core.conversations.chat_attachments.pick_native_paths', return_value=[str(project)],
+        ):
+            picked = app.dispatch('POST', '/api/work-folders/pick', {'chat_id': fresh['id']})
+        check.assertFalse(picked['new_conversation'])
+        folder = picked['folder']
+        app.dispatch('POST', '/api/work-folders/bind', {'chat_id': fresh['id'], 'selection_id': folder['id']})
+        with app.runtime.scope():
+            check.assertFalse(folders.read(original['id'])['custom'])
+            check.assertFalse(folders.read(first['id'])['custom'])
+
+        def native(_channel, _chat, _message, _attachments, cwd, *_args, source_directory, **_options):
+            check.assertEqual(cwd, project.resolve())
+            check.assertNotEqual(source_directory, cwd)
+            check.assertTrue((source_directory/'employees/one.json').is_file())
+            (cwd/'result.txt').write_text('result', encoding='utf-8')
+            return 'Completed', False, None
+
+        with patch.object(app.runtime, 'config', return_value=({'provider': 'codex'}, 'fixture', 'low', {})), patch(
+            'runteams_core.conversations.local_conversation_tools.run', side_effect=native,
+        ):
+            _, operation = app.runtime.start(fresh['id'], {'message': 'Read the project', 'operation_id': str(uuid4())})
+            list(app.runtime.observe(fresh['id'], operation))
+        check.assertEqual((project/'result.txt').read_text(encoding='utf-8'), 'result')
     finally:
         app.close()
 

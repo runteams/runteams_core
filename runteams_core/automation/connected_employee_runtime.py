@@ -202,7 +202,7 @@ class ConnectedEmployeeRuntime:
         matches = [entry['account']['id'] for entry in apps if entry['provider'] == 'composio'
                    and entry['id'] == 'gmail' and entry.get('account')]
         if matches != [expected['account']]:
-            raise PermissionError('Eva 的 Gmail 连接已变化。')
+            raise PermissionError('员工的 Gmail 连接已变化。')
         return expected
 
     def _gmail_for_recipient(self):
@@ -218,7 +218,7 @@ class ConnectedEmployeeRuntime:
             key = app_secrets.resolve(['composio']).get('composio')
         if not key or not any(row['id'] == expected['account'] and row['status'] == 'ACTIVE'
                               and not row['disabled'] for row in accounts(key, user[0], 'gmail')):
-            raise PermissionError('Eva 的 Gmail 连接已失效。')
+            raise PermissionError('员工的 Gmail 连接已失效。')
         session = slug(request(key, 'POST', '/tool_router/session', body={
             'user_id': user[0], 'toolkits': {'enable': ['gmail']}, 'instant': False,
             'multi_account': {'enable': True, 'require_explicit_selection': True},
@@ -268,10 +268,10 @@ class ConnectedEmployeeRuntime:
                         self.working.set()
                         try:
                             fireflies_recaps.process(db, identifier, key, config,
-                                history=lambda: product_store.get_chat(config['eva_chat']),
+                                history=lambda: product_store.get_chat(config['chat_id']),
                                 turn=lambda marker, prompt: self.run_turn(
                                     self.config['scope'], str(uuid5(NAMESPACE_URL, marker)),
-                                    config['eva_chat'], prompt, self.stop),
+                                    config['chat_id'], prompt, self.stop),
                                 gmail_for_recipient=self._gmail_for_recipient, stopped=self.stop.is_set)
                         except RETRY_ERRORS:
                             self.status['fireflies'] = 'pending_retry'
