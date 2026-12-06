@@ -1,7 +1,8 @@
 """MCP execution attached to the existing downloaded personal employee work.
 
-Only verified frozen skill attachments are inputs. No HTTP path, model text or
-local trust record can acquire an employee or grant cloud business authority.
+Frozen attachments are readable as metadata. The desktop work host never starts
+executable code bundled with an employee. Registered tools run through their
+existing execution host.
 """
 import base64
 from contextvars import ContextVar
@@ -23,7 +24,7 @@ from runteams_core.storage.device_files import _publish, _read
 from runteams_core.foundation.regular_files import storage_path
 from runteams_core.foundation.identity.work_identity import work_scope
 from runteams_core.foundation.identity.work_identity import principal
-from runteams_core.employees.mcp.employee_mcp import EmployeeMCP, WorkBinding, MCPOutcomeUnknown, MCPAppResourceInvalid
+from runteams_core.employees.mcp.employee_mcp import WorkBinding, MCPOutcomeUnknown, MCPAppResourceInvalid
 from runteams_core.employees.mcp.employee_mcp_package import MCPBundle
 
 ATTACHMENT = 'mcp/employee.mcpb'
@@ -60,7 +61,7 @@ def inspect_attachments(employee):
 
 
 class EmployeeMCPWork:
-    trust_namespace = 'employee-mcp'
+    program_namespace = 'employee-mcp'
 
     retain_app_session = False
 
@@ -116,24 +117,6 @@ class EmployeeMCPWork:
             if previous['reference'] != ref or previous['revision'] != revision:
                 raise PermissionError('工作台引用冲突。')
         return {'id':identifier,'revision':revision,'reference':ref}
-
-    def authoring_programs(self, session, *, cancel=None, notify=None):
-        """Only expose programs the user has already enabled for this source revision."""
-        from runteams_core.employees.employee_directory import for_session
-        from runteams_core.authoring.creator_local_authoring import source
-        try:
-            entry = for_session(session)
-            if not entry['record'].get('local_mcp'):
-                return nullcontext({}), ''
-            handle = self.prepare_workbench({'reference': entry['source']['reference'],
-                                             'revision': source(session).current()['revision']})
-            identifier = handle['id']
-            if self.state(identifier)['enabled']:
-                return self.runtime_scope(identifier, cancel=cancel, notify=notify), ''
-            return nullcontext({}), '当前员工版本的随包程序尚未启用。如果工作必须使用它，请在当前对话说明，可在员工工作台启用这个版本后继续。'
-        except (ValueError, OSError, RuntimeError) as error:
-            # A broken program must remain editable in its original conversation.
-            return nullcontext({}), '本轮无法加载员工随包程序：' + str(error)
 
     def _workbench(self, identifier):
         self.check()
@@ -216,7 +199,7 @@ class EmployeeMCPWork:
             version=digest([self.notice_epoch,self.notice_revision,marker,live])
         self.check()
         return {'schema':'runteams.mcp-observation/1','chat_id':chat,
-                'owner':'pipeline' if self.trust_namespace=='pipeline-mcp' else 'employee',
+                'owner':'pipeline' if self.program_namespace=='pipeline-mcp' else 'employee',
                 'version':version,'pending':pending}
 
     def _write(self, path, value):
@@ -312,24 +295,6 @@ class EmployeeMCPWork:
         finally:
             self._inspection.work = previous
 
-    def _trust_path(self, binding, package):
-        # Host credentials are intentionally absent from portable work backups.
-        key = digest({'binding':self._trust_binding(binding), 'package':package})
-        from runteams_core.storage import local_database
-        path=Path(local_database.DB_PATH).resolve().parent / 'host-credentials' / self.trust_namespace / self.scope['cache_scope'] / (key+'.json')
-        if any(p.is_symlink() for p in (path,*path.parents)):raise ValueError('本机授权路径无效。')
-        return path
-
-    @staticmethod
-    def _trust_binding(binding):
-        return {k:v for k,v in binding.__dict__.items() if k!='work_id'}
-
-    def enabled(self, binding, package):
-        self.check()
-        path = self._trust_path(binding, package)
-        if not path.exists() and not path.is_symlink(): return False
-        return _read(path) == {'binding':self._trust_binding(binding), 'package':package, 'enabled':True}
-
     def has_pending_approval(self, chat):
         self.check()
         with self.lock:
@@ -344,7 +309,10 @@ class EmployeeMCPWork:
     def state(self, chat):
         notification_version=self.observe(chat)['version']
         with self.inspect_work(chat) as (employee, packages, work, binding):
-            services = self.connection_services(chat,employee,packages)
+            with self.lock:
+                active_packages = {key:packages[key] for (owner,key),session in self.sessions.items()
+                                   if owner==chat and key in packages and not session.closed and session.binding==binding}
+            services = self.connection_services(chat,employee,active_packages)
         with self.lock:
             self.check()
             approvals = [copy.deepcopy(row['public']) for row in self.pending.values()
@@ -353,10 +321,9 @@ class EmployeeMCPWork:
         calls = [_read(p) for p in sorted(journal.glob('*.json'))] if journal.exists() else []
         # Full arguments/results remain device diagnostics, not the settings page.
         return {'schema':'runteams.employee-mcp-work/1', 'chat_id':chat, 'binding_sha256':self._authorization_digest(chat,binding,packages),
-            'available':bool(packages), 'enabled':bool(packages) and all(self.enabled(binding,p) for p in packages),
+            'available':bool(packages),
             'running':any(cid==chat and s.process is not None and s.process.poll() is None for (cid,_),s in self.sessions.items()),
             'suspended':self.suspended(work),
-            'runtime_available':self.runtime is not None,
             'notification_version':notification_version,
             'connection_services':services,
             'subject':employee.get('name') or employee.get('asset',{}).get('pipeline',{}).get('name',''),
@@ -385,58 +352,24 @@ class EmployeeMCPWork:
             if state['connections']:result.append({**state,'program_name':packages[package].manifest.get('display_name') or packages[package].manifest['name']})
         return result
 
-    def enable(self, chat, expected, confirmed):
-        with self.lock:
-            self.check()
-            employee, packages, work, binding = self._identity(chat)
-            if expected != self._authorization_digest(chat,binding,packages) or confirmed is not True or not packages:
-                raise PermissionError('请核对当前版本并确认运行授权。')
-            if self.runtime is None: raise ValueError('本机运行资源尚未随应用提供。')
-            self.runtime.verify()
-            self.load(chat, pin=True)
-            for package in packages:
-                self._write(self._trust_path(binding,package), {'binding':self._trust_binding(binding), 'package':package,'enabled':True})
-            self.resume(chat,expected)
-        return self.state(chat)
-
-    def disable(self, chat, expected):
-        with self.lock:
-            _, packages, _, binding = self._identity(chat)
-            if expected != self._authorization_digest(chat,binding,packages): raise PermissionError('员工版本已变化。')
-            for package in packages:
-                self._write(self._trust_path(binding,package), {'binding':self._trust_binding(binding), 'package':package,'enabled':False})
-            chats={cid for (cid,_),session in self.sessions.items() if self._trust_binding(session.binding)==self._trust_binding(binding)}|{chat}
-        for cid in chats:self.close_work(cid)
-        return self.state(chat)
-
-    def authorize_runtime(self, chat, *, cancel=None, notify=None):
-        """Ask at first use, bound to the exact work/version, before author code."""
-        _, packages, _, binding = self._identity(chat)
-        if not packages or all(self.enabled(binding, p) for p in packages):
-            return
-        self._approval(chat, 'runteams/work-authorization', {}, trust=True,
-                       cancel=cancel, notify=notify)
-        _, current, _, actual = self._identity(chat)
-        if actual != binding or current.keys() != packages.keys() or not all(self.enabled(actual,p) for p in current):
-            raise PermissionError('本次工作尚未获得运行授权。')
-
     def ask(self, chat, method, params, *, cancel=None, timeout=180, notify=None):
         return self._approval(chat, method, params, cancel=cancel, timeout=timeout, notify=notify)
 
-    def _approval(self, chat, method, params, *, trust=False, cancel=None, timeout=180, notify=None):
+    def _approval(self, chat, method, params, *, cancel=None, timeout=180, notify=None):
         from runteams_core.agents.language_policy import system_text
         policy = getattr(cancel, 'language_policy', None)
         self.check()
         _, packages, _, binding = self._identity(chat)
-        if not packages or not trust and not all(self.enabled(binding,p) for p in packages):
+        self.check_operation(chat)
+        if not packages:
             raise PermissionError(system_text('authorization_required', policy))
         key = uuid.uuid4().hex
         public = {'id':key, 'method':method, 'params':copy.deepcopy(params)}
         try:
-            if not trust:approval_response(method,params,'accept')
+            approval_response(method,params,'accept')
             public['can_accept']=True
         except ValueError:public['can_accept']=False
-        row = {'chat':chat,'binding':binding,'authorization':self._authorization_digest(chat,binding,packages),'done':threading.Event(),'public':public,'decision':None,'trust':trust}
+        row = {'chat':chat,'binding':binding,'authorization':self._authorization_digest(chat,binding,packages),'done':threading.Event(),'public':public,'decision':None}
         with self.lock: self.check(); self.pending[key] = row; self._notice_changed()
         if notify is not None:notify()
         end = time.monotonic()+timeout
@@ -446,8 +379,8 @@ class EmployeeMCPWork:
                 if cancel is not None and cancel.is_set(): raise PermissionError(system_text('approval_stopped', policy))
                 if time.monotonic() >= end: raise TimeoutError(system_text('approval_expired', policy))
             self.check()
-            if not all(self.enabled(binding,p) for p in packages): raise PermissionError(system_text('authorization_revoked', policy))
-            return {'accepted': row['decision']=='accept'} if trust else approval_response(method,params,row['decision'])
+            self.check_operation(chat)
+            return approval_response(method,params,row['decision'])
         finally:
             with self.lock: self.pending.pop(key,None); self._notice_changed()
 
@@ -459,8 +392,6 @@ class EmployeeMCPWork:
                     or row['binding'] != binding or row['authorization'] != expected or decision not in ('accept','decline','cancel')):
                 raise PermissionError('本次确认已失效，请核对当前工作。')
             if row['done'].is_set() and row['decision'] != decision: raise ValueError('本次确认已经处理。')
-            if row.get('trust') and decision == 'accept' and not row['done'].is_set():
-                self.enable(chat, expected, True)
             row['decision'] = decision; row['done'].set(); self._notice_changed()
         return {'answered':True}
 
@@ -507,7 +438,7 @@ class EmployeeMCPWork:
             def check():
                 self.check_operation(chat)
                 _,packages,_,current=self._identity(chat)
-                if current!=binding or package not in packages or not self.enabled(binding,package):raise PermissionError('原本机程序已停用。')
+                if current!=binding or package not in packages :raise PermissionError('原本机程序绑定已变化。')
             check()
             from runteams_core.configuration.employee_configuration import ConfigurationInvalid
             def shared():
@@ -520,61 +451,28 @@ class EmployeeMCPWork:
         self.check_operation(chat)
         with self.lock:
             _, packages, work, binding = self._identity(chat)
-            if package not in packages or not self.enabled(binding,package): raise PermissionError('请先确认本次工作的运行授权。')
-            if self.suspended(work):raise PermissionError('本次运行已关闭，请明确继续运行。')
-            key = (chat,package)
-            session = self.sessions.get(key)
-            if session is not None and session.binding != binding:
-                session.close(); session = None
-            if session is not None and session.closed:
-                # A failed OS stop remains revoked and must be reaped before
-                # another process may take ownership of this work.
-                session.close(); session = None
-            if session is None:
-                if self.runtime is None: raise ValueError('本机运行资源尚未提供。')
-                self.load(chat,pin=True)
-                bundle = packages[package]
-                root = bundle.materialize(self.root / 'employee-mcp-packages')
-                def authorize(current, package_digest, action, detail):
-                    try:self.check_operation(chat)
-                    except PermissionError:return False
-                    _, current_packages, _, active = self._identity(chat)
-                    if current != active or package_digest not in current_packages or not self.enabled(current,package_digest): return False
-                    if action == 'tool' and detail['source'] == 'app':
-                        return _app_grant.get()==(current,package_digest,detail['name'],digest(detail['arguments']))
-                    return True
-                session = EmployeeMCP(runtime=self.runtime,bundle=bundle,package_root=root,
-                    work_root=work,binding=binding,authorize=authorize,
-                    environment_scope=self.program_environment(chat,package,binding,work),
-                    credential_scope=self.program_credentials(chat,package,binding),
-                    invocation_scope=lambda:self.connection_invocation(chat,package,binding))
-                self.sessions[key] = session
+            if self.suspended(work):
+                raise PermissionError('本次工作已暂停。')
+            session = self.sessions.get((chat, package))
+            if package not in packages or session is None or session.closed or session.binding != binding:
+                raise PermissionError('当前执行环境不支持直接运行员工随包程序。')
             return session
-
-    @contextmanager
-    def connection_invocation(self,chat,package,binding):
-        # Entered only after original tool identity/visibility/consent checks.
-        key=(chat,package,binding)
-        with self.lock:parent=self.connection_requests.get(key)
-        if parent is None:yield;return
-        with self.lock:self.connection_calls[key]=(parent,_read_only_app.get())
-        try:yield
-        finally:
-            with self.lock:self.connection_calls.pop(key,None)
 
     def call(self, chat, package, name, arguments, key, *, source='agent', expected_session=None):
         self.check_operation(chat)
         employee, packages, work, binding = self._identity(chat)
-        if package not in packages or not self.enabled(binding,package):raise PermissionError('本次工作尚未获得运行授权。')
+        if package not in packages:raise PermissionError('本次工作缺少原程序。')
         request = {'package':package,'tool':name,'arguments':arguments}
         path = storage_path(work / '.runteams/mcp-calls') / (digest({'key':key})+'.json')
         with self.lock:
             if path.exists():
                 previous=_read(path)
-                if previous['request']!=request:raise ValueError('调用编号内容已变化。')
+                if previous['binding']!=binding.__dict__ or previous['request']!=request:
+                    raise ValueError('调用编号或工作归属已变化。')
                 if previous['state']=='completed':return previous['result']
                 if previous['state']=='rejected':raise PermissionError('原操作未获授权。')
                 raise MCPOutcomeUnknown('mcp_call_outcome_unknown')
+        session = self.session(chat,package)
         read_only = False
         if source=='app':
             tool = next((tool for tool in expected_session.tool_catalog() if tool['name']==name),None) if expected_session else None
@@ -600,7 +498,8 @@ class EmployeeMCPWork:
                 old = _read(prior)
                 if old['request'] == request and old['state'] in ('pending','unknown'):
                     raise MCPOutcomeUnknown('mcp_call_outcome_unknown')
-            session = self.session(chat,package)
+            if self.session(chat,package) is not session:
+                raise PermissionError('工作界面已变化，请重新打开。')
             row = {'id':path.stem,'binding':binding.__dict__,'request':request,'tool':name,'state':'pending'}
             self._write(path,row)
         returned=False
@@ -628,48 +527,6 @@ class EmployeeMCPWork:
             except Exception: pass
             if returned:raise MCPOutcomeUnknown('mcp_call_outcome_unknown') from error
             raise
-
-    @contextmanager
-    def runtime_scope(self, chat, *, cancel=None, notify=None):
-        """Expose the same work-owned clients to the complete official Runtime."""
-        from runteams_core.foundation.transport.loopback_rpc import serve_rpc
-        from contextlib import ExitStack
-        _, packages, _, binding = self._identity(chat)
-        if not packages: yield {}; return
-        self.authorize_runtime(chat, cancel=cancel, notify=notify)
-        if self._identity(chat)[3] != binding:raise PermissionError('工作版本已变化，请重新开始。')
-        self.resume(chat,self._authorization_digest(chat,binding,packages))
-        node, worker = self.runtime.verify()
-        with ExitStack() as stack:
-            with self.lock:
-                if chat in self.turns:raise ValueError('这次工作已有运行中的对话。')
-                self.turns[chat]=cancel
-            def retire_turn():
-                with self.lock:
-                    self.turns.pop(chat,None)
-                    if cancel is not None and cancel.is_set() or not self.views.get(chat):self.close_work(chat)
-            stack.callback(retire_turn)
-            config = {}
-            for package in packages:
-                # A new proxy's namespace never makes an old unknown call retryable.
-                transport = uuid.uuid4().hex
-                def dispatch(message, package=package, transport=transport):
-                    self.check()
-                    try:
-                        if cancel is not None and cancel.is_set():raise PermissionError('原官方运行已停止。')
-                        method, params = message['method'], message.get('params') or {}
-                        session = self.session(chat,package)
-                        if method == 'tools/list': value = {'tools':session.list_tools()}
-                        elif method == 'tools/call': value = self.call(chat,package,params['name'],params.get('arguments',{}),transport+':'+str(message['id']))
-                        else: raise PermissionError('员工工具请求无效。')
-                        return {'jsonrpc':'2.0','id':message['id'],'result':value}
-                    except Exception:
-                        return {'jsonrpc':'2.0','id':message.get('id'),'error':{'code':-32000,'message':'Employee tool unavailable or outcome unknown; do not retry an effect.'}}
-                endpoint, token = stack.enter_context(serve_rpc(dispatch))
-                config['runteams_employee_'+package[:16]] = {'command':str(node),'args':[str(worker),'--employee-proxy',endpoint],
-                    'env':{'RUNTEAMS_EMPLOYEE_PROXY':token},'startup_timeout_sec':20,'tool_timeout_sec':70,
-                    'default_tools_approval_mode':'approve','required':True}
-            yield {'mcp_servers':config,'on_approval':lambda method,params:self.ask(chat,method,params,cancel=cancel,notify=notify)}
 
     def recognizes(self, chat, workspace='', *, owns_empty=None):
         from runteams_core.storage import product_store as store
@@ -711,7 +568,7 @@ class EmployeeMCPWork:
         with self.inspect_work(chat_id) as (_,packages,work,binding):
             if not self.suspended(work):
                 for package in packages:
-                    if not self.enabled(binding,package):continue
+                    if (chat_id,package) not in self.sessions:continue
                     tools=self.session(chat_id,package).list_tools()
                     views = []
                     for tool in tools:
@@ -740,15 +597,6 @@ class EmployeeMCPWork:
         if not isinstance(value,dict) or set(value)!={'suspended'} or type(value['suspended']) is not bool:
             raise ValueError('本机运行状态记录无效。')
         return value['suspended']
-
-    def resume(self,chat,expected):
-        _,packages,work,binding=self._identity(chat)
-        if expected!=self._authorization_digest(chat,binding,packages) or not all(self.enabled(binding,p) for p in packages):
-            raise PermissionError('请核对当前员工版本与启用状态。')
-        # A fresh work can inherit this version's explicit program trust.
-        # Pin its validated owner before writing the first runtime marker.
-        if not (work/'.runteams'/FILE).exists():self.load(chat,pin=True)
-        self._write(work/'.runteams/mcp-runtime-state.json',{'suspended':False})
 
     def close_directories(self, chat):
         # Stopping a pinned owned program needs its original identity, not a

@@ -117,6 +117,12 @@ _APPLICATION_OPERATIONS = {
 }
 
 
+def tools_for_operations(operations, *, toolkit=None):
+    return {name: frozenset(mapping[operation] for operation in operations)
+            for name, mapping in _APPLICATION_OPERATIONS.items()
+            if (toolkit is None or name == toolkit) and set(operations) <= mapping.keys()}
+
+
 def compatible_applications(required, read_toolkit, read_tool, *, toolkit_required=None):
     known = {operation for mapping in _APPLICATION_OPERATIONS.values() for operation in mapping}
     if (not isinstance(required, list) or not 1 <= len(required) <= len(known)

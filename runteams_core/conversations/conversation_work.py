@@ -19,8 +19,12 @@ def _text(value, limit=1000):
 
 def conversation_work(repository, chat_id=None, employee_id=None):
     """Project chat work and this employee's pending decisions into one inbox."""
+    from runteams_core.pipelines.source_pipeline_flow import task_indicator_state
+    from runteams_core.work.device_work import DeviceWorkStorage
+
     if chat_id is None and employee_id is None:
         return {'schema': 'runteams.conversation-work/v1', 'work': []}
+    check_restore_barrier = isinstance(repository.storage, DeviceWorkStorage)
     cards = []
     with repository.read_snapshot() as c:
         # Source ownership also recovers old dispatches whose messages only
@@ -29,9 +33,10 @@ def conversation_work(repository, chat_id=None, employee_id=None):
         rows = c.execute(
             "SELECT w.id,w.state,w.created_at,w.updated_at,w.cursor_key,json_extract(w.snapshot_json,'$.employee_reference') AS employee_reference,"
             "json_extract(w.snapshot_json,'$.definition.positions') AS positions,"
+            "CASE WHEN w.state IN ('needs_approval','needs_human','blocked') THEN w.snapshot_json END AS attention_snapshot,"
             "r.id AS latest_run_id,r.state AS latest_run_state,"
             "CASE WHEN w.state IN ('blocked','failed','interrupted','needs_human') THEN r.output_json END AS latest_output,"
-            "CASE WHEN w.state IN ('running','waiting_retry') AND r.state='running' THEN "
+            "CASE WHEN w.state='running' AND r.state='running' THEN "
             "(SELECT e.data_json FROM events e WHERE e.stream='employee_run:'||r.id "
             "AND e.type IN ('progress.reported','step.completed') ORDER BY e.id DESC LIMIT 1) END AS progress_json,"
             "CASE WHEN w.state='completed' THEN (SELECT group_concat(summary,char(10)) FROM "
@@ -59,6 +64,8 @@ def conversation_work(repository, chat_id=None, employee_id=None):
             progress = _json(item.pop('progress_json'))
             completed_summary = item.pop('completed_summary')
             state = item['state']
+            item['task_indicator_state'] = task_indicator_state(
+                c, row, _json(item.pop('attention_snapshot')), check_restore_barrier=check_restore_barrier)
             result = _json(item.pop('latest_output'))
             output = result.get('output') or {}
             if not isinstance(output, dict):
@@ -83,7 +90,7 @@ def conversation_work(repository, chat_id=None, employee_id=None):
                                 for option in output.get('options') or []
                                 if isinstance(option, dict) and _text(option.get('label'))],
                 }
-            if run_id and state in ('running', 'waiting_retry') and run_state == 'running':
+            if run_id and state == 'running' and run_state == 'running':
                 detail = _text(progress.get('summary'))
             if state == 'needs_approval':
                 position = next((p for p in _json(item.pop('positions')) or []

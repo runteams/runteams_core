@@ -100,6 +100,7 @@ def dispatch(core,action,data,active_ids=(),wake=lambda:None):
             return {'error':str(error), 'code':'task_configuration_invalid', 'fields':error.fields},422
         return result if isinstance(result, tuple) else (result, 200)
     if action in ('flow','flow-operation'):
+        from runteams_core.conversations.conversation_folders import InvalidWorkDirectory
         from runteams_core.employees.employee_work_contracts import WorkPreparationRequired
         from runteams_core.pipelines.source_pipeline_flow import WorkflowVisitChanged, command
         try:
@@ -108,6 +109,8 @@ def dispatch(core,action,data,active_ids=(),wake=lambda:None):
             return {'error':str(error), 'code':'workflow_visit_changed'},409
         except WorkPreparationRequired as error:
             return {'error':str(error), 'code':'work_preparation_required', 'reason':error.reason},409
+        except InvalidWorkDirectory as error:
+            return {'error':str(error), 'code':'work_directory_invalid'},422
         if action=='flow' and data.get('action') not in ('suggest_responses','suggest_approval'):wake()
         return result,200
     if action in ('state','control','control-operation'):

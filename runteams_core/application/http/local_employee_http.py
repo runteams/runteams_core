@@ -129,6 +129,6 @@ def dispatch(runtime,method,path,data):
                 runtime.schedule_employee_work([{'workflow_id': identifier}])
             return result
         if method=='POST' and not data:
-            if match[2]=='cancel':return core.cancel_workflow(identifier)
+            if match[2]=='cancel':return core.cancel_workflow(identifier,user_initiated=True)
             if match[2]=='retry':return core.retry_workflow(identifier)
     raise KeyError('员工工作接口不存在。')

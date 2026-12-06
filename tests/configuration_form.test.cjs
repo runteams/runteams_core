@@ -13,6 +13,8 @@ const header=fs.readFileSync('web/ui/employee-drawer-header.js','utf8');
 vm.runInContext(header.slice(header.indexOf(' function section('),header.indexOf(' function toggleSection('))+';RunTeamsEmployeeDrawerHeader={section};',c);
 const employee=fs.readFileSync('web/ui/employee-configuration.js','utf8');
 vm.runInContext(employee.replace('window.RunTeamsEmployeeConfiguration=', 'window.employeeFormParts=formParts;window.employeeTransaction=configurationTransaction;window.installEmployeeSession=s=>{active=s;sessions.set(s.cacheKey,s);};window.RunTeamsEmployeeConfiguration='),c);
+const html=fs.readFileSync('web/index.html','utf8');
+vm.runInContext(html.slice(html.indexOf('function requiredTaskInputMark('),html.indexOf('function workflowDetailState(')),c);
 const f=c.RunTeamsConfigurationForm,fields=[{key:'app_id',label:'App ID',type:'text',required:true,note:'Service identifier',constraints:{min_length:2,max_length:20}}];
 const group={key:'service',label:'Custom service group',fields};
 function employeeState(entry={}){return {entry,bindings:{},errors:{},collapsedSections:new Set(),data:{definition:{groups:[group]},values:{},states:{}}};}
@@ -47,6 +49,25 @@ assert.match(c.employeeFormParts(appState).content,/Gmail/);
 appState.data.definition=emptyDefinition;
 appState.applications=[{provider:'mcp',id:'saved',name:'Saved app'}];
 assert.match(c.employeeFormParts(appState).content,/Saved app/);
+const accountSelection={taskApplicationRequirements:[{toolkits:['gmail','outlook']}]};
+c.S.sel=accountSelection;
+appState.inlineSelection=accountSelection;
+appState.inlineApplications=accountSelection;
+appState.applications=[{provider:'composio',id:'gmail',name:'Gmail',account:{id:'old-id',name:'old@example.test'}}];
+let taskApps=c.RunTeamsEmployeeConfiguration.taskApplications(appState.entry,accountSelection,false);
+assert.equal(taskApps.ready,false);
+appState.applicationNames=new Map([['composio:gmail',{id:'old-id',name:'old@example.test',active:false}]]);
+taskApps=c.RunTeamsEmployeeConfiguration.taskApplications(appState.entry,accountSelection,false);
+assert.equal(taskApps.ready,false);
+assert.match(taskApps.body,/data-employee-app-connect="composio:gmail"/);
+assert.doesNotMatch(taskApps.body,/old@example.test/);
+appState.applicationNames.get('composio:gmail').active=true;
+taskApps=c.RunTeamsEmployeeConfiguration.taskApplications(appState.entry,accountSelection,false);
+assert.equal(taskApps.ready,true,'One verified account satisfies a requirement with alternative providers');
+assert.match(taskApps.body,/old@example.test/);
+c.S.sel=null;
+delete appState.inlineSelection;
+delete appState.inlineApplications;
 assert.equal(f.footer({state:{draft:{app_id:'edited'}}}),'','Edits must not display manual save controls');
 assert.equal(f.footer({state:{saving:true,pending:{operation_id:'saving'}}}),'','An in-flight save must leave no footer');
 const pipeline=fs.readFileSync('web/ui/source-pipeline-panels.js','utf8');
@@ -57,7 +78,7 @@ const records=fs.readFileSync('web/ui/work-records.js','utf8');
 vm.runInContext(records.slice(records.indexOf(' function taskSection('),records.indexOf(' function toggleTaskSection('))+';RunTeamsWorkRecords={taskSection};',c);
 // The task adapter reads the same frozen feedback/visit state as the full panel.
 vm.runInContext(pipeline.slice(pipeline.indexOf('const flowKey='),pipeline.indexOf('async function flow(')),c);
-vm.runInContext(pipeline.slice(pipeline.indexOf('const taskConfigurationKey='),pipeline.indexOf('function workContent(')),c);
+vm.runInContext(pipeline.slice(pipeline.indexOf('const taskConfigurationKey='),pipeline.indexOf('function pipelineTaskSections(')),c);
 const position={kind:'employee',key:'store-review'};
 const task=c.taskConfigurationMarkup(selection,position,true);
 assert.doesNotMatch(task,/configuration-save|type="submit"/);
@@ -67,7 +88,12 @@ const groupBody=html=>html.slice(html.indexOf('<section'),html.indexOf('</sectio
  .replace(/RunTeamsEmployeeConfiguration.toggleSection|RunTeamsWorkRecords.toggleTaskSection/g,'toggle')
  .replace(/ data-source-work-section="group" data-work-id="1"/,'')
  .replace(/drawer-settings-section source-work-group/,'drawer-settings-section group');
-for(const surface of surfaces)assert.equal(groupBody(surface.content),groupBody(task),'Named groups should use the same section and field controls');
+assert.match(task,/<label[^>]*>App ID <span data-app-i18n="pipelineWork.feedbackRequiredMark">（必填）<\/span><\/label>/);
+const sharedFields=markup=>groupBody(markup)
+ .replace(/ <span data-app-i18n="pipelineWork.feedbackRequiredMark">（必填）<\/span>/g,'')
+ .replace(/<span class="required-mark" aria-hidden="true">\*<\/span><span class="sr-only"><span data-app-i18n="configurationField.required">必填<\/span><\/span>/g,'')
+ .replace(/<span data-app-i18n="configurationField.required">必填<\/span> /g,'');
+for(const surface of surfaces)assert.equal(sharedFields(surface.content),sharedFields(task),'Named groups should use the same section and field controls');
 const configuration=selection.taskConfiguration;
 configuration.fields[0].visible_to=[position.key];
 configuration.fields.push(
@@ -88,8 +114,7 @@ for(const reason of ['running','unresolved','finished']){
 }
 session.taskConfigurationStates[1].pending={operation_id:'unconfirmed'};
 const pending=c.taskConfigurationMarkup(selection,undefined);
-assert.match(pending,/核对保存结果/);
-assert.doesNotMatch(pending,/data-field=|type="submit"/);
+assert.equal(pending,'','A pending save without visible fields is recovered in the background');
 const renderer=c.RunTeamsConfigurationFields.create({icon:c.ICON,singleSelect:c.csel});
 for(const file of [false,true]){
  const credential={key:'service',label:'Service credential',type:'secret',...(file?{file_input:{accept:'.p8'}}:{})};

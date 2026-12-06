@@ -11,16 +11,16 @@ FINAL_DELIVERY_EVENT = 'workflow.delivery_pinned'
 DELIVERY_TEXT_EVENT = 'workflow.delivery_text_revised'
 
 STATES = {
-    'ready': '等待开始', 'running': '正在工作', 'waiting_retry': '等待重试',
+    'ready': '等待开始', 'running': '正在工作',
     'needs_approval': '等待审批', 'needs_human': '需要处理', 'blocked': '暂时无法继续',
     'paused': '已暂停', 'interrupted': '执行中断', 'failed': '运行失败',
-    'completed': '已完成', 'canceled': '已停止', 'superseded': '历史结果',
+    'completed': '已完成',
 }
 ENGLISH = {
-    '等待开始': 'Ready', '正在工作': 'Working', '等待重试': 'Waiting to retry',
+    '等待开始': 'Ready', '正在工作': 'Working',
     '等待审批': 'Awaiting approval', '需要处理': 'Needs attention', '暂时无法继续': 'Blocked',
     '已暂停': 'Paused', '执行中断': 'Interrupted', '运行失败': 'Failed',
-    '已完成': 'Completed', '已停止': 'Stopped', '历史结果': 'Historical result',
+    '已完成': 'Completed',
     '当前状态': 'Current status', '任务': 'Task', '创建任务': 'Task created',
     '状态待核对': 'Status needs review', '当前环节': 'Current stage', '任务目标': 'Task objective',
     '待核对': 'Needs review',
@@ -65,8 +65,10 @@ def _body(row, frozen):
     pipeline = frozen['pipeline_work']['asset']['pipeline']
     names = {stage['key']: _text(stage['name'], 100) for stage in pipeline['positions'] + pipeline.get('states', [])}
     objective = _text((frozen.get('pipeline_input') or {}).get('objective'), 2000)
-    lines = [f"**{label_text('当前状态')}**　{label_text(STATES.get(row['state'], '状态待核对'))}",
-             f"**{label_text('当前环节')}**　{names.get(row['cursor_key'], '—')}"]
+    lines = []
+    if row['state'] != 'canceled':
+        lines.append(f"**{label_text('当前状态')}**　{label_text(STATES.get(row['state'], '状态待核对'))}")
+    lines.append(f"**{label_text('当前环节')}**　{names.get(row['cursor_key'], '—')}")
     document = rich_documents.from_markdown('\n'.join(lines))
     document['blocks'][0]['id'] = 'task-report-body'
     if objective:
@@ -91,7 +93,7 @@ def add_followup(document, update, frozen):
     return document
 
 
-def sync(core, connection, identifier, *, reference=None, expected_root=None, use_current_layout=True, check_only=False):
+def sync(core, connection, identifier, *, reference=None, expected_root=None, check_only=False):
     row = _workflow(connection, identifier)
     frozen = json.loads(row['snapshot_json']) if row else {}
     stored = (frozen.get('pipeline_work') or {}).get('reference')
@@ -119,8 +121,7 @@ def sync(core, connection, identifier, *, reference=None, expected_root=None, us
         review_run = waiting.get('source_run_id')
     policy = None
     if row['state'] == 'completed' and accepted:
-        policy = (pipeline_task_delivery.policy_for(frozen) if use_current_layout else
-                  frozen['pipeline_work']['asset']['pipeline'].get('delivery'))
+        policy = pipeline_task_delivery.policy_for(frozen)
     # A returned stage can shorten the accepted lineage. Its old material then leaves this document.
     rewrite = None
     if row['state'] == 'completed' and accepted:
@@ -143,13 +144,8 @@ def sync(core, connection, identifier, *, reference=None, expected_root=None, us
     if check_only:
         return None
     if policy:
-        try:
-            document, attachments = pipeline_task_delivery.compose(core, connection, identifier, frozen, policy)
-        except pipeline_task_delivery.MissingDeliverySection:
-            if frozen['pipeline_work']['asset']['pipeline'].get('delivery'):
-                raise
-            policy = None
-    if not policy:
+        document, attachments = pipeline_task_delivery.compose(core, connection, identifier, frozen, policy)
+    else:
         document = _body(row, frozen)
         document, attachments = pipeline_task_delivery.compose_current(
             core, connection, identifier, frozen, document, review_run=review_run,
@@ -215,7 +211,7 @@ def save_completion(core, connection, identifier):
     # A missing delivery file must not discard a successfully accepted result.
     connection.execute('SAVEPOINT final_task_report')
     try:
-        report = sync(core, connection, identifier, use_current_layout=False)
+        report = sync(core, connection, identifier)
         _pin(core, connection, identifier, report)
     except (ContractError, OSError):
         connection.execute('ROLLBACK TO final_task_report')

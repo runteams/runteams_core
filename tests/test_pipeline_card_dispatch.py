@@ -154,7 +154,7 @@ class CardDispatchTests(TestCase):
                 patch.object(workspace, '_source_catalog', return_value=(entries, [])), \
                 patch.object(workspace, 'current', return_value=SimpleNamespace(additional_pipelines=list)):
             first, second = workspace.catalog(self.core)['items']
-        self.assertEqual(first['work_states'], {'running': 1, 'needs_human': 1})
+        self.assertEqual(first['work_states'], {'running': 1, 'blocked': 1})
         self.assertEqual(second['work_states'], {})
 
     def team_pause_request(self):
@@ -170,8 +170,11 @@ class CardDispatchTests(TestCase):
         request = self.team_pause_request()
         running = work.create(self.core, self.command)['workflow']['id']
         queued = work.create(self.core, {**self.command, 'operation_id': str(uuid.uuid4())})['workflow']['id']
+        unmarked = work.create(self.core, {**self.command, 'operation_id': str(uuid.uuid4())})['workflow']['id']
         self.assertEqual(self.core.claim_workflow(running), running)
         with self.core.repository.connect() as connection:
+            unmarked_row = flow._row(connection, unmarked)
+            flow._save(self.core, connection, unmarked_row, json.loads(unmarked_row['snapshot_json']), 'paused')
             row = flow._row(connection, running)
             frozen = json.loads(row['snapshot_json'])
             frozen.update(send_admitted=True, pipeline_execution={'active': True, 'token': 'turn'})
@@ -183,7 +186,7 @@ class CardDispatchTests(TestCase):
             self.assertTrue(self.core._cancel_event(running).is_set())
             self.assertFalse(self.core._cancel_event(queued).is_set())
             self.assertEqual({item['id']: item['state'] for item in paused['state']['workflows']},
-                             {running: 'paused', queued: 'paused'})
+                             {running: 'paused', queued: 'paused', unmarked: 'paused'})
             self.assertIsNone(self.core.claim_workflow(queued))
             self.assertEqual(flow.finish_turn(self.core, running, 'cancelled'), 'paused')
             control.end_execution(self.core, running, 'turn')
@@ -191,7 +194,7 @@ class CardDispatchTests(TestCase):
             resumed = control.command(self.core, {**request, 'operation_id': str(uuid.uuid4()),
                                                  'action': 'start', 'expected_revision': 2})
             self.assertEqual({item['id']: item['state'] for item in resumed['state']['workflows']},
-                             {running: 'interrupted', queued: 'ready'})
+                             {running: 'interrupted', queued: 'ready', unmarked: 'paused'})
             self.assertIsNone(self.core.claim_workflow(running), 'an admitted turn must not repeat on team start')
             self.core._cancel_event(running, reset=True)
             control.command(self.core, request)
@@ -217,6 +220,30 @@ class CardDispatchTests(TestCase):
         with self.core.repository.connect() as connection:
             row = flow._row(connection, running)
             self.assertEqual(json.loads(row['snapshot_json'])['pipeline_visit'], frozen['pipeline_visit'])
+
+    def test_phone_resumes_the_team_using_the_task_resume_action(self):
+        from runteams_core.work import mobile_task_control
+
+        request = self.team_pause_request()
+        identifier = work.create(self.core, self.command)['workflow']['id']
+        with patch.object(control, 'own_program_chats', return_value=[]), \
+                patch.object(control, 'check_bundle_upstream'):
+            control.command(self.core, request)
+            with self.core.repository.read_snapshot() as connection:
+                row = flow._row(connection, identifier)
+                frozen = json.loads(row['snapshot_json'])
+                offer = mobile_task_control.projection(connection, row, frozen)
+                self.assertEqual(offer, {'action': 'resume', 'token': 'team:2'})
+                manual_pause = {**frozen, 'task_pause': {'settling': False}}
+                self.assertIsNone(mobile_task_control.projection(connection, row, manual_pause))
+            operation = str(uuid.uuid4())
+            with self.assertRaises(ContractError):
+                mobile_task_control.resume_team(self.core, operation, identifier, 'team:1', ())
+            mobile_task_control.resume_team(self.core, operation, identifier, offer['token'], ())
+            mobile_task_control.resume_team(self.core, operation, identifier, offer['token'], ())
+        with self.core.repository.read_snapshot() as connection:
+            row = flow._row(connection, identifier)
+            self.assertEqual(row['state'], 'ready')
 
     def test_team_pause_still_settles_an_already_submitted_result_once(self):
         request = self.team_pause_request()
@@ -316,6 +343,40 @@ class CardDispatchTests(TestCase):
         self.assertEqual(replay['workflow']['state'], 'ready')
         self.assertEqual(replay['receipt']['action'], 'pause')
 
+    def test_resume_rejects_a_pause_without_a_task_pause_record(self):
+        from runteams_core.application.http import local_employee_http
+        from runteams_core.employees.employee_chat_work import detail
+
+        for pipeline in (True, False):
+            with self.subTest(pipeline=pipeline):
+                identifier = work.create(self.core, {**self.command, 'operation_id':str(uuid.uuid4())})['workflow']['id']
+                with self.core.repository.connect() as connection:
+                    row = connection.execute('SELECT * FROM workflow_runs WHERE id=?', (identifier,)).fetchone()
+                    frozen = json.loads(row['snapshot_json'])
+                    if not pipeline:
+                        frozen.pop('pipeline_work')
+                        frozen.pop('pipeline_visit')
+                    connection.execute("UPDATE workflow_runs SET state='paused',snapshot_json=? WHERE id=?",
+                                       (json.dumps(frozen), identifier))
+                    connection.execute("UPDATE tasks SET state='paused' WHERE id=?", (row['task_id'],))
+                identity = {'reference': self.reference if pipeline else frozen['employee_reference'],
+                            'visit': frozen.get('pipeline_visit'), 'attempt': None, 'revision': None}
+                route = f'/api/device/work/workflows/{identifier}/resume'
+                self.assertIsNone(detail(self.core, identifier, read_documents=lambda *_: [])['task_control_action'])
+                with patch.object(self.runtime, 'schedule_employee_work') as schedule:
+                    with self.assertRaisesRegex(ContractError, '请先核对原任务的执行记录'):
+                        local_employee_http.dispatch(self.runtime, 'POST', route, identity)
+                    schedule.assert_not_called()
+                self.assertIsNone(self.core.claim_workflow(identifier))
+                frozen['task_pause'] = {'settling': False, 'previous_state': 'ready'}
+                with self.core.repository.connect() as connection:
+                    connection.execute('UPDATE workflow_runs SET snapshot_json=? WHERE id=?', (json.dumps(frozen), identifier))
+                self.assertEqual(detail(self.core, identifier, read_documents=lambda *_: [])['task_control_action'], 'resume')
+                with patch.object(self.runtime, 'schedule_employee_work') as schedule:
+                    result = local_employee_http.dispatch(self.runtime, 'POST', route, identity)
+                    self.assertEqual(result['state'], 'ready')
+                    schedule.assert_called_once_with([{'workflow_id': identifier}])
+
     def test_editor_preserves_manual_pause_and_queued_edit_gets_five_seconds(self):
         out, _ = self.card('pause'); identifier = out['workflow']['id']
         self.card('edit', identifier, title='Changed', expected_title='Title-only fixture', resume_after_edit=False)
@@ -362,11 +423,28 @@ class CardDispatchTests(TestCase):
         with self.core.repository.connect() as connection:
             row = connection.execute('SELECT snapshot_json FROM workflow_runs WHERE id=?', (identifier,)).fetchone()
             frozen = json.loads(row[0]); frozen['send_admitted'] = True
-            connection.execute("UPDATE workflow_runs SET state='canceled',snapshot_json=? WHERE id=?", (json.dumps(frozen), identifier))
+            connection.execute("UPDATE workflow_runs SET state='paused',snapshot_json=? WHERE id=?", (json.dumps(frozen), identifier))
         self.card('restore', identifier)
         out, _ = self.card('resume', identifier)
         self.assertEqual(out['workflow']['state'], 'interrupted')
         self.assertIsNone(self.core.claim_workflow(identifier))
+
+    def test_discarded_task_stays_in_its_terminal_column_after_trash_restore(self):
+        from runteams_core.pipelines.source_pipeline_workspace import task_list_state
+
+        self.state['bundle']['asset']['pipeline']['states'].append({'key': 'drop', 'kind': 'dropped', 'name': '丢弃'})
+        result = work.create(self.core, {**self.command, 'start_column_key': 'drop'})
+        identifier = result['workflow']['id']
+        self.assertEqual(result['workflow']['state'], 'canceled')
+        self.card('trash', identifier)
+        restored, _ = self.card('restore', identifier)
+        self.assertEqual(restored['workflow']['state'], 'canceled')
+        self.assertFalse(restored['workflow']['card_actions']['resume'])
+        self.assertIsNone(self.core.claim_workflow(identifier))
+        with self.core.repository.connect() as connection:
+            row = flow._row(connection, identifier)
+            self.assertEqual(row['cursor_key'], 'drop')
+            self.assertIsNone(task_list_state(row, json.loads(row['snapshot_json']), 'running', {'second'}, False, None))
 
     def test_card_operations_validate_ownership_replay_and_global_pause(self):
         from runteams_core.foundation.contracts import ContractError
@@ -383,41 +461,27 @@ class CardDispatchTests(TestCase):
         self.assertEqual(missing['status'], 'unknown')
         self.assertEqual(self.executed, [])
 
-    def test_stopping_waits_for_execution_settlement_before_trashing(self):
-        from runteams_core.pipelines.pipeline_card_actions import command, capabilities
-        identifier = work.create(self.core, self.command)['workflow']['id']
-        self.core.workflow = lambda identifier: {'id': identifier}
-        self.core.claim_workflow(identifier)
-        with self.core.repository.connect() as connection:
-            row = connection.execute('SELECT snapshot_json FROM workflow_runs WHERE id=?', (identifier,)).fetchone()
-            frozen = json.loads(row[0]); frozen['pipeline_execution'] = {'active': True}; frozen['send_admitted'] = True
-            connection.execute('UPDATE workflow_runs SET snapshot_json=? WHERE id=?', (json.dumps(frozen), identifier))
-        out, _ = self.card('stop', identifier)
-        self.assertEqual(out['workflow']['state'], 'canceled')
-        self.assertFalse(out['workflow']['card_actions']['trash'])
-        from runteams_core.pipelines import source_pipeline_flow as flow
-        flow.finish_turn(self.core, identifier, 'canceled')
-        out, _ = self.card('trash', identifier)
-        self.assertTrue(out['workflow']['trashed_at'])
-        self.card('restore', identifier)
-        out, _ = self.card('resume', identifier)
-        self.assertEqual(out['workflow']['state'], 'interrupted')
-        self.assertIsNone(self.core.claim_workflow(identifier))
+    def test_pipeline_stop_cannot_be_submitted_via_card_generic_api_or_mobile(self):
+        from runteams_core.application.http.local_employee_http import dispatch as employee_dispatch
+        from runteams_core.work.mobile_device import _apply
 
-    def test_stopped_unsent_task_restarts_once_with_same_visit_and_receipt(self):
-        from runteams_core.pipelines.pipeline_card_actions import command
-        self.core.workflow = lambda identifier: {'id': identifier}
-        out, _ = self.card('stop'); identifier = out['workflow']['id']
-        self.assertTrue(out['workflow']['card_actions']['resume'])
-        out, request = self.card('resume', identifier)
-        self.assertEqual(out['workflow']['state'], 'ready')
+        identifier = work.create(self.core, self.command)['workflow']['id']
         self.assertEqual(self.core.claim_workflow(identifier), identifier)
-        replay = command(self.core, request)
-        self.assertEqual(replay['workflow']['state'], 'running')
-        self.assertEqual(replay['workflow']['card_actions']['visit'], request['expected_visit'])
-        self.assertIsNone(self.core.claim_workflow(identifier))
+        with self.assertRaisesRegex(ContractError, '请选择有效的任务操作'):
+            self.card('stop', identifier)
         with self.core.repository.connect() as connection:
-            self.assertEqual(connection.execute('SELECT COUNT(*) FROM tasks').fetchone()[0], 1)
+            frozen = json.loads(flow._row(connection, identifier)['snapshot_json'])
+        from runteams_core.pipelines.pipeline_card_actions import command
+        with self.assertRaisesRegex(ContractError, '请选择有效的任务操作'):
+            command(self.core, {'action': 'stop', 'operation_id': str(uuid.uuid4()), 'reference': self.reference,
+                                'workflow_id': identifier, 'expected_visit': frozen['pipeline_visit']}, read_only=True)
+        with self.assertRaisesRegex(ContractError, '已移除停止操作'):
+            employee_dispatch(self.runtime, 'POST', f'/api/device/work/workflows/{identifier}/cancel', {})
+        with self.assertRaisesRegex(ContractError, '提交格式无效'):
+            _apply(self.runtime, self.core, str(uuid.uuid4()), {'kind': 'stop', 'workflow': str(identifier), 'target': '1'}, True)
+        self.assertFalse(self.core._cancel_event(identifier).is_set())
+        with self.core.repository.connect() as connection:
+            self.assertEqual(flow._row(connection, identifier)['state'], 'running')
 
     def test_continuing_a_guarded_task_keeps_its_history_and_a_new_bounded_segment(self):
         from runteams_core.pipelines.pipeline_card_actions import capabilities, command
@@ -484,38 +548,6 @@ class CardDispatchTests(TestCase):
             self.core.repository.event(stream, 'workflow.claimed', {}, connection=connection)
             self.core.repository.event(stream, 'workflow.blocked', {'reason': 'Missing input'}, connection=connection)
             self.assertFalse(capabilities(row, frozen, connection=connection)['resume'])
-
-    def test_legacy_stopped_human_decision_returns_to_original_wait_without_resending(self):
-        identifier = work.create(self.core, self.command)['workflow']['id']
-        with self.core.repository.connect() as connection:
-            row = connection.execute('SELECT snapshot_json FROM workflow_runs WHERE id=?', (identifier,)).fetchone()
-            frozen = json.loads(row[0]); frozen.update(send_admitted=True, pipeline_applied_result=True,
-                pipeline_waiting={'kind': 'result', 'state': 'needs_human', 'result': {'summary': 'Keep the draft'}})
-            connection.execute("UPDATE workflow_runs SET state='canceled',snapshot_json=? WHERE id=?", (json.dumps(frozen), identifier))
-        out, _ = self.card('resume', identifier)
-        self.assertEqual(out['workflow']['state'], 'needs_human')
-        self.assertIsNone(self.core.claim_workflow(identifier))
-        with self.core.repository.connect() as connection:
-            saved = json.loads(connection.execute('SELECT snapshot_json FROM workflow_runs WHERE id=?', (identifier,)).fetchone()[0])
-            self.assertEqual(saved['pipeline_waiting'], frozen['pipeline_waiting'])
-
-    def test_stopped_sent_task_waits_for_settlement_then_requires_original_result_review(self):
-        from runteams_core.foundation.contracts import ContractError
-        self.core.workflow = lambda identifier: {'id': identifier}
-        identifier = work.create(self.core, self.command)['workflow']['id']
-        with self.core.repository.connect() as connection:
-            row = connection.execute('SELECT snapshot_json FROM workflow_runs WHERE id=?', (identifier,)).fetchone()
-            frozen = json.loads(row[0]); frozen.update(send_admitted=True, pipeline_execution={'active': True})
-            connection.execute("UPDATE workflow_runs SET state='running',snapshot_json=? WHERE id=?", (json.dumps(frozen), identifier))
-        out, _ = self.card('stop', identifier)
-        self.assertFalse(out['workflow']['card_actions']['resume'])
-        self.assertTrue(out['workflow']['card_actions']['settling'])
-        with self.assertRaisesRegex(ContractError, '收尾'):
-            self.card('resume', identifier)
-        flow.finish_turn(self.core, identifier, 'canceled')
-        out, _ = self.card('resume', identifier)
-        self.assertEqual(out['workflow']['state'], 'interrupted')
-        self.assertIsNone(self.core.claim_workflow(identifier))
 
     def test_worker_waits_for_grace_period_and_then_claims_once(self):
         from datetime import datetime, timedelta, timezone

@@ -403,7 +403,6 @@ for (const surface of ['chat', 'panel']) {
       saveConversationPanelDrafts: () => {},
       serializableConversationDraftAttachment: item => item,
       serializableConversationDraftValue: item => item,
-      RunTeamsEmployeeConfiguration: {prepareApplications: async () => {}},
       conversationPanelSendConfig: () => ({}),
       handleAgentChannelError: () => false,
       newAgentTrace: () => ({}),

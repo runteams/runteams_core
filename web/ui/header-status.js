@@ -1,16 +1,6 @@
 /* Employee and pipeline headers share the same status presentation and lifecycle. */
 (() => {
  'use strict';
- const phases={
-  needs_approval:[1,'需要处理'],
-  needs_human:[1,'需要处理'],
-  blocked:[2,'暂无法继续'],
-  interrupted:[2,'暂无法继续'],
-  failed:[2,'运行失败'],
-  running:[3,'正在处理'],
-  ready:[4,'等待开始'],
-  waiting_retry:[4,'等待重试'],
- };
  const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
  const interval=6000;
  let active=null,stopMotion=null;
@@ -89,6 +79,6 @@
   else if(state.timer!==null){clearInterval(state.timer);state.timer=null;}
  }
 
- window.RunTeamsHeaderStatus=Object.freeze({phases,markup,sync,reset});
+ window.RunTeamsHeaderStatus=Object.freeze({markup,sync,reset});
  window.addEventListener('runteams:business-scope-will-change',reset);
 })();

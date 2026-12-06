@@ -109,11 +109,11 @@ class ConnectionCalls:
 
     def active(self):
         with self.host.lock:
-            self.host.check_operation(self.chat)
+            self.host.session(self.chat,self.package)
             _,packages,work,binding=self.host._identity(self.chat)
             parent,read_only=self.host.connection_calls.get((self.chat,self.package,binding),(None,False))
             if read_only:raise PermissionError('只读工具不能调用外部服务。')
-            if (binding!=self.bound or self.package not in packages or not self.host.enabled(binding,self.package)
+            if (binding!=self.bound or self.package not in packages
                     or self.host.suspended(work) or not isinstance(parent,str)):raise PermissionError('连接必须来自当前已受理的工具调用。')
             from runteams_core.storage.device_files import _read
             row=_read(work/'.runteams/mcp-calls'/(parent+'.json'))
@@ -208,9 +208,9 @@ def environment(host,chat,package,binding):
         def error(code,retry='never'):
             return {**base,'ok':False,'error':{'code':code,'retry':retry}}
         def verify_owner():
-            host.check_operation(chat)
+            host.session(chat,package)
             employee,packages,work,current = host._identity(chat)
-            if current!=binding or package not in packages or not host.enabled(binding,package) or host.suspended(work):
+            if current!=binding or package not in packages or host.suspended(work):
                 raise PermissionError('原程序已关闭。')
             return employee,work
         def guard():

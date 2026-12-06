@@ -41,6 +41,21 @@ def read():
     scope=owner()
     with device_data.connect(readonly=True) as c:return {'schema':'runteams.work-ui-state-list/1','owner':scope,'items':records(c,scope),'storage_scope':'device'}
 
+def _prune_settled_configurations(connection, scope):
+    """Retain revisions and receipts while releasing completed draft slots."""
+    for name, raw in connection.execute(
+            "SELECT key,value FROM device_settings WHERE key LIKE ? AND json_extract(value,'$.value') IS NOT NULL",
+            (PREFIX + 'pipeline-flow:%:configuration',)).fetchall():
+        record = checked(json.loads(raw), scope)
+        draft = json.loads(record['value'])
+        if not isinstance(draft, dict) or any(draft.get(field) for field in (
+                'pending', 'draft', 'values', 'baseValues', 'previousEdits', 'reviewFields',
+                'needsRefresh', 'conflict', 'loadFailed', 'retry', 'unknown', 'revision')):
+            continue
+        record['value'] = None
+        connection.execute('UPDATE device_settings SET value=? WHERE key=?', (canonical(record), name))
+
+
 def save(data):
     if not isinstance(data,dict) or set(data)!={'key','value','expected_revision','operation_id'}:raise ContractError('界面保存请求无效。')
     name=key(data['key']);raw=data['value'];op=data['operation_id'];revision=data['expected_revision']
@@ -55,7 +70,12 @@ def save(data):
             if receipt['digest']!=digest:raise ContractError('原界面保存操作内容已变化。')
             return {'operation_id':op,'revision':receipt['revision'],'storage_scope':'device'}
         if old['revision']!=revision:return {'error':'另一窗口已保存原操作，请重新打开核对。','code':'work_ui_state_conflict'},409
-        if raw is not None and (not stored or old['value'] is None) and c.execute("SELECT count(*) FROM device_settings WHERE key LIKE ? AND json_extract(value,'$.value') IS NOT NULL",(PREFIX+'%',)).fetchone()[0]>=512:raise ContractError('工作界面保存记录超过上限。')
+        if raw is not None and (not stored or old['value'] is None):
+            count = "SELECT count(*) FROM device_settings WHERE key LIKE ? AND json_extract(value,'$.value') IS NOT NULL"
+            if c.execute(count, (PREFIX+'%',)).fetchone()[0] >= 512:
+                _prune_settled_configurations(c, scope)
+                if c.execute(count, (PREFIX+'%',)).fetchone()[0] >= 512:
+                    raise ContractError('工作界面保存记录超过上限。')
         receipts={**old['receipts'],op:{'digest':digest,'revision':revision+1}}
         receipts=dict(sorted(receipts.items(),key=lambda item:item[1]['revision'])[-128:])
         value={'schema':'runteams.work-ui-state/1','owner':scope,'revision':revision+1,'value':raw,'receipts':receipts}

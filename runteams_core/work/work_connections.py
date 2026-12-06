@@ -62,7 +62,7 @@ class WorkConnections(ConnectionCredentialRecords):
 
     def state(self,chat,package):
         with self.lock:
-            _,_,bound,descriptors=self._owner(chat,package);rows=[]
+            _,_,_,descriptors=self._owner(chat,package);rows=[]
             for key,descriptor in descriptors.items():
                 binding,_,_=self._binding(chat,package,key);row=None
                 try:row,credential=self._current(binding)
@@ -72,7 +72,7 @@ class WorkConnections(ConnectionCredentialRecords):
             with app_secrets.vault_scope(self.vault):names=sorted(app_secrets.names())
             self.check()
             return {'schema':'runteams.work-connections/1','chat_id':chat,'package':package,
-                'program_enabled':self.host.enabled(bound,package),'connections':rows,'credential_names':names}
+                'connections':rows,'credential_names':names}
 
     def authorize(self,chat,package,key,expected,*,credential_name=None,token=None,confirm=False):
         with self.lock:
@@ -113,9 +113,9 @@ class WorkConnections(ConnectionCredentialRecords):
                 binding,_,bound=self._binding(chat,package,key)
                 _,packages,work,actual=self.host._identity(chat)
                 if (expected!=digest(binding) or actual!=bound or package not in packages
-                        or not self.host.enabled(bound,package) or self.host.suspended(work)):
+                        or self.host.suspended(work)):
                     raise PermissionError('原程序或连接授权已失效。')
-                self.host.check_operation(chat)
+                self.host.session(chat,package)
                 from runteams_core.configuration.employee_configuration import ConfigurationInvalid
                 try:self.host.credential_configuration(chat,bound)
                 except (ConfigurationInvalid,ValueError):raise PermissionError('请先保存并核对此项服务配置。') from None

@@ -8,12 +8,33 @@
   interrupted:['alert'],
   failed:['octagon-alert'],
   ready:['clock','clock'],
-  waiting_retry:['refresh','refresh'],
   paused:['pause'],
  };
+ const taskStatuses=Object.fromEntries([
+  ['attention','待处理','{count} 项待处理'],
+  ['blocked','执行异常','{count} 项执行异常'],
+  ['running','运行中','{count} 项运行中'],
+  ['ready','等待开始','{count} 项等待开始'],
+ ].map(([state,label,countLabel],priority)=>[state,{state,label,countLabel,priority}]));
+ const taskAliases={needs_approval:'blocked',needs_human:'blocked',failed:'blocked',interrupted:'blocked'};
+ function taskStatus(state){
+  if(Object.hasOwn(taskAliases,state))state=taskAliases[state];
+  return Object.hasOwn(taskStatuses,state)?taskStatuses[state]:null;
+ }
+ function selectTasks(tasks){
+  let priority=Infinity,selected=[];
+  for(const task of tasks){
+   const status=taskStatus(task.task_indicator_state??task.state);
+   if(!status||status.priority>priority)continue;
+   if(status.priority<priority){priority=status.priority;selected=[];}
+   selected.push(task);
+  }
+  return selected;
+ }
  const dots=[3,8,13].flatMap(y=>[3,8,13].map(x=>`<circle cx="${x}" cy="${y}" r="1.65"/>`)).join('');
 
  function icon(state,{animated=false}={}){
+  if(state==='attention')state='needs_human';
   if(state!=='running'&&!Object.hasOwn(glyphs,state))return '';
   const attrs=`class="work-status-icon" data-work-status-icon="${state}" aria-hidden="true"${animated?' data-work-status-animated':''}`;
   if(state==='running')return `<svg ${attrs} viewBox="0 0 16 16" fill="currentColor">${dots}</svg>`;
@@ -53,5 +74,5 @@
   };
  }
 
- window.RunTeamsWorkStatus=Object.freeze({icon,mountMotion});
+ window.RunTeamsWorkStatus=Object.freeze({icon,mountMotion,taskStatus,selectTasks});
 })();

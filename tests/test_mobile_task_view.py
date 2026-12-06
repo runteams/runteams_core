@@ -59,6 +59,46 @@ class MobileTaskViewTests(unittest.TestCase):
         self.assertEqual(panel['stop_reason'], '暂停团队时，当前步骤已停止。')
         self.assertFalse(panel['hide_passive_status'])
 
+    def test_task_and_team_pause_have_the_same_notice(self):
+        self.task['state'] = 'paused'
+        self.task['snapshot_json'].pop('pipeline_waiting')
+        panels = []
+        for kind in ('card_paused', 'team_paused'):
+            self.task['stop_detail'] = {'kind': kind}
+            panels.append(mobile_task_view.task_panel(None, 73, '')['task_panel'])
+        self.assertEqual(panels[0], panels[1])
+        self.assertEqual(panels[0]['stop_reason'], '这项任务已暂停。')
+
+    def test_generated_execution_copy_uses_desktop_localization_keys(self):
+        attempts = self.task['employee_runs']
+        attempts[1].update(state='canceled', output_json={})
+        attempts[2].update(state='failed', output_json={})
+        attempts[3].update(state='failed', failure_reason='执行达到 5 分钟上限', output_json={})
+        attempts[4].update(work_name='', position_key='unknown', output_json={'title': '执行详情'})
+        attempts[5].update(work_name='', position_key='unknown', output_json={})
+        attempts[6].update(state='failed', output_json={'code': 'approval_expired'})
+        history = mobile_task_view.task_panel(None, 73, '')['task_panel']['history']
+        canceled, failed, timed_out, authored, unnamed, expired = history[:6]
+        self.assertEqual((canceled['title'], canceled['title_key']), ('执行已取消', 'workRecords.executionCanceled'))
+        self.assertEqual((canceled['summary'], canceled['summary_key']),
+                         ('这项工作还没有汇报。', 'workRecordDetail.noReport'))
+        self.assertEqual(failed['summary_key'], 'pipelineWork.failureUnrecorded')
+        self.assertEqual(timed_out['title_key'], 'workRecords.executionTimedOut')
+        self.assertIsNone(timed_out['summary_key'])
+        self.assertEqual(authored['title'], unnamed['title'])
+        self.assertIsNone(authored['title_key'])
+        self.assertEqual(unnamed['title_key'], 'workRecords.executionDetail')
+        self.assertEqual(expired['summary_key'], 'pipelineWork.codexApprovalExpired')
+
+    def test_independent_execution_uses_the_same_read_only_document_format(self):
+        core = SimpleNamespace(repository=SimpleNamespace(read_snapshot=nullcontext))
+        self.task['snapshot_json'].pop('pipeline_work')
+        self.task['employee_runs'][0]['output_json']['output'].clear()
+        document = mobile_task_view.execution(core, 73, '15', 0)['document']
+        self.assertIn('请确认文案使用哪份术语表。', document['content'])
+        with self.assertRaises(ContractError):
+            mobile_task_view.execution(core, 73, '99', 0)
+
     def test_execution_document_is_limited_to_this_tasks_runs_and_filters_secrets(self):
         core = SimpleNamespace(repository=SimpleNamespace(read_snapshot=nullcontext))
         document = mobile_task_view.execution(core, 73, '15', 0)['document']

@@ -427,7 +427,7 @@ def _updated(core, row, bundle, previous):
     frozen.update(pipeline_visit=previous['pipeline_visit']+1,
         **{k:copy.deepcopy(previous[k]) for k in ('pipeline_input','initial_pipeline_input','queued_pipeline_input','rerun','pipeline_lineage','pipeline_feedback',
                                                 'pipeline_response','pipeline_waiting','pipeline_card_pause','repeat_order',
-                                                'schedule_origin','manual_order') if k in previous})
+                                                'schedule_origin','manual_order','work_folder') if k in previous})
     frozen['pipeline_history'] = archive(previous)
     if material_wait:
         frozen['pipeline_waiting'] = material_wait
@@ -588,7 +588,7 @@ def command(core, data, active_ids=()):
             continuations = _team_interrupted_turns(core, ref, bundle) if bundle else {}
             with core.repository.read_snapshot() as connection:rows=_rows(connection,ref)
             ready_chats=[f['work_chat_id'] for r in rows if r['state']=='paused'
-                for f in [json.loads(r['snapshot_json'])] if f.get('work_chat_id') and
+                for f in [json.loads(r['snapshot_json'])] if f.get('work_chat_id') and f.get('pipeline_pause') and
                 not f.get('task_pause') and not f.get('pipeline_card_pause') and not _retired_position(bundle, f) and
                 (r['id'] in continuations or not f.get('pipeline_unresolved') and not f.get('send_admitted'))]
             callback=getattr(core,'pipeline_program_control',None)
@@ -622,7 +622,10 @@ def command(core, data, active_ids=()):
                         if row['state'] in TERMINAL or row['trashed_at']:
                             continue
                         previous = json.loads(row['snapshot_json'])
-                        if previous.get('task_pause') or row['state']=='paused' and _retired_position(candidate, previous):
+                        if previous.get('task_pause'):
+                            continue
+                        if row['state'] == 'paused' and (not (previous.get('pipeline_pause') or previous.get('pipeline_card_pause'))
+                                or _retired_position(candidate, previous)):
                             continue
                         if not retain_task_routing(previous['pipeline_work']['asset']['pipeline'], candidate['asset']['pipeline']):
                             changes.append((row, *_updated(core, row, candidate, previous)))
@@ -649,8 +652,9 @@ def command(core, data, active_ids=()):
                         if row['state']=='paused' and _retired_position(bundle, frozen):
                             continue
                         core.repository.storage.assert_executable(row['id'])
-                        if row['state'] != 'paused': continue
-                        target = frozen.pop('pipeline_pause', {}).get('previous_state', 'ready')
+                        if row['state'] != 'paused' or not frozen.get('pipeline_pause'):
+                            continue
+                        target = frozen.pop('pipeline_pause')['previous_state']
                         if frozen.get('pipeline_waiting'):
                             target='needs_approval' if frozen['pipeline_waiting']['kind']=='approval' else frozen['pipeline_waiting']['state']
                         elif (frozen.get('pipeline_result_correction') and

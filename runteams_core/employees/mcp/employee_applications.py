@@ -117,7 +117,6 @@ def bindings(data):
     operation = data.get('action')
     shapes = {
         'employee-apps-read': set(),
-        'employee-apps-import': {'rows'},
         'employee-apps-set': {'row', 'remove'},
     }
     if operation not in shapes or set(data) != {'action', 'employee'} | shapes[operation]:
@@ -127,20 +126,13 @@ def bindings(data):
         if operation == 'employee-apps-read':
             return {'initialized': previous is not None, 'applications': previous or []}
         rows = {row_key(row): row for row in previous or []}
-        if operation == 'employee-apps-import':
-            if previous is not None:
-                return {'applications': previous}
-            if not isinstance(data['rows'], list) or len(data['rows']) > 100:
-                raise ValueError('员工应用列表无效。')
-            rows = {row_key(row): row for row in map(normalize, data['rows'])}
+        row = normalize(data['row'])
+        if type(data['remove']) is not bool:
+            raise ValueError('员工应用操作无效。')
+        if data['remove']:
+            rows.pop(row_key(row), None)
         else:
-            row = normalize(data['row'])
-            if type(data['remove']) is not bool:
-                raise ValueError('员工应用操作无效。')
-            if data['remove']:
-                rows.pop(row_key(row), None)
-            else:
-                rows[row_key(row)] = row
+            rows[row_key(row)] = row
         return {'applications': _save(db, key, rows)}
 
 
@@ -153,11 +145,64 @@ def _reference(chat):
     return None
 
 
+def task_requirements(package):
+    from runteams_core.employees.employee_context import current
+    from runteams_core.employees.mcp.composio_connections import tools_for_operations
+
+    definition = current().package_asset(package).get('employee', {}).get('configuration') or {}
+    return [(item['label'], tools_for_operations(item['operations'], toolkit=item.get('toolkit')))
+            for item in definition.get('application_requirements', [])]
+
+
+def check_task_connections(package):
+    from runteams_core.employees.employee_work_contracts import WorkPreparationRequired
+
+    if not device_data.personal():
+        return
+    requirements = task_requirements(package)
+    if not requirements:
+        return
+    try:
+        key = storage_key(package['reference'])
+    except ValueError:
+        return
+    turn = ApplicationTurn(key, device_data.identity(), None, None)
+    for label, tools in requirements:
+        if not tools:
+            continue
+        try:
+            connected = turn.reuse_task_account(tools)
+        except (RuntimeError, ValueError, OSError) as error:
+            raise WorkPreparationRequired(str(error), reason='service_unavailable') from error
+        if not connected:
+            raise WorkPreparationRequired(f'请连接或选择{label}所需的账号。', reason='connection_required')
+
+
 def turn_context(chat, activity, cancel, user_message_id=None):
-    if (not device_data.personal() or not device_data.eligible(chat)
-            or getattr(cancel, 'background_employee_work', False)
-            or (chat.get('context') or {}).get('pipeline_work')
-            or not callable(getattr(activity, 'on_event', None))):
+    context = chat.get('context') or {}
+    task = bool(context.get('employee_work') or context.get('pipeline_work'))
+    if not device_data.personal() or not callable(getattr(activity, 'on_event', None)):
+        return {}
+    if task:
+        from runteams_core.employees.employee_binding import resolve
+        try:
+            resolved = resolve(chat, include_background=True)
+            source = resolved['package']
+            if not source:
+                return {}
+            requirements = task_requirements(source)
+            key = storage_key(resolved['reference'])
+        except (ValueError, PermissionError):
+            return {}
+        tools = {}
+        for _, allowed in requirements:
+            for toolkit, names in allowed.items():
+                tools.setdefault('composio:' + toolkit, set()).update(names)
+        if not tools:
+            return {}
+        return {'employee_application_turn': ApplicationTurn(
+            key, device_data.identity(), activity, cancel, task_tools=tools)}
+    if not device_data.eligible(chat) or getattr(cancel, 'background_employee_work', False):
         return {}
     try:
         reference = _reference(chat)
@@ -165,14 +210,12 @@ def turn_context(chat, activity, cancel, user_message_id=None):
             return {}
         key = storage_key(reference)
     except (ValueError, PermissionError):
-        # Some legacy workers lack a verified local employee identity.
         return {}
     turn = ApplicationTurn(key, device_data.identity(), activity, cancel)
-    context = chat.get('context') or {}
     if (type(user_message_id) is int and user_message_id > 0
             and not getattr(cancel, 'background_chat_turn', False)
-            and not any(context.get(flag) for flag in ('employee_work', 'employee_schedule_operation'))
-            and (chat.get('kind') == 'employee_design' or chat.get('kind') == 'general')):
+            and not context.get('employee_schedule_operation')
+            and chat.get('kind') in ('employee_design', 'general')):
         turn.source_message = (chat['id'], device_data.epoch(chat['id']), user_message_id)
     return {'employee_application_turn': turn}
 
@@ -182,12 +225,13 @@ class AccountRequired(ValueError):
 
 
 class ApplicationTurn:
-    def __init__(self, key, identity, activity, cancel):
+    def __init__(self, key, identity, activity, cancel, *, task_tools=None):
         self.key = key
         self.identity, self.activity, self.cancel = identity, activity, cancel
         self.authorization_attempts = set()
         self.revision = None
         self.tool_definitions = {}
+        self.task_tools = task_tools
         self.turn_id = uuid.uuid4().hex
         self.source_message = None
         self.removed_bindings = {}
@@ -216,6 +260,39 @@ class ApplicationTurn:
                 rows[identifier] = row
                 _save(db, self.key, rows)
         return {'state': 'connected'}
+
+    def reuse_task_account(self, toolkits):
+        ready, selection, _ = self.task_account_inventory(toolkits, self.bindings())
+        if selection:
+            self.save_connection(*selection)
+        return ready
+
+    def task_account_inventory(self, toolkits, bindings, *, include_choices=False):
+        """Resolve compatible accounts before either presenting or continuing a task."""
+        rows = {kit: bindings.get('composio:' + kit) for kit in toolkits}
+        active_by_row = {}
+        for row in rows.values():
+            account_id = (row or {}).get('account', {}).get('id')
+            if account_id:
+                active = self.active(row)
+                if account_id in active:
+                    return True, None, [(row, row, active)]
+                active_by_row[row['id']] = active
+        status = self.request(id='composio', action='status')
+        if not status['configured']:
+            return False, None, []
+        self.revision = status['revision']
+        candidates = []
+        inventory = []
+        for toolkit, previous in rows.items():
+            row = previous or self.catalog_application(toolkit)
+            active = active_by_row[toolkit] if toolkit in active_by_row else self.active(row)
+            inventory.append((row, previous, active))
+            candidates.extend((row, previous, account) for account in active.values())
+            if len(candidates) > 1 and not include_choices:
+                break
+        selection = candidates[0] if len(candidates) == 1 else None
+        return selection is not None, selection, inventory
 
     def check_connection(self, identifier, row):
         if self.bindings().get(identifier) != row:
@@ -383,6 +460,8 @@ class ApplicationTurn:
         applications = []
         rows = self.bindings()
         for key, row in rows.items():
+            if self.task_tools is not None and key not in self.task_tools:
+                continue
             state = 'needs_connection'
             if row['provider'] == 'mcp':
                 if row.get('account') or row.get('noAuth'):
@@ -404,7 +483,7 @@ class ApplicationTurn:
             applications.append(item)
         return {'applications': applications, 'available_mcp': [
             {'application': 'mcp:' + row['id'], 'name': row['name']}
-            for row in self.local_mcp() if 'mcp:' + row['id'] not in rows
+            for row in (self.local_mcp() if self.task_tools is None else ()) if 'mcp:' + row['id'] not in rows
         ]}
 
     def execute(self, args, context):
@@ -415,6 +494,15 @@ class ApplicationTurn:
         identifier = args.get('application')
         if not isinstance(identifier, str) or len(identifier) > 169:
             raise ValueError('请提供应用标识。')
+        if self.task_tools is not None:
+            allowed = self.task_tools.get(identifier)
+            if not allowed or operation not in ('tools', 'call') or operation == 'call' and args.get('tool') not in allowed:
+                raise PermissionError('任务只可调用已配置的账号和已声明的应用能力。')
+            if operation == 'tools':
+                row = self.bindings().get(identifier)
+                if not row or not row.get('account'):
+                    raise AccountRequired('请连接这项任务需要的账号。')
+                return {'items': [self.tool_definition(row, name) for name in sorted(allowed)]}
         if operation == 'disconnect':
             return self.disconnect(identifier, args)
         if operation == 'connect':

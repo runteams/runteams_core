@@ -21,13 +21,15 @@ function fixture() {
   });
   vm.runInContext(fs.readFileSync('web/ui/employee-drawer-header.js', 'utf8'), context);
   context.RunTeamsEmployeeDrawerHeader = {...context.window.RunTeamsEmployeeDrawerHeader,...context.RunTeamsEmployeeDrawerHeader};
+  vm.runInContext(fs.readFileSync('web/ui/empty-states.js', 'utf8'), context);
+  context.RunTeamsEmptyStates = context.window.RunTeamsEmptyStates;
   vm.runInContext(fs.readFileSync('web/ui/work-status.js', 'utf8'), context);
   vm.runInContext(fs.readFileSync('web/ui/work-records.js', 'utf8'), context);
   return {context, ui: context.window.RunTeamsWorkRecords};
 }
 
 function task(state, runs = []) {
-  return {type: 'core-workflow', id: 42, workflow: {id: 42, state,
+  return {type: 'core-workflow', id: 42, workflow: {id: 42, state, task_control_action:state==='running'?'pause':null,
     task: {title: 'Original task', payload_json: {objective: 'Original instructions'}},
     snapshot_json: {schema: 'runteams.employee-chat-work/v1', work_chat_id: 7}, employee_runs: runs, artifacts: []}};
 }
@@ -81,7 +83,7 @@ test('when a running execution moves into history, focus follows its row or the 
 
 test('independent and pipeline tasks use the same task shell while loading', () => {
   const {context, ui} = fixture();
-  const independent = ui.employeeTaskDrawer({type: 'core-workflow', id: 42, loading: true, recordTitle: 'Original task'});
+  const independent = ui.taskDetail({type: 'core-workflow', id: 42, loading: true, recordTitle: 'Original task'});
   const panels = fs.readFileSync('web/ui/source-pipeline-panels.js', 'utf8');
   Object.assign(context, {
     RunTeamsSourcePipelines: {taskWorkspace: () => ({})},
@@ -89,7 +91,8 @@ test('independent and pipeline tasks use the same task shell while loading', () 
     RunTeamsConfigurationFields: {bindCredentialEditor() {}},
   });
   vm.runInContext(panels, context);
-  const pipeline = context.window.RunTeamsSourcePipelinePanels.workDrawer({type: 'source-pipeline', id: 'work', workflowId: 42, loading: true, recordTitle: 'Original task'});
+  context.RunTeamsSourcePipelinePanels = context.window.RunTeamsSourcePipelinePanels;
+  const pipeline = ui.taskDetail({type: 'source-pipeline', id: 'work', workflowId: 42, loading: true, recordTitle: 'Original task'});
   assert.equal(independent.className, pipeline.className);
   assert.equal(independent.bodyClass, pipeline.bodyClass);
   assert.equal(independent.attrs, pipeline.attrs);
@@ -97,12 +100,19 @@ test('independent and pipeline tasks use the same task shell while loading', () 
     assert.match(view.header,/<header class="detail-drawer-identity">[^]*<h2 title="Original task">Original task<\/h2>/);
     assert.match(view.header,/task-loading-meta" aria-hidden="true"/);
   }
-  assert.match(independent.header,/detail-drawer-identity-icon" aria-hidden="true"><span class="av skeleton-block"/);
-  assert.match(pipeline.header,/detail-drawer-identity-icon" aria-hidden="true"><\/span>/);
-  const unknown=ui.employeeTaskDrawer({type:'core-workflow',id:43,loading:true});
+  assert.equal(independent.header,pipeline.header);
+  assert.match(independent.header,/detail-drawer-identity-icon" aria-hidden="true"><\/span>/);
+  const unknown=ui.taskDetail({type:'core-workflow',id:43,loading:true});
   assert.match(unknown.header,/<h2 title=""><span class="skeleton-block route-sk-name"/);
   assert.doesNotMatch(unknown.header,/未命名工作/);
   assert.equal(independent.body, pipeline.body);
+  const errors=[];
+  context.RunTeamsLoadFailure.markup=options=>{errors.push(options);return 'shared failure';};
+  for(const selection of [{type:'core-workflow',id:42},{type:'source-pipeline',id:'work',workflowId:42}]){
+    assert.equal(ui.taskDetail({...selection,error:'offline'}).body,'shared failure');
+  }
+  assert.deepEqual(errors.map(error=>error.retry),['RunTeamsWorkRecords.refreshEmployeeTask()','RunTeamsSourcePipelines.retryWork()']);
+  assert.equal(errors[0].titleKey,errors[1].titleKey);
 });
 
 test('a completed independent task shows the latest result with no conversation or continue action', () => {
@@ -111,20 +121,19 @@ test('a completed independent task shows the latest result with no conversation 
     {id: 1, state: 'completed', output_json: {summary: 'Older result'}},
     {id: 2, state: 'completed', output_json: {summary: 'Current result'}},
   ]);
-  const view = ui.employeeTaskDrawer(selection);
+  const view = ui.taskDetail(selection);
   assert.match(view.className, /unified-task-detail-drawer/);
-  assert.match(view.body, /source-work-context.*Current result/);
-  assert.match(view.header, /class="detail-drawer-identity-icon"[^]*<h2 title="Original task">Original task<\/h2>[^]*class="detail-drawer-identity-meta detail-drawer-inline-row"[^]*class="work-record-meta source-work-progress"[^]*<\/div><button[^>]*aria-expanded="false" aria-controls="task-description-42"/);
-  assert.match(view.header, /aria-label="任务说明" title="任务说明"/);
-  assert.doesNotMatch(view.header, /<span data-app-i18n="pipelineWork.objective"/);
-  assert.match(view.header, /id="task-description-42" hidden[^]*Original instructions/);
+  assert.match(view.body, /source-work-context[^]*data-attempt-focus="current-2"[^]*Current result/);
+  assert.equal((view.body.match(/Current result/g)||[]).length,1);
+  assert.match(view.header, /class="detail-drawer-identity-icon" aria-hidden="true"><\/span>[^]*<h2 title="Original task">Original task<\/h2>[^]*source-work-objective[^]*Original instructions/);
+  assert.doesNotMatch(view.header, /task-description-|aria-expanded=/);
   assert.doesNotMatch(view.body, /pipelineWork.objective|Original instructions/);
-  selection.workSections = {objective:true};
-  const expanded = ui.employeeTaskDrawer(selection);
-  assert.match(expanded.header, /aria-expanded="true" aria-controls="task-description-42"/);
-  assert.doesNotMatch(expanded.header, /id="task-description-42" hidden/);
+  selection.workSections = {objective:false};
+  assert.equal(ui.taskDetail(selection).header, view.header);
+  selection.workflow.task.payload_json.objective = selection.workflow.task.title;
+  assert.doesNotMatch(ui.taskDetail(selection).header, /source-work-objective/);
   delete selection.workflow.task.payload_json.objective;
-  assert.doesNotMatch(ui.employeeTaskDrawer(selection).header, /task-description-42/);
+  assert.doesNotMatch(ui.taskDetail(selection).header, /source-work-objective/);
   assert.doesNotMatch(view.body, /查看对话|继续处理|确认并继续|continueEmployeeTask/);
 });
 
@@ -139,7 +148,7 @@ test('task headers and drawers share the status icon rules', () => {
   assert.equal((indicator.match(/<circle /g) || []).length, 9);
   assert.match(indicator, /aria-hidden="true"/);
   for (const [state, glyph] of Object.entries({needs_approval:'bell', needs_human:'bell', blocked:'alert',
-    interrupted:'alert', failed:'octagon-alert', ready:'clock', waiting_retry:'refresh', paused:'pause'})) {
+    interrupted:'alert', failed:'octagon-alert', ready:'clock', paused:'pause'})) {
     assert.ok(status.icon(state).includes(`href="#i-${glyph}"`));
     assert.ok(header.markup('team', [{state, text: 'Review'}]).includes(status.icon(state)));
   }
@@ -151,18 +160,240 @@ test('task headers and drawers share the status icon rules', () => {
   assert.equal(attributes.size, 0);
   assert.equal(status.icon('completed'), '');
   assert.ok(header.markup('team', [{state: 'running', text: 'Review'}]).includes(status.icon('running')));
-  assert.ok(ui.employeeTaskDrawer(task('running')).header.includes(indicator));
-  assert.ok(!ui.employeeTaskDrawer(task('paused')).header.includes(indicator));
+  assert.ok(ui.taskDetail(task('running')).body.includes(indicator));
+  assert.ok(!ui.taskDetail(task('paused')).body.includes(indicator));
 
-  const panels = fs.readFileSync('web/ui/source-pipeline-panels.js', 'utf8');
-  context.RunTeamsWorkRecords = ui;
-  context.workLabel = (_key, fallback) => fallback;
-  vm.runInContext(panels.slice(panels.indexOf('function workProgress('), panels.indexOf('function taskReportDelivery(')), context);
-   const workflow = {state: 'running', cursor_key: 'review'};
-  const metadata = context.workProgress({workflow}, workflow, '', null);
+  const workflow = {state: 'running', cursor_key: 'review'};
+  const metadata = ui.taskStatus(workflow);
   assert.ok(metadata.includes(indicator));
-  assert.ok(metadata.includes('data-app-i18n="state.running">running</span>'+indicator));
-  assert.ok(!context.workProgress({workflow}, {...workflow, state: 'completed'}, '', null).includes(indicator));
+  assert.ok(metadata.includes('data-app-i18n="pipelineBoard.runtimeRunning">运行中</span>'+indicator));
+  assert.ok(!ui.taskStatus({...workflow, state: 'completed'}).includes(indicator));
+  const queued = {...workflow, state: 'ready'};
+  const queuedStatus = ui.taskStatus(queued);
+  assert.ok(queuedStatus.includes('data-app-i18n="state.ready">ready</span>'+indicator));
+  assert.doesNotMatch(queuedStatus, /<button/);
+  const independentQueue=ui.taskDetail(task('ready')).body;
+  assert.ok(independentQueue.includes(queuedStatus));
+  assert.match(independentQueue,/执行记录[^]*data-empty-state="records"[^]*rt-empty-state-art"><svg[^]*尚无执行记录/);
+  assert.doesNotMatch(independentQueue,/等待员工开始工作/);
+  const queuedWithHistory=ui.taskDetail(task('ready',[{id:16,state:'completed',output_json:{summary:'Previous execution summary'}}])).body;
+  assert.match(queuedWithHistory,/执行记录[^]*Previous execution summary/);
+  assert.doesNotMatch(queuedWithHistory.split('data-app-i18n="workRecords.executions"')[0],/Previous execution summary/);
+});
+
+test('task detail uses one presentation for terminal, paused, and unknown states', () => {
+  const {ui} = fixture();
+  const draw = workflow => ui.taskStatus(workflow);
+  const stop_detail = {kind:'recorded', text:'Needs input'};
+  for (const state of ['needs_approval', 'needs_human', 'blocked', 'failed', 'interrupted', 'paused']) {
+    assert.equal(ui.taskDetailState({state}), 'paused');
+    assert.equal(draw({state, stop_detail}), '');
+  }
+  assert.equal(draw({state:'needs_human'}),draw({state:'blocked'}));
+  assert.equal(draw({state:'needs_human', snapshot_json:{send_admitted:true}}),draw({state:'blocked'}));
+  const failed = draw({state:'failed'});
+  assert.equal(failed, '');
+  assert.equal(draw({state:'paused'}), '');
+  assert.equal(draw({state:'blocked', launch_error:'Missing settings'}),failed);
+  assert.equal(draw({state:'interrupted'}),failed);
+  assert.equal(draw({state:'needs_human', can_continue_execution:true}),failed);
+  assert.equal(draw({state:'unrecognized'}), '');
+  assert.equal(draw({state:'needs_human', snapshot_json:{pipeline_waiting:{kind:'result'}}}), '');
+  const ended = draw({state:'canceled'});
+  assert.match(ended, /data-app-i18n="pipelineWork.ended">已结束/);
+  assert.equal(draw({state:'canceled', cursor_key:'other', stop_detail:{kind:'dropped_in_column',name:'不采用'}}),ended);
+  assert.equal(ui.taskStatus({state:'canceled'},'resuming'),ended);
+  assert.doesNotMatch(draw({state:'completed'}), /pipelineWork.ended/);
+});
+
+test('pipeline detail keeps reply and confirmation beside their content', () => {
+  const {context, ui} = fixture();
+  context.ICON = icon => `<svg><use href="#i-${icon}"></use></svg>`;
+  const selection = {...task('needs_approval'), type:'source-pipeline', id:'work', workflowId:42};
+  const work = selection.workflow;
+  work.cursor_key='review';
+  work.snapshot_json.pipeline_visit=2;
+  work.task.payload_json.context={project_name:'RunTeams iOS'};
+  const team = {data:{runtime:{status:'running'},pipeline:{positions:[],states:[]}},flowStates:{42:{}}};
+  Object.assign(context,{
+    RunTeamsSourcePipelines:{taskWorkspace:()=>team,taskCardControl:()=>({}), operationError:()=>''},
+    RunTeamsWorkRecords:ui,RunTeamsConfigurationFields:{bindCredentialEditor() {}},
+  });
+  const index=fs.readFileSync('web/index.html','utf8');
+  vm.runInContext(index.slice(index.indexOf('function workflowDetailCopy('),index.indexOf('function workflowHumanChoiceMarkup(')),context);
+  vm.runInContext(fs.readFileSync('web/ui/source-pipeline-panels.js','utf8'),context);
+  context.RunTeamsSourcePipelinePanels=context.window.RunTeamsSourcePipelinePanels;
+  context.S.sel=selection;
+  const view=()=>ui.taskDetail(selection);
+  const draw=()=>view().body;
+  const footerAction=()=>draw().match(/class="source-work-execution-actions">([^]*?)<\/div>/)?.[1]||'';
+
+  const wait={kind:'approval',approval_request:{question:'请决定是否采用。',options:[{decision:'approved'}]}};
+  work.snapshot_json.pipeline_waiting=wait;
+  assert.match(footerAction(),/flow\('decide'\)" disabled[^]*>确认并继续<\/span>/);
+  assert.match(footerAction(),/class="btn task-action pri"[^]*aria-hidden="true"[^]*href="#i-check"/);
+  assert.doesNotMatch(footerAction(),/openTaskRepair/);
+  assert.match(draw(),/value="decision:approved"/);
+  team.flowStates[42]={choice:'decision:approved',feedbackVisit:work.snapshot_json.pipeline_visit};
+  assert.match(footerAction(),/flow\('decide'\)"[^]*>确认并继续<\/span>/);
+  assert.doesNotMatch(footerAction(),/disabled/);
+  assert.match(draw(),/value="decision:approved" checked/);
+  team.flowStates[42]={pending:{action:'decide',expected_visit:2,decision:'approved',note:'批准上线。'},busy:'submitting'};
+  assert.match(draw(),/<fieldset[^>]*disabled[^]*value="decision:approved" checked/);
+  assert.match(draw(),/<textarea[^>]*disabled[^]*>批准上线。<\/textarea>/);
+  assert.match(footerAction(),/flow\('decide'\)" disabled[^]*>确认并继续<\/span>/);
+  assert.match(draw(),/role="status"[^]*正在提交/);
+  assert.doesNotMatch(footerAction(),/openTaskRepair/);
+  team.flowStates[42]={choice:'decision:approved',feedbackVisit:work.snapshot_json.pipeline_visit};
+  team.data.runtime.status='paused';
+  assert.match(footerAction(),/task-action pri" onclick="RunTeamsWorkRecords\.openTaskRepair/);
+  assert.doesNotMatch(draw(),/value="decision:approved"|flow\('decide'\)/);
+  assert.match(draw(),/团队已暂停/);
+  team.data.runtime.status='running';
+  wait.approval_request.options=[];
+  assert.match(footerAction(),/task-action pri" onclick="RunTeamsWorkRecords\.openTaskRepair/);
+  assert.match(draw(),/当前没有可选的审批操作/);
+  assert.doesNotMatch(draw(),/<textarea/);
+  work.state='needs_human';
+  work.snapshot_json.pipeline_waiting={kind:'result',result:{status:'needs_human',summary:'请补充资料。'}};
+  work.task_response_available=true;
+  assert.match(footerAction(),/openTaskRepair[^]*flow\('respond'\)[^]*>确认并继续<\/span>/);
+  assert.match(footerAction(),/class="btn task-action"[^]*href="#i-message-circle-more"[^]*>AI协助<[^]*class="btn task-action pri"[^]*href="#i-check"/);
+  assert.match(draw(),/<textarea[^>]*id="source_pipeline_response"/);
+  selection.humanRequest={options:[{label:'补充',input_mode:'text'}]};
+  assert.match(footerAction(),/flow\('respond'\)[^]*>确认并继续<\/span>/);
+  assert.doesNotMatch(footerAction(),/openTaskRepair/);
+  assert.match(draw(),/type="radio"/);
+  assert.match(footerAction(),/flow\('respond'\)" disabled/);
+  team.flowStates[42]={pending:{action:'respond',expected_visit:2,choice:'补充',response:'已上传截图。'},busy:'checking'};
+  assert.match(draw(),/<fieldset[^>]*disabled[^]*value="补充" checked/);
+  assert.match(draw(),/<textarea[^>]*disabled[^]*>已上传截图。<\/textarea>/);
+  assert.match(footerAction(),/flow\('respond'\)" disabled[^]*>确认并继续<\/span>/);
+  assert.match(draw(),/正在核对提交结果/);
+  assert.doesNotMatch(footerAction(),/openTaskRepair/);
+  selection.humanRequest=null;
+  team.flowStates[42]={pending:{action:'respond',expected_visit:2,response:'已上传截图。'},busy:'submitting'};
+  assert.match(draw(),/<textarea[^>]*disabled[^]*>已上传截图。<\/textarea>/);
+  assert.match(footerAction(),/openTaskRepair\(\)" disabled[^]*flow\('respond'\)" disabled[^]*>确认并继续<\/span>/);
+  assert.match(draw(),/正在提交/);
+  Object.assign(team.flowStates[42],{busy:false,unknown:true});
+  assert.match(draw(),/<textarea[^>]*disabled[^]*>已上传截图。<\/textarea>/);
+  assert.match(footerAction(),/flow\('respond'\)" aria-describedby="source_form_submission_status"/);
+  assert.match(draw(),/提交结果尚未确认/);
+  team.flowStates[42]={};
+  work.snapshot_json.pipeline_waiting.configuration_before='original';
+  assert.match(draw(),/source-work-response[^]*<textarea/);
+  assert.match(draw(),/补充信息[^]*（必填）[^]*<textarea[^>]* required/);
+  assert.match(footerAction(),/openTaskRepair[^]*flow\('respond'\)[^]*>确认并继续<\/span>/);
+  work.state='blocked';
+  work.task_response_available=false;
+  work.snapshot_json.pipeline_waiting={kind:'result',result:{status:'blocked',summary:'没有可用真机。'}};
+  work.stop_detail={kind:'recorded',text:'没有可用真机。'};
+  assert.match(footerAction(),/task-action pri" onclick="RunTeamsWorkRecords\.openTaskRepair/);
+  assert.match(draw(),/这项任务已暂停。[^]*没有可用真机/);
+  assert.doesNotMatch(draw(),/id="source_pipeline_response"|确认并继续/);
+  delete work.snapshot_json.pipeline_waiting;
+  work.retry_mode='recheck';
+  assert.match(footerAction(),/openTaskRepair[^]*flow\('retry',false\)[^]*href="#i-check"[^]*>确认并继续<\/span>/);
+  assert.match(draw(),/给员工的指示（选填）[^]*<textarea[^>]*id="source_pipeline_response"/);
+  assert.doesNotMatch(draw(),/这项任务已暂停/);
+  team.data.runtime.status='paused';
+  assert.match(footerAction(),/task-action pri" onclick="RunTeamsWorkRecords\.openTaskRepair/);
+  assert.match(draw(),/团队已暂停/);
+  assert.doesNotMatch(draw(),/id="source_pipeline_response"/);
+  team.data.runtime.status='running';
+  team.flowStates[42]={pending:{action:'retry',expected_visit:2,response:'已补齐真机。'},busy:'submitting'};
+  assert.match(footerAction(),/openTaskRepair\(\)" disabled[^]*flow\('retry',false\)" disabled data-stage-recovery/);
+  assert.match(draw(),/id="source_pipeline_response" maxlength="4000" disabled[^>]*>已补齐真机。<\/textarea>/);
+  assert.match(draw(),/正在提交…/);
+  Object.assign(team.flowStates[42],{busy:false,unknown:true});
+  assert.match(footerAction(),/flow\('retry',false\)" data-stage-recovery aria-describedby="source_form_submission_status"/);
+  assert.match(draw(),/提交结果尚未确认/);
+  team.flowStates[42].pending.expected_visit=1;
+  assert.doesNotMatch(footerAction(),/flow\('retry',false\)/);
+  assert.doesNotMatch(draw(),/id="source_pipeline_response"/);
+  team.flowStates[42]={};
+  delete work.retry_mode;
+  work.can_continue_execution=true;
+  assert.match(footerAction(),/openTaskRepair[^]*flow\('continue'\)/);
+  work.execution_blocked_by_restore=true;
+  assert.match(footerAction(),/task-action pri" onclick="RunTeamsWorkRecords\.openTaskRepair/);
+  assert.doesNotMatch(draw(),/flow\('continue'\)/);
+  work.execution_blocked_by_restore=false;
+  work.can_continue_execution=false;
+  selection.inputContract={input_schema:{type:'object',required:['language'],properties:{
+    language:{type:'string',title:'验收语言',description:'用于记录验收范围。'},
+  }},values:{}};
+  vm.runInContext(index.slice(index.indexOf('const _TASK_SCHEMA_ENVELOPE_LABELS='),index.indexOf('async function loadCoreWorkflowTaskInputs(')),context);
+  vm.runInContext(index.slice(index.indexOf('function coreTaskParameterField('),index.indexOf('function coreTaskParameterValue(')),context);
+  const repair=draw();
+  assert.match(repair,/source-work-feedback-prompt[^]*验收语言<\/span> <span data-app-i18n="pipelineWork.feedbackRequiredMark">（必填）<\/span><\/span><textarea[^>]* required>/);
+  assert.match(repair,/<small>用于记录验收范围。<\/small>/);
+  assert.match(repair,/class="source-work-execution-footer"[^]*RunTeams iOS[^]*class="source-work-execution-actions"/);
+  assert.match(footerAction(),/openTaskRepair[^]*flow\('input'\)[^]*href="#i-check"[^]*>确认并继续<\/span>/);
+  team.flowStates[42]={busy:'submitting',pending:{action:'input',expected_visit:2,parameters:{language:'中英双语'}}};
+  assert.match(draw(),/<fieldset disabled>[^]*<textarea[^>]*>中英双语<\/textarea>[^]*<\/fieldset>/);
+  assert.match(footerAction(),/openTaskRepair\(\)" disabled[^]*flow\('input'\)" disabled/);
+  Object.assign(team.flowStates[42],{busy:false,unknown:true});
+  assert.match(footerAction(),/flow\('input'\)" aria-describedby="source_form_submission_status"/);
+  assert.match(draw(),/提交结果尚未确认/);
+  team.flowStates[42]={};
+  work.state='needs_human';
+  work.task_response_available=true;
+  work.snapshot_json.pipeline_waiting={kind:'result',configuration_fields:['language'],result:{status:'needs_human'}};
+  delete selection.inputContract;
+  assert.match(draw(),/当前无法在这里填写所需配置/);
+  assert.match(footerAction(),/openTaskRepair/);
+  assert.doesNotMatch(footerAction(),/flow\('respond'\)/);
+});
+
+test('pipeline preparation embeds application configuration or a directory field in the task', () => {
+  const {context,ui}=fixture();
+  const index=fs.readFileSync('web/index.html','utf8');
+  vm.runInContext(index.slice(index.indexOf('function coreTaskParameterField('),index.indexOf('function coreTaskParameterValue(')),context);
+  const reference={source_id:'pipeline'}, employee={source_id:'employee'};
+  const work=task('blocked').workflow;
+  Object.assign(work.snapshot_json,{pipeline_work:{reference},pipeline_visit:2,package:{reference:employee},
+    pipeline_setup_required:{chat_id:7,reason:'connection_required',message:'账号连接缺失。'}});
+  const selection={type:'source-pipeline',id:'work',workflowId:42,workflow:work};
+  const team={reference,data:{runtime:{status:'running'},pipeline:{positions:[],states:[]}},flowStates:{42:{}}};
+  let connected=false;
+  Object.assign(context,{
+    RunTeamsSourcePipelines:{taskWorkspace:()=>team,referenceKey:v=>v?.source_id,taskCardControl:()=>({}),operationError:()=> ''},
+    requiredTaskInputMark:()=>'<span>（必填）</span>',
+    RunTeamsWorkRecords:ui,RunTeamsWorkState:{getItem:()=>null},RunTeamsConfigurationFields:{bindCredentialEditor() {}},
+    RunTeamsEmployeeDirectory:{entryFor:ref=>ref===employee?{key:'registered-employee'}:null},
+    RunTeamsEmployeeConfiguration:{taskApplications:(entry,selected,locked)=>{
+      assert.equal(entry.key,'registered-employee');
+      assert.equal(selected,selection);
+      return {ready:connected,body:locked?'锁定的应用连接':'第三方应用连接'};
+    }},
+  });
+  vm.runInContext(fs.readFileSync('web/ui/source-pipeline-panels.js','utf8'),context);
+  context.RunTeamsSourcePipelinePanels=context.window.RunTeamsSourcePipelinePanels;
+  context.S.sel=selection;
+  const rendered=()=>ui.taskDetail(selection).body;
+  assert.match(rendered(),/data-task-applications>第三方应用连接/);
+  assert.match(rendered(),/openTaskRepair[^]*flow\('recover'\)" disabled[^]*>确认并继续/);
+  connected=true;
+  assert.doesNotMatch(rendered(),/flow\('recover'\)" disabled/);
+  team.flowStates[42]={pending:{action:'recover',expected_visit:2},busy:'checking'};
+  assert.match(rendered(),/data-task-applications>锁定的应用连接[^]*正在核对提交结果/);
+  team.flowStates[42]={};
+  work.snapshot_json.pipeline_setup_required.reason='workspace_required';
+  assert.match(rendered(),/data-key="directory"[^]*工作区目录[^]*（必填）[^]*<input id="source_pipeline_workspace_directory"[^>]* required/);
+  assert.match(rendered(),/data-confirm-workspace-directory[^]*>确认并继续/);
+  assert.doesNotMatch(rendered(),/data-task-applications|选择工作区/);
+  team.flowStates[42]={pending:{action:'recover',expected_visit:2,workspace_directory:'~/Projects/RunTeams'},busy:'submitting'};
+  assert.match(rendered(),/value="~\/Projects\/RunTeams"[^>]* disabled/);
+  assert.match(rendered(),/正在提交/);
+  team.flowStates[42]={workspaceDraft:{visit:2,value:'/missing',invalid:true}};
+  assert.match(rendered(),/value="\/missing"[^>]* aria-invalid="true"/);
+  assert.match(rendered(),/source_pipeline_workspace_error" role="alert"/);
+  team.flowStates[42]={};
+  work.snapshot_json.pipeline_setup_required={chat_id:7,reason:'program_disabled',message:'启用员工程序'};
+  assert.match(rendered(),/flow\('recover'\)[^]*>继续/);
+  assert.doesNotMatch(rendered(),/启用员工程序|打开本机功能|openPreparationSetting/);
 });
 
 test('task progress shows employee updates and questions without appending tool status', () => {
@@ -245,7 +476,7 @@ test('failed task diagnostics preserve literal text instead of passing paths thr
   context.renderMarkdown = value => '[Markdown] ' + value;
   context.esc = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   const reason = String.raw`Missing C:\输入 QA\_待复核_\工单 #2.json` + '\nExpected <input> & metadata';
-  const view = ui.employeeTaskDrawer(task('failed', [{id: 17, state: 'failed', failure_reason: reason}]));
+  const view = ui.taskDetail(task('failed', [{id: 17, state: 'failed', failure_reason: reason}]));
   const escaped = context.esc(reason);
   assert.ok(view.body.includes('<p class="work-record-failure-reason">' + escaped + '</p>'));
   assert.ok(!view.body.includes('[Markdown] ' + reason));
@@ -289,33 +520,261 @@ test('pipeline execution badges follow the recorded result regardless of column 
 
 test('running and waiting independent tasks expose only their actual supported actions', () => {
   const {ui} = fixture();
-  const running = ui.employeeTaskDrawer(task('running', [{id: 1, state: 'running', output_json: {}}]));
-  assert.match(running.body, /cancelCoreWorkflow\(42/);
+  const selection = task('running', [{id: 1, state: 'running', output_json: {}}]);
+  selection.workflow.task.payload_json.context = {project_name:'RunTeams iOS'};
+  const running = ui.taskDetail(selection);
+  assert.match(running.body, /source-work-execution is-current[^]*source-work-project[^]*RunTeams iOS[^]*source-work-execution-actions[^]*controlTask\('pause'\)[^]*data-work-state="running"[^]*运行中[^]*执行记录/);
+  assert.doesNotMatch(running.header, /controlTask/);
+  assert.doesNotMatch(running.header + running.body, /停止任务|cancelCoreWorkflow/);
   assert.doesNotMatch(running.body, /等待员工发出首条工作进展|等待员工开始工作|continueEmployeeTask|确认并继续/);
-  const waiting = ui.employeeTaskDrawer(task('needs_human', [{id: 1, state: 'needs_human', output_json: {issues: ['Need source material']}}]));
+  const queued = ui.taskDetail(task('ready'));
+  assert.doesNotMatch(queued.header + queued.body, /停止任务|cancelCoreWorkflow/);
+  const waiting = ui.taskDetail(task('needs_human', [{id: 1, state: 'needs_human', output_json: {issues: ['Need source material']}}]));
   assert.match(waiting.body, /Need source material/);
   assert.match(waiting.body, /continueEmployeeTask/);
   assert.doesNotMatch(waiting.body, /source_pipeline_choice|确认并继续|cancelCoreWorkflow/);
 });
 
-test('task title offers Pause or Resume only once the current transition settles', () => {
+test('an independent task shows Resume once the pause settles', () => {
   const {ui} = fixture();
   const selection = task('running');
-  const draw = () => ui.employeeTaskDrawer(selection);
-  assert.match(draw().header, /detail-drawer-identity-action[^]*controlTask\('pause'\)/);
+  const draw = () => ui.taskDetail(selection);
+  assert.match(draw().body, /source-work-execution-actions[^]*controlTask\('pause'\)/);
+  assert.doesNotMatch(draw().header, /controlTask/);
   selection.workflow.state = 'paused';
+  selection.workflow.task_control_action = null;
   selection.workflow.snapshot_json.task_pause = {settling: true};
-  assert.match(draw().header, /正在暂停/);
-  assert.doesNotMatch(draw().header, /class="btn sm task-title-control/);
+  assert.match(draw().body, /正在暂停/);
+  assert.doesNotMatch(draw().body,/controlTask/);
   selection.workflow.snapshot_json.task_pause.settling = false;
-  assert.match(draw().header, /controlTask\('resume'\)/);
+  selection.workflow.task_control_action = 'resume';
+  assert.doesNotMatch(draw().header, /controlTask\('resume'\)/);
+  assert.match(draw().body, /source-work-execution-actions[^]*controlTask\('resume'\)/);
+  assert.doesNotMatch(draw().body, /openTaskRepair|停止任务|cancelCoreWorkflow/);
   selection.workflow.state = 'ready';
+  selection.workflow.task_control_action = null;
   selection.workflow.snapshot_json.task_resume_pending = true;
-  assert.match(draw().header, /正在恢复工作/);
-  assert.doesNotMatch(draw().header, /class="btn sm task-title-control/);
+  assert.match(draw().body, /正在恢复工作/);
+  assert.doesNotMatch(draw().body,/controlTask/);
 });
 
-test('a team-paused board card resumes the team from the execution footer and hides the action during transitions', () => {
+test('a paused independent task cannot navigate to its work conversation through the recovery action', async () => {
+  const {context,ui} = fixture();
+  const selection=task('paused');
+  selection.workflow.snapshot_json.work_chat_id=7;
+  context.S.sel=selection;
+  const body=ui.taskDetail(selection).body;
+  assert.match(body,/这项任务已暂停。/);
+  assert.doesNotMatch(body,/openTaskRepair|continueEmployeeTask|controlTask\('resume'\)/);
+  assert.equal(ui.continueEmployeeTask(),undefined);
+  assert.equal(await ui.openTaskRepair(),undefined);
+});
+
+test('task menus offer conversation or editing and trash without a stop action', () => {
+  const {context} = fixture();
+  const page = fs.readFileSync('web/index.html', 'utf8');
+  let labels;
+  Object.assign(context, {
+    RunTeamsSourcePipelines: {current: () => null},
+    accountWorkspaceReadOnly: () => false,
+    openMenu: (_anchor, items) => { labels = Array.from(items, item => item.labelKey); },
+  });
+  vm.runInContext(page.slice(page.indexOf('function coreWorkflowMenu('), page.indexOf('\n}', page.indexOf('function coreWorkflowMenu(')) + 2), context);
+  const event = {type: 'contextmenu', preventDefault() {}, stopPropagation() {}};
+  for (const state of ['running', 'paused']) {
+    context.S.coreWorkflows = [task(state).workflow];
+    context.coreWorkflowMenu(event, 42);
+    assert.deepEqual(labels, ['workflowDetail.openConversation', 'workflowDetail.trashTask']);
+  }
+  const legacy = task('failed').workflow;
+  legacy.snapshot_json = {};
+  context.S.coreWorkflows = [legacy];
+  context.coreWorkflowMenu(event, 42);
+  assert.deepEqual(labels, ['workflowDetail.editTask', 'workflowDetail.retry', 'workflowDetail.trashTask']);
+});
+
+test('repair opens an unsent draft with the current task and keeps the team conversation when available', async () => {
+  const {context,ui} = fixture();
+  const selection = task('failed', [{id:1,state:'failed',failure_reason:'No accessible input file'}]);
+  selection.workflow.snapshot_json.configuration={private_config:'never copy this'};
+  const drafts=[];
+  Object.assign(context,{
+    RunTeamsLocale:{t:(key,vars={},fallback)=>String(fallback??key).replace(/\{(\w+)\}/g,(_,name)=>vars[name]??'')},
+    requestDetailWorkspaceLeave:()=>false,
+    newRailChat:opts=>{drafts.push(opts.draft);},
+  });
+  context.S.sel=selection;
+  ui.taskDetail(selection);
+  await ui.openTaskRepair();
+  assert.match(drafts[0],/Original task[^]*No accessible input file/);
+  assert.doesNotMatch(drafts[0],/private_config|never copy this/);
+  const failed=ui.taskDetail(selection).body.split('data-app-i18n="workRecords.executions"')[0];
+  assert.match(failed,/这项任务已暂停。[^]*No accessible input file[^]*openTaskRepair[^]*continueEmployeeTask/);
+  assert.doesNotMatch(failed,/data-work-state="failed"/);
+  delete selection.workflow.snapshot_json.work_chat_id;
+  assert.match(ui.taskDetail(selection).body,/task-action pri" onclick="RunTeamsWorkRecords\.openTaskRepair/);
+  assert.doesNotMatch(ui.taskDetail(selection).body,/continueEmployeeTask/);
+  selection.workflow.state='running';
+  await ui.openTaskRepair();
+  assert.equal(drafts.length,1);
+
+  const stateCopy=context.workRecordStateCopy;
+  context.workRecordStateCopy=state=>state==='unrecognized'?{key:'workRecords.state.unknown',label:'状态未知'}:stateCopy(state);
+  selection.workflow.state='unrecognized';
+  const unknown=ui.taskDetail(selection).body;
+  assert.match(unknown,/暂时无法确认任务状态[^]*openTaskRepair/);
+  assert.doesNotMatch(unknown,/这项任务已暂停|continueEmployeeTask|data-work-state="unrecognized"/);
+  await ui.openTaskRepair();
+  assert.match(drafts[1],/Original task[^]*状态未知/);
+  assert.equal(ui.employeeTaskRecord({task_kind:'employee',workflow_id:42,state:'unrecognized'},
+    {type:'core-results',scope:{employee_id:1}}),true);
+
+  const pipeline={...task('blocked'),type:'source-pipeline',id:'work',workflowId:42};
+  pipeline.workflow.stop_detail={kind:'recorded',text:'Missing handoff'};
+  const team={};
+  let conversation;
+  context.S.sel=pipeline;
+  context.RunTeamsSourcePipelines={taskWorkspace:()=>team,current:()=>team,conversation:async (_board,options)=>{
+    conversation=options;
+    return true;
+  }};
+  await ui.openTaskRepair();
+  assert.match(conversation.draft,/Original task[^]*Missing handoff/);
+  assert.equal(drafts.length,2);
+  context.RunTeamsSourcePipelines.current=()=>null;
+  await ui.openTaskRepair();
+  assert.equal(drafts[2],conversation.draft);
+  context.RunTeamsSourcePipelines.current=()=>team;
+  context.RunTeamsSourcePipelines.conversation=async ()=>{context.S.sel=null;};
+  await ui.openTaskRepair();
+  assert.equal(drafts.length,3);
+});
+
+test('running pipeline details place Pause to the left of the status badge', async () => {
+  const {context,ui} = fixture();
+  const reference = {source_id:'team'};
+  const team = {reference,data:{runtime:{status:'running'},pipeline:{positions:[],states:[]}},flowStates:{42:{}}};
+  const selection = {...task('running'),type:'source-pipeline',id:'work',workflowId:42};
+  Object.assign(selection.workflow.snapshot_json,{pipeline_work:{reference},pipeline_visit:4,employee_run_id:12,task_control_revision:'before'});
+  selection.workflow.task.payload_json.context={project_name:'RunTeams iOS'};
+  context.S.sel=selection;
+  let card={}, request, accept, refreshed=0;
+  Object.assign(context,{
+    api:(path,method,data)=>{request={path,method,...data};return new Promise(resolve=>{accept=resolve;});},
+    render(){},toast(message){assert.fail(message);},
+    RunTeamsSourcePipelines:{taskWorkspace:()=>team,taskCardControl:()=>card,
+      refreshOpenWork:(_workspace,open,{force})=>{
+        assert.equal(force,true);refreshed++;
+        open.workflow.state='paused';open.workflow.snapshot_json.task_pause={settling:false};
+        open.workflow.task_control_action='resume';
+      }},
+    RunTeamsWorkRecords:ui,RunTeamsConfigurationFields:{bindCredentialEditor() {}},
+  });
+  vm.runInContext(fs.readFileSync('web/ui/source-pipeline-panels.js','utf8'),context);
+  context.RunTeamsSourcePipelinePanels=context.window.RunTeamsSourcePipelinePanels;
+  const draw=()=>ui.taskDetail(selection);
+  const pause=/controlTask\('pause'\)/;
+  const running=draw();
+  assert.equal((running.body.match(/controlTask\('pause'\)/g)||[]).length,1);
+  assert.doesNotMatch(running.header,pause);
+  assert.match(running.body,/source-work-project[^]*source-work-execution-actions"><button[^>]*controlTask\('pause'\)[^]*<\/button><span[^>]*data-work-state="running"[^]*运行中<\/span><svg/);
+  card={locked:true};
+  assert.match(draw().body,/source-work-execution-actions"><span[^>]*data-work-state="running"/);
+  assert.doesNotMatch(draw().body,pause);
+  for(const busy of [false,'checking']){
+    team.flowStates[42]={pending:{action:'retry'},unknown:true,busy,error:{key:'flowReceiptUnavailable'}};
+    assert.match(draw().body,/source-work-execution-actions"><span[^>]*data-work-state="running"/);
+    assert.doesNotMatch(draw().body,/检查操作状态|正在核对|重试操作|flow\('retry'\)/);
+  }
+  team.flowStates[42]={};
+  card={};
+  team.recovering=true;assert.doesNotMatch(draw().body,pause);team.recovering=false;
+  team.controlPending={action:'pause'};assert.doesNotMatch(draw().body,pause);team.controlPending=null;
+  const command=ui.controlTask('pause');
+  assert.equal(JSON.stringify(request),JSON.stringify({path:'/api/device/work/workflows/42/pause',method:'POST',reference,visit:4,attempt:12,revision:'before'}));
+  assert.match(draw().body,/正在暂停<\/span><svg/);
+  assert.doesNotMatch(draw().body,pause);
+  await ui.controlTask('pause');
+  accept({state:'paused'});await command;
+  assert.equal(refreshed,1);
+  assert.match(draw().body,/task-action pri[^>]*controlTask\('resume'\)/);
+  assert.doesNotMatch(draw().body,/openTaskRepair/);
+});
+
+test('a paused task has one detail presentation for task and team pauses', () => {
+  const {context, ui} = fixture();
+  const team = {data:{runtime:{status:'running'},pipeline:{positions:[],states:[]}},flowStates:{42:{}}};
+  Object.assign(context,{
+    RunTeamsSourcePipelines:{taskWorkspace:()=>team,taskCardControl:()=>({})},
+    RunTeamsWorkRecords:ui,RunTeamsConfigurationFields:{bindCredentialEditor() {}},
+  });
+  vm.runInContext(fs.readFileSync('web/ui/source-pipeline-panels.js','utf8'),context);
+  context.RunTeamsSourcePipelinePanels = context.window.RunTeamsSourcePipelinePanels;
+
+  for (const runs of [[], [{id:16,state:'completed',output_json:{title:'Completed step',summary:'Execution summary'}}]]) {
+    team.data.runtime.status='running';
+    const selection = task('paused',runs);
+    selection.workflow.task.payload_json.context = {project_name:'RunTeams Core'};
+    selection.workflow.snapshot_json.task_pause = {settling:false};
+    selection.workflow.task_control_action = 'resume';
+    selection.workflow.task_delivery = {files:[],show_report:false};
+    const draw = selected => {context.S.sel=selected; return ui.taskDetail(selected);};
+    const independent = draw(selection);
+    const pipelineSelection = {...selection,type:'source-pipeline',id:'work',workflowId:42,employeeTask:false,
+      workflow:{...selection.workflow,stop_detail:{kind:'card_paused'},
+        snapshot_json:{...selection.workflow.snapshot_json,pipeline_work:{}}}};
+    const pipeline = draw(pipelineSelection);
+    assert.equal(independent.header,pipeline.header);
+    assert.equal(independent.body,pipeline.body);
+    assert.match(independent.body,/这项任务已暂停。[^]*controlTask\('resume'\)[^]*执行记录/);
+    assert.doesNotMatch(independent.body,/openTaskRepair/);
+    team.data.runtime.status='paused';
+    const frozen=pipelineSelection.workflow.snapshot_json;
+    delete frozen.task_pause;
+    pipelineSelection.workflow.task_control_action=null;
+    frozen.pipeline_pause={previous_state:'ready'};
+    pipelineSelection.workflow.stop_detail={kind:'team_paused'};
+    const teamPaused=draw(pipelineSelection);
+    assert.equal(teamPaused.header,independent.header);
+    assert.equal(teamPaused.body
+      .replace('RunTeamsSourcePipelinePanels.resumePausedTeam()',"RunTeamsWorkRecords.controlTask('resume')")
+      .replace(' title="继续运行团队" data-app-i18n-title="pipelineBoard.startPipeline"',''),independent.body);
+    if (runs.length) {
+      assert.match(independent.body,/执行记录[^]*Execution summary/);
+      assert.doesNotMatch(independent.body.split('data-app-i18n="workRecords.executions"')[0],/Execution summary/);
+      assert.doesNotMatch(independent.body,/data-empty-state="records"/);
+    } else assert.match(independent.body,/data-empty-state="records"/);
+  }
+});
+
+test('matching tasks share the ended, completed, and read-only detail at both entry points', () => {
+  const {context,ui}=fixture();
+  const team={data:{runtime:{status:'running'},pipeline:{positions:[],states:[]}},flowStates:{42:{}}};
+  Object.assign(context,{
+    RunTeamsSourcePipelines:{taskWorkspace:()=>team,taskCardControl:()=>({})},
+    RunTeamsWorkRecords:ui,RunTeamsConfigurationFields:{bindCredentialEditor() {}},
+  });
+  vm.runInContext(fs.readFileSync('web/ui/source-pipeline-panels.js','utf8'),context);
+  context.RunTeamsSourcePipelinePanels=context.window.RunTeamsSourcePipelinePanels;
+  for(const state of ['completed','canceled','paused','unrecognized']){
+    const selection=task(state,[{id:16,state:'completed',output_json:{title:'Step',summary:'The latest result'}}]);
+    const workflow=selection.workflow;
+    workflow.task_delivery={files:[],show_report:false};
+    workflow.updated_at='2026-12-04T09:17:00Z';
+    if(state==='paused')workflow.execution_blocked_by_restore=true;
+    if(state==='canceled')selection.taskControlPending='resuming';
+    context.S.sel=selection;
+    const independent=ui.taskDetail(selection);
+    const pipeline={...selection,type:'source-pipeline',id:'work',workflowId:42,employeeTask:false,
+      workflow:{...workflow,snapshot_json:{...workflow.snapshot_json,pipeline_work:{}}}};
+    context.S.sel=pipeline;
+    assert.equal(ui.taskDetail(pipeline).body,independent.body,state);
+    if(state==='paused')assert.match(independent.body,/任务已从备份恢复。[^]*openTaskRepair/);
+    if(state==='canceled')assert.match(independent.body,/已结束/);
+  }
+});
+
+test('a pipeline task shows Continue or progress feedback in place of a stale badge', () => {
   const {context,ui} = fixture();
   const team = {data:{runtime:{status:'paused'},pipeline:{positions:[],states:[]}},flowStates:{42:{}}};
   const selection = task('paused');
@@ -330,30 +789,47 @@ test('a team-paused board card resumes the team from the execution footer and hi
   });
   vm.runInContext(fs.readFileSync('web/ui/source-pipeline-panels.js','utf8'),context);
   context.RunTeamsSourcePipelinePanels = context.window.RunTeamsSourcePipelinePanels;
-  const draw = () => context.RunTeamsSourcePipelinePanels.workDrawer(selection);
+  const draw = () => ui.taskDetail(selection);
+  const commands=[];
+  context.RunTeamsSourcePipelines.control=action=>commands.push(action);
+  const assertTransition = label => {
+    const body = draw().body;
+    const badge = body.match(/<div class="source-work-execution-actions">([^]*?)<\/div>/)?.[1] || '';
+    assert.match(badge, /role="status"/);
+    assert.ok(badge.includes(label+'</span><svg'), badge);
+    assert.equal((badge.match(/<circle /g) || []).length,9);
+    assert.match(badge,/data-work-status-animated/);
+    assert.doesNotMatch(badge,/<button|data-work-state=/);
+    assert.doesNotMatch(body,/class="btn task-action/);
+    assert.doesNotMatch(body,/这项任务已暂停|团队已暂停|团队正在暂停/);
+    assert.equal(body.split(label+'</span><svg').length,2);
+  };
+
   const paused = draw();
-  assert.match(paused.body,/source-work-state-control[^>]*control\('start'\)[^>]*aria-label="继续运行团队"[^>]*>[^]*?>paused<\/span>/);
+  assert.match(paused.body,/这项任务已暂停。/);
+  assert.match(paused.body,/resumePausedTeam\(\)[^>]*title="继续运行团队"[^]*>继续<\/span>/);
+  assert.doesNotMatch(paused.body,/打开团队看板|openTaskRepair|controlTask\('resume'\)/);
+  context.RunTeamsSourcePipelinePanels.resumePausedTeam();
+  assert.deepEqual(commands,['start']);
+  assert.doesNotMatch(paused.body,/data-work-state="paused"|<actions>/);
   assert.match(paused.header, /<h2 title="Original task">Original task<\/h2>[^]*source-work-objective[^]*Original instructions/);
   assert.doesNotMatch(paused.header, /RunTeams Core|control\('start'\)|task-description-42/);
   assert.match(paused.body, /source-work-project[^]*RunTeams Core/);
   assert.doesNotMatch(paused.body,/source-work-role|<time[^>]*>11:30/);
   team.controlPending = {action:'start'};
   team.controlBusy = 'submitting';
-  assert.match(draw().body,/正在恢复工作/);
-  assert.doesNotMatch(draw().body,/source-work-state-control/);
+  assertTransition('正在恢复工作');
   team.controlBusy = false;
   team.controlPending = null;
   team.data.runtime.status='running';
   for(const state of ['ready','running']){
     team.data.runtime.workflows=[{id:42,state}];
-    assert.match(draw().body,/正在恢复工作/);
-    assert.doesNotMatch(draw().body,/source-work-state-control/);
+    assertTransition('正在恢复工作');
   }
   team.data.runtime.workflows=[{id:42,state:'paused'},{id:43,state:'running'}];
   assert.doesNotMatch(draw().body,/正在恢复工作/);
   team.data.runtime.status = 'pausing';
-  assert.match(draw().body,/正在暂停/);
-  assert.doesNotMatch(draw().body,/source-work-state-control/);
+  assertTransition('正在暂停');
   team.data.runtime.status='running';
   team.data.runtime.applied_revision='active';team.data.runtime.positions=[];
   selection.workflow.snapshot_json.pipeline_work.position_key='removed';
@@ -362,36 +838,94 @@ test('a team-paused board card resumes the team from the execution footer and hi
     const retired=draw();
     assert.match(retired.body,/原岗位已移除/);
     assert.doesNotMatch(retired.body,/团队已暂停/);
-    assert.doesNotMatch(retired.body,/source-work-state-control/);
+    assert.match(retired.body,/task-action pri" onclick="RunTeamsWorkRecords\.openTaskRepair/);
+    assert.doesNotMatch(retired.body,/resumePausedTeam/);
+    context.RunTeamsSourcePipelinePanels.resumePausedTeam();
   }
+  assert.deepEqual(commands,['start']);
   team.data.runtime.status='pausing';team.data.runtime.positions=[{kind:'employee',key:'removed'}];
   selection.workflow.state='running';
-  assert.match(draw().body,/正在暂停/);
-  assert.doesNotMatch(draw().body,/source-work-state-control/);
+  assertTransition('正在暂停');
   team.data.runtime.status='running';
   team.controlBusy='submitting';team.controlPending={action:'pause'};
-  assert.match(draw().body,/正在暂停/);
-  assert.doesNotMatch(draw().body,/source-work-state-control/);
+  assertTransition('正在暂停');
   team.controlBusy=false;team.controlPending=null;
   selection.workflow.state='interrupted';selection.workflow.can_continue_execution=true;
   const interrupted=draw();
-  assert.match(interrupted.body,/source-work-state-control[^>]*flow\('continue'\)[^>]*data-stage-recovery[^]*?>interrupted<\/span>/);
+  assert.match(interrupted.body,/task-recovery-actions"><button[^>]*openTaskRepair[^]*<button[^>]*task-action pri[^>]*flow\('continue'\)[^>]*data-stage-recovery[^]*?>继续<\/span>/);
+  assert.match(interrupted.body,/这项任务已暂停/);
+  assert.doesNotMatch(interrupted.body,/pipelineBoard.cardException|<actions>/);
   assert.doesNotMatch(interrupted.header,/flow\('continue'\)/);
   team.flowStates[42]={busy:'submitting',pending:{action:'continue'}};
-  assert.match(draw().body,/正在恢复工作/);
-  assert.doesNotMatch(draw().body,/source-work-state-control/);
+  assertTransition('正在恢复工作');
   assert.doesNotMatch(draw().body,/flow\('continue'\)/);
   team.flowStates[42]={};selection.workflow.can_continue_execution=false;
   selection.workflow.state='ready';selection.workflow.snapshot_json.employee_followup={action:'continue_work'};
-  assert.match(draw().body,/正在恢复工作/);
-  assert.doesNotMatch(draw().body,/source-work-state-control/);
+  assertTransition('正在恢复工作');
+  delete selection.workflow.snapshot_json.employee_followup;
+  selection.workflow.state='unrecognized';
+  assert.match(draw().body,/暂时无法确认任务状态/);
+  assert.match(draw().body,/task-action pri" onclick="RunTeamsWorkRecords\.openTaskRepair/);
+  selection.workflow.state='needs_human';
+  delete selection.workflow.stop_detail;
+  assert.match(draw().body,/这项任务当前无法继续/);
+  selection.workflow.snapshot_json.send_admitted=true;
+  assert.match(draw().body,/这项任务当前无法继续/);
+  selection.workflow.state='failed';
+  selection.workflow.retry_mode='retry';
+  assert.match(draw().body,/task-recovery-actions"><button[^>]*openTaskRepair[^]*<button[^>]*flow\('retry',false\)[^>]*title="重试当前步骤"[^]*?>继续<\/span>/);
+  team.data.runtime.status='paused';
+  assert.match(draw().body,/团队已暂停，这项任务暂时无法处理/);
+  assert.doesNotMatch(draw().body,/data-stage-recovery/);
+  team.data.runtime.status='running';
+  delete selection.workflow.retry_mode;
+  delete selection.workflow.snapshot_json.send_admitted;
+  assert.match(draw().body,/这项任务当前无法继续/);
+  assert.match(draw().body,/task-action pri" onclick="RunTeamsWorkRecords\.openTaskRepair/);
+  selection.workflow.state='canceled';
+  selection.taskControlPending='resuming';
+  assert.match(draw().body,/source-work-execution-actions[^>]*><span[^>]*data-app-i18n="pipelineWork.ended">已结束/);
+  assert.doesNotMatch(draw().body,/正在恢复工作|task-action|openTaskRepair/);
 
+
+});
+
+test('a settled pipeline task pause resumes through the task endpoint', async () => {
+  const {context,ui}=fixture();
+  const selection={...task('paused'),type:'source-pipeline',id:'work',workflowId:42};
+  const reference={source_id:'team'};
+  selection.workflow.snapshot_json.pipeline_work={reference};
+  selection.workflow.snapshot_json.task_pause={settling:false,previous_state:'ready'};
+  selection.workflow.task_control_action='resume';
+  selection.workflow.task_delivery={files:[],show_report:false};
+  const team={data:{runtime:{status:'running'},pipeline:{positions:[],states:[]}},flowStates:{42:{}}};
+  const requests=[];
+  Object.assign(context,{
+    RunTeamsSourcePipelines:{taskWorkspace:()=>team,current:()=>team,taskCardControl:()=>({}),
+      refreshOpenWork:()=>{}},
+    RunTeamsWorkRecords:ui,RunTeamsConfigurationFields:{bindCredentialEditor() {}},
+    RunTeamsLocale:{t:(_key,vars,fallback)=>String(fallback??'').replace(/\{(\w+)\}/g,(_,name)=>vars[name]??'')},
+    requestDetailWorkspaceLeave:()=>false,
+    api:async (path,method,data)=>{requests.push({path,method,data});return {state:'ready'};},render(){},
+  });
+  context.S.sel=selection;
+  vm.runInContext(fs.readFileSync('web/ui/source-pipeline-panels.js','utf8'),context);
+  context.RunTeamsSourcePipelinePanels=context.window.RunTeamsSourcePipelinePanels;
+  const draw=()=>ui.taskDetail(selection).body;
+  assert.match(draw(),/这项任务已暂停。[^]*controlTask\('resume'\)[^]*>继续<\/span>/);
+  assert.doesNotMatch(draw(),/openTaskRepair\(\)/);
+  await ui.controlTask('resume');
+  assert.equal(requests[0].path,'/api/device/work/workflows/42/resume');
+  assert.equal(requests[0].data.reference,reference);
+  delete selection.workflow.snapshot_json.task_pause;
+  selection.workflow.task_control_action=null;
+  assert.doesNotMatch(draw(),/openTaskRepair\(\)|controlTask\('resume'\)/);
 });
 
 test('an outdated independent task read cannot replace a newer selection', async () => {
   const {context, ui} = fixture();
   const selection = task('running');selection.employeeTask = true;
-  context.S.sel = selection;ui.employeeTaskDrawer(selection);
+  context.S.sel = selection;ui.taskDetail(selection);
   let finish;
   context.api = () => new Promise(resolve => {finish = resolve;});
   const pending = ui.refreshEmployeeTask(selection);

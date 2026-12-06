@@ -149,6 +149,7 @@ test('confirming from the employee commits once and updates another open pipelin
     postMessage(data) {for (const other of channels) if (other !== this) other.onmessage?.({data});}
   }
   const actor = fixture(), board = fixture();
+  const humanRequest = {question:'何时继续？', options:[{label:'5 minutes', input_mode:'none'}]};
   let work = {id: 42, state: 'needs_human', cursor_key: 'review', updated_at: 'waiting', snapshot_json: {pipeline_visit: 4}};
   let commits = 0;
   for (const value of [actor, board]) {
@@ -162,7 +163,7 @@ test('confirming from the employee commits once and updates another open pipelin
         return {status: 'committed', result: {workflow: structuredClone(work)}};
       }
       if (path.endsWith('/workspace')) return {runtime: {status: 'running'}, pipeline: {positions: [], states: []}, workflows: [structuredClone(work)]};
-      return {workflow: structuredClone(work)};
+      return {workflow: structuredClone(work), human_request:humanRequest};
     };
     vm.runInContext(source, value.context);
     value.host = value.context.window.RunTeamsSourcePipelines;

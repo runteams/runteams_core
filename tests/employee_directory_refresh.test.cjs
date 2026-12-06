@@ -5,6 +5,7 @@ const {test} = require('node:test');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../web/ui/employee-directory.js'), 'utf8');
+const workStatus = fs.readFileSync(path.join(__dirname, '../web/ui/work-status.js'), 'utf8');
 
 test('global and employee searches keep their results during IME selection and cancellation', () => {
  const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
@@ -263,6 +264,7 @@ test('a shared employee can be busy without showing that assignment under anothe
   RunTeamsHost:{session:{workspace:()=>false}},deviceChatRemember(){},addEventListener(){},
   api:async()=>({schema:'runteams.employee-directory/v1',items:[employee],activity,errors:{}})};
  context.window=context;
+ vm.runInNewContext(workStatus,context);
  vm.runInNewContext(source,context);
  const directory=context.RunTeamsEmployeeDirectory;
  await directory.refresh();
@@ -277,6 +279,13 @@ test('a shared employee can be busy without showing that assignment under anothe
  assert.deepEqual(Array.from(directory.statuses(employee),item=>item.kind),['talking','working']);
  state.conversationPanel={...panel,busy:true,messages:[{streaming:true,trace:{runtimeStatus:{phase:'thinking'},requests:[{status:'pending'}]}}]};
  assert.deepEqual(Array.from(directory.statuses(employee),item=>item.kind),['waiting','working']);
+ activity.workflows.push({...workflow,id:43,state:'failed'}, {...workflow,id:44,state:'interrupted'},
+  {...workflow,id:45,state:'needs_human',task_indicator_state:'blocked'}, {...workflow,id:46,state:'completed'},
+  {...workflow,id:47,state:'blocked',task_indicator_state:'attention'});
+ const tasks=directory.statuses(employee).filter(item=>'workflowId' in item);
+ assert.deepEqual(Array.from(tasks,item=>item.state),['running','blocked','blocked','blocked','attention']);
+ assert.equal(tasks[2].textKey,'pipelineBoard.taskStatus.blocked');
+ assert.equal(directory.status(employee).state,'attention');
  activity.workflows=[];
  state.conversationPanel={...panel,messages:[{id:89,role:'bot',text:'Done'}]};
  assert.equal(directory.status(employee).kind,'idle');
@@ -289,9 +298,13 @@ test('reply indicators appear beside the name while the previous description sta
  let recent = 'Previous reply';
  const context = {
   esc: String,
+  ICON: glyph => `<svg data-glyph="${glyph}"/>`,
+  RunTeamsLocale: {t: (_key,_vars,fallback) => fallback},
   RunTeamsEmployeeDirectory: {recentText: () => recent},
   RunTeamsChatActivity: {runningMarkup: () => '<spinner/>', waitingMarkup: () => '<question/>'},
  };
+ context.window=context;
+ vm.runInNewContext(workStatus,context);
  vm.runInNewContext(html.slice(start, html.indexOf('function botListDeskRow(', start)), context);
  const render = kind => context.botListRowCopy('<b>Employee</b>',context.botListActivityCopy(kind ? [{chatId: 1, kind}] : [], 'worker'));
  for(const [kind,icon] of [[null,''],['talking','<spinner/>'],['waiting','<question/>']]){
@@ -301,4 +314,9 @@ test('reply indicators appear beside the name while the previous description sta
  }
  recent = 'New reply';
  assert.match(render(), /<small[^>]*>New reply<\/small>/);
+ const {icons}=context.botListActivityCopy([
+  {workflowId:1,state:'running'}, {workflowId:2,state:'failed',text:'运行失败'}, {chatId:1,kind:'waiting'},
+ ], 'worker');
+ assert.match(icons,/data-work-status-icon="blocked".*<question\/>/);
+ assert.doesNotMatch(icons,/data-work-status-icon="running"/);
 });

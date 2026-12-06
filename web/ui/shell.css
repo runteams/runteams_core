@@ -165,21 +165,12 @@
 .product-shell .rail-source-pipeline-row:is(:hover,:focus-within,:has(.menu-trigger-active))>a.pl { padding-inline-end:34px; }
 .product-shell .rail-source-pipeline-row:is(:hover,:focus-within,:has(.menu-trigger-active))>.rail-source-pipeline-more { display:grid; opacity:1; pointer-events:auto; }
 .rail-pipeline-status,.rail-pipeline-reply { display:grid; place-items:center; flex:0 0 var(--rail-pipeline-indicator-size); height:var(--rail-pipeline-indicator-size); }
-.rail-pipeline-status { position:relative; }
 .rail-pipeline-status[hidden] { display:none; }
 .rail-pipeline-reply:empty { display:none; }
-.rail-pipeline-status[data-status-notice]::after {
- content:""; position:absolute; inset-block-start:0; inset-inline-end:0; width:5px; height:5px;
- border-radius:50%; background:var(--status-attention); pointer-events:none;
- box-shadow:0 0 0 1px var(--rail-status-backdrop,var(--workspace-chrome-background,var(--canvas)));
-}
-.rail-pipeline-status[data-status-notice="error"]::after { background:var(--status-danger); }
 .product-shell .rail-source-pipeline-row:has(.rail-pipeline-status:not([hidden])) { --rail-pipeline-task-space:var(--rail-pipeline-indicator-size); }
 .product-shell .rail-source-pipeline-row:has(.rail-pipeline-reply:not(:empty)) { --rail-pipeline-reply-space:var(--rail-pipeline-indicator-size); }
 .product-shell .rail-source-pipeline-row:has(.rail-pipeline-status:not([hidden])):has(.rail-pipeline-reply:not(:empty)) { --rail-pipeline-reply-space:calc(var(--rail-pipeline-indicator-size) + 8px); }
 .product-shell .rail-source-pipeline-row>a.pl:has(.rail-pipeline-status:not([hidden]),.rail-pipeline-reply:not(:empty)) { padding-inline-end:8px; }
-.product-shell .rail-source-pipeline-row>a.pl:hover { --rail-status-backdrop:var(--rail-active); }
-.product-shell .rail-source-pipeline-row>a.pl.on { --rail-status-backdrop:var(--surface-selected); }
 .product-shell .rail-source-pipeline-row:has(.rail-pipeline-status:not([hidden]),.rail-pipeline-reply:not(:empty))>.rail-source-pipeline-more {
  inset-inline-end:calc(10px + var(--rail-pipeline-task-space,0px) + var(--rail-pipeline-reply-space,0px));
 }
@@ -338,7 +329,7 @@
 .product-shell .bot-list-status-icons { display:inline-flex; flex:none; align-items:center; gap:5px; }
 .product-shell .bot-list-task-status { display:inline-flex; flex:none; align-items:center; }
 @media (prefers-reduced-motion:no-preference) {
-  .product-shell .bot-list-status-icons :is(.rail-chat-status.waiting,[data-work-status-icon="interrupted"])>.i {
+  .product-shell .bot-list-status-icons .rail-chat-status.waiting>.i {
     animation:card-status-pulse 1.6s ease-in-out infinite;
   }
 }

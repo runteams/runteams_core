@@ -15,11 +15,7 @@ from runteams_core.foundation.contracts import ContractError
 from runteams_core.foundation.transport.mobile_relay import (
     Relay, RelayError, open_submission, pairing_image, publish_receipt, save_state, seal, seal_receipt,
 )
-from runteams_core.pipelines import (
-    pipeline_card_actions, pipeline_task_configuration, source_pipeline_control, source_pipeline_flow, source_pipeline_work,
-)
-from runteams_core.pipelines.source_pipeline_operations import dispatch
-from runteams_core.work import mobile_catalog, mobile_files, mobile_task_control, mobile_task_view
+from runteams_core.work import mobile_catalog, mobile_files, mobile_task_gateway
 from runteams_core.work.device_work import DeviceWorkStorage, database_path
 from runteams_core.work.mobile_avatars import MobileAvatars
 from runteams_core.work.work_ledger import work_alerts
@@ -36,56 +32,6 @@ EVENTS = {
     'workflow.canceled': ('任务已终止', 'neutral'),
     'workflow.paused': ('任务已暂停', 'warning'),
 }
-
-
-def _decision(connection, row, frozen):
-    waiting = frozen.get('pipeline_waiting') or {}
-    mode = waiting.get('kind')
-    is_approval = row['state'] == 'needs_approval' and mode == 'approval'
-    if not is_approval and (mode != 'result' or row['state'] not in ('blocked', 'needs_human') or
-                            (waiting.get('result') or {}).get('status') not in ('blocked', 'needs_human')):
-        return None
-    question = waiting.get('approval_request') if is_approval else source_pipeline_flow.feedback_request(frozen)
-    if is_approval and not question:
-        graph = frozen['pipeline_work']['asset']['pipeline']
-        position = next((p for p in graph['positions'] if p['key'] == row['cursor_key']), {})
-        decisions = source_pipeline_flow.approval_decisions(graph, row['cursor_key'])
-        question = {'question': position.get('prompt') or '请选择审批结果。', 'options': [
-            {'label': {'approved': '通过', 'rejected': '退回'}.get(value, value), 'decision': value}
-            for value in decisions
-        ]}
-    if not question:
-        question = {}
-    choices = question.get('options', [])
-    topics = source_pipeline_work.approval_note_choices(
-        connection, row['id'], row['state'], row['cursor_key'], frozen,
-    ) if is_approval else []
-    kind = 'decide' if is_approval else 'respond'
-    required = waiting.get('configuration_fields') or []
-    field_keys = set(required)
-    for choice in choices:
-        field_keys.update(choice.get('configuration_fields') or ())
-    config = pipeline_task_configuration.project(row, frozen) if field_keys else None
-    fields = [{key: field[key] for key in ('key', 'type', 'label', 'note', 'options') if key in field}
-              | {'value': config['values'].get(field['key'])}
-              for field in config['fields'] if field['key'] in field_keys and field['type'] != 'secret'] if config else []
-    revision = config['revision'] if config else ''
-    disabled = None
-    if field_keys - {field['key'] for field in fields} or (config and not config['editable']):
-        disabled = '这些选项需要在电脑上填写任务字段。'
-    saved = source_pipeline_control.read(None, frozen['pipeline_work']['reference'], connection)
-    if saved['status'] != 'running':
-        disabled = '团队已暂停。'
-    return {
-        'kind': kind,
-        'token': f'{frozen["pipeline_visit"]}:{kind}:{revision}:{row["updated_at"]}',
-        'question': question.get('question', ''),
-        'context': '' if is_approval else (waiting.get('prompt') or (waiting.get('result') or {}).get('summary') or ''),
-        'submit_label': None if is_approval else mobile_task_view.response_label(waiting, question),
-        'configuration_before': bool(waiting.get('configuration_before')),
-        'options': choices, 'topics': [dict(topic, decision=topic['id']) for topic in topics],
-        'fields': fields, 'required_fields': required, 'disabled_reason': disabled,
-    }
 
 
 def _projection(core, storage, active_ids=()):
@@ -140,11 +86,7 @@ def _projection(core, storage, active_ids=()):
                 'cursor_key': row['cursor_key'] or '', 'position_name': positions.get(row['cursor_key'], {}).get('name'),
                 **avatars.references(frozen, row['cursor_key']),
                 'created_at': row['created_at'], 'updated_at': row['updated_at'],
-                'decision': _decision(connection, row, frozen) if pipeline else None,
-                **mobile_task_control.snapshot_fields(connection, row, frozen),
-                **mobile_task_view.card_fields(connection, row, frozen, runtimes, active_ids),
-                'stop_token': str(frozen['pipeline_visit']) if pipeline and frozen.get('pipeline_visit') and
-                pipeline_card_actions.capabilities(row, frozen, connection=connection)['stop'] else None,
+                **mobile_task_gateway.project(connection, row, frozen, runtimes, active_ids),
                 'documents': docs[:mobile_files.SNAPSHOT_FILES], 'artifact_count': len(docs),
                 'pipeline_key': mobile_catalog.pipeline_key(pipeline['reference'])
                 if pipeline.get('reference') else None,
@@ -156,87 +98,10 @@ def _projection(core, storage, active_ids=()):
 
 
 def _apply(runtime, core, operation_id, answer, can_control):
-    identifier = int(answer['workflow'])
-    if answer.get('kind') == 'document':
-        return mobile_files.read_document(core, identifier, answer['target'], answer.get('offset', 0))
-    if answer.get('kind') in ('task_panel', 'execution'):
-        return mobile_task_view.read_request(core, identifier, answer)
-    if answer.get('kind') == 'avatar':
-        if set(answer) != {'kind', 'workflow', 'target'}:
-            raise ContractError('头像请求格式无效。')
-        with core.repository.read_snapshot() as connection:
-            return MobileAvatars().read(connection, identifier, answer['target'])
-    if answer.get('kind') in ('pause', 'resume', 'continue'):
-        if not can_control:
-            raise ContractError('这台手机只可查看任务。')
-        if set(answer) != {'kind', 'workflow', 'target'}:
-            raise ContractError('任务操作格式无效。')
-        if answer['kind'] == 'continue':
-            mobile_task_control.continue_execution(core, operation_id, identifier, answer['target'],
-                                                   tuple(runtime.employee_jobs))
-            runtime.activate_employee_host()
-            return {'ok': True}
-        result = mobile_task_control.perform(core, operation_id, identifier, answer['kind'], answer['target'])
-        if result['state'] == 'ready':
-            runtime.schedule_employee_work([{'workflow_id': identifier}])
-        return result
-    with core.repository.connect() as connection:
-        connection.execute('BEGIN IMMEDIATE')
-        row = connection.execute(
-            'SELECT w.*, t.trashed_at FROM workflow_runs w JOIN tasks t ON t.id=w.task_id WHERE w.id=?',
-            (identifier,),
-        ).fetchone()
-        if not row or row['trashed_at']:
-            raise ContractError('任务已移除。')
-        if not can_control:
-            raise ContractError('这台手机只可查看任务。')
-        frozen = json.loads(row['snapshot_json'])
-        pipeline = frozen.get('pipeline_work') or {}
-        if not pipeline.get('reference'):
-            raise ContractError('请在电脑上处理这项任务。')
-        request = {'workflow_id': identifier, 'operation_id': operation_id, 'reference': pipeline['reference']}
-        if answer.get('kind') == 'stop':
-            request.update(action='stop', expected_visit=int(answer['target']))
-            route = 'card'
-        else:
-            visit, kind, revision, _ = answer['token'].split(':', 3)
-            request['expected_visit'] = int(visit)
-            route = 'flow'
-            if kind == 'decide':
-                request.update(action='decide', decision=answer['choice'], note=answer['response'])
-            else:
-                request.update(action='respond', response=answer['response'])
-                if answer['choice']:
-                    request['choice'] = answer['choice']
-            receipt, status = dispatch(core, 'flow-operation', request, tuple(runtime.employee_jobs))
-            if status == 200 and receipt.get('status') == 'committed':
-                return {'ok': True}
-            form = _decision(connection, row, frozen)
-            if not form or form['token'] != answer['token'] or form['disabled_reason']:
-                raise ContractError('待办已变化或需要在电脑上填写。')
-            selected = next((option for option in form['options']
-                             if (option.get('decision') or option['label']) == answer['choice']), None)
-            if not selected and (kind == 'decide' or answer['choice']):
-                raise ContractError('该选项已失效。')
-            allowed = set(form['required_fields']) | set((selected or {}).get('configuration_fields') or ())
-            fields = answer['fields']
-            if not isinstance(fields, dict) or fields.keys() - allowed:
-                raise ContractError('只能修改当前选项要求的字段。')
-            if fields:
-                config = pipeline_task_configuration.project(row, frozen)
-                saved = pipeline_task_configuration.request(core, {
-                    'reference': request['reference'], 'workflow_id': identifier, 'action': 'save',
-                    'operation_id': str(uuid5(UUID(operation_id), 'configuration')),
-                    'expected_revision': revision, 'values': {**config['values'], **fields},
-                }, tuple(runtime.employee_jobs))
-                if isinstance(saved, tuple) or saved.get('status') != 'committed':
-                    raise ContractError('任务配置已更新，请重新核对。')
-        value, status = dispatch(core, route, request, tuple(runtime.employee_jobs))
-        if status != 200:
-            raise ContractError(value.get('error') or '电脑未接受这次提交。')
-    if route == 'flow':
-        runtime.activate_employee_host()
-    return {'ok': True}
+    return mobile_task_gateway.handle(core, operation_id, answer, can_control=can_control,
+                                      active_ids=tuple(runtime.employee_jobs), wake=runtime.activate_employee_host,
+                                      runtime=runtime, schedule=lambda identifier:
+                                      runtime.schedule_employee_work([{'workflow_id': identifier}]))
 
 
 class MobileDevice:
@@ -358,7 +223,7 @@ class MobileDevice:
                 raise ContractError('电脑上暂无这项任务。')
             return _apply(runtime, core, item['id'], answer, state['can_control'])
         except (ContractError, PermissionError, ValueError, TypeError, KeyError, InvalidTag) as error:
-            return {'ok': False, 'error': str(error) if isinstance(error, ContractError) else '电脑无法核实这次提交。'}
+            return {'ok': False, 'error': str(error) if isinstance(error, (ContractError, PermissionError)) else '电脑无法核实这次提交。'}
 
     def run(self, stopping):
         delay = 2

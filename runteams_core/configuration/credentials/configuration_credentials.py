@@ -1,6 +1,6 @@
 """Same-name selections over the existing host vault and MCP enablement.
 
-A saved user selection is not program enablement. Original private MCP trust
+A saved user selection is scoped to the same work. Original private MCP binding
 still authorizes each exact release; neither portable records nor key presence
 starts code. Plaintext remains in app_secrets and the declared child env only.
 """

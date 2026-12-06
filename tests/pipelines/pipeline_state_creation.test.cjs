@@ -8,7 +8,7 @@ function fixture(){
  const columns=['employee','approval','done','dropped','pool'].map(kind=>({key:kind,kind,name:kind,tone:'gray'}));
  const state={reference:{},data:{ui:{mode:'installed'},runtime:{status:'running'},workflows:[]}};
  const context=vm.createContext({S:{sel:null},current:()=>state,captureComposer(){},
-  RunTeamsSourcePipelinePanels:{columns:()=>columns,columnAvatar:()=>''},
+  RunTeamsSourcePipelinePanels:{columns:()=>columns,columnAvatar:()=>'',flowPhase:()=>''},
   boardWorkflows:()=>state.data.workflows,boardEmpty:()=>'',esc:String,ICON:kind=>`<svg data-icon="${kind}"></svg>`,coreWorkflowCard:()=>'<article class="card"></article>',
   composeCard:(_s,c)=>`<section data-compose="${c.key}"></section>`,queuedComposeCard:()=>''});
  vm.runInContext(recovery+source.slice(source.indexOf(' function board(){'),source.indexOf(' function workspace(){')),context);

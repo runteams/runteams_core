@@ -12,8 +12,9 @@ class BoundEmployeeContext:
             raise PermissionError('员工工作提供者已变化，请重新打开。')
 
     def prepare_work(self,core,chat_id,frozen):
-        # Source-owned local connections keep their original native authority.
         self._check()
+        from runteams_core.employees.mcp.employee_applications import check_task_connections
+        check_task_connections(frozen['package'])
 
     def resolve(self, context):
         self._check()

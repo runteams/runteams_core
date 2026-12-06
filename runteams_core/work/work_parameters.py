@@ -3,30 +3,7 @@ import copy
 
 class WorkParameters:
     @staticmethod
-    def _result_team_parameters(result):
-        """Read employee-produced values from the normal WorkResult output."""
-        if not isinstance(result, dict):
-            return {}
-        output = result.get("output")
-        if not isinstance(output, dict):
-            return {}
-        raw = output.get("team_parameters")
-        if isinstance(raw, dict):
-            return copy.deepcopy(raw)
-        if isinstance(raw, list):
-            values = {}
-            for item in raw:
-                if not isinstance(item, dict):
-                    continue
-                key = str(item.get("key") or "").strip()
-                if key and "value" in item:
-                    values[key] = copy.deepcopy(item["value"])
-            return values
-        return {}
-
-
-    @classmethod
-    def _collect_team_parameter_values(cls, definition, payload, employee_runs):
+    def _collect_team_parameter_values(definition, payload, employee_runs):
         declarations = {item["key"]: item for item in
                         (definition.get("parameters") or [])
                         if item.get("type") != "secret"}
@@ -42,10 +19,7 @@ class WorkParameters:
                 continue
             position_key = str(run.get("position_key") or "")
             result = run.get("output_json") or {}
-            # New work schemas expose their declared output fields directly.
-            # Older works may use the explicit team_parameters envelope.
-            produced = copy.deepcopy(result.get('output') or {})
-            produced.update(cls._result_team_parameters(result))
+            produced = result.get('output') or {}
             for key, value in produced.items():
                 declaration = declarations.get(key)
                 if not declaration or declaration.get("source") != "employee":

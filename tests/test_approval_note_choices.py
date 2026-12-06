@@ -16,13 +16,17 @@ class ApprovalNoteChoicesTests(unittest.TestCase):
             save(10, 7, 'Current')
             save(11, 7, 123)
             save(12, 9, 'Other')
-            def project(source_run):
-                frozen = {'pipeline_work': {'asset': {'key': 'production'}},
-                          'pipeline_waiting': {'kind': 'approval', 'source_run_id': source_run}}
+            def project(source_run, declared=True):
+                position = {'key': 'choose-topic'}
+                if declared:
+                    position['note_choices'] = {'source_position': 'topic', 'output_key': 'topic_brief'}
+                frozen = {'pipeline_work': {'asset': {'key': 'production', 'pipeline': {'positions': [position]}}},
+                          'pipeline_waiting': {'kind': 'approval', 'position_key': 'choose-topic', 'source_run_id': source_run}}
                 return approval_note_choices(db, 7, 'needs_approval', 'choose-topic', frozen)
             self.assertEqual(project(10), [{'id': 'A', 'label': 'A · Current', 'recommended': True}])
             self.assertEqual(project(11), [])
             self.assertEqual(project(12), [])
+            self.assertEqual(project(10, declared=False), [])
 
     def test_declared_choices_follow_the_upstream_position_and_the_current_visit(self):
         from runteams_core.foundation.contracts import ContractError

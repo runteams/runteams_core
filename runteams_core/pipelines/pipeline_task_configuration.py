@@ -221,6 +221,18 @@ def readonly_reason(row, frozen, active_ids=()):
     return ''
 
 
+def response_values(row, frozen, requested, edits):
+    """Apply allowed edits inside the same transaction as the task response."""
+    current = project(row, frozen)
+    if not current or not current['editable']:
+        raise ContractError('当前任务不能修改配置。')
+    keys = {field['key'] for field in current['fields'] if field['type'] != 'secret'}
+    if edits.keys() - (keys & set(requested)):
+        raise ContractError('只能修改当前选项要求的字段。')
+    values = validate_values(current['fields'], {**current['values'], **edits})
+    frozen['pipeline_input'].setdefault('parameters', {}).update(values)
+
+
 def project(row, frozen, active_ids=(), declarations=None):
     declarations = configuration_fields(frozen) if declarations is None else declarations
     if not declarations:return None
@@ -236,7 +248,16 @@ def project(row, frozen, active_ids=(), declarations=None):
             'editable': not reason, 'readonly_reason': reason}
 
 
-def request(core, data, active_ids=()):
+def editable_task_fields(row, frozen, declarations):
+    """The ordinary fields available in the current employee position."""
+    if not any(p['key'] == row['cursor_key'] and p['kind'] == 'employee'
+               for p in frozen['pipeline_work']['asset']['pipeline']['positions']):
+        return []
+    return [field for field in declarations if field['type'] != 'secret'
+            and (not field.get('visible_to') or row['cursor_key'] in field['visible_to'])]
+
+
+def request(core, data, active_ids=(), *, edit_visible_fields=False):
     from runteams_core.pipelines import source_pipeline_flow as flow
     core._actor()
     base = {'reference', 'workflow_id', 'action'}
@@ -281,7 +302,8 @@ def request(core, data, active_ids=()):
             store.credential(field=key, definition_sha256=store.definition_sha256, value=data['value'])
             return {'configuration':project(row, frozen, active_ids, declarations)}
         stream = 'pipeline-task-configuration:' + data['operation_id']
-        fingerprint = digest({**data, 'action': 'save', 'reference': ref})
+        fingerprint = digest({**data, 'action': 'save', 'reference': ref,
+                              **({'visible_edits': True} if edit_visible_fields else {})})
         event = connection.execute("SELECT data_json FROM events WHERE stream=? AND type='workflow.configuration_saved' LIMIT 1", (stream,)).fetchone()
         if event:
             receipt = json.loads(event[0])
@@ -294,7 +316,18 @@ def request(core, data, active_ids=()):
         if not current['editable']:raise ContractError('当前任务正在执行、等待结果核对或已经结束，不能修改配置。')
         if data['expected_revision'] != current['revision']:
             return {'error': '任务或配置已更新，请重新读取后核对。', 'code': 'task_configuration_conflict'}, 409
-        values = validate_values(current['fields'], data['values'])
+        values = data['values']
+        if edit_visible_fields:
+            editable = {field['key']: field for field in editable_task_fields(row, frozen, current['fields'])}
+            if values.keys() - editable.keys() or not values:
+                raise ContractError('只能修改当前岗位可填写的任务配置。')
+            combined = {**current['values'], **values}
+            for key, value in values.items():
+                field = editable[key]
+                if value == '' and not field.get('required') and field['type'] in ('number', 'select'):
+                    combined.pop(key, None)
+            values = combined
+        values = validate_values(current['fields'], values)
         keys = {p['key'] for p in current['fields']}
         parameters = frozen['pipeline_input'].setdefault('parameters', {})
         for key in keys:parameters.pop(key, None)

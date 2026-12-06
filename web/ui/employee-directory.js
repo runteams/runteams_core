@@ -286,14 +286,18 @@
    return {kind:waiting?'waiting':'talking',...statusCopy(phase,taskTitle,key),action:!key?current:'',taskTitle,chatId:live.id,state:waiting?'needs_human':'running'};
  }
  function workflowStatus(row){
+   const status=window.RunTeamsWorkStatus.taskStatus(row.task_indicator_state||row.state);
+   if(!status)return null;
+   const {state,label}=status;
    const taskTitle=workLabel(row.task?.title||row.snapshot_json?.task?.title||row.task_title||row.title);
-   const [phase,key]=row.state==='waiting_retry'?['等待重试','statusRetry']:row.state==='ready'?['等待开始','statusQueued']:
-     row.state==='running'?['正在处理','statusWorking']:['需要处理','statusAttention'];
-   return {kind:['ready','running','waiting_retry'].includes(row.state)?'working':'waiting',...statusCopy(phase,taskTitle,key),taskTitle,workflowId:row.link_ready===false?null:row.id,state:row.state,groupKey:groupKey(row.pipeline_reference||row.snapshot_json?.pipeline_work?.reference)};
+   const text=taskTitle?`${label}：${taskTitle}`:label;
+   return {kind:['ready','running'].includes(state)?'working':'waiting',text,textKey:'pipelineBoard.taskStatus.'+state,textVars:{name:taskTitle},
+     taskTitle,workflowId:row.link_ready===false?null:row.id,state,groupKey:groupKey(row.pipeline_reference||row.snapshot_json?.pipeline_work?.reference)};
  }
  function status(entry){
   const items=statuses(entry);
-  return items.find(item=>item.state==='running')||items[0];
+  const activeChat=items.find(item=>'chatId' in item&&item.state==='running');
+  return activeChat||window.RunTeamsWorkStatus.selectTasks(items.filter(item=>'workflowId' in item))[0]||items[0];
  }
  function statuses(entry){
   if(!entry||!entryFor(entry.key))return [{kind:'unknown',text:'状态暂不可用',textKey:'employeeChat.statusUnavailable'}];
@@ -319,16 +323,12 @@
    if(ref)return references(entry).some(value=>referenceKey(value)===referenceKey(ref));
    return entry.work&&typeof workflowOccupyingEmployeeId==='function'&&workflowOccupyingEmployeeId(row)===Number(entry.work.id);
   });
-  const working=related.filter(row=>['ready','running','waiting_retry'].includes(row.state));
-  const work=working.length?working:related.filter(row=>['needs_human','needs_approval','interrupted'].includes(row.state));
-  if(work.length){
-   const unique=new Map();
-   for(const row of work){
-    if(unique.has(String(row.id)))continue;
-    unique.set(String(row.id),workflowStatus(row));
-   }
-   result.push(...unique.values());
+  const unique=new Map();
+  for(const row of related){
+   const key=String(row.id),task=workflowStatus(row);
+   if(task&&!unique.has(key))unique.set(key,task);
   }
+  result.push(...unique.values());
   if(result.length)return result;
   if(activity?.workflows===null||!activity&&(S.chatDirectoryError||panels.some(panel=>panel.workError)))return [{kind:'unknown',text:'状态暂不可用',textKey:'employeeChat.statusUnavailable'}];
   if(!activity&&S.chatDirectoryLoaded===false)return [{kind:'unknown',text:'正在读取状态…',textKey:'employeeChat.statusLoading'}];
@@ -354,7 +354,9 @@
    states.push(directoryChatStatus(row));
   }
   for(const row of activity?.workflows||[]){
-   if(groupKey(row.pipeline_reference)===key)states.push(workflowStatus(row));
+   if(groupKey(row.pipeline_reference)!==key)continue;
+   const task=workflowStatus(row);
+   if(task)states.push(task);
   }
   // A shared employee's task from a different pipeline belongs to that pipeline alone.
   states.push(...memberStates.filter(item=>item.state&&(!item.groupKey||item.groupKey===key)));

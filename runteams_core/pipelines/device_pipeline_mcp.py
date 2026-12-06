@@ -45,9 +45,9 @@ def _applied_catalog(ref, bundle):
 
 
 class PipelineMCPWork(EmployeeMCPWork):
-    trust_namespace = 'pipeline-mcp'
+    program_namespace = 'pipeline-mcp'
     # Views share the pipeline-owned program; closing one page revokes that
-    # bridge only. Explicit pause/disable/logout still closes the shared work.
+    # bridge only. Explicit pause/logout still closes the shared work.
     retain_app_session = True
 
     def __init__(self, runtime, core_factory, work_wake=None, *, operation_scope=nullcontext):
@@ -194,28 +194,6 @@ class PipelineMCPWork(EmployeeMCPWork):
             raise PermissionError('请先暂停、应用智能体团队更新并启动，再运行自身程序。')
         self.configuration(chat)
 
-    def enable(self, chat, expected, confirmed):
-        self.check_operation(chat)
-        self.configuration(chat)
-        return super().enable(chat, expected, confirmed)
-
-    def resume(self, chat, expected):
-        self.check_operation(chat)
-        return super().resume(chat, expected)
-
-    def prepare_start(self, chat, expected):
-        """Trusted pipeline control un-parks this exact enabled version only.
-
-        No process starts here. Public resume still requires running; all tool
-        calls and discovery remain fenced until the original start commits.
-        """
-        saved = control.read(self.core_factory(), pipeline_chat_binding.reference(chat))
-        if (saved['status'] != 'paused' or not saved['bundle'] or
-                saved['quiesced_revision'] != saved['revision']):
-            raise PermissionError('智能体团队尚未确认暂停，不能准备启动自身程序。')
-        self.configuration(chat)
-        return super().resume(chat, expected)
-
     def recognizes(self, chat, workspace=''):
         if workspace: return False
         try: pipeline_chat_binding.reference(chat)
@@ -285,7 +263,7 @@ class PipelineMCPWork(EmployeeMCPWork):
         self.check()
         _,packages,base,actual=self._identity(chat)
         saved=control.read(self.core_factory(),pipeline_chat_binding.reference(chat))
-        if (actual!=binding or package not in packages or not self.enabled(binding,package) or
+        if (actual!=binding or package not in packages or
                 self.suspended(base) and saved['status']!='paused'):
             raise PermissionError('原智能体团队界面或授权已变化。')
         # The trusted work projection remains readable while paused. Author
@@ -352,7 +330,7 @@ class PipelineMCPWork(EmployeeMCPWork):
                     connection.execute('BEGIN IMMEDIATE')
                     self.check_operation(chat)
                     current, packages, _, actual = self._identity(chat)
-                    if (actual != binding or package not in packages or not self.enabled(binding, package)
+                    if (actual != binding or package not in packages
                             or self.suspended(base)):
                         raise PermissionError('本智能体团队程序授权已失效。')
                     self.configuration(chat, binding)
@@ -403,8 +381,3 @@ def control_programs(host, action, chats):
         programs = host.pipeline_mcp_work() if own else host.employee_mcp_work()
         if action == 'pause':
             programs.close_work(chat)
-        else:
-            state = programs.state(chat)
-            if state['available'] and state['enabled']:
-                if own: programs.prepare_start(chat, state['binding_sha256'])
-                else: programs.resume(chat, state['binding_sha256'])

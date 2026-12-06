@@ -154,14 +154,17 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
         if memory:
             names += (asset_memory.TOOL,)
             instructions += memory
-    if worker and employee_host.load(chat['id'])[1] and channel['provider']!='codex':
-        raise ValueError('此员工的工具需要 Codex 渠道，请在模型设置中选择。')
+    if worker and employee_host and employee_host.load(chat['id'])[1]:
+        instructions += '\nEmployee-bundled executables are unavailable. Use registered tools within the existing permissions. If the task requires an unavailable tool, explain the specific missing capability.'
     from runteams_core.employees.mcp import employee_applications
     app_context = employee_applications.turn_context(chat, activity, cancel, user_message_id)
     if app_context:
         names += (employee_applications.TOOL,)
         context.update(app_context)
-        instructions += '\n\n' + employee_applications.GUIDANCE
+        if app_context['employee_application_turn'].task_tools is None:
+            instructions += '\n\n' + employee_applications.GUIDANCE
+        else:
+            instructions += '\n\nUse runteams_employee_apps to list and call the registered apps and tools this task declares. Account configuration stays in the app settings.'
     from runteams_core.agents.language_policy import snapshot, guidance
     policy = snapshot(getattr(cancel, 'language_policy', None) or chat.get('context', {}).get('language_policy'))
     context['language_policy'] = policy
@@ -171,23 +174,13 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
         from runteams_core.agents import codex_threads
         # Reassemble from the durable transcript: prior ephemeral CLI turns did
         # not have this tool set. No old vendor thread or compatibility route.
-        notify = lambda: activity.on_event({'kind':'employee_mcp_approval','chat_id':chat['id']})
-        program_scope = nullcontext({})
-        if worker:
-            program_scope = employee_host.runtime_scope(chat['id'], cancel=cancel, notify=notify)
-        elif authoring and employee_host:
-            program_scope, notice = employee_host.authoring_programs(chat, cancel=cancel, notify=notify)
-            if notice:
-                instructions += '\n' + notice
-        with program_scope as employee_mcp:
-            result = codex_threads.run_turn(channel, '', user_message, instructions,
-                model=chat['model'], effort=chat['reasoning_effort'], cwd=str(workspace),
-                image_paths=images, execution_profile=EXECUTION_USER_AGENT,
-                on_activity=activity, cancel_event=cancel, tool_context=context, tool_names=list(names),
-                preserve_tool_submissions=True,
-                **({'employee_mcp':employee_mcp} if employee_mcp else {}),
-                **({'context_root': str(workspace)} if workspace.resolve() == Path(store.assistant_workspace()).resolve() else {}),
-                on_thread=lambda thread_id, title: store.set_chat_runtime(chat['id'], 'codex', thread_id, title))
+        result = codex_threads.run_turn(channel, '', user_message, instructions,
+            model=chat['model'], effort=chat['reasoning_effort'], cwd=str(workspace),
+            image_paths=images, execution_profile=EXECUTION_USER_AGENT,
+            on_activity=activity, cancel_event=cancel, tool_context=context, tool_names=list(names),
+            preserve_tool_submissions=True,
+            **({'context_root': str(workspace)} if workspace.resolve() == Path(store.assistant_workspace()).resolve() else {}),
+            on_thread=lambda thread_id, title: store.set_chat_runtime(chat['id'], 'codex', thread_id, title))
         activity.native_tool_results=result.get('native_tool_results') or []
         return result['text'], bool(result.get('incomplete')), result.get('system_notice')
     from runteams_core.agents.runner import run_agent

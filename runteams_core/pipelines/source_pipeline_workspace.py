@@ -81,7 +81,7 @@ def catalog(core):
 
 
 def _catalog_work_states(core, entries):
-    from runteams_core.pipelines.source_pipeline_flow import launch_failure
+    from runteams_core.pipelines.source_pipeline_flow import task_indicator_state
 
     counts = {canonical(entry['reference']): {} for entry in entries}
     if not counts:
@@ -89,18 +89,16 @@ def _catalog_work_states(core, entries):
     with core.repository.read_snapshot() as connection:
         rows = connection.execute(
             "SELECT w.id,w.state,w.cursor_key,json_extract(w.snapshot_json,'$.pipeline_work.reference') AS reference, "
-            "CASE WHEN w.state='needs_human' THEN w.snapshot_json END AS snapshot_json "
+            "CASE WHEN w.state IN ('needs_approval','needs_human','blocked') THEN w.snapshot_json END AS snapshot_json "
             "FROM workflow_runs w JOIN tasks t ON t.id=w.task_id "
             "WHERE t.trashed_at IS NULL AND w.state IN "
-            "('needs_approval','needs_human','blocked','interrupted','failed','running','ready','waiting_retry') "
+            "('needs_approval','needs_human','blocked','interrupted','failed','running','ready') "
             "AND json_type(w.snapshot_json,'$.pipeline_work.reference')='object'")
         for row in rows:
             summary = counts.get(canonical(json.loads(row['reference'])))
             if summary is None:
                 continue
-            state = row['state']
-            if state == 'needs_human' and launch_failure(connection, row, json.loads(row['snapshot_json'])):
-                state = 'blocked'
+            state = task_indicator_state(connection, row, json.loads(row['snapshot_json'] or '{}'))
             summary[state] = summary.get(state, 0) + 1
     return counts
 
@@ -189,15 +187,19 @@ def task_list_state(row, frozen, runtime, positions, active, retry):
     from runteams_core.pipelines.source_pipeline_flow import can_continue_execution
 
     state = row['state']
-    if state in ('ready', 'waiting_retry'):
+    if state == 'ready':
         return 'ready'
-    if state in ('running', 'paused', 'interrupted', 'superseded'):
+    if state in ('running', 'paused', 'completed'):
         return state
+    if state in ('failed', 'interrupted'):
+        return 'blocked'
     if state == 'needs_approval':
         return 'attention'
+    if state not in ('blocked', 'needs_human'):
+        return None
     can_continue = can_continue_execution(state, row['cursor_key'], frozen, positions)
     if state == 'needs_human' and can_continue:
-        return 'interrupted'
+        return 'blocked'
     waiting = frozen.get('pipeline_waiting') or {}
     can_respond = (waiting.get('kind') == 'result'
                    and (waiting.get('result') or {}).get('status') in ('blocked', 'needs_human'))
@@ -206,15 +208,15 @@ def task_list_state(row, frozen, runtime, positions, active, retry):
     if runtime == 'running' and not active and not frozen.get('pipeline_recovery_pending'):
         if can_continue:
             return 'attention'
-        if state in ('blocked', 'needs_human') and (can_respond or can_prepare or retry in ('retry', 'launch')):
+        if can_respond or can_prepare or retry in ('retry', 'launch'):
             return 'attention'
-    return 'ended' if state in ('completed', 'failed', 'canceled') else 'blocked'
+    return 'blocked'
 
 
 def workspace(core, ref, active_ids=(), *, background_revision=None):
     from runteams_core.assets.workspace_background import display_fields
     from runteams_core.pipelines.pipeline_card_actions import capabilities
-    from runteams_core.pipelines.source_pipeline_flow import launch_failure, retry_mode
+    from runteams_core.pipelines.source_pipeline_flow import launch_failure, retry_mode, task_indicator_state
     core._actor()
     ref = pipeline_references.checked_reference(ref)
     revision, asset, files = _definition(ref)
@@ -249,6 +251,7 @@ def workspace(core, ref, active_ids=(), *, background_revision=None):
                                active=row['id'] in active, launch_error=error)
             payload = json.loads(row['payload_json'])
             workflows.append({'id': row['id'], 'state': 'blocked' if error else row['state'], 'cursor_key': row['cursor_key'],
+                              'task_indicator_state': task_indicator_state(connection, row, snapshot),
                               'list_state': task_list_state(row, snapshot, runtime['status'], positions, row['id'] in active, retry),
                               'created_at': row['created_at'], 'updated_at': row['updated_at'],
                               'title': row['title'], 'objective': payload.get('objective', ''),

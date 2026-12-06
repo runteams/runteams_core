@@ -144,7 +144,7 @@ def _view(core, connection, row, frozen, active):
         result['actions'].append('pause')
     if row['state'] == 'paused' and cards.queued_editable(connection, row, frozen, active_ids):
         pause = frozen.get('pipeline_card_pause') or {}
-        if pause.get('previous_state') in ('ready', 'waiting_retry'):
+        if pause.get('previous_state') == 'ready':
             result['actions'].append('edit_queued')
             fields = cards.queued_fields(frozen)
             payload = frozen['pipeline_input']
@@ -154,7 +154,7 @@ def _view(core, connection, row, frozen, active):
             result['editable_input']['attachments'] = [
                 {key: item[key] for key in ('id', 'name', 'kind', 'size') if key in item}
                 for item in cards.queued_attachments(row, frozen)]
-    if active and row['state'] not in ('ready', 'waiting_retry', 'paused'):
+    if active and row['state'] not in ('ready', 'paused'):
         return result
     if row['state'] == 'running' or (frozen.get('pipeline_execution') or {}).get('active'):
         return result

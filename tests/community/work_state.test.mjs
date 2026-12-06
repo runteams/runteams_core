@@ -74,3 +74,19 @@ test('two windows can submit from the same saved approval draft after the first 
 test('foreign concurrent revision blocks future business execution without overwriting existing state',async()=>{
  const b=backend(),a=subject(b),other=subject(b);await a.state.connect();await other.state.connect();a.state.setItem(a.key('pipeline-create'),'{}');await a.state.flush();other.state.setItem(other.key('pipeline-create'),'{"draft":"different"}');await assert.rejects(other.state.flush(),/stale/);assert.equal(other.state.pending,true);assert.equal(other.state.saveRejected,true);await assert.rejects(other.state.flush(),/stale/);assert.equal(b.records.values().next().value.value,'{}');
 });
+
+test('a conflicting draft never blocks persistence for a different task',async()=>{
+ const b=backend(),first=subject(b),second=subject(b);
+ await Promise.all([first.state.connect(),second.state.connect()]);
+ const draft=first.key('pipeline-flow')+':42:configuration';
+ const other=second.key('pipeline-flow')+':43';
+ first.state.setItem(draft,'{"draft":{"language":"zh-CN"}}');
+ await first.state.flush(draft);
+ second.state.setItem(draft,'{"draft":{"language":"en"}}');
+ await assert.rejects(second.state.flush(draft),/stale/);
+ second.state.setItem(other,'{"pending":{"action":"respond"}}');
+ await second.state.flush(other);
+ assert.equal(b.records.get('pipeline-flow:same-reference:43').value,'{"pending":{"action":"respond"}}');
+ assert.equal(b.records.get('pipeline-flow:same-reference:42:configuration').value,'{"draft":{"language":"zh-CN"}}');
+ assert.equal(second.state.saveRejected,true);
+});

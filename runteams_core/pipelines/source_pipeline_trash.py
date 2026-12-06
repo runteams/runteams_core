@@ -88,7 +88,7 @@ def change(core, ref, *, restore_id=None, active_ids=()):
             if state and state['trashed_at']:
                 return {'trashed': True, 'reference': ref}
             runs = control._rows(connection, ref)
-            if control._live(runs, active_ids) or any(row['state'] in ('ready', 'waiting_retry') for row in runs):
+            if control._live(runs, active_ids) or any(row['state'] == 'ready' for row in runs):
                 raise ContractError('此智能体团队有等待开始或正在执行的任务，请先完成或停止任务。')
             value = {'reference': ref, 'title': title, 'trashed_at': utc_now()}
         core.repository.event(_stream(ref), EVENT, value, connection=connection)

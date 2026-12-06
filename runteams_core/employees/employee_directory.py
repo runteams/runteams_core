@@ -432,6 +432,7 @@ def _last_roster_replies(connection, owners, visible, scope, remember):
 def with_activity(directory, active_turns):
     """Project live activity and the most recent finished work or reply for each roster row."""
     from runteams_core.pipelines import pipeline_references
+    from runteams_core.pipelines.source_pipeline_flow import task_indicator_state
     from runteams_core.work.device_work import DeviceWorkStorage
 
     scope = device_data.identity()
@@ -511,7 +512,8 @@ def with_activity(directory, active_turns):
                     employee = owners.get(canonical(json.loads(ref)) if ref else stage['employee_id'])
                     remember(employee, stage['at'], stage['id'], 'task', stage['title'])
                 rows = connection.execute(
-                    "SELECT w.id,w.state,w.updated_at,julianday(w.updated_at) AS at,substr(t.title,1,100) AS task_title, "
+                    "SELECT w.id,w.state,w.cursor_key,w.updated_at,julianday(w.updated_at) AS at,substr(t.title,1,100) AS task_title, "
+                    "CASE WHEN w.state IN ('needs_approval','needs_human','blocked') THEN w.snapshot_json END AS attention_snapshot, "
                     "COALESCE(t.employee_reference,json_extract(w.snapshot_json,'$.employee_reference')) AS reference, "
                     "CASE WHEN t.employee_reference IS NULL THEN COALESCE((SELECT CAST(json_extract(p.value,'$.employee_id') AS INTEGER) "
                     " FROM json_each(w.snapshot_json,'$.definition.positions') p WHERE json_extract(p.value,'$.key')=w.cursor_key LIMIT 1), "
@@ -522,7 +524,7 @@ def with_activity(directory, active_turns):
                     "json_extract(w.snapshot_json,'$.pipeline_work.reference') AS pipeline_reference, "
                     "i.identity FROM workflow_runs w JOIN tasks t ON t.id=w.task_id "
                     "LEFT JOIN device_work_resources i ON i.resource='workflow_runs' AND i.id=w.id "
-                    "WHERE w.state IN ('ready','running','waiting_retry','needs_human','needs_approval','interrupted','completed') "
+                    "WHERE w.state IN ('ready','running','needs_human','needs_approval','blocked','interrupted','failed','completed') "
                     "AND t.trashed_at IS NULL ORDER BY w.id DESC"
                 )
                 for row in rows:
@@ -536,6 +538,7 @@ def with_activity(directory, active_turns):
                                 remember(source_links.source_key(team['source_id'], team['pipeline_source']), row['at'], row['id'], 'task', row['task_title'])
                         continue
                     workflows.append({**{key:row[key] for key in ('id','state','updated_at','task_title','occupying_employee_id')},
+                                      'task_indicator_state':task_indicator_state(connection, row, json.loads(row['attention_snapshot'] or '{}')),
                                       'employee_reference':json.loads(row['reference']) if row['reference'] else None,
                                       'pipeline_reference':json.loads(row['pipeline_reference']) if row['pipeline_reference'] else None,
                                       'summary_only':True,'link_ready':bool(row['identity'])})

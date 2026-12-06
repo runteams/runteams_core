@@ -38,8 +38,10 @@ def execute(host, *, kind, reference, turn_key, operation, arguments, templates=
         return review(host, kind=kind, reference=reference, arguments=arguments)
 
     if operation == 'stop_current':
+        if kind == 'pipeline':
+            raise ContractError('流水线任务已移除停止操作。')
         from runteams_core.automation.stop_current_task import execute as stop_current
-        return stop_current(host, kind=kind, reference=reference, turn_key=turn_key, arguments=arguments)
+        return stop_current(host, reference=reference, turn_key=turn_key, arguments=arguments)
 
     if operation == 'rerun':
         from runteams_core.automation.automation_rerun import execute as rerun

@@ -587,12 +587,9 @@ body.column-pointer-dragging,body.column-pointer-dragging *{cursor:grabbing!impo
 .card-head .tt{min-width:0;flex:1;margin-bottom:0}
 .card-status{width:16px;height:18px;flex:0 0 16px;display:grid;place-items:center;margin-top:0;font-size:0;line-height:0}
 .card:not(.source-pipeline-inline-task) .card-head>.card-status{position:absolute;inset-block-start:3px;inset-inline-end:3px;width:14px;height:14px}
-.card-status .d{width:7px;height:7px;box-shadow:none!important}
-.card-status.run .d,.card-status.ok .d{background:var(--status-dot-success)}
-.card-status.gate .d,.card-status.waiting .d{background:var(--status-dot-warning)}
+.card-status .d{width:7px;height:7px;border-radius:50%}
 .card-status.blocked .d{background:var(--status-dot-danger)}
-.card-status.paused .d,.card-status.queue .d{background:var(--status-dot-neutral)}
-.card-status .d.live{animation:card-status-pulse 2s ease-in-out infinite}
+.card-status.queue .d{background:var(--status-dot-neutral)}
 @keyframes card-status-pulse{0%,100%{transform:scale(1)}50%{transform:scale(.84)}}
 .card .ex{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;color:var(--sub);font-size:calc(12.5px * var(--interface-font-scale,1));line-height:1.5}
 .card:has(>.task-card-feedback){height:auto;min-height:var(--compact-card-h);padding:12px 15px}
@@ -640,7 +637,7 @@ html.board-wheel-active,html.board-wheel-active body{overscroll-behavior-x:none}
 .run-meta>span+span{margin-left:7px;padding-left:8px}
 .run-meta>span+span:before{content:"";position:absolute;left:0;top:50%;width:1px;height:9px;background:var(--line2);transform:translateY(-50%)}
 .run-history.clickable{cursor:pointer}
-.run-title{display:flex;min-width:0;align-items:baseline;gap:7px}.run-state{width:8px;height:8px;border-radius:50%;background:var(--status-idle);flex:0 0 auto}.run-state.running{background:var(--status-running);box-shadow:0 0 0 3px color-mix(in srgb,var(--status-running) 14%,transparent)}.run-state.queued,.run-state.retry_wait,.run-state.pausing,.run-state.upgrading,.run-state.cancelling{background:var(--status-queued)}.run-state.paused{background:var(--status-paused)}.run-state.succeeded{background:var(--status-running)}.run-state.failed,.run-state.rate_limited,.run-state.rejected,.run-state.blocked{background:var(--status-danger)}
+.run-title{display:flex;min-width:0;align-items:baseline;gap:7px}.run-state{width:8px;height:8px;border-radius:50%;background:var(--status-idle);flex:0 0 auto}.run-state.running{background:var(--status-running);box-shadow:0 0 0 3px color-mix(in srgb,var(--status-running) 14%,transparent)}.run-state.queued,.run-state.pausing,.run-state.upgrading,.run-state.cancelling{background:var(--status-queued)}.run-state.paused{background:var(--status-paused)}.run-state.succeeded{background:var(--status-running)}.run-state.failed,.run-state.rate_limited,.run-state.rejected,.run-state.blocked{background:var(--status-danger)}
 .run-purpose{display:inline-flex;font-size:calc(10px * var(--interface-font-scale,1));font-weight:600;color:var(--sub);background:var(--rail);border:1px solid var(--line2);border-radius:5px;padding:1px 5px;margin-right:3px}
 .human-request{display:flex;flex-direction:column;gap:9px;padding:11px 12px;border:0;border-radius:10px;background:var(--rail)}
 .human-request-head{display:flex;align-items:center}.human-request-head>span{display:flex;min-width:0;flex-direction:column;gap:1px}.human-request-head b{font-size:calc(12px * var(--interface-font-scale,1));font-weight:630}.human-request-head small{font-size:calc(10px * var(--interface-font-scale,1));color:var(--sub)}
@@ -2982,8 +2979,6 @@ button.docs-title-open{padding:4px 0;text-align:start}
 
 /* 新内核智能体团队复用重构前任务卡和岗位详情的成熟视觉组件。 */
 .core-workflow-card .card-head{align-items:flex-start}
-.core-workflow-card:has(.card-head>.core-workflow-state){--card-corner-label-height:max(19px,calc(13px * var(--interface-font-scale,1)));padding-block-start:calc(var(--card-corner-label-height) + 9px)}
-.core-workflow-card .card-head>.core-workflow-state{position:absolute;inset-block-start:5px;inset-inline-end:6px;height:var(--card-corner-label-height)}
 /* 新内核岗位详情：保持扁平层级，用统一分节和对齐提升扫读效率。 */
 .core-position-detail-drawer .db{gap:0;padding-top:14px}
 .core-position-detail-drawer .node-section-head b{font-size:var(--detail-section-size);font-weight:var(--detail-section-weight);line-height:var(--detail-section-line)}
@@ -4309,7 +4304,7 @@ button.docs-title-open{padding:4px 0;text-align:start}
 /* 员工面板运行情况 */
 .core-run-row{display:grid;grid-template-columns:58px minmax(0,1fr);align-items:start;gap:8px}.core-run-row+.core-run-row{margin-top:8px}
 .core-run-value{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0}.core-run-value b{font-size:calc(12px * var(--interface-font-scale,1));font-weight:600;color:var(--ink)}.core-run-value small{color:var(--sub);font-size:calc(11px * var(--interface-font-scale,1))}
-.core-run-state.failed,.core-run-state.blocked,.core-run-state.needs_human{color:var(--status-danger)}.core-run-state.running,.core-run-state.ready,.core-run-state.waiting_retry{color:var(--status-attention)}.core-run-state.completed{color:var(--status-running)}
+.core-run-state.failed,.core-run-state.blocked,.core-run-state.needs_human{color:var(--status-danger)}.core-run-state.running,.core-run-state.ready{color:var(--status-attention)}.core-run-state.completed{color:var(--status-running)}
 .core-employee-editor-name-line .core-employee-release-badge{margin-left:8px}
 
 /* Native document owns its editor; RunTeams keeps navigation and immutable history. */

@@ -277,22 +277,15 @@ def work_activity(core, ref, identifier, run_id):
         return observe(core, identifier, run_id, frozen.get('work_chat_id'))
 
 
-# Frozen tasks from before approval positions could declare their note choices.
-_PREDECLARATION_NOTE_CHOICES = {
-    ('production', 'choose-topic'): {'source_position': 'topic', 'output_key': 'topic_brief',
-                                     'allowed_ids': ('A', 'B', 'C')},
-}
-
-
 def approval_note_choices(connection, identifier, state, cursor, frozen):
     """Read approval notes from the supplying run recorded for this visit."""
     waiting = frozen.get('pipeline_waiting') or {}
-    if state != 'needs_approval' or waiting.get('kind') != 'approval' or waiting.get('position_key', cursor) != cursor:
+    if state != 'needs_approval' or waiting.get('kind') != 'approval' or waiting.get('position_key') != cursor:
         return []
     asset = (frozen.get('pipeline_work') or {}).get('asset') or {}
-    graph = asset.get('pipeline') or frozen.get('definition') or {}
+    graph = asset.get('pipeline') or {}
     position = next((p for p in graph.get('positions', ()) if p['key'] == cursor), {})
-    declaration = position.get('note_choices') or _PREDECLARATION_NOTE_CHOICES.get((asset.get('key'), cursor))
+    declaration = position.get('note_choices')
     if not declaration:
         return []
     row = connection.execute(
@@ -311,8 +304,7 @@ def approval_note_choices(connection, identifier, state, cursor, frozen):
             return []
         key, title = candidate.get('id'), candidate.get('title')
         if (not isinstance(key, str) or not key.strip() or key != key.strip() or len(key) > 160
-                or key in ids or not isinstance(title, str) or not title.strip()
-                or ('allowed_ids' in declaration and key not in declaration['allowed_ids'])):
+                or key in ids or not isinstance(title, str) or not title.strip()):
             return []
         choices.append({'id': key, 'label': f'{key} · {title}', 'recommended': key == brief.get('recommended_id')})
         ids.add(key)
@@ -326,39 +318,17 @@ def work(core, ref, identifier):
         from runteams_core.employees.employee_context import current as employee_context
         employees = employee_context()
         result = employees.work_detail(core, identifier)
-        if core.repository.storage.restore_blocks_execution(connection, identifier):
-            result['execution_blocked_by_restore'] = True
         result['approval_note_choices'] = approval_note_choices(connection, identifier, result['state'], result['cursor_key'], frozen)
         attempts = result.get('employee_runs', ())
         _project_execution_names(attempts, employees)
-        if result['state'] == 'running':
-            from runteams_core.pipelines.pipeline_execution_activity import read as read_activity
-            run_id = frozen.get('employee_run_id')
-            active = next((attempt for attempt in attempts if attempt['id'] == run_id
-                           and attempt['state'] == 'running'
-                           and attempt['position_key'] == result['cursor_key']), None)
-            if active:
-                activity = read_activity(core, identifier, run_id, frozen.get('work_chat_id'))
-                if activity:
-                    active['live_activity'] = activity
-        from runteams_core.automation.scheduled_employee_chat import FAILURE_IN_CHAT, recorded_failure_reason
-        for attempt in attempts:
-            if attempt['state'] != 'failed':
-                continue
-            output = attempt['output_json']
-            if (output.get('transport_status') == 'failed'
-                    and output.get('issues') in (None, [], [FAILURE_IN_CHAT])):
-                reason = recorded_failure_reason(attempt['input_json'].get('chat_id'),
-                                                 attempt['created_at'], attempt['updated_at'])
-                if reason:
-                    attempt['failure_reason'] = reason
         from runteams_core.pipelines.pipeline_input_contracts import task_input_contract
         from runteams_core.pipelines.pipeline_task_configuration import project
         from runteams_core.pipelines.source_pipeline_flow import (
-            can_continue_execution, feedback_request, launch_failure, retry_mode, signing_setup,
+            can_continue_execution, feedback_request, launch_failure, retry_mode, signing_setup, task_response_available,
         )
         from runteams_core.pipelines.source_pipeline_control import read
-        bundle = read(core,ref,connection)['bundle']
+        runtime = read(core,ref,connection)
+        bundle = runtime['bundle']
         error = launch_failure(connection, result, frozen)
         result['retry_mode'] = retry_mode(result['state'],result['cursor_key'],frozen,
                                           bundle['roles'] if bundle else {}, launch_error=error)
@@ -366,20 +336,33 @@ def work(core, ref, identifier):
             result['state'], result['cursor_key'], frozen, bundle['roles'] if bundle else {})
         if error:
             result['state'] = 'blocked'
+            result['task_control_action'] = None
             result['launch_error'] = error
         from runteams_core.pipelines.pipeline_stop_details import project as project_stop
         if stop_detail := project_stop(result):
             result['stop_detail'] = stop_detail
         needs_feedback = result['state'] in ('blocked', 'needs_human')
+        result['task_response_available'] = needs_feedback and task_response_available(frozen)
         from runteams_core.pipelines.pipeline_task_delivery import task_deliveries
         result['task_delivery'] = task_deliveries(core, connection, identifier, frozen, result['state'],
                                                   result['cursor_key'], result.get('artifacts', []))
         signing = signing_setup(frozen) if needs_feedback else None
+        application_requirements = None
+        if (frozen.get('pipeline_setup_required') or {}).get('reason') in ('connection_required', 'service_unavailable', 'workspace_required'):
+            from runteams_core.employees.mcp.employee_applications import task_requirements
+            try:
+                application_requirements = [
+                    {'toolkits': sorted(toolkits)} for _, toolkits in task_requirements(frozen['package']) if toolkits
+                ]
+            except (ContractError, KeyError, OSError):
+                # A missing package must not hide the task and its previous work.
+                pass
         waiting = frozen.get('pipeline_waiting') or {}
         return {'pipeline_reference': ref, 'position_key': result['cursor_key'],
             'workflow': result, 'input_contract': task_input_contract(result['snapshot_json'], result['cursor_key']),
             'task_configuration': project(result, result['snapshot_json']),
             'signing_setup': signing,
+            'task_application_requirements': application_requirements,
             'human_request': feedback_request(frozen) if needs_feedback and not signing and waiting.get('kind')=='result' else None,
             'storage_scope': 'device'}
 

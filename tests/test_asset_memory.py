@@ -519,6 +519,70 @@ class AssetMemoryTests(TestCase):
             conn.execute('UPDATE tasks SET trashed_at=? WHERE id=?', (timestamp,task))
         self.assertEqual(with_activity(directory, {})['activity']['recent'], {})
 
+    def test_task_indicators_agree_across_roster_catalog_and_live_conversation(self):
+        import json
+        from types import SimpleNamespace
+        from runteams_core.conversations.conversation_work import conversation_work
+        from runteams_core.employees.employee_directory import with_activity
+        from runteams_core.pipelines.source_pipeline_control import STATE_EVENT, stream
+        from runteams_core.pipelines.source_pipeline_workspace import _catalog_work_states
+        from runteams_core.storage.repository import Repository
+        from runteams_core.work.device_work import DeviceWorkStorage
+
+        storage = DeviceWorkStorage()
+        repository = Repository(storage.path, storage=storage)
+        timestamp = '2026-12-01T00:00:00Z'
+        tasks = [('needs_human', 'launch'), ('needs_human', 'ask'), ('blocked', 'wait'), ('blocked', 'provide_device'),
+                 ('blocked', 'continue'), ('blocked', 'recheck'),
+                 ('failed', 'failed'), ('ready', 'queued'), ('needs_approval', 'approve'),
+                 ('needs_approval', 'missing_choices')]
+        with repository.connect() as conn:
+            repository.event(stream(self.team), STATE_EVENT, {'reference':self.team,'status':'running',
+                             'bundle':{'roles':{'review':{}}}}, connection=conn)
+            for state, title in tasks:
+                task = conn.execute("INSERT INTO tasks(employee_reference,title,payload_json,state,created_at,updated_at) "
+                                    "VALUES(?,?,'{}',?,?,?)",
+                                    (json.dumps({'employee_source':'review'}),title,state,timestamp,timestamp)).lastrowid
+                snapshot = {'pipeline_work':{'reference':self.team, 'position_key':'review'}, 'work_chat_id':37}
+                if title == 'ask':
+                    snapshot['pipeline_waiting'] = {'kind':'result', 'configuration_before':'original',
+                                                    'result':{'status':'needs_human'}}
+                if title == 'wait':
+                    snapshot['pipeline_waiting'] = {'kind':'result','result':{'status':'blocked','summary':'没有可用真机'}}
+                if title == 'provide_device':
+                    snapshot['pipeline_waiting'] = {'kind':'result','result':{'status':'blocked','human_request':{
+                        'question':'可以使用哪台真机？','options':[{'label':'使用测试设备','input_mode':'none'}],
+                    }}}
+                if title in ('continue', 'recheck'):
+                    snapshot.update(send_admitted=True, employee_run_id=10, pipeline_visit=1)
+                if title == 'recheck':
+                    snapshot.update(pipeline_applied_result=True, pipeline_submission={'result':{'status':'blocked'},
+                                    'receipt':{'visit':1,'employee_run_id':10}})
+                if state == 'needs_approval':
+                    options = [{'decision':'approved'}] if title == 'approve' else []
+                    snapshot['pipeline_waiting'] = {'kind':'approval','position_key':'review','approval_request':{'options':options}}
+                run = conn.execute("INSERT INTO workflow_runs(task_id,state,cursor_key,snapshot_json,created_at,updated_at) "
+                                   "VALUES(?,?,'review',?,?,?)", (task,state,json.dumps(snapshot),timestamp,timestamp)).lastrowid
+                if state == 'needs_human':
+                    work_stream = f'workflow_run:{run}'
+                    repository.event(work_stream,'workflow.claimed',{'from_state':'ready'},connection=conn)
+                    repository.event(work_stream,'workflow.needs_human',{'position_key':'review','reason':'环境不可用'},connection=conn)
+
+        [counts] = _catalog_work_states(SimpleNamespace(repository=repository), [{'reference':self.team}]).values()
+        self.assertEqual(counts, {'blocked':5, 'attention':4, 'ready':1})
+        activity = with_activity({'items':[], 'errors':{}}, {})['activity']
+        expected = {'launch':'blocked', 'ask':'attention', 'failed':'blocked', 'wait':'blocked', 'queued':'ready',
+                    'provide_device':'attention', 'continue':'attention', 'recheck':'blocked',
+                    'approve':'attention', 'missing_choices':'blocked'}
+        self.assertEqual({row['task_title']:row['task_indicator_state'] for row in activity['workflows']}, expected)
+        work = conversation_work(repository, chat_id=37)['work']
+        self.assertEqual({row['title']:row['task_indicator_state'] for row in work}, expected)
+        self.assertEqual(work[0]['state'], 'needs_human')
+        with repository.connect() as conn:
+            repository.event(stream(self.team), STATE_EVENT, {'reference':self.team,'status':'paused','bundle':None}, connection=conn)
+        [paused_counts] = _catalog_work_states(SimpleNamespace(repository=repository), [{'reference':self.team}]).values()
+        self.assertEqual(paused_counts, {'blocked':9, 'ready':1})
+
     def test_employee_history_supports_legacy_identity_and_skips_work(self):
         from runteams_core.conversations import asset_history
         from runteams_core.storage import device_data

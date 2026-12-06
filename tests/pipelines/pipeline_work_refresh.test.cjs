@@ -5,9 +5,65 @@ const vm = require('node:vm');
 
 const workspace = fs.readFileSync('web/ui/source-pipelines.js', 'utf8');
 const panels = fs.readFileSync('web/ui/source-pipeline-panels.js', 'utf8');
+const workRecords = fs.readFileSync('web/ui/work-records.js', 'utf8');
 const workReaders = workspace.slice(workspace.indexOf(' let activityConnection;'),
   workspace.indexOf(' const operationErrorFallback='));
 const flow = panels.slice(panels.indexOf('const flowKey='), panels.indexOf('function inputDraft('));
+
+test('pipeline cards expose six icon-only states and omit the status for discarded cards', () => {
+  const index = fs.readFileSync('web/index.html', 'utf8');
+  const context = vm.createContext({esc: String, ICON: name => `<svg data-glyph="${name}"></svg>`,
+    RunTeamsLocale: {t: (_key, _vars, fallback) => fallback}});
+  context.window = context;
+  vm.runInContext(fs.readFileSync('web/ui/work-status.js', 'utf8'), context);
+  vm.runInContext(index.slice(index.indexOf('function coreWorkflowCardStatus('), index.indexOf('function coreWorkflowCard(')), context);
+  const render = context.coreWorkflowCardStatus;
+  for (const [state, label, icon] of [['ready', '等待开始', 'data-work-status-icon="ready"'],
+    ['running', '运行中', 'data-work-status-animated'], ['paused', '已暂停', 'pipeline-card-paused-dot'],
+    ['attention', '待处理', 'data-work-status-icon="needs_human"'], ['blocked', '执行异常', 'data-work-status-icon="blocked"'],
+    ['completed', '正常完成', 'data-glyph="check"']]) {
+    const html = render(state);
+    assert.ok(html.includes(`aria-label="${label}"`));
+    assert.ok(html.includes(icon));
+    assert.doesNotMatch(html, new RegExp(`>${label}<`));
+  }
+  assert.match(render('blocked', 'resuming'), /data-task-list-state="running".*aria-label="正在恢复工作"/);
+  assert.equal(render(null), '');
+  assert.equal(render(null, 'resuming'), '');
+});
+
+test('the embedded task continues its team with the existing control receipt', async () => {
+  const reference={source_id:'team'};
+  const team={reference,embeddedTask:true,data:{runtime:{status:'paused',revision:8}}};
+  const selection={type:'source-pipeline',id:'work',workflowId:42};
+  const receipts=[],requests=[],reads=[];
+  const context=vm.createContext({
+    S:{sel:selection},taskWorkspace:()=>team,ownsTask:s=>s===team,
+    recoveryBlocked:()=>false,warnRoutingIssues:()=>false,
+    runtimeLabelKey:()=> 'paused',controlKey:()=> 'team-control',loadControl:s=>s===team?null:assert.fail(),
+    render(){},document:{},crypto:{randomUUID:()=> 'same-operation'},
+    RunTeamsWorkState:{setItem(_key,value){receipts.push(JSON.parse(value));},removeItem(){},pending:false},
+    request:async (action,command)=>{
+      requests.push([action,command]);
+      if(requests.length===1)throw Object.assign(Error('lost receipt'),{code:'operation_unknown'});
+      return {operation_id:command.operation_id,status:'committed',receipt:{action:'start'},state:{status:'running',revision:9}};
+    },
+    refresh:async options=>reads.push(['workspace',options.afterEdit]),
+    refreshOpenWork:async (workspace,owner,options)=>reads.push(['task',workspace===team,owner===selection,options.force]),
+  });
+  vm.runInContext(workspace.slice(workspace.indexOf(' async function control('),
+    workspace.indexOf(' async function retryAdmission(')),context);
+  await context.control('start');
+  assert.equal(team.controlUnknown,true);
+  await context.checkControl();
+  assert.deepEqual(requests.map(([action])=>action),['control','control-operation']);
+  assert.equal(requests[0][1],requests[1][1]);
+  const receipt={operation_id:'same-operation',reference,action:'start',expected_revision:8};
+  assert.deepEqual(receipts,[receipt,receipt]);
+  assert.deepEqual(reads,[['task',true,true,true],['workspace',true]]);
+  assert.equal(team.data.runtime.status,'running');
+  assert.equal(team.controlPending,null);
+});
 
 test('startup recovery allows the knowledge list and continues to fence knowledge operations', async () => {
   const reference = {source_id: 'team'};
@@ -212,21 +268,6 @@ test('only the exact execution that supplied the current pending result moves to
   assert.equal(currentExecution({...work, state: 'needs_approval'}), null);
 });
 
-test('the pipeline status control uses the task state without the old role and timestamp', () => {
-  const env = vm.createContext({window: {addEventListener() {}}, ICON: name => `<i>${name}</i>`, esc: String,
-    workRecordStateCopy: state => ({key: 'state.' + state, label: state}), workLabel: (_key, fallback) => fallback});
-  vm.runInContext(fs.readFileSync('web/ui/work-records.js', 'utf8'), env);
-  env.RunTeamsWorkRecords = {...env.window.RunTeamsWorkRecords, stateMarkup: state => state};
-  vm.runInContext(panels.slice(panels.indexOf('function workProgress('), panels.indexOf('function taskReportDelivery(')), env);
-  const work = {state: 'paused', cursor_key: 'review', updated_at: '11:30',
-    employee_runs: [{id: 8, employee_name: '员工名称'}]};
-  const result = env.workProgress({workflow: work}, work, '', {action: 'resume', command: 'resume()'});
-  assert.match(result, /source-work-state-control[^]*onclick="resume\(\)"[^]*aria-label="继续"[^]*<i>play<\/i><span data-app-i18n="state.paused">paused/);
-  assert.doesNotMatch(result, /11:30|员工名称|review|task-title-control/);
-  const waiting = {state: 'blocked', snapshot_json: {pipeline_waiting: {kind: 'result'}}};
-  assert.equal(env.workProgress({workflow: waiting}, waiting, '', null), '');
-});
-
 function fixture() {
   const work = {id: 42, state: 'needs_human', updated_at: 'old',
     snapshot_json: {pipeline_visit: 5, pipeline_waiting: {configuration_before: 'original'}}};
@@ -247,7 +288,8 @@ function fixture() {
     render() {},
     refresh: async () => true,
     select: (id, properties) => { state.sel = {id, ...properties}; },
-    RunTeamsSourcePipelinePanels: {mountSigningConfiguration() {}},
+    RunTeamsSourcePipelinePanels: {mountSigningConfiguration() {}, recoverPendingTaskActions() {}},
+    recoverPendingCards: async () => {},
     RunTeamsWorkRecords: {refreshOpenAttempt() {}, currentExecutionOutsideHistory() {}},
     RunTeamsWorkState: {
       getItem: key => store.get(key),
@@ -283,6 +325,23 @@ test('restored task detail cannot submit a pending decision or response', async 
   assert.deepEqual(requests, []);
 });
 
+test('a recovery attempt exposes its phase only for the task being resumed and clears it on save failure', async () => {
+  const {context, pipeline, work, requests} = fixture();
+  let failSave;
+  context.RunTeamsWorkState.pending = true;
+  context.RunTeamsWorkState.flush = () => new Promise((resolve, reject) => { failSave = reject; });
+
+  const attempt = context.flow('continue');
+  assert.equal(context.flowPhase(pipeline, work.id), 'resuming');
+  assert.equal(context.flowPhase(pipeline, work.id + 1), '');
+  failSave(new Error('Could not save the operation'));
+  await attempt;
+
+  assert.equal(context.flowPhase(pipeline, work.id), '');
+  assert.equal(pipeline.flowStates[work.id].error.key, 'controlNotSent');
+  assert.deepEqual(requests, []);
+});
+
 test('a confirmed continue keeps the drawer and applies the receipt before background reads', async () => {
   const {context, owner, work, pipeline, requests} = fixture();
   const ready = {...work, state: 'ready', updated_at: 'submitted', snapshot_json: {pipeline_visit: 6}};
@@ -311,24 +370,23 @@ test('a confirmed continue keeps the drawer and applies the receipt before backg
   assert.equal(owner.error, '');
 });
 
-test('topic approval displays the projected candidates and submits the chosen ID', async () => {
+test('one approval choice submits either the selected topic ID or the return decision and note', async () => {
   const {context, work, requests} = fixture();
   work.state = 'needs_approval';
   work.cursor_key = 'choose-topic';
-  work.snapshot_json.pipeline_work = {asset: {key: 'production'}};
-  work.snapshot_json.pipeline_waiting = {kind: 'approval', source_run_id: 10};
+  work.snapshot_json.pipeline_work = {asset: {pipeline: {}}};
+  work.snapshot_json.pipeline_waiting = {kind: 'approval', source_run_id: 10,
+    approval_request:{options:[{decision:'approved'},{decision:'rejected'}]}};
   work.approval_note_choices = [
     {id:'A', label:'A · 首推题', recommended:true}, {id:'B', label:'B · 另一个题', recommended:false},
   ];
-  const choices = context.approvalNoteChoices(work);
-  assert.deepEqual(Array.from(choices, choice => [choice.label, choice.recommended]), [
-    ['A · 首推题', true], ['B · 另一个题', false],
-  ]);
-  assert.equal(context.approvalNoteChoices({...work, approval_note_choices: []}).length, 0);
-
   context.workText = (_key, fallback) => fallback;
+  const choices = context.approvalChoices(work,{});
+  assert.deepEqual(Array.from(choices, choice => [choice.value, choice.label]), [
+    ['topic:A', '通过 · A · 首推题'], ['topic:B', '通过 · B · 另一个题'], ['decision:rejected', '退回'],
+  ]);
   context.document.getElementById = () => ({value: '退回时再改'});
-  await context.flow('decide', 'approved');
+  await context.flow('decide');
   assert.deepEqual(requests, []);
 
   let command;
@@ -336,11 +394,12 @@ test('topic approval displays the projected candidates and submits the chosen ID
     command = data;
     return {status: 'committed', result: {workflow: {...work, updated_at: 'decided'}}};
   };
-  context.document.querySelector = () => ({value: 'B · 另一个题'});
-  await context.flow('decide', 'approved');
+  context.document.querySelector = () => ({value: 'topic:B'});
+  await context.flow('decide');
   assert.equal(command.note, 'B');
   assert.equal(command.decision, 'approved');
-  await context.flow('decide', 'rejected');
+  context.document.querySelector = () => ({value: 'decision:rejected'});
+  await context.flow('decide');
   assert.equal(command.note, '退回时再改');
   assert.equal(command.decision, 'rejected');
 });
@@ -544,18 +603,14 @@ test('only the current pipeline visit can restore a tagged feedback draft', () =
   const start = panels.indexOf('function feedbackDraftText(');
   vm.runInContext(panels.slice(start, panels.indexOf('\n}', start) + 2), context);
   const draft = {response: 'Draft for the input role', feedbackVisit: 1};
-  for (const allowLegacy of [true, false]) {
-    assert.equal(context.feedbackDraftText(draft, 1, allowLegacy), draft.response);
-    assert.equal(context.feedbackDraftText(draft, 5, allowLegacy), '');
-  }
-  const legacy = {response: 'Saved before visit tracking'};
-  assert.equal(context.feedbackDraftText(legacy, 5, true), legacy.response);
-  assert.equal(context.feedbackDraftText(legacy, 5, false), '');
+  assert.equal(context.feedbackDraftText(draft, 1), draft.response);
+  assert.equal(context.feedbackDraftText(draft, 5), '');
+  assert.equal(context.feedbackDraftText({response:'Draft without a visit'}, 5), '');
 });
 
 test('typing a note keeps the selected option and choosing an option keeps the note', () => {
   const {context, owner} = fixture();
-  const notes = panels.slice(panels.indexOf('function answer('), panels.indexOf('function retryFlow('));
+  const notes = panels.slice(panels.indexOf('function answer('), panels.indexOf('function handoffMarkup('));
   context.requestAnimationFrame = callback => callback();
   vm.runInContext(notes, context);
   context.answer('这里有新的政策网址', '先补政策和支持页');
@@ -576,7 +631,7 @@ test('typed options keep separate text drafts and merge route and option fields'
   ]};
   work.snapshot_json.pipeline_waiting.configuration_fields = ['required'];
   context.requestAnimationFrame = callback => callback();
-  vm.runInContext(panels.slice(panels.indexOf('function answer('), panels.indexOf('function retryFlow(')), context);
+  vm.runInContext(panels.slice(panels.indexOf('function answer('), panels.indexOf('function handoffMarkup(')), context);
   context.answer('', '提交核验资料');
   context.answer('刚核验的记录');
   assert.deepEqual(Array.from(context.feedbackConfigurationFields(owner)), ['required', 'extra']);
@@ -590,55 +645,59 @@ test('typed options keep separate text drafts and merge route and option fields'
 
 test('a choice-based wait shows configuration only within its selected response', () => {
   const {context, owner, work} = fixture();
-  context.RunTeamsWorkRecords = {hasFailureReason: () => false, missingFailureReason: () => '',
-    prose: value => value, executionSectionMarkup: () => '', taskDeliveriesMarkup: () => ''};
+  context.window = {addEventListener() {}};
+  context.renderMarkdown = String;
+  vm.runInContext(workRecords, context);
+  context.RunTeamsWorkRecords = context.window.RunTeamsWorkRecords;
   context.workLabel = (_key, fallback) => fallback;
   context.detailDrawerActions = () => '';
   context.taskConfigurationMarkup = () => '<all-configuration-fields>';
   context.feedbackConfigurationFields = () => [];
   context.esc = value => value;
-  vm.runInContext(panels.slice(panels.indexOf('function feedbackBlocker('), panels.indexOf('function workDrawer(')), context);
+  vm.runInContext(panels.slice(panels.indexOf('function feedbackBlocker('), panels.indexOf('function taskView(')), context);
   owner.humanRequest = {question: '补哪一项？', options: [{label: '政策', configuration_fields: ['privacy_url']}]};
   const definition = {positions: []};
-  const render = response => context.workContent(owner, work, definition, new Map(), response, '', null, null);
-  assert.doesNotMatch(render('<choice-inputs>'), /all-configuration-fields/);
-  assert.match(render('<selected-policy-field>'), /selected-policy-field/);
+  const sections = response => context.pipelineTaskSections(owner, work, definition, new Map(), response, null, null,
+    undefined, false, false, false, 'running', false, {awaitingInput:true});
+  assert.doesNotMatch(sections('<choice-inputs>').progress.content, /all-configuration-fields/);
+  assert.match(sections('<selected-policy-field>').progress.content, /selected-policy-field/);
   work.snapshot_json.pipeline_waiting.result = {summary: '登录已失效'};
-  const form = context.workContent(owner, work, definition, new Map(), '<choice-inputs>', '', null, null,
-    undefined, true);
-  assert.match(form, /id="source_pipeline_question">登录已失效.*<choice-inputs>/);
-  assert.doesNotMatch(form, /查看原问题|source-work-feedback-context/);
+  const form = context.pipelineTaskSections(owner, work, definition, new Map(), '<choice-inputs>', null, null,
+    undefined, true, false, false, 'running', false, {awaitingInput:true});
+  assert.match(form.progress.content, /id="source_pipeline_question">[^]*登录已失效/);
+  assert.match(form.progress.content, /<choice-inputs>/);
+  assert.doesNotMatch(form.progress.content, /查看原问题|source-work-feedback-context/);
   owner.humanRequest = null;
-  assert.match(render(''), /all-configuration-fields/);
+  assert.match(sections('').progress.content, /all-configuration-fields/);
 });
 
 test('a task uses its current description to open the execution and falls back to history without a description', () => {
   const {context, owner} = fixture();
   const no = () => '';
-  Object.assign(context, {esc: String, ICON: name => `<i>${name}</i>`, workLabel: (_key, fallback) => fallback,
-    detailDrawerActions: no, taskConfigurationMarkup: no,
-    RunTeamsWorkRecords: {executionSummary: run => run.summary, prose: value => `<p>${value}</p>`,
-      executionSectionMarkup: (_work, runs) => `<history>${runs.map(run => run.id).join(',')}</history>`,
-      taskDeliveriesMarkup: () => '<deliverables>', liveActivityMarkup: run => run.live_activity || ''},
+  context.window = {addEventListener() {}};
+  vm.runInContext(workRecords, context);
+  Object.assign(context, {esc: String, renderMarkdown: String, ICON: name => `<i>${name}</i>`, workLabel: (_key, fallback) => fallback,
+    detailDrawerActions: no, taskConfigurationMarkup: no, agentWorkTextVisible: () => true,
+    RunTeamsWorkRecords: {...context.window.RunTeamsWorkRecords, executionSummary: run => run.summary, prose: value => `<p>${value}</p>`},
   });
-  vm.runInContext(panels.slice(panels.indexOf('function feedbackBlocker('), panels.indexOf('function workDrawer(')), context);
+  vm.runInContext(panels.slice(panels.indexOf('function feedbackBlocker('), panels.indexOf('function taskView(')), context);
   const run = {id: 17, state: 'running'};
   const work = {id: 42, state: 'running', cursor_key: 'review', employee_runs: [run]};
   const definition = {positions: [{key: 'review'}]};
-  const render = current => context.workContent(owner, work, definition, new Map(), '<textarea></textarea>', '', current, null);
-  const button = /class="sr-only" data-attempt-focus="current-17" onclick="RunTeamsWorkRecords\.openAttempt\(17\)">查看执行/;
-  const initial = render(run);
-  assert.match(initial, /data-pipeline-activity="17" hidden><\/div>/);
-  assert.match(initial, /<history>17<\/history>/);
-  assert.doesNotMatch(initial, button);
-  run.live_activity = '<p>正在复核样本。</p>';
-  assert.match(render(run), /data-pipeline-activity="17"><p>正在复核样本。<\/p>/);
+  const sections = current => context.pipelineTaskSections(owner, work, definition, new Map(), '<textarea></textarea>', current, null);
+  const button = /class="sr-only" data-attempt-focus="current-17" onclick="RunTeamsWorkRecords\.openAttempt\(17\)"><span[^>]*>查看执行/;
+  const initial = sections(run);
+  assert.match(initial.progress.content, /data-pipeline-activity="17" hidden><\/div>/);
+  assert.equal(initial.history[0],run);
+  assert.doesNotMatch(initial.progress.content, button);
+  run.live_activity = {notes:['正在复核样本。']};
+  assert.match(sections(run).progress.content, /data-pipeline-activity="17"><p>正在复核样本。<\/p>/);
   run.summary = '已核对样本。';
-  const described = render(run);
-  assert.match(described, button);
-  assert.match(described, /class="source-work-execution-description"[^]*已核对样本。<\/p><\/div><div class="[^"]*source-work-response"><textarea>/);
-  assert.doesNotMatch(described, /source-work-execution-footer|<history>/);
-  assert.doesNotMatch(render(null), button);
+  const described = sections(run);
+  assert.match(described.progress.content, button);
+  assert.match(described.progress.content, /class="source-work-execution-description"[^]*已核对样本。<\/div><\/div><div class="[^"]*source-work-response"><textarea>/);
+  assert.equal(described.history,null);
+  assert.doesNotMatch(sections(null).progress.content, button);
 });
 
 test('clicking the current description preserves inline links and text selection', () => {
@@ -661,7 +720,6 @@ test('clicking the current description preserves inline links and text selection
 });
 
 test('a parked result shows its summary once and retains the execution and earlier summaries', () => {
-  const workerRecords = fs.readFileSync('web/ui/work-records.js', 'utf8');
   const no = () => '';
   const env = vm.createContext({
     window: {addEventListener() {}}, S: {sel: {type: 'source-pipeline', workflowId: 42}}, esc: String,
@@ -673,9 +731,11 @@ test('a parked result shows its summary once and retains the execution and earli
   });
   vm.runInContext(fs.readFileSync('web/ui/employee-drawer-header.js', 'utf8'), env);
   env.RunTeamsEmployeeDrawerHeader = env.window.RunTeamsEmployeeDrawerHeader;
-  vm.runInContext(workerRecords, env);
-  env.RunTeamsWorkRecords = {...env.window.RunTeamsWorkRecords, taskDeliveriesMarkup: no};
-  vm.runInContext(panels.slice(panels.indexOf('function parkedExecution('), panels.indexOf('function workDrawer(')), env);
+  vm.runInContext(workRecords, env);
+  env.RunTeamsWorkRecords = env.window.RunTeamsWorkRecords;
+  Object.assign(env,{requestAnimationFrame() {}, detailDrawerShell: options=>options, detailDrawerHeader:no,
+    RunTeamsAssetOverview:{backMarkup:no}});
+  vm.runInContext(panels.slice(panels.indexOf('function parkedExecution('), panels.indexOf('function taskView(')), env);
   const summary = '公开隐私政策仍需补充核验。';
   const run = {id: 7, state: 'completed', position_key: 'review', work_name: '复核资料',
     output_json: {schema: 'runteams.work-result/v1', summary}};
@@ -683,7 +743,10 @@ test('a parked result shows its summary once and retains the execution and earli
   const definition = {positions: [{key: 'review'}], states: [{key: 'pool', kind: 'pool'}]};
   const work = {id: 42, state: 'blocked', cursor_key: 'pool', employee_runs: [run, prior],
     snapshot_json: {employee_run_id: 7, pipeline_applied_result: true, pipeline_work: {position_key: 'review'}}};
-  const render = () => env.workContent({}, work, definition, new Map(), '', '', null, env.parkedExecution(work, definition));
+  const selection=env.S.sel;
+  selection.workflow=work;
+  env.RunTeamsSourcePipelinePanels={taskReportDelivery:no,taskView:()=>({sections:env.pipelineTaskSections(selection,work,definition,new Map(),'',null,env.parkedExecution(work,definition))})};
+  const render = () => env.RunTeamsWorkRecords.taskDetail(selection).body;
   const markup = render();
   assert.equal(markup.replace(/<[^>]*>/g, '').split(summary).length - 1, 1);
   assert.match(markup, /data-attempt-id="7".*复核资料/);
@@ -697,11 +760,11 @@ test('a parked result shows its summary once and retains the execution and earli
   work.cursor_key = 'review';
   work.stop_detail = {kind: 'visit_limit', limit: 50};
   assert.match(render(), /source-work-context.*达到 50 次执行上限/);
-  assert.match(env.stopDescription({kind:'team_paused'},'pausing'),/团队正在暂停/);
-  assert.match(env.stopDescription({kind:'team_paused'},'paused'),/团队已暂停/);
-  assert.equal(env.stopDescription({kind:'canceled'},'running'),'');
+  assert.equal(env.stopDescription({kind:'team_paused'}),'');
+  assert.equal(env.stopDescription({kind:'canceled'}),'');
   delete work.stop_detail;
-  assert.doesNotMatch(render(), /source-work-context/);
+  assert.match(render(), /这项任务当前无法继续/);
+  assert.doesNotMatch(render(), /source-work-execution-actions/);
   work.employee_runs.push({...prior, id: 5}, {...prior, id: 4});
   assert.match(render(), />查看全部<\/button>/);
   env.S.sel.showAllExecutions = true;
@@ -742,6 +805,42 @@ test('a missing response checks the original operation receipt without issuing a
   assert.deepEqual(requests, ['flow', 'flow-operation']);
   assert.equal(owner.workflow, updated);
   assert.equal(context.flowState(context.current(), work.id).pending, null);
+});
+
+test('reopening a task recovers its pending operation and only resends the original command if no receipt exists', async () => {
+  const {context, work, pipeline, requests} = fixture();
+  const command = {operation_id:'saved-operation',workflow_id:42,expected_visit:5,action:'respond',response:'Use the saved plan'};
+  const stored = context.flowState(pipeline, work.id);
+  Object.assign(stored,{pending:command,unknown:true});
+  context.RunTeamsSourcePipelinePanels.recoverPendingTaskActions=context.recoverPendingTaskActions;
+  const recovered={...work,state:'ready',snapshot_json:{pipeline_visit:6}};
+  context.reply=(action,data)=>{
+    if(action==='work')return {workflow:work};
+    if(action==='workspace')return {runtime:{status:'running'},workflows:[work]};
+    assert.equal(data,command);
+    return action==='flow-operation'?{status:'unknown'}:{status:'committed',result:{workflow:recovered}};
+  };
+  await context.openWork(42);
+  assert.deepEqual(requests,['work','workspace','flow-operation','flow']);
+  assert.equal(context.S.sel.workflow,recovered);
+  assert.equal(stored.pending,null);
+});
+
+test('opening a task recovers an uncertain configuration save through the same background path', async () => {
+  const {context, owner, work, requests} = fixture();
+  const configuration={state:{pending:{operation_id:'config-save'}}};
+  context.activeTaskConfiguration=()=>configuration;
+  let calls=0;
+  context.saveTaskConfiguration=async loaded=>{
+    assert.equal(loaded.state.pending.operation_id,'config-save');
+    loaded.state.pending=null;
+    calls++;
+  };
+  context.RunTeamsSourcePipelinePanels.recoverPendingTaskActions=context.recoverPendingTaskActions;
+  context.reply=action=>action==='work'?{workflow:work}:{runtime:{status:'running'},workflows:[work]};
+  await context.openWork(owner.workflowId);
+  assert.equal(calls,1);
+  assert.deepEqual(requests,['work','workspace']);
 });
 
 function deliveryFixture(selection) {

@@ -880,7 +880,7 @@ register(AgentTool(
             "task_id": {"type": "integer", "minimum": 1},
             "state": {"type": "string", "enum": [
                 "ready", "running", "completed", "failed", "blocked", "needs_human",
-                "needs_approval", "interrupted", "waiting_retry", "canceled", "paused",
+                "needs_approval", "interrupted", "canceled", "paused",
                 "superseded",
             ], "description": "Optional exact WorkflowRun state."},
             "scope_type": {"type": "string", "enum": ["global", "pipeline", "run"]},

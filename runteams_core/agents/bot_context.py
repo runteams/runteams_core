@@ -12,7 +12,7 @@ import copy
 MAX_TEXT = 800
 WORKFLOW_STATES = {
     "ready", "running", "completed", "failed", "blocked", "needs_human",
-    "needs_approval", "interrupted", "waiting_retry", "canceled", "paused",
+    "needs_approval", "interrupted", "canceled", "paused",
     "superseded",
 }
 

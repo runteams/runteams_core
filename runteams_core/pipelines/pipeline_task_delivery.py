@@ -9,7 +9,6 @@ from jsonschema import Draft202012Validator
 
 from runteams_core.documents import rich_document_assets, rich_documents
 from runteams_core.foundation.contracts import ContractError
-from runteams_core.pipelines import pipeline_references
 
 
 @lru_cache(maxsize=1)
@@ -238,18 +237,7 @@ def compose_current(core, connection, identifier, frozen, document, *, review_ru
 
 
 def policy_for(frozen):
-    work = frozen['pipeline_work']
-    policy = work['asset']['pipeline'].get('delivery')
-    reference = work['reference']
-    if policy is None and reference.get('schema') == pipeline_references.REFERENCE:
-        # Existing completed tasks can adopt the source's delivery layout.
-        # The selected goal and accepted versions remain those from the task.
-        from runteams_core.pipelines.source_pipeline_workspace import _definition
-        try:
-            policy = _definition(reference)[1]['pipeline'].get('delivery')
-        except FileNotFoundError:
-            return None
-    return policy
+    return frozen['pipeline_work']['asset']['pipeline'].get('delivery')
 
 
 def _published_pins(value):
@@ -343,10 +331,6 @@ def files_for_task(core, connection, identifier, frozen, state, cursor):
                          _delivery_sections(frozen, policy, list(outputs.items()))
                          for file in _file_rows(core, connection, identifier, [(run, ref)],
                                                 images_only=section.get('images_only', False))}.values())
-        except MissingDeliverySection:
-            # Older tasks can predate the current delivery layout.
-            if frozen['pipeline_work']['asset']['pipeline'].get('delivery'):
-                return []
         except ContractError:
             return []
     reports = list(reversed(_report_refs(outputs)))
@@ -361,10 +345,6 @@ def files_for_task(core, connection, identifier, frozen, state, cursor):
     return []
 
 
-class MissingDeliverySection(ContractError):
-    """A historical task did not collect a required output of a later layout."""
-
-
 def _delivery_sections(frozen, policy, runs):
     original = frozen['pipeline_work']['asset']['pipeline']
     field = next((field for field in original.get('parameters', []) if field['key'] == policy['parameter']), {})
@@ -372,14 +352,14 @@ def _delivery_sections(frozen, policy, runs):
     goal = inputs.get(policy['parameter']) or field.get('default')
     keys = policy['goals'].get(goal, [])
     if not keys:
-        raise MissingDeliverySection('这项期望交付没有配置交付物。')
+        raise ContractError('这项期望交付没有配置交付物。')
     for key in keys:
         section = policy['sections'][key]
         source = _report(section, runs)
         if source is None and not any(section['output'].split('.')[0] in run.get('output', {}) for _, run in runs):
             if section.get('optional'):
                 continue
-            raise MissingDeliverySection('原任务没有这项交付：' + section['title'])
+            raise ContractError('原任务没有这项交付：' + section['title'])
         if source is None:
             raise ContractError('无法核对交付版本：' + section['title'])
         run_id, reference = source

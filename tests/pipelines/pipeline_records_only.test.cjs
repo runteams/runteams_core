@@ -78,31 +78,37 @@ test('ordinary completions remain visible and the setting is reversible', () => 
   assert.equal(env.boardWorkflows(state).length, 4);
 });
 
-test('header status rotates all eligible tasks, including work from a removed position', () => {
+test('header rotates tasks with the highest priority, including work from a removed position', () => {
   const context = {referenceKey: () => 'team', RunTeamsHeaderStatus: {
-    phases: {needs_human: [1, '需要处理'], failed: [2, '运行失败'], running: [3, '正在处理'],
-      ready: [4, '等待开始'], waiting_retry: [4, '等待重试']},
     markup: (_owner, items) => items,
   }};
+  context.window = context;
   vm.createContext(context);
+  vm.runInContext(fs.readFileSync('web/ui/work-status.js', 'utf8'), context);
   vm.runInContext(workspace.slice(workspace.indexOf(' function statusMarkup('), workspace.indexOf(' function editName(')), context);
   const state = {reference: {}, data: {runtime: {status: 'running'}, pipeline: {positions: [], states: []},
     workflows: [
       {id: 1, cursor_key: 'old-position', state: 'running', title: 'Original work'},
-      {id: 2, state: 'needs_human'}, {id: 3, state: 'waiting_retry'}, {id: 4, state: 'failed'},
+      {id: 2, state: 'needs_human', task_indicator_state: 'attention'}, {id: 4, state: 'failed'},
       {id: 5, state: 'completed'}, {id: 6, state: 'paused'}, {id: 7, state: 'ready'},
+      {id: 8, state: 'needs_approval', task_indicator_state: 'attention'},
     ]}};
-  assert.deepEqual(Array.from(context.statusMarkup(state), row => row.id), [2, 4, 1, 3, 7]);
+  assert.deepEqual(Array.from(context.statusMarkup(state), row => [row.id,row.state]), [[2,'attention'],[8,'attention']]);
+  state.data.workflows = state.data.workflows.filter(row => ![2,4,8].includes(row.id));
+  assert.deepEqual(Array.from(context.statusMarkup(state), row => row.id), [1]);
   state.data.runtime.status = 'paused';
-  assert.equal(context.statusMarkup(state), '');
+  state.data.workflows = [{id: 7, state: 'paused'}, {id: 9, state: 'interrupted'}];
+  assert.deepEqual(Array.from(context.statusMarkup(state), row => row.state), ['blocked']);
+  state.data.workflows.pop();
+  assert.equal(context.statusMarkup(state).length, 0);
 });
 
-test('sidebar keeps running visible alongside attention and falls back when running ends', () => {
+test('sidebar selects a single shared task state and labels all groups in order', () => {
   const team = {source_id: 'team'};
   const context = vm.createContext({
     rows: [
       {reference: team, name: 'Team', page_id: '1ateam00', work_states: {running: 2}},
-      {reference: {source_id: 'installed'}, creator_reference: team, work_states: {needs_approval: 1}},
+      {reference: {source_id: 'installed'}, creator_reference: team, work_states: {attention: 1}},
     ],
     scope: () => 'library', catalogScope: 'library', current: () => null,
     referenceKey: ref => ref?.source_id, sidebarPins: () => [], catalogErrorMarkup: () => '',
@@ -115,13 +121,16 @@ test('sidebar keeps running visible alongside attention and falls back when runn
   vm.runInContext(workspace.slice(workspace.indexOf(' function sidebarAvatar('), workspace.indexOf(' async function openFromLink(')), context);
   const view = context.sidebar({active: false}).markup;
   assert.match(view, /aria-describedby="rail-pipeline-status-1ateam00 rail-pipeline-status-1ateam00-reply"/);
-  assert.match(view, /title="2 项运行中 · 1 项待处理" data-status-notice="attention"/);
-  assert.match(view, /data-work-status-icon="running"/);
-  assert.match(context.sidebarStatus('status', {running: 1, failed: 1}), /data-status-notice="error"/);
-  assert.match(context.sidebarStatus('status', {needs_human: 1}), /data-work-status-icon="needs_human"/);
-  assert.match(context.sidebarStatus('status', {blocked: 1}), /data-work-status-icon="blocked"/);
-  assert.match(context.sidebarStatus('status', {waiting_retry: 1}), /data-work-status-icon="waiting_retry"/);
-  assert.equal(context.sidebarStatus('status'), '<span class="rail-pipeline-status" id="status" hidden></span>');
+  assert.match(view, /title="1 项待处理 · 2 项运行中"/);
+  assert.match(view, /data-work-status-icon="needs_human"/);
+  assert.doesNotMatch(view, /data-status-notice/);
+  assert.match(context.sidebarStatus('status', {running: 1, failed: 1, interrupted: 2}), /data-work-status-icon="blocked"/);
+  assert.match(context.sidebarStatus('status', {needs_human: 1}), /data-work-status-icon="blocked"/);
+  assert.match(context.sidebarStatus('status', {blocked: 1, interrupted: 2, running: 1}), /title="3 项执行异常 · 1 项运行中"/);
+  assert.match(context.sidebarStatus('status', {interrupted: 1, running: 1}), /data-work-status-icon="blocked"/);
+  assert.match(context.sidebarStatus('status', {running: 1, ready: 1}), /data-work-status-icon="running"/);
+  assert.match(context.sidebarStatus('status', {ready: 1}), /data-work-status-icon="ready"/);
+  assert.equal(context.sidebarStatus('status', {paused: 1, completed: 1, canceled: 1}), '<span class="rail-pipeline-status" id="status" hidden></span>');
 });
 
 test('pipeline conversation status follows local and device questions independently of task status', () => {
@@ -187,8 +196,8 @@ test('pipeline conversation status follows local and device questions independen
 
 test('sidebar applies shared motion to every visible status and releases detached icons', () => {
   const icon = state => ({state, getClientRects: () => [1]});
-  const [bell, running, clock, retry, failed, blocked] = ['needs_human', 'running', 'ready', 'waiting_retry', 'failed', 'blocked'].map(icon);
-  let visible = [bell, running, clock, retry, failed, blocked];
+  const [bell, running, clock, failed, blocked] = ['needs_human', 'running', 'ready', 'failed', 'blocked'].map(icon);
+  let visible = [bell, running, clock, failed, blocked];
   const mounted = [], stopped = [];
   const rail = {querySelectorAll: () => visible};
   const context = vm.createContext({
@@ -203,17 +212,52 @@ test('sidebar applies shared motion to every visible status and releases detache
   context.syncSidebarMotion();
   context.syncSidebarMotion();
   assert.deepEqual(mounted, visible.map(node => node.state));
-  visible = [running, retry];
+  visible = [running];
   context.syncSidebarMotion();
   assert.deepEqual(stopped, ['needs_human', 'ready', 'failed']);
   context.getComputedStyle = () => ({visibility: 'hidden'});
   context.syncSidebarMotion();
-  assert.deepEqual(stopped, ['needs_human', 'ready', 'failed', 'running', 'waiting_retry']);
+  assert.deepEqual(stopped, ['needs_human', 'ready', 'failed', 'running']);
   context.getComputedStyle = () => ({visibility: 'visible'});
   context.syncSidebarMotion();
   context.document.hidden = true;
   context.syncSidebarMotion();
-  assert.deepEqual(stopped.slice(5), ['running', 'waiting_retry']);
+  assert.deepEqual(stopped.slice(4), ['running']);
+});
+
+test('board starts shared status motion only on visible cards and disposes it when they leave', () => {
+  const bell = {state: 'needs_human'}, clock = {state: 'ready'};
+  let icons = [bell, clock], report;
+  const observed = new Set(), mounted = [], stopped = [];
+  const context = vm.createContext({
+    document: {hidden: false, getElementById: () => ({querySelectorAll: () => icons})},
+    IntersectionObserver: class {
+      constructor(callback) { report = callback; }
+      observe(icon) { observed.add(icon); }
+      unobserve(icon) { observed.delete(icon); }
+    },
+    window: {RunTeamsWorkStatus: {mountMotion(icon) {
+      mounted.push(icon);
+      return () => stopped.push(icon);
+    }}},
+  });
+  vm.runInContext(workspace.slice(workspace.indexOf(' const cardMotion='), workspace.indexOf(' async function openFromLink(')), context);
+  context.syncCardMotion();
+  assert.deepEqual([...observed], [bell, clock]);
+  assert.deepEqual(mounted, []);
+  report([{target: bell, isIntersecting: true}, {target: clock, isIntersecting: false}]);
+  context.syncCardMotion();
+  assert.deepEqual(mounted, [bell]);
+  report([{target: bell, isIntersecting: false}, {target: clock, isIntersecting: true}]);
+  assert.deepEqual(stopped, [bell]);
+  assert.deepEqual(mounted, [bell, clock]);
+  icons = [bell];
+  context.syncCardMotion();
+  report([{target: clock, isIntersecting: true}]);
+  assert.deepEqual(stopped, [bell, clock]);
+  assert.deepEqual(mounted, [bell, clock]);
+  context.syncCardMotion(true);
+  assert.equal(observed.size, 0);
 });
 
 test('paused and failed records show their own execution previews', async () => {

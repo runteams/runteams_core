@@ -65,7 +65,6 @@ _SYSTEM_TEXT = {
     'pipeline_retry_detail': ('上一次已经执行的操作可能会再执行一次。', 'Actions from the previous attempt may run again.'),
     'approval_stopped': ('工作已停止。', 'Work stopped.'),
     'approval_expired': ('本次确认已失效。', 'This approval request has expired.'),
-    'authorization_revoked': ('本次工作未获授权或授权已撤销。', 'This work was not approved or its approval was revoked.'),
 }
 
 

@@ -36,7 +36,9 @@ const fieldPrefix=s=>grouped(s)?'employee_config_'+s.inlineId+'_':'employee_conf
 const collectionId=(s,key)=>grouped(s)?'collection_name_'+s.inlineId+'_'+key:'collection_name_'+key;
 const formFor=s=>document.getElementById(formId(s));
 const configQuery=(s,selector,defaultScope='')=>document.querySelector((grouped(s)?'[data-config-session="'+s.inlineId+'"] ':defaultScope)+selector);
-const publicFields=s=>RunTeamsConfigurationFields.create({icon:ICON,singleSelect:csel,idPrefix:fieldPrefix(s),errorMarkup:fieldErrorMarkup});
+const publicFields=s=>RunTeamsConfigurationFields.create({icon:ICON,singleSelect:csel,idPrefix:fieldPrefix(s),errorMarkup:fieldErrorMarkup,
+ ...(s.inlineSelection?.signingSetup?{requiredLabel:()=>requiredTaskInputMark()}:{}),
+});
 const rows=s=>(s.data?.definition.groups||[]).flatMap(g=>g.fields);
 const ordinary=s=>rows(s).filter(f=>!['resource','connection','runtime','secret'].includes(f.type));
 const storageKey=s=>'runteams.employee.configuration.'+s.cacheKey;
@@ -122,7 +124,7 @@ async function open(value,{returnToChat=false}={}){
  if(S.sel?.type==='core-pipeline-parameters'&&requestDetailWorkspaceLeave(()=>open(value,{returnToChat})))return;
  const entry=typeof value==='object'?value:RunTeamsEmployeeDirectory.entryFor(value)||RunTeamsEmployeeDirectory.assetEntry(value);
  if(!entry)throw messageError(message("directoryChanged","员工列表已变更。请重新打开设置。"));
- return activate(entry,null,{returnToChat});
+ await activate(entry,null,{returnToChat});
 }
 async function openConversation(entry,author=entry){
  if(author?.source)return RunTeamsCreatorAuthor.openSource(author.source,{settings:entry});
@@ -142,15 +144,18 @@ function sessionFor(entry){
  s.entry=entry;
  return s;
 }
-async function activate(entry,inlineSelection,{returnToChat=false}={}){
+async function activate(entry,inlineSelection,{returnToChat=false,applicationsOnly=false}={}){
  capture();
  const s=sessionFor(entry);
  if(!inlineSelection)selectDetailWorkspace({type:'employee-configuration',id:entry.key,returnToChat});
  if(inlineSelection?.type==='creator-assets')embeddedSessions.set(inlineSelection,s);
  else{active=s;s.inlineSelection=inlineSelection;}
+ s.inlineApplications=applicationsOnly?inlineSelection:null;
  s.applicationLoadState=null;
+ if(applicationsOnly)s.applicationNames=new Map();
  paint(s);
- if(!s.pending){
+ if(applicationsOnly&&Array.isArray(inlineSelection.taskApplicationRequirements))ensureApplicationBindings(s);
+ else if(!s.pending){
   const configuration=read(s);
   ensureApplicationBindings(s);
   await configuration;
@@ -319,34 +324,8 @@ function embeddedSettings(){
 const applicationOwner=entry=>entry.chat_id?RunTeamsEmployeeDirectory.entryFor(entry.reference):entry;
 const hasApplications=s=>!!employeeApplicationReference(applicationOwner(s.entry))&&!!applicationOwner(s.entry)?.key&&!s.entry.pipeline_reference&&!s.entry.pipeline_own&&
  !RunTeamsHost.session.workspace(S)&&!RunTeamsHost.session.readOnly(S);
-const applicationKey=s=>'runteams.employee.applications.'+applicationOwner(s.entry).key;
 const applicationId=row=>row.provider+':'+row.id;
 const employeeApplicationReference=entry=>entry?.source?.reference||entry?.reference||entry?.work?.native_asset?.employee_reference;
-const applicationMigrations=new Map();
-async function migrateEmployeeApplications(entry){
- const employee=employeeApplicationReference(entry);
- if(!entry?.key||!employee||RunTeamsHost.session.workspace(S)||RunTeamsHost.session.readOnly(S))return;
- const storage='runteams.employee.applications.'+entry.key;
- const previous=RunTeamsBusinessStorage.getItem(storage);
- if(!previous)return;
- const key=scope()+'|'+deviceScope()+'|'+entry.key;
- if(!applicationMigrations.has(key)){
-  const pending=(async()=>{
-   const rows=legacyApplications({entry});
-   const result=await accountMcpTestRequest({action:'employee-apps-import',employee,rows});
-   if(key===scope()+'|'+deviceScope()+'|'+entry.key&&RunTeamsBusinessStorage.getItem(storage)===previous)
-    RunTeamsBusinessStorage.removeItem(storage);
-   return result;
-  })();
-  applicationMigrations.set(key,pending);
-  pending.then(()=>applicationMigrations.delete(key),()=>applicationMigrations.delete(key));
- }
- return applicationMigrations.get(key);
-}
-async function prepareApplications(panel){
- const entry=RunTeamsEmployeeDirectory.forPanel(panel);
- if(entry)await migrateEmployeeApplications(entry);
-}
 function bindingsState(s){
  const owner=applicationOwner(s.entry);
  return owner?.key?sessionFor(owner):null;
@@ -363,8 +342,7 @@ async function readApplicationBindings(state){
  if(state.applicationRead)return state.applicationRead;
  const previous=state.applications;
  state.applicationRead=(async()=>{
-  const migrated=await migrateEmployeeApplications(state.entry);
-  const result=migrated||await accountMcpTestRequest({action:'employee-apps-read',employee:employeeApplicationReference(state.entry)});
+  const result=await accountMcpTestRequest({action:'employee-apps-read',employee:employeeApplicationReference(state.entry)});
   if(state.applications===previous)publishApplicationBindings(state,result.applications);
  })();
  try{await state.applicationRead;}finally{state.applicationRead=null;}
@@ -382,23 +360,12 @@ async function loadApplicationBindings(s,state){
  }
 }
 function applications(s){
- const rows=bindingsState(s)?.applications;
- if(rows)return rows;
- return legacyApplications(s);
-}
-function legacyApplications(s){
- try{
-  const rows=JSON.parse(RunTeamsBusinessStorage.getItem(applicationKey(s))||'[]');
-  return Array.isArray(rows)?rows.filter(row=>row&&['mcp','composio'].includes(row.provider)&&
-   typeof row.id==='string'&&typeof row.name==='string'&&(!row.account||typeof row.account.name==='string')):[];
- }catch{return [];}
+ return bindingsState(s)?.applications||[];
 }
 async function changeApplication(s,row,remove=false){
  if(!displayed(s)||!hasApplications(s))return;
  try{
   const state=bindingsState(s),owner=state.entry;
-  await migrateEmployeeApplications(owner);
-  if(!displayed(s))return;
   const result=await accountMcpTestRequest({action:'employee-apps-set',
    employee:employeeApplicationReference(owner),row,remove});
   publishApplicationBindings(state,result.applications);
@@ -410,7 +377,7 @@ async function changeApplication(s,row,remove=false){
 }
 function paintApplicationRows(s){
  const slot=document.getElementById(formId(s)+'-applications');
- if(!!slot!==showApplicationSection(s)){
+ if(inTaskApplications(s)||!!slot!==showApplicationSection(s)){
   paint(s);
   return;
  }
@@ -432,14 +399,16 @@ function applicationAccount(s,row){
  const id=applicationId(row),pending=s.applicationConnections?.get(id);
  const refreshed=s.applicationNames?.get(id);
  const accountName=refreshed?.id===row.account?.id?refreshed?.name:row.account?.name;
- const gmail=gmailApplication(row)&&row.account?.id;
- const loading=gmail&&!mailboxName(accountName)&&refreshed?.id!==row.account.id;
+ const gmail=gmailApplication(row)&&row.account?.id,task=inTaskApplications(s);
+ const verified=refreshed?.id===row.account?.id?refreshed?.active:undefined;
+ const loading=task?!!row.account?.id&&verified===undefined&&!s.applicationCheckFailed:
+  gmail&&!mailboxName(accountName)&&refreshed?.id!==row.account.id;
  if(pending)return '<span class="employee-application-pending"><span class="env-spinner" aria-hidden="true"></span><span class="sr-only" role="status">'+
   messageMarkup(pending.label)+'</span>'+
   (pending.url?' <a href="'+esc(pending.url)+'" target="_blank" rel="noopener noreferrer">'+toolsCopy('composioAuthorize','前往授权')+'</a>':'')+'</span>';
  if(loading)return '<span class="employee-application-placeholder" role="status"><span class="skeleton-block" aria-hidden="true"></span>'+
   '<span class="sr-only">'+messageMarkup(message('appsLoading','正在读取…'))+'</span></span>';
- if(row.account){
+ if(row.account&&(!task||verified===true)){
   const name=gmail&&!mailboxName(accountName)?toolsText('connected','已连接'):accountName;
   return applicationAccountLabel(name);
  }
@@ -447,49 +416,63 @@ function applicationAccount(s,row){
 }
 async function refreshEmployeeApplicationNames(s){
  const saved=applications(s).filter(row=>row.provider==='composio'&&row.account?.id);
- if(!saved.length)return;
- const selection=S.sel;
- const current=()=>displayed(s)&&S.sel===selection;
- function apply(row,name){
+ if(!saved.length){s.applicationCheckFailed=false;return;}
+ const selection=S.sel,task=inTaskApplications(s);
+ const check={};
+ s.applicationCheck=check;
+ const current=()=>displayed(s)&&S.sel===selection&&s.applicationCheck===check;
+ if(task)s.applicationCheckFailed=false;
+ function apply(row,name,active){
   if(!current())return;
-  const id=applicationId(row),rows=applications(s);
-  const latest=rows.find(item=>applicationId(item)===id);
+  const id=applicationId(row);
+  const latest=applications(s).find(item=>applicationId(item)===id);
   if(latest?.account?.id!==row.account.id||s.applicationConnections?.has(id))return;
-  (s.applicationNames||=new Map()).set(id,{id:row.account.id,name});
-
+  (s.applicationNames||=new Map()).set(id,{id:row.account.id,name,active});
+  if(task)return;
   const slot=document.getElementById(formId(s)+'-applications');
   const node=slot?.querySelector('[data-employee-app-menu="'+CSS.escape(id)+'"]')?.previousElementSibling;
   if(node?.matches('.employee-application-account,.employee-application-placeholder,.employee-application-pending'))node.outerHTML=applicationAccount(s,latest);
  }
  let connection;
- try{connection=await accountComposioRequest({},'status');}catch{}
+ try{connection=await accountComposioRequest({},'status');}catch{if(task&&current())s.applicationCheckFailed=true;}
  if(!current())return;
  for(const row of saved){
-  let name=row.account.name;
+  let account;
   try{
    if(connection?.configured){
     const {accounts}=await accountComposioRequest(connection,'accounts',{toolkit:row.id});
-    const account=accounts.find(item=>item.id===row.account.id&&item.status==='ACTIVE'&&!item.disabled);
-    if(account&&(!gmailApplication(row)||mailboxName(account.name)))name=account.name;
+    account=accounts.find(item=>item.id===row.account.id&&item.status==='ACTIVE'&&!item.disabled);
    }
-  }catch{
-   // Keep the last known display name if Composio is temporarily unavailable.
-  }
+  }catch{if(task&&current())s.applicationCheckFailed=true;}
   if(!current())return;
-  apply(row,name);
+  const name=account&&(!gmailApplication(row)||mailboxName(account.name))?account.name:row.account.name;
+  apply(row,name,!!account);
  }
+ if(task&&current())paint(s);
 }
+const inTaskApplications=s=>!!s?.inlineApplications&&s.inlineApplications===S.sel;
+function taskApplicationRequirements(s){
+ return s.inlineApplications?.taskApplicationRequirements||
+  (s.data?.definition.application_requirements||[]).map(requirement=>({toolkits:requirement.toolkit?[requirement.toolkit]:[]}));
+}
+const toolkitNames={gmail:'Gmail',outlook:'Outlook',google_search_console:'Google Search Console'};
 function listedApplications(s){
- const saved=applications(s),items=new Map(saved.map(row=>[applicationId(row),row]));
- for(const requirement of s.data?.definition.application_requirements||[]){
-  if(!requirement.toolkit)continue;
-  const row={provider:'composio',id:requirement.toolkit,name:requirement.label};
+ const saved=applications(s),requirements=s.data?.definition.application_requirements||[];
+ const task=inTaskApplications(s),pinned=taskApplicationRequirements(s);
+ const taskToolkits=new Set(pinned.flatMap(requirement=>requirement.toolkits));
+ const onlyNamed=pinned.length>0&&pinned.every(requirement=>requirement.toolkits.length);
+ const visible=task?saved.filter(row=>row.provider==='composio'&&(!onlyNamed||taskToolkits.has(row.id))):saved;
+ const items=new Map(visible.map(row=>[applicationId(row),row]));
+ const named=task?[...taskToolkits].map(toolkit=>({toolkit,label:requirements.find(r=>r.toolkit===toolkit)?.label||toolkitNames[toolkit]||toolkit})):requirements;
+ for(const {toolkit,label} of named){
+  if(!toolkit)continue;
+  const row={provider:'composio',id:toolkit,name:label};
   if(!items.has(applicationId(row)))items.set(applicationId(row),row);
  }
  return [...items.values()];
 }
 function showApplicationSection(s){
- return listedApplications(s).length>0||bindingsState(s)?.applicationReadFailed===true;
+ return inTaskApplications(s)||listedApplications(s).length>0||bindingsState(s)?.applicationReadFailed===true;
 }
 function applicationRow(row,actions){
  const name=esc(row.name);
@@ -505,14 +488,22 @@ function applicationRows(s){
  if(state?.applicationReadFailed&&!state.applications?.length)return RunTeamsLoadFailure.markup({variant:'section',compact:true,
   title:'暂时无法读取列表',titleKey:'employeeSettings.appsReadFailed',
   retry:'RunTeamsEmployeeConfiguration.retryApplications(this)'});
- if(!state?.applications){
+ if(!state?.applications||inTaskApplications(s)&&!Array.isArray(s.inlineApplications.taskApplicationRequirements)&&!s.data&&!s.readFailure){
   return RunTeamsSkeletons.region('detail',1,'employeeSettings.loading');
  }
- return listedApplications(s).map(row=>{
+ if(inTaskApplications(s)&&s.readFailure&&!s.data&&!Array.isArray(s.inlineApplications.taskApplicationRequirements))return RunTeamsLoadFailure.markup({variant:'section',compact:true,
+  title:'暂时无法读取列表',titleKey:'employeeSettings.appsReadFailed',
+  retry:'RunTeamsEmployeeConfiguration.retryRead(this)'});
+ const listed=listedApplications(s);
+ const add=()=>'<div class="employee-application-footer"><button type="button" class="btn" data-employee-app-add>'+label('appsAdd','添加应用')+'</button></div>';
+ return listed.map(row=>{
   const pending=s.applicationConnections?.get(applicationId(row));
   const id=esc(applicationId(row)),account=applicationAccount(s,row);
   return applicationRow(row,account+(applications(s).some(saved=>applicationId(saved)===applicationId(row))?'<button type="button" class="btn ghost employee-application-more" data-menu-trigger="quiet" data-employee-app-menu="'+id+'" aria-haspopup="menu" aria-expanded="false"'+(pending?' disabled':'')+' aria-label="'+esc(copy('appsMore','更多操作')+' · '+row.name)+'">'+ICON('more')+'</button>':''));
- }).join('')+'<div class="employee-application-footer"><button type="button" class="btn" data-employee-app-add>'+label('appsAdd','添加应用')+'</button></div>';
+ }).join('')+(!inTaskApplications(s)||!listed.length||taskApplicationRequirements(s).some(requirement=>!requirement.toolkits.length)?add():'')+
+ (inTaskApplications(s)&&s.applicationCheckFailed?RunTeamsLoadFailure.markup({variant:'local',compact:true,
+  title:'暂时无法核对账号连接',titleKey:'employeeSettings.appsCheckFailed',
+  retry:'RunTeamsEmployeeConfiguration.retryApplications(this)'}):'');
 }
 function ensureApplicationBindings(s){
  if(!hasApplications(s))return;
@@ -532,6 +523,32 @@ function applicationSection(s){
   body:'<div id="'+id+'">'+applicationRows(s)+'</div>',
   collapsedSections:s.collapsedSections,action:'RunTeamsEmployeeConfiguration.toggleSection'
  });
+}
+function taskApplications(entry,selection,locked){
+ const s=current();
+ if(!entry||!inTaskApplications(s)||s.entry.key!==entry.key){
+  if(entry)queueMicrotask(()=>{
+   const selected=current();
+   if(S.sel===selection&&(!inTaskApplications(selected)||selected.entry.key!==entry.key))
+    void activate(entry,selection,{applicationsOnly:true});
+  });
+  return {body:RunTeamsSkeletons.region('detail',1,'employeeSettings.loading'),ready:false};
+ }
+ const rows=listedApplications(s);
+ const requirements=taskApplicationRequirements(s);
+ const active=rows.filter(row=>row.account?.id&&s.applicationNames?.get(applicationId(row))?.id===row.account.id&&
+  s.applicationNames.get(applicationId(row)).active===true);
+ const ready=!!bindingsState(s)?.applications&&active.length>0&&
+  requirements.every(({toolkits})=>!toolkits.length||active.some(row=>toolkits.includes(row.id)))&&!s.applicationConnections?.size;
+ const body=applicationSection(s);
+ return {body:locked?'<fieldset disabled>'+body+'</fieldset>':body,ready};
+}
+function recheckTaskApplications(selection){
+ const s=current();
+ if(inTaskApplications(s)&&s.inlineApplications===selection){
+  s.applicationNames=new Map();
+  void loadApplicationBindings(s,bindingsState(s));
+ }
 }
 function applicationDialog(s,title,body,className,headerHtml){
  const selection=S.sel;
@@ -772,12 +789,13 @@ function connectEmployeeComposio(s,row,reconnect,context=null){
  };
  const finish=async account=>{
   if(account){
-   (s.applicationNames||=new Map()).set(id,account);
    if(context)await context.complete(account);
-   else await changeApplication(s,{...row,account});
+   else if(await changeApplication(s,{...row,account}))
+    (s.applicationNames||=new Map()).set(id,{...account,active:true});
   }
   states.delete(id);
   if(context)context.status(null);
+  else if(inTaskApplications(s))paint(s);
   else if(displayed(s))paintState();
  };
  async function start(){
@@ -790,9 +808,34 @@ function connectEmployeeComposio(s,row,reconnect,context=null){
    const accounts=async()=>(await request('accounts')).accounts.filter(item=>item.status==='ACTIVE'&&!item.disabled);
    if(!reconnect){
     if(row.noAuth)return await finish({name:toolsText('composioNoAuth','无需应用账号')});
-    const [account]=await accounts();
+    const already=await accounts();
     if(!current())return;
-    if(account)return await finish({id:account.id,name:account.name});
+    if(already.length===1)return await finish({id:already[0].id,name:already[0].name});
+    if(already.length>1){
+     const picker=applicationDialog(s,copy('appsChooseAccount','选择账号'),
+      '<div class="employee-application-list">'+already.map((account,index)=>
+       '<button type="button" class="btn" data-connected-account="'+index+'">'+esc(account.name||account.id)+'</button>').join('')+'</div>',
+      'employee-app-dialog');
+     let choosing=false;
+     picker.host.addEventListener('click',async event=>{
+      const button=event.target.closest('[data-connected-account]');
+      if(!button||choosing||!picker.current())return;
+      const account=already[Number(button.dataset.connectedAccount)];
+      if(!account)return;
+      choosing=true;
+      button.disabled=true;
+      try{
+       await finish({id:account.id,name:account.name});
+       if(picker.current())closeChildDialog();
+      }catch(error){
+       if(!picker.current())return;
+       toast(error.message,'err');
+       choosing=false;
+       button.disabled=false;
+      }
+     });
+     return;
+    }
    }
    const link=await request('connect');
    if(!current())return;
@@ -1125,7 +1168,7 @@ document.addEventListener('change',event=>{const s=current(event.target),key=eve
 document.addEventListener('scroll',event=>{if(event.target?.matches?.('.employee-configuration-drawer > .right-detail-scroll')&&current())current().scroll=event.target.scrollTop;},true);
 document.addEventListener('click',event=>{const s=current(event.target),button=event.target.closest('button');
  if(s&&button?.matches('[data-location-pick]')){void editLocation(s,button);return;}
- if(!s||!button||!button.closest('.employee-configuration-drawer,[data-signing-configuration]'))return;
+ if(!s||!button||!button.closest('.employee-configuration-drawer,[data-signing-configuration],[data-task-applications]'))return;
  if(button.matches('[data-employee-app-add],[data-employee-app-connect],[data-employee-app-menu]'))return applicationAction(s,button);
  if(button.dataset.expand||button.dataset.reconnect)void pick(s,button.dataset.expand||button.dataset.reconnect);
  if(button.dataset.collectionCreate)void createCollection(s,button.dataset.collectionCreate);
@@ -1415,5 +1458,5 @@ window.RunTeamsEmployeeConfiguration={
  retryRead:button=>read(current(button)),
  retryResource:(button,key)=>pickResource(current(button),key,true),
  retryApplications:button=>{const s=current(button);return s&&loadApplicationBindings(s,bindingsState(s));},
- showOnboarding,prepareApplications,workTarget,open,openConversation,mountInline,mountGroup,groupParts,toggleSection,embeddedSettings,inlineParts,holdInlineInput,restore,required,current,drawer,decorateHeader,capture,leave,close,closeState,read,save,receipt,resources};
+ showOnboarding,workTarget,open,openConversation,mountInline,taskApplications,recheckTaskApplications,mountGroup,groupParts,toggleSection,embeddedSettings,inlineParts,holdInlineInput,restore,required,current,drawer,decorateHeader,capture,leave,close,closeState,read,save,receipt,resources};
 })();

@@ -70,6 +70,23 @@ class WorkUIStateTests(unittest.TestCase):
             assert read()['items']['pipeline-control:own']['revision']==3;app.close()
         ''')
 
+    def test_legacy_settled_configuration_slots_are_reclaimed_without_losing_receipts(self):
+        self.child('''
+            slots=[]
+            for number in range(512):
+                key=f'pipeline-flow:fixture:{number}:configuration'
+                draft={'draft':{'name':'keep'},'pending':None} if number==0 else {'draft':None,'pending':None}
+                original,receipt=write(key,draft)
+                slots.append((key,original,receipt))
+            write('pipeline-flow:fixture:unrelated',{'pending':{'action':'respond'}})
+            items=read()['items']
+            assert json.loads(items[slots[0][0]]['value'])['draft']=={'name':'keep'}
+            for key,original,receipt in slots[1:]:
+                assert items[key]['value'] is None and items[key]['revision']==1
+                assert app.dispatch('POST',BASE+'save',original)==receipt
+            app.close()
+        ''')
+
     def test_original_state_follows_whole_backup_restore_and_does_not_dispatch_work(self):
         self.child('''
             request,receipt=write('employee-schedule-operation:own',{'operation_id':str(uuid.uuid4())})

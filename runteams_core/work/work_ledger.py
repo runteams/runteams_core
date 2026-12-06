@@ -51,7 +51,7 @@ class WorkLedger:
         with self.repository.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             arguments = [datetime.now(timezone.utc).isoformat()]
-            where = ("wr.state IN ('ready','waiting_retry') "
+            where = ("wr.state='ready' "
                      "AND (wr.available_at IS NULL OR julianday(wr.available_at)<=julianday(?)) "
                      "AND " + self._workflow_claim_filter())
             if workflow_run_id is not None:
@@ -64,8 +64,8 @@ class WorkLedger:
                 "WHERE {} ORDER BY wr.id".format(where),
                 tuple(arguments)).fetchall()
             active = connection.execute(
-                "SELECT id,state,snapshot_json FROM workflow_runs "
-                "WHERE state IN ('running','needs_human','waiting_retry') "
+                "SELECT id,snapshot_json FROM workflow_runs "
+                "WHERE state IN ('running','needs_human') "
                 "OR (state='paused' AND json_extract(snapshot_json,'$.pipeline_execution.active')=1)").fetchall()
             row = next((item for item in rows
                         if self._workflow_has_execution_slot(item, active)), None)
@@ -120,8 +120,7 @@ class WorkLedger:
 
         requested = limits(candidate["snapshot_json"])
         occupants = [limits(item["snapshot_json"]) for item in active
-                     if item["id"] != candidate["id"]
-                     and (item["state"] != "waiting_retry" or item["id"] < candidate["id"])]
+                     if item["id"] != candidate["id"]]
         for employee_id, limit in requested.items():
             overlapping = [item[employee_id] for item in occupants if employee_id in item]
             # A newer unrestricted release cannot bypass a running serial release.
@@ -131,7 +130,7 @@ class WorkLedger:
         return True
 
 
-    def cancel_workflow(self, workflow_run_id):
+    def cancel_workflow(self, workflow_run_id, *, user_initiated=False):
         now = utc_now()
         with self.repository.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -139,6 +138,8 @@ class WorkLedger:
                                      (int(workflow_run_id),)).fetchone()
             if row is None:
                 raise ContractError("工作流运行不存在")
+            if user_initiated and json.loads(row["snapshot_json"]).get("pipeline_work"):
+                raise ContractError("流水线任务已移除停止操作。")
             if row["state"] in ("completed", "canceled"):
                 return self.workflow(workflow_run_id)
             connection.execute(
@@ -149,7 +150,6 @@ class WorkLedger:
             connection.execute(
                 "UPDATE employee_runs SET state='canceled',updated_at=? "
                 "WHERE workflow_run_id=? AND state='running'", (now, int(workflow_run_id)))
-            source = json.loads(row["snapshot_json"]).get("source") or {}
             self._cancel_event(workflow_run_id).set()
             self.repository.event("workflow_run:{}".format(workflow_run_id),
                                   "workflow.canceled", {}, connection=connection)

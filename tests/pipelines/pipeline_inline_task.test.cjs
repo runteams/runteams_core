@@ -162,20 +162,20 @@ test('an uncertain card mutation checks its original receipt and retains the ope
  let requests=[];f.context.request=async(action,data)=>{requests.push({action,data:structuredClone(data)});throw Error('lost response');};
  await f.context.cardCommand(7,'pause');assert.equal(f.s.cardStates[7].pending.operation_id,'original-operation');
  f.context.request=async(action,data)=>{requests.push({action,data:structuredClone(data)});return {operation_id:data.operation_id,status:'committed',workflow:{id:7,state:'paused'}};};
- await f.context.cardCommand(7);
+ await f.context.recoverPendingCards(f.s);
  assert.deepEqual(requests.map(x=>x.action),['card','card-operation']);assert.equal(requests[0].data.operation_id,requests[1].data.operation_id);assert.equal(f.s.cardStates[7].pending,null);
 });
 test('saved task menus keep all actions in the same order for every state',()=>{
  const f=fixture(),states=[{edit:true,pause:true,stop:true,trash:true},{stop:true},{edit:true,resume:true,stop:true,trash:true},{trash:true}];
- const expected=['查看详情','编辑任务','开始任务','停止任务','移到垃圾箱'];
+ const expected=['查看详情','编辑任务','开始任务','移到垃圾箱'];
  for(const caps of states){const items=f.context.cardMenuItems(f.s,{id:7,card_actions:caps},{});assert.deepEqual(Array.from(items,x=>x.label),expected.map(label=>label==='开始任务'&&caps.resume?'继续任务':label));for(const item of items.filter(x=>x.disabled)){assert.ok(item.disabledReason);item.fn();}}
  assert.equal(f.calls.length,0);
  const paused=f.context.cardMenuItems(f.s,{id:7,card_actions:{resume:true}},{});assert.equal(paused[2].disabled,false);
  f.s.data.runtime.status='paused';const stopped=f.context.cardMenuItems(f.s,{id:7,card_actions:{resume:true}},{});assert.equal(stopped[2].disabled,true);assert.match(stopped[2].disabledReason,/让团队继续运行/);
 });
-test('pending receipts keep the full menu and append recovery without enabling another mutation',()=>{
- const f=fixture(),items=f.context.cardMenuItems(f.s,{id:7,card_actions:{edit:true,pause:true,stop:true,trash:true}},{pending:{},busy:true});
- assert.equal(items.length,6);assert.equal(items[0].disabled,undefined);assert.ok(items.slice(1,5).every(x=>x.disabled));assert.equal(items[5].label,'检查操作状态');
+test('pending receipts keep the full menu without exposing recovery or enabling another mutation',()=>{
+ const f=fixture(),items=f.context.cardMenuItems(f.s,{id:7,card_actions:{edit:true,pause:true,trash:true}},{pending:{},busy:true});
+ assert.equal(items.length,4);assert.equal(items[0].disabled,undefined);assert.ok(items.slice(1).every(x=>x.disabled));
  for(const item of items.slice(1))item.fn();assert.equal(f.calls.length,0);
  assert.doesNotMatch(source,/taskCardToolbar|task-card-toolbar|task-card-more/);
 });
@@ -187,14 +187,14 @@ test('Start task uses the original held task and cannot bypass the automatic-sta
  assert.equal(queued[2].disabled,true);assert.match(queued[2].disabledReason,/自动开始/);queued[2].fn();assert.equal(started.length,1);
  assert.ok(queued.every(item=>!['暂停开始','继续工作'].includes(item.label)));
 });
-test('Stop and Move to Trash execute the original task action directly without confirmation',()=>{
+test('Move to Trash executes the original task action directly without confirmation',()=>{
  const f=fixture(),commands=[];f.context.confirmModal=()=>assert.fail('Task actions must not open a confirmation dialog');
  f.context.cardCommand=(id,action)=>commands.push({id,action});
- const row={id:7,state:'ready',card_actions:{stop:true,trash:true}};
- const items=f.context.cardMenuItems(f.s,row,{});items[3].fn();items[4].fn();
- assert.deepEqual(commands,[{id:7,action:'stop'},{id:7,action:'trash'}]);
- const pending=f.context.cardMenuItems(f.s,row,{pending:{operation_id:'retained'}});pending[3].fn();pending[4].fn();assert.equal(commands.length,2);
- f.context.visible=false;items[3].fn();items[4].fn();assert.equal(commands.length,2,'stale menus must not act in another workspace');
+ const row={id:7,state:'ready',card_actions:{trash:true}};
+ const items=f.context.cardMenuItems(f.s,row,{});items[3].fn();
+ assert.deepEqual(commands,[{id:7,action:'trash'}]);
+ const pending=f.context.cardMenuItems(f.s,row,{pending:{operation_id:'retained'}});pending[3].fn();assert.equal(commands.length,1);
+ f.context.visible=false;items[3].fn();assert.equal(commands.length,1,'stale menus must not act in another workspace');
  assert.doesNotMatch(source,/confirmCardAction/);
 });
 test('empty titles, Escape and owner changes never dispatch deferred work',async()=>{
@@ -216,12 +216,11 @@ test('Enter on required fields captures their values before navigating away duri
  f.context.composerKeydown({key:'Enter',target:{tagName:'INPUT'},preventDefault(){}});f.context.visible=false;await f.advance(5000);assert.equal(f.calls.at(-1).data.payload.parameters.focus,'Final input');
 });
 
-test('stopped cards can start after settlement and show why a settling card cannot start',()=>{
+test('discarded cards cannot start again or continue',()=>{
  const f=fixture(),started=[];f.context.cardCommand=(id,action)=>started.push({id,action});
- const stopped=f.context.cardMenuItems(f.s,{id:7,state:'canceled',card_actions:{resume:true}},{});
- assert.equal(stopped[2].disabled,false);stopped[2].fn();assert.deepEqual(started,[{id:7,action:'resume'}]);
- const settling=f.context.cardMenuItems(f.s,{id:7,state:'canceled',card_actions:{settling:true}},{});
- assert.equal(settling[2].disabled,true);assert.match(settling[2].disabledReason,/正在结束这次执行/);
+ const discarded=f.context.cardMenuItems(f.s,{id:7,state:'canceled',card_actions:{resume:false}},{});
+ assert.equal(discarded[2].label,'开始任务');assert.equal(discarded[2].disabled,true);
+ discarded[2].fn();assert.deepEqual(started,[]);
 });
 test('card title actions follow the current visit, capability, team state and command receipt',()=>{
  const f=fixture(),work={id:7,state:'blocked',snapshot_json:{pipeline_visit:4}};
@@ -237,10 +236,8 @@ test('card title actions follow the current visit, capability, team state and co
   assert.equal(draw().titleAction.command,"RunTeamsSourcePipelines.cardCommand(7,'resume')");
  }
  caps.resume=false;caps.pause=true;
- for(const state of ['ready','waiting_retry']){
-  work.state=row.state=state;
-  assert.equal(draw().titleAction.command,"RunTeamsSourcePipelines.cardCommand(7,'pause')");
- }
+ work.state=row.state='ready';
+ assert.equal(draw().titleAction.command,"RunTeamsSourcePipelines.cardCommand(7,'pause')");
  caps.visit=5;assert.equal(draw().titleAction,undefined);caps.visit=4;
  row.state='running';assert.equal(draw().titleAction,undefined);row.state=work.state;
  f.s.data.runtime.status='paused';assert.equal(draw().titleAction,undefined);
@@ -249,5 +246,10 @@ test('card title actions follow the current visit, capability, team state and co
   pending.pending={action};assert.equal(draw().phase,phase);assert.equal(draw().titleAction,undefined);
  }
  pending.busy=false;pending.unknown=true;
- assert.match(draw().feedback,/cardCommand\(7\).*检查操作状态/);assert.equal(draw().locked,true);
+ pending.error='操作结果尚未确认。';
+ assert.equal(draw().feedback,undefined);
+ assert.equal(draw().titleAction,undefined);
+ assert.equal(draw().locked,true);
+ pending.busy=true;
+ assert.equal(draw().phase,undefined);
 });

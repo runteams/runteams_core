@@ -180,7 +180,7 @@
   }
   async function prepareWorkbench(p,current,preferSummary=false){
     const target=employeeWorkbenchTarget(p);
-    if(!target)return RunTeamsWorkAuthorization.beforeSend(p.id);
+    if(!target)return true;
     const result=await api('/api/employee-workbench/prepare','POST',preferSummary?{...target,prefer_summary:true}:target);
     if(!current())return false;
     if(result.error||
@@ -200,7 +200,7 @@
       items=[];discoveryVersion='';lastDiscovery=0;readError='';
     }
     employeeWorkbench=result;
-    return RunTeamsWorkAuthorization.prepare({panel:p,workbenchId:result.id});
+    return true;
   }
   async function showPanel(){
     const p=refreshContext();if(!p||opening||openRequest)return;
@@ -251,7 +251,7 @@
     let work=result.items?.find(item=>item.installation_id===row.installation_id);
     if(!work&&id!==p.id&&p.kind==='general'){
       // Previously saved shortcuts carry the installation from their original conversation.
-      if(!await RunTeamsWorkAuthorization.beforeSend(p.id)||epoch!==generation||!current())return;
+      if(epoch!==generation||!current())return;
       owner=Number(p.id);
       result=checked(await call({action:'discover',workspace_id:workspace(),chat_id:owner}));
       if(epoch!==generation||!current())return;
@@ -548,7 +548,6 @@
   }
   async function beforeSend(id){
     if(!id)return true;
-    if(!await RunTeamsWorkAuthorization.beforeSend(id))return false;
     const needs=needsRecovery(id);
     if(needs){
       try{await recover(Number(id));}catch(e){workNotice('messageCheckRetry','原消息状态暂时无法核对，请稍后重试。');return false;}

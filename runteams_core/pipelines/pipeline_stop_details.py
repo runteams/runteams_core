@@ -77,9 +77,6 @@ def project(work):
         return None
     if event and event['type'] == 'workflow.loop_guarded' and type(data.get('limit')) is int:
         return {'kind': 'visit_limit', 'limit': data['limit'], **timestamp}
-    if state == 'canceled' and frozen.get('pipeline_card_stop'):
-        return {'kind': 'stopped_by_request', **timestamp}
-
     column = next((item for item in stage['asset']['pipeline'].get('states', ()) if item['key'] == cursor), None)
     parked = state == 'blocked' and column and column['kind'] == 'pool'
     run_id = waiting.get('source_run_id') or frozen.get('employee_run_id')

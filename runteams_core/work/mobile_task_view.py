@@ -14,12 +14,9 @@ STOP_TEXT = {
     'waiting_in_column': '任务在「{name}」等待处理。',
     'dropped_in_column': '任务在「{name}」结束。',
     'user_paused': '暂停前，这项任务还在排队。',
-    'team_paused': '团队已暂停。恢复运行后，排队的任务会自动开始，执行中被暂停的任务会接着做。',
-    'card_paused': '这项任务已单独暂停。',
     'interrupted_by_team_pause': '暂停团队时，当前步骤已停止。',
     'resume_launch_rejected': '系统未能启动上次的继续请求。',
     'restored_from_trash': '任务已从垃圾箱恢复，暂未继续执行。',
-    'stopped_by_request': '这项任务已手动停止。',
     'result_missing_on_recovery': '恢复任务时，系统未能确认上次执行的结果。',
 }
 
@@ -27,7 +24,7 @@ STOP_TEXT = {
 def card_fields(connection, row, frozen, runtimes, active_ids=()):
     reference = (frozen.get('pipeline_work') or {}).get('reference')
     if not reference:
-        return {}
+        return {'task_panel_available': True}
     key = json.dumps(reference, sort_keys=True)
     if key not in runtimes:
         saved = source_pipeline_control.read(None, reference, connection)
@@ -38,18 +35,9 @@ def card_fields(connection, row, frozen, runtimes, active_ids=()):
     error = source_pipeline_flow.launch_failure(connection, row, frozen)
     retry = source_pipeline_flow.retry_mode(row['state'], row['cursor_key'], frozen, positions,
                                             active=active, launch_error=error)
-    return {'list_state': task_list_state(row, frozen, runtime, positions, active, retry),
+    return {'list_state': 'blocked' if error else task_list_state(row, frozen, runtime, positions, active, retry),
+            'launch_failed': bool(error),
             'board_cursor_key': row['cursor_key'], 'task_panel_available': True}
-
-
-def response_label(wait, request):
-    if request and request.get('options'):
-        return None
-    if wait.get('configuration_fields') and not request:
-        return '保存后继续'
-    if wait.get('configuration_before'):
-        return '补充后继续'
-    return '回复并继续'
 
 
 def _text(*values):
@@ -57,7 +45,7 @@ def _text(*values):
                  value.strip() not in ('', '请查看原工作对话。')), '')
 
 
-def _summary(run):
+def _summary(run, *, missing_failure_reason='未记录具体失败原因。'):
     result = run['output_json']
     if run.get('failure_reason'):
         return _text(run['failure_reason'])
@@ -65,19 +53,19 @@ def _summary(run):
         output = result.get('output')
         reason = output.get('reason') if isinstance(output, dict) else None
         return _text(reason, *(result.get('issues') or ()),
-                     result.get('summary')) or ('未记录具体失败原因。' if run['state'] == 'failed' else '')
+                     result.get('summary')) or (missing_failure_reason if run['state'] == 'failed' else '')
     return _text(result.get('summary'))
 
 
 def _title(run, position, shown=''):
     result = run['output_json']
     if run['state'] == 'canceled':
-        return '执行已取消'
+        return '执行已取消', 'workRecords.executionCanceled'
     if run['state'] == 'failed' and re.match(r'^(?:Codex )?执行达到 \d+ 分钟上限', _summary(run)):
-        return '执行超时中断'
+        return '执行超时中断', 'workRecords.executionTimedOut'
     title = _text(result.get('title'))
     if title and title != shown:
-        return title
+        return title, None
     if not shown and result.get('schema') == 'runteams.work-result/v1':
         blocked = run['state'] in ('blocked', 'needs_human', 'failed')
         candidates = result.get('issues') if blocked else (
@@ -87,11 +75,12 @@ def _title(run, position, shown=''):
                 sentence = re.split(r'[。！？；;\n]|[.!?](?:\s|$)', value, maxsplit=1)[0]
                 phrase = re.split(r'[，：]' if blocked else '：', sentence, maxsplit=1)[0].strip()
                 if 8 <= len(phrase) <= 48 and not re.search(r'[<>\x60\[\]]|://', phrase):
-                    return phrase
+                    return phrase, None
     name = run.get('work_name')
     if shown and name in (position, run.get('employee_name')):
         name = ''
-    return name or (position if not shown else '') or '执行详情'
+    title = name or (position if not shown else '')
+    return (title, None) if title else ('执行详情', 'workRecords.executionDetail')
 
 
 def _stage(run):
@@ -161,19 +150,53 @@ def _report_file(work, run):
 
 def _execution_row(work, run, names, shown=''):
     position = _position(work, run, names)
-    title = _title(run, position, shown)
+    title, title_key = _title(run, position, shown)
     state, destination = _state(work, run, names)
-    summary = _summary(run) or _text(_feedback(work, run).get('summary'))
+    summary, summary_key = _execution_summary(run)
+    summary = summary or _text(_feedback(work, run).get('summary'))
     if not summary:
         report = _report_file(work, run)
-        summary = report['name'] if report else '这项工作还没有汇报。'
+        if report:
+            summary = _text(report.get('name'), report.get('filename'))
+            if not summary:
+                summary, summary_key = '执行汇报', 'workRecordDetail.executionReport'
+        else:
+            summary, summary_key = '这项工作还没有汇报。', 'workRecordDetail.noReport'
     elif summary in (shown, title):
-        summary = ''
+        summary, summary_key = '', None
     elif summary.startswith(title) and summary[len(title):len(title) + 1] in '：:。.!！':
-        summary = summary[len(title) + 1:].strip()
+        summary, summary_key = summary[len(title) + 1:].strip(), None
     return {'id': str(run['id']), 'title': title[:320], 'state': state, 'return_to': destination,
             'position_name': position, 'summary': summary[:640] or None,
+            'title_key': title_key, 'summary_key': summary_key,
             'updated_at': run['updated_at'] or run['created_at']}
+
+
+_SYSTEM_EXECUTION_SUMMARIES = {
+    'Codex 连接暂时中断，请稍后重试。':
+        ('Codex 连接暂时中断，请稍后重试。', 'pipelineWork.codexConnectionInterrupted'),
+    '智能体团队已暂停或岗位版本已更新，原工作现场不能继续执行。':
+        ('智能体团队已暂停，或岗位版本已更新。原执行无法恢复。', 'pipelineWork.interruptedRoleVersionChanged'),
+}
+_EXPIRED_APPROVAL_MESSAGES = {
+    '本次确认已失效。', 'This approval request has expired.',
+    'Codex 运行失败：本次确认已失效。', 'Codex run failed: This approval request has expired.',
+}
+
+
+def _execution_summary(run):
+    result = run['output_json']
+    summary = _summary(run, missing_failure_reason='')
+    reason = _text(run.get('failure_reason'))
+    if not reason and not result.get('schema') and run['state'] in ('failed', 'interrupted'):
+        reason = summary
+    if 'approval_expired' in (run.get('failure_code'), result.get('code')) or reason in _EXPIRED_APPROVAL_MESSAGES:
+        return 'Codex 运行失败。本次确认已失效。', 'pipelineWork.codexApprovalExpired'
+    if reason in _SYSTEM_EXECUTION_SUMMARIES:
+        return _SYSTEM_EXECUTION_SUMMARIES[reason]
+    if not summary and run['state'] == 'failed':
+        return '未记录具体失败原因。', 'pipelineWork.failureUnrecorded'
+    return summary, None
 
 
 def _context(work, graph, runtime):
@@ -191,6 +214,14 @@ def _context(work, graph, runtime):
     use_current = bool(current and current['position_key'] == cursor and (
         state == 'running' and current['state'] == 'running' or
         result_wait and waiting.get('source_run_id') == current['id'] and current['state'] in (state, 'completed')))
+    if state == 'completed' and not summary:
+        selected = next((run for run in work['employee_runs'] if run['state'] == 'completed' and _summary(run)), None)
+        if selected:
+            summary = _summary(selected)
+    if state in ('blocked', 'failed', 'interrupted', 'needs_human') and not summary and not frozen.get('pipeline_work'):
+        selected = next(iter(work['employee_runs']), None)
+        if selected:
+            summary = _text(selected.get('failure_reason'), _summary(selected, missing_failure_reason=''))
     if result_wait and not summary:
         summary = _text(waiting.get('prompt'), result.get('summary'),
                         '\n'.join(text for text in result.get('issues', ()) if _text(text)))
@@ -207,6 +238,8 @@ def _context(work, graph, runtime):
                 selected = current
     kind = stop.get('kind')
     notice = STOP_TEXT.get(kind, '').format(limit=stop.get('limit'), name=stop.get('name'))
+    if state == 'paused' and (not kind or kind in ('team_paused', 'card_paused')):
+        notice = '这项任务已暂停。'
     if summary and state != 'paused':
         notice = ''
     if kind == 'team_paused' and runtime == 'pausing':
@@ -222,10 +255,18 @@ def _read(core, workflow):
     with core.repository.read_snapshot() as connection:
         row = connection.execute('SELECT w.snapshot_json FROM workflow_runs w JOIN tasks t ON t.id=w.task_id '
                                  'WHERE w.id=? AND t.trashed_at IS NULL', (workflow,)).fetchone()
-    frozen = json.loads(row['snapshot_json']) if row else {}
+    if not row:
+        raise ContractError('任务已移除或暂时不可用。')
+    frozen = json.loads(row['snapshot_json'])
     reference = (frozen.get('pipeline_work') or {}).get('reference')
     if not reference:
-        raise ContractError('任务已移除或暂时不可用。')
+        from runteams_core.employees.employee_context import current as employee_context
+
+        detail = employee_context().work_detail(core, workflow)
+        if detail['task'].get('trashed_at'):
+            raise ContractError('任务已移除或暂时不可用。')
+        detail['position_names'] = {}
+        return detail, {}, {}, 'running'
     detail = source_pipeline_work.work(core, reference, workflow)['workflow']
     if detail['task'].get('trashed_at'):
         raise ContractError('任务已移除或暂时不可用。')
@@ -277,7 +318,7 @@ def execution(core, workflow, target, offset):
     if text := _text(_feedback(work, run).get('summary')):
         lines.append('## 人工反馈\n\n' + text)
     original = (run['input_json'].get('pipeline_work') or {}).get('asset', {}).get('pipeline', {})
-    frozen = work['snapshot_json']['pipeline_work']['asset']['pipeline']
+    frozen = (work['snapshot_json'].get('pipeline_work') or {}).get('asset', {}).get('pipeline', {})
     definitions = [*graph.get('parameters', ()), *frozen.get('parameters', ()), *original.get('parameters', ())]
     parameters = {p['key']: p for p in definitions}
     secrets = {p['key'] for p in definitions if p.get('type') == 'secret'}

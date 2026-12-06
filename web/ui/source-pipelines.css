@@ -217,56 +217,22 @@
  .source-pipeline-workspace .column-worker-title{border:0;background:none}
 #sourcePipelineGroups{min-width:232px!important}
 
-.source-work-progress{gap:4px 8px;color:var(--sub);font-size:calc(12px * var(--interface-font-scale,1));line-height:18px}
 .source-work-retry-note{margin-top:8px;color:var(--text-secondary);font-size:calc(13px * var(--interface-font-scale,1));line-height:calc(20px * var(--interface-font-scale,1))}
 .source-work-retry-note>p{margin:0}
 .source-work-retry-link{display:inline;padding:0;border:0;border-radius:2px;background:transparent;color:var(--link);font:inherit;text-decoration:none;cursor:pointer;vertical-align:baseline}
 .source-work-retry-link:hover{color:var(--accent)}
 .source-work-retry-link:focus-visible{outline:2px solid var(--text-secondary);outline-offset:2px}
-.source-work-progress time{white-space:nowrap}
 .pipeline-task-project{
  color:var(--text-secondary);font-size:calc(11px * var(--interface-font-scale,1));line-height:1.35;
  overflow-wrap:anywhere;
 }
 .core-workflow-card>.ex+.pipeline-task-project{margin-block-start:7px}
-.unified-task-detail-drawer .source-work-objective{
- margin-block-start:5px;color:var(--text-primary);overflow-wrap:anywhere;
-}
-.unified-task-detail-drawer .detail-drawer-identity:has(>.detail-drawer-identity-icon:empty)>h2{
- font-size:calc(20px * var(--interface-font-scale,1));line-height:1.35;
- white-space:normal;overflow-wrap:anywhere;text-wrap:pretty;
-}
-.unified-task-detail-drawer>.right-detail-body>.detail-drawer-intro:has(.source-work-objective){
- margin-block-end:var(--detail-space-5,16px);
-}
-.source-work-objective>.work-record-report{
- color:inherit;font-size:calc(13px * var(--interface-font-scale,1));line-height:1.65;
-}
-.source-work-objective>.work-record-report>:first-child{margin-block-start:0}
-.source-work-objective>.work-record-report>:last-child{margin-block-end:0}
+.pipeline-card-status{width:19px;height:19px;display:grid;place-items:center;flex:none;--work-status-icon-size:16px}
+.pipeline-card-paused-dot{width:7px;height:7px;border-radius:50%;background:var(--status-dot-neutral)}
+.pipeline-card-status[data-task-list-state="completed"]>.i{width:16px;height:16px;color:var(--status-success);stroke-width:2}
 .source-work-content,.source-work-content>*{min-width:0}
 .source-work-group .settings-section-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .source-work-group>.settings-section-body>.settings-section-content>:not(:first-child,.settings-section-action){margin-top:12px}
-.source-work-context{display:grid;gap:12px;min-width:0}
-.source-work-execution{gap:8px}
-.source-work-execution.is-current{
- border-inline-start:2px solid color-mix(in srgb,var(--text-secondary) 48%,transparent);
- padding-inline-start:10px;
-}
-.source-work-execution>p{
- margin:0;color:var(--text-secondary);font-size:calc(13px * var(--interface-font-scale,1));line-height:1.6;
-}
-.source-work-execution-footer,.source-work-execution-actions{display:flex;align-items:center;gap:6px 8px;min-width:0}
-.source-work-execution-footer{flex-wrap:wrap}
-.source-work-execution-actions{margin-inline-start:auto;justify-content:flex-end;flex-wrap:wrap}
-.source-work-project{
- display:inline-flex;align-items:center;gap:5px;min-width:0;
- color:var(--text-secondary);font-size:calc(12px * var(--interface-font-scale,1));line-height:1.5;overflow-wrap:anywhere;
-}
-.source-work-project .i{display:block;width:13px;height:13px}
-.source-work-project>[aria-hidden]{flex:none}
-.source-work-state-control{color:var(--text-primary)}
-.source-work-execution-actions .work-record-state[data-work-state="running"]{gap:4px;--work-status-icon-size:12px}
 .source-work-execution-description{position:relative;cursor:pointer}
 .source-work-execution-description:has(>button:focus-visible){outline:2px solid var(--text-secondary);outline-offset:3px;border-radius:2px}
 .source-work-signing{display:grid;gap:8px;min-width:0}
@@ -282,10 +248,17 @@
 .source-work-response>.lbl{display:block;margin:0 0 8px;color:var(--detail-text-primary);font-size:var(--detail-section-size);font-weight:var(--detail-section-weight);line-height:var(--detail-section-line)}
 .source-work-feedback-text{display:grid;gap:8px;min-width:0}
 .source-work-feedback-prompt{overflow-wrap:anywhere}
+.source-work-response [data-task-applications] .settings-section{margin:0}
 .source-work-response>.core-human-choices{margin:0 0 12px}
-.source-pipeline-work-drawer .source-work-response textarea.input{display:block;margin:0;min-height:88px;padding:10px 12px;border:1px solid var(--border-default);border-radius:var(--detail-control-radius);background:var(--surface);color:var(--ink2);font:inherit}
-.source-pipeline-work-drawer .source-work-response textarea.input:focus{outline:2px solid var(--border-focus,var(--text-secondary));outline-offset:1px}
-.source-pipeline-work-drawer .source-work-response textarea.source-work-custom-answer{min-height:64px}
+.source-work-response .core-task-parameter-field{gap:8px}
+.source-work-response .core-task-parameter-field .source-work-feedback-prompt{color:inherit;font:inherit}
+.source-work-response form>fieldset,.source-work-response [data-task-applications]>fieldset,.source-work-signing>fieldset{min-inline-size:0;margin:0;padding:0;border:0}
+.source-work-context:has(.source-work-response,.source-work-inline-setup,.source-work-setup-notice)>.source-work-execution-footer{flex-wrap:nowrap}
+.source-work-context:has(.source-work-response,.source-work-inline-setup,.source-work-setup-notice)>.source-work-execution-footer>.source-work-execution-actions{flex-shrink:0;max-inline-size:78%}
+.source-pipeline-work-drawer .source-work-response :is(textarea.input,.core-task-parameter-field>input,.core-task-parameter-field>textarea,.core-task-parameter-field>select){display:block;margin:0;min-height:var(--detail-control-height);padding:10px 12px;border:1px solid var(--border-default);border-radius:var(--detail-control-radius);background:var(--surface);color:var(--ink2);font:inherit}
+.source-pipeline-work-drawer .source-work-response :is(textarea.input,.core-task-parameter-field>input,.core-task-parameter-field>textarea,.core-task-parameter-field>select):focus{outline:2px solid var(--border-focus,var(--text-secondary));outline-offset:1px}
+.source-pipeline-work-drawer .source-work-response textarea.input{min-height:88px}
+.source-pipeline-work-drawer .source-work-response :is(textarea.source-work-custom-answer,.core-task-parameter-field>textarea){min-height:64px}
 .source-pipeline-work-drawer .source-work-report-open{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:3px 5px;border:0;background:transparent;box-shadow:none;color:var(--text-secondary);font-size:12px;font-weight:400;line-height:20px;white-space:nowrap}
 .source-work-report-open>.i{width:14px;height:14px}
 

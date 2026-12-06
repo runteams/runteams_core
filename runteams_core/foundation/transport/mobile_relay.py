@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 from runteams_core.foundation.contracts import ContractError
 
-_READ_KINDS = frozenset({'document', 'avatar', 'task_panel', 'execution'})
+_READ_KINDS = frozenset({'document', 'avatar', 'task_panel', 'execution', 'assistance_read', 'work_conversation_read', 'task_applications'})
 
 
 class RelayError(RuntimeError):

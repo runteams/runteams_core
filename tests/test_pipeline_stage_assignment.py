@@ -23,7 +23,9 @@ class PipelineStageAssignmentTests(TestCase):
 
     def test_entry_and_return_to_entry_keep_the_user_assignment(self):
         first = stage_assignment(self.frozen)
-        self.assertEqual(stage_prompt(first), self.objective)
+        self.assertEqual(first['assignment'], self.objective)
+        self.assertTrue(stage_prompt(first).startswith(self.objective + '\n\n'))
+        self.assertIn('its work fits the user’s authorized scope', stage_prompt(first))
         self.frozen['pipeline_history'] = [{'snapshot': {'pipeline_work': self.start}}]
         self.assertEqual(stage_assignment(self.frozen), first)
 

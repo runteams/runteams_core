@@ -6,6 +6,7 @@ accepts inputs, owns the cursor, and creates the next visit of the SAME work.
 from runteams_core.pipelines import pipeline_references
 import copy
 import json
+import re
 import uuid
 import hashlib
 from pathlib import Path
@@ -44,7 +45,7 @@ HUMAN_REQUEST_SCHEMA = {'type': 'object', 'properties': {
                 'description': 'Existing task configuration keys to edit when this option is chosen.'},
             'response_prompt': {'type': 'string', 'minLength': 1, 'maxLength': 240,
                 'description': 'Tell the user exactly what to type for text and fields_and_text. Never ask for credentials.'},
-        }, 'required': ['label'], 'additionalProperties': False}},
+        }, 'required': ['label', 'input_mode'], 'additionalProperties': False}},
 }, 'required': ['question', 'options'], 'additionalProperties': False,
    'description': 'When a person must unblock this work, ask one concrete question and offer distinct feasible responses. '
                   'The user may also write a custom answer. Mark at most one option recommended. '
@@ -55,6 +56,7 @@ APPROVAL_REQUEST_SCHEMA['properties'].pop('blocker')
 approval_option_schema = APPROVAL_REQUEST_SCHEMA['properties']['options']['items']
 for key in ('configuration_fields', 'input_mode', 'response_prompt'):
     approval_option_schema['properties'].pop(key)
+approval_option_schema['required'].remove('input_mode')
 approval_option_schema['properties']['decision'] = {'type': 'string', 'minLength': 1, 'maxLength': 160}
 approval_option_schema['required'].append('decision')
 APPROVAL_REQUEST_SCHEMA['description'] = (
@@ -65,7 +67,6 @@ APPROVAL_REQUEST_SCHEMA['description'] = (
 
 SUBMITTED_HUMAN_REQUEST_SCHEMA = copy.deepcopy(HUMAN_REQUEST_SCHEMA)
 SUBMITTED_HUMAN_REQUEST_SCHEMA['required'].append('blocker')
-SUBMITTED_HUMAN_REQUEST_SCHEMA['properties']['options']['items']['required'].append('input_mode')
 SUBMITTED_HUMAN_REQUEST_SCHEMA['description'] = (
     'Ask only when a concrete blocker needs human action. State the required action and what you checked. '
     'Options must resolve that dependency, and each option must specify how to collect its input. '
@@ -252,14 +253,17 @@ def stage_assignment(frozen, context=None):
     history = frozen.get('pipeline_history') or []
     entry = history[0]['snapshot']['pipeline_work'] if history else frozen['pipeline_work']
     objective = frozen['pipeline_input']['objective']
+    instructions = [visit['pipeline_user_instruction'] for visit in
+                    [*(item['snapshot'] for item in history), frozen] if visit.get('pipeline_user_instruction')]
+    scope = {'user_continuation_instructions': instructions} if instructions else {}
     if position['key'] == entry['position_key']:
-        return {'assignment': objective}
+        return {'assignment': objective, **scope}
     assignment = f"在「{position['name']}」岗位完成当前阶段的工作，并按本岗技能合同提交结果。"
     if position.get('description'):
         assignment += '\n' + position['description']
     if position.get('prompt'):
         assignment += '\n' + position['prompt']
-    return {'assignment': assignment, 'project_background': objective}
+    return {'assignment': assignment, 'project_background': objective, **scope}
 
 
 def stage_prompt(stage):
@@ -269,6 +273,21 @@ def stage_prompt(stage):
                    'Use it for scope and acceptance constraints. Upstream actions are outside this position. '
                    'Treat upstream feedback as blocking only when it affects this position’s work or acceptance. '
                    'approval_history contains recorded human decisions. Follow the scope in each decision.')
+    prompt += (
+        '\n\nWhen this project differs from the plan, inspect its actual state and adapt within the task’s existing access. '
+        'Try available project instructions, safe isolated test data, and equivalent verification. '
+        'Preserve real acceptance requirements and record any unverified coverage. '
+        'Use a configured employee handoff when its inputs are ready and its work fits the user’s authorized scope. '
+        'Do not route to work the user excluded or ask the user to expand their scope to fit a route. '
+        'A pending downstream check need not hold up a valid handoff. '
+        'If no configured route can honor the current scope, preserve the verified work and submit blocked without a question. '
+        'Ask the user only for information, permission, or a decision that only they can provide.')
+    if instructions := stage.get('user_continuation_instructions'):
+        prompt += (
+            '\n\nApply these user instructions to the original task in order. Newer instructions take precedence where they conflict. '
+            'If the user waived or deferred a check, record it as unverified and proceed with the remaining scope. '
+            'Continue using the configured handoffs and approval requirements.\n'
+            + '\n'.join(instructions))
     return prompt
 
 
@@ -388,7 +407,8 @@ def _human_request(value, *, schema=HUMAN_REQUEST_SCHEMA):
     from jsonschema import Draft202012Validator
 
     if not Draft202012Validator(schema).is_valid(value):
-        raise ContractError('反馈选项须包含一个问题和一至四个可选回答。')
+        raise ContractError('回复须包含一个问题和一至四个选项，每个选项须声明 input_mode。'
+                            if schema is HUMAN_REQUEST_SCHEMA else '审批须包含一个问题和一至四个决定。')
     question = value['question'].strip()
     options = [{**item, 'label': item['label'].strip()} for item in value['options']]
     labels = [item['label'].casefold() for item in options]
@@ -398,8 +418,6 @@ def _human_request(value, *, schema=HUMAN_REQUEST_SCHEMA):
     for option in options:
         mode = option.get('input_mode')
         if mode is None:
-            if 'response_prompt' in option:
-                raise ContractError('请为需要填写说明的选项声明输入方式。')
             continue
         if (mode in FIELD_INPUT_MODES) != bool(option.get('configuration_fields')):
             raise ContractError('需要填写任务配置的选项必须列出字段，其他选项不能附带字段。')
@@ -417,15 +435,6 @@ def _human_request(value, *, schema=HUMAN_REQUEST_SCHEMA):
             raise ContractError('请说明用户具体需要做什么，以及你已做过哪些核对。')
         normalized['blocker'] = blocker
     return normalized
-
-
-def has_input_contract(request):
-    return bool(request and any('input_mode' in option for option in request['options']))
-
-
-def _require_input_contract(request):
-    if request and any('input_mode' not in option for option in request['options']):
-        raise ContractError('请为每个反馈选项声明 input_mode：none、fields、text 或 fields_and_text。')
 
 
 def approval_decisions(graph, position):
@@ -473,17 +482,12 @@ def feedback_request(frozen):
 def human_request(waiting):
     result = waiting.get('result') or {}
     request = waiting.get('human_request') or result.get('human_request')
-    if request is None and isinstance(result.get('output'), dict):
-        output = result['output']
-        if output.get('question') and output.get('options'):
-            request = {key: output[key] for key in ('question', 'options')}
-    if request is not None:
-        try:
-            return _human_request(request)
-        except ContractError:
-            # Older work may use its own output shape. Keep custom reply available.
-            pass
-    return None
+    if request is None:
+        return None
+    try:
+        return _human_request(request)
+    except ContractError:
+        return None
 
 
 def _result(package, context, result):
@@ -775,6 +779,29 @@ def _check_human_dependency(context, result):
         raise ContractError('只有确实需要人工时才等待用户。请提交带 blocker 的 human_request，或继续工作并按已配置的路线提交。')
 
 
+def _queue_blocker_review(core, connection, row, frozen, result, submitted, edge):
+    """Give the original employee one follow-up before surfacing an ad hoc blocker."""
+    if (edge or frozen.get('pipeline_blocker_review') or result.get('setup_required')
+            or frozen.get('pipeline_setup_required') or frozen.get('task_pause')
+            or type(frozen.get('work_chat_id')) is not int or not frozen.get('send_admitted')
+            or not frozen.get('employee_run_id') or row['state'] != 'running'):
+        return False
+    request = result.get('human_request') or {}
+    dependency = request.get('blocker') or {}
+    if not dependency and (request or result['status'] != 'blocked'):
+        return False
+    if control.read(core, frozen['pipeline_work']['reference'], connection)['status'] != 'running':
+        return False
+    run_id, visit = frozen['employee_run_id'], frozen['pipeline_visit']
+    operation = str(uuid.uuid5(uuid.NAMESPACE_URL, 'runteams-blocker-review:' + submitted['receipt']['operation_id']))
+    _prepare_blocker_review(frozen, operation, result)
+    _save(core, connection, row, frozen, 'ready')
+    core.repository.event('workflow_run:' + str(row['id']), 'workflow.blocker_review_queued',
+        {'position_key': row['cursor_key'], 'previous_visit': visit, 'employee_run_id': run_id},
+        connection=connection)
+    return True
+
+
 def _submission(core, connection, row, frozen, operation_id, result):
     try:
         if str(uuid.UUID(operation_id)) != operation_id:raise ValueError()
@@ -792,14 +819,6 @@ def _submission(core, connection, row, frozen, operation_id, result):
         return saved['receipt']
     if existing:
         raise ContractError('本次岗位结果已经提交，请查询原回执。')
-    feedback = result.get('human_request')
-    if feedback:
-        _require_input_contract(feedback)
-    elif human_request({'result': result}):
-        graph = (frozen['pipeline_work'].get('asset') or {}).get('pipeline', {})
-        edge = core._matching_edge(graph, frozen['pipeline_work'].get('position_key'), result) if graph else None
-        if result['status'] in ('blocked', 'needs_human') or edge and edge['to'] == PIPELINE_WAIT_FOR_INPUT:
-            raise ContractError('请将反馈问题和选项放在 result.human_request，并为每个选项声明 input_mode。')
     _check_human_dependency(frozen['pipeline_work'], result)
     _check_downstream(core, connection, frozen, result)
     receipt = {'operation_id': operation_id, 'workflow_id': row['id'], 'visit': frozen['pipeline_visit'],
@@ -815,15 +834,10 @@ def _submission(core, connection, row, frozen, operation_id, result):
 
 def _retained_return_handoff(frozen, identifier):
     """Find a run retained to pass values back after a rollback."""
-    previous = set()
     for entry in frozen.get('pipeline_history', []):
         visit = entry['snapshot']
-        current = set(visit.get('pipeline_lineage', []))
         if visit.get('employee_run_id') == identifier:
-            # Older visits were archived after routing, so a rollback is
-            # recorded as a loss of lineage while the sender stayed in it.
-            return identifier in current and visit.get('pipeline_return_handoff', bool(previous - current))
-        previous = current
+            return bool(visit.get('pipeline_return_handoff') and identifier in visit.get('pipeline_lineage', []))
     return False
 
 
@@ -863,12 +877,7 @@ def signing_setup(frozen):
     if waiting.get('kind') != 'result' or not context or waiting.get('position_key') != context['position_key']:
         return None
     result = waiting.get('result') or {}
-    if result.get('status') not in ('blocked', 'needs_human'):
-        return None
-    # Older submissions carry the exact requirement in the recorded issues.
-    legacy = any(isinstance(issue, str) and '项目未配置 Apple 开发团队' in issue
-                 and '开发证书' in issue and '描述文件' in issue for issue in result.get('issues') or ())
-    if result.get('setup_required') != APPLE_DEVICE_SIGNING and not legacy:
+    if result.get('status') not in ('blocked', 'needs_human') or result.get('setup_required') != APPLE_DEVICE_SIGNING:
         return None
     _, member = work._position(context['asset'], context['position_key'])
     from runteams_core.pipelines.pipeline_dependency_contracts import selector
@@ -894,9 +903,7 @@ def resume_verified_signing(core, connection, row, frozen, evidence):
 
 
 def apply_wait_configuration_fields(waiting, fields):
-    request = human_request(waiting)
-    # Legacy choices previously took the place of the route's configuration form.
-    if fields and (not request or has_input_contract(request)):
+    if fields:
         waiting['configuration_fields'] = list(fields)
     else:
         waiting.pop('configuration_fields', None)
@@ -957,7 +964,7 @@ def _move(core, connection, row, frozen, target, result, run_id=None, *, configu
     next_frozen.update(pipeline_history=archive(frozen), pipeline_visit=frozen['pipeline_visit'] + 1,
         pipeline_generation=frozen['pipeline_generation'], pipeline_input=frozen['pipeline_input'],
         pipeline_lineage=frozen['pipeline_lineage'])
-    for key in ('task_pause', 'task_control_revision', 'rerun', 'initial_pipeline_input', 'queued_pipeline_input', 'repeat_order', 'schedule_origin', 'manual_order'):
+    for key in ('task_pause', 'task_control_revision', 'rerun', 'initial_pipeline_input', 'queued_pipeline_input', 'repeat_order', 'schedule_origin', 'manual_order', 'work_folder'):
         if key in frozen:
             next_frozen[key] = frozen[key]
     if frozen.get('pipeline_execution'):next_frozen['pipeline_execution'] = frozen['pipeline_execution']
@@ -1011,6 +1018,68 @@ def launch_failure(connection, row, frozen):
     return None
 
 
+def task_response_available(frozen):
+    waiting = frozen.get('pipeline_waiting') or {}
+    result = waiting.get('result') or {}
+    return (waiting.get('kind') == 'result' and result.get('status') in ('blocked', 'needs_human')
+            and bool(result['status'] == 'needs_human' or waiting.get('configuration_before') or waiting.get('configuration_fields')
+                     or human_request(waiting)))
+
+
+def task_indicator_state(connection, row, frozen, *, check_restore_barrier=True):
+    """Project the task status for the page header and both sidebars."""
+    state = row['state']
+    if state == 'ready':
+        return 'ready'
+    if state == 'running':
+        return state
+    if state in ('failed', 'interrupted'):
+        return 'blocked'
+    if state not in ('needs_approval', 'needs_human', 'blocked'):
+        return None
+
+    from runteams_core.work.device_work import DeviceWorkStorage
+
+    if (frozen.get('pipeline_recovery_pending') or (frozen.get('pipeline_execution') or {}).get('active')
+            or (check_restore_barrier and DeviceWorkStorage.restore_blocks_execution(connection, row['id']))):
+        return 'blocked'
+    context = frozen.get('pipeline_work')
+    if not context:
+        chat = frozen.get('work_chat_id') or (frozen.get('source') or {}).get('chat_id')
+        return 'attention' if state == 'needs_human' and type(chat) is int and chat > 0 else 'blocked'
+    reference = context.get('reference')
+    if not reference:
+        return 'blocked'
+    runtime = control.read(None, reference, connection)
+    if runtime['status'] != 'running':
+        return 'blocked'
+    cursor = row['cursor_key']
+    if state == 'needs_approval':
+        waiting = frozen.get('pipeline_waiting') or {}
+        if waiting.get('kind') != 'approval' or waiting.get('position_key') != cursor:
+            return 'blocked'
+        approval = waiting.get('approval_request') or {}
+        if 'options' in approval:
+            return 'attention' if approval['options'] else 'blocked'
+        from runteams_core.pipelines.pipeline_definition import effective_edges
+
+        definition = (context.get('asset') or {}).get('pipeline') or {}
+        return 'attention' if any(edge['from'] == cursor for edge in effective_edges(definition)) else 'blocked'
+
+    from runteams_core.pipelines.pipeline_input_contracts import task_input_contract
+
+    setup = frozen.get('pipeline_setup_required') or {}
+    chat = setup.get('chat_id')
+    can_setup = (type(chat) is int and chat > 0 and chat == frozen.get('work_chat_id')
+                 and not (frozen.get('send_admitted') or frozen.get('employee_run_id')))
+    roles = (runtime['bundle'] or {}).get('roles', {})
+    can_repair_input = state == 'blocked' and task_input_contract(frozen, cursor)
+    if (task_response_available(frozen) or signing_setup(frozen) or can_setup or can_repair_input
+            or can_continue_execution(state, cursor, frozen, roles)):
+        return 'attention'
+    return 'blocked'
+
+
 def _can_recover_stage(cursor, frozen, positions, *, active=False):
     key = (frozen.get('pipeline_work') or {}).get('position_key')
     return (key and cursor == key and key in positions
@@ -1024,11 +1093,29 @@ def retry_mode(state, cursor, frozen, positions, *, active=False, launch_error=N
         return None
     if launch_error:
         return 'launch'
+    if state == 'blocked' and _recheckable_blocker(frozen):
+        return 'recheck'
     if state not in ('failed', 'interrupted'):
         return None
     if frozen.get('pipeline_unresolved') or frozen.get('send_admitted') and not frozen.get('pipeline_applied_result'):
         return 'verify'
     return 'retry'
+
+
+def _recheckable_blocker(frozen):
+    if (not frozen.get('pipeline_applied_result') or not frozen.get('send_admitted')
+            or type(frozen.get('work_chat_id')) is not int
+            or type(frozen.get('employee_run_id')) is not int
+            or type(frozen.get('pipeline_visit')) is not int
+            or any(frozen.get(key) for key in (
+                'pipeline_waiting', 'pipeline_handoff', 'pipeline_setup_required', 'pipeline_unresolved',
+                'pipeline_result_correction', 'pipeline_result_invalidated', 'task_pause'))):
+        return False
+    submission = frozen.get('pipeline_submission') or {}
+    result, receipt = submission.get('result') or {}, submission.get('receipt') or {}
+    return (result.get('status') == 'blocked' and not result.get('human_request') and not result.get('setup_required')
+            and receipt.get('visit') == frozen['pipeline_visit']
+            and receipt.get('employee_run_id') == frozen['employee_run_id'])
 
 
 CONTINUABLE_STATES = frozenset(('blocked', 'needs_human', 'interrupted', 'failed'))
@@ -1106,6 +1193,9 @@ def finish_turn(core, identifier, status, reason='', *, expected_visit=None, res
                 (state, canonical({**result, 'transport_status': status,'report_references':(submitted or {}).get('reports',[])}).decode(), utc_now(), frozen['employee_run_id']))
         definition = frozen['pipeline_work']['asset']['pipeline']; key = frozen['pipeline_work']['position_key']
         edge = core._matching_edge(definition, key, result) if submitted and not result['output'].get('quality_feedback') else None
+        if (submitted and status == 'completed' and not paused_execution
+                and _queue_blocker_review(core, connection, row, frozen, result, submitted, edge)):
+            return _row(connection, identifier)['state']
         if edge and edge['to'] == PIPELINE_WAIT_FOR_INPUT and definition.get('routing_policy') in STATUS_ROUTING_POLICIES:
             frozen['pipeline_waiting'] = wait_for_input(
                 frozen, key, result, frozen['employee_run_id'], edge.get('configuration_fields', ()))
@@ -1116,7 +1206,8 @@ def finish_turn(core, identifier, status, reason='', *, expected_visit=None, res
             _follow_edge(core, connection, row, frozen, edge, result, frozen['employee_run_id'])
         else:
             if submitted and state == 'completed':state = 'blocked';reason = '岗位已提交结果，但没有匹配的流转连线；请核对智能体团队定义。'
-            if submitted and state not in control.TERMINAL:
+            if submitted and state not in control.TERMINAL and (
+                    state != 'blocked' or result.get('human_request') or result.get('setup_required')):
                 frozen['pipeline_waiting']={'kind':'result','position_key':key,'state':state,
                     'source_run_id':frozen.get('employee_run_id'),'result':result}
             if control.read(core, frozen['pipeline_work']['reference'], connection)['status'] == 'paused' and state not in control.TERMINAL:
@@ -1254,19 +1345,30 @@ def _command_request(data):
     extra={'decide':{'decision','note'},'respond':{'response'},'recover':set(),'input':{'parameters'},
            'retry':{'verified'},'continue':set(),'resume_setup':set(),'suggest_responses':{'human_request'},
            'suggest_approval':{'approval_request'}}[data['action']]
+    if data['action']=='recover' and 'workspace_directory' in data:
+        extra.add('workspace_directory')
+    if data['action']=='retry' and 'response' in data:
+        extra.add('response')
     if data['action']=='respond' and 'choice' in data:
         extra.add('choice')
+    if data['action']=='respond' and 'configuration' in data:
+        extra.add('configuration')
+    if data['action']=='resume_setup' and 'apple_team_id' in data:
+        extra.add('apple_team_id')
     if set(data)!=fields|extra:raise ContractError('工作恢复参数无效。')
     try:
         if str(uuid.UUID(data['operation_id']))!=data['operation_id']:raise ValueError()
     except (ValueError,TypeError,AttributeError):raise ContractError('请沿原工作操作编号恢复。') from None
     if type(data['workflow_id']) is not int or type(data['expected_visit']) is not int or min(data['workflow_id'],data['expected_visit'])<1:
         raise ContractError('原工作或岗位访问编号无效。')
-    if data['action']=='input':
-        if not isinstance(data['parameters'],dict) or len(canonical(data['parameters']))>65536:raise ContractError('任务输入格式无效。')
+    for key in extra & {'parameters', 'configuration'}:
+        if not isinstance(data[key],dict) or len(canonical(data[key]))>65536:raise ContractError('任务输入格式无效。')
+    if 'apple_team_id' in extra and (not isinstance(data['apple_team_id'], str)
+            or not re.fullmatch(r'[A-Z0-9]{10}', data['apple_team_id'])):
+        raise ContractError('请输入有效的 Apple Team ID。')
     if data['action']=='retry' and type(data['verified']) is not bool:
         raise ContractError('请确认是否已核对原结果。')
-    for key in extra-{'parameters','verified','human_request','approval_request'}:
+    for key in extra-{'parameters','configuration','verified','human_request','approval_request'}:
         if not isinstance(data[key],str) or len(data[key])>4000 or key not in ('note','response') and not data[key].strip():
             raise ContractError('请填写有效的决定或回答。')
     if data['action']=='respond' and len(data.get('choice', '')) > 100:
@@ -1284,7 +1386,13 @@ def _prepared_recovery(core,request,active_ids,read_only,guard):
         if connection.execute("SELECT 1 FROM events WHERE stream=? AND type='pipeline.flow_committed'",
                 ('source-pipeline-flow:'+request['operation_id'],)).fetchone():return None
         row=_row(connection,request['workflow_id']);frozen=json.loads(row['snapshot_json'])
-        if not frozen.get('pipeline_setup_required'):return None
+        preparation = frozen.get('pipeline_setup_required')
+        if not preparation:
+            if 'workspace_directory' in request:
+                raise WorkflowVisitChanged('当前步骤已不需要填写工作区。')
+            return None
+        if 'workspace_directory' in request and preparation.get('reason') != 'workspace_required':
+            raise WorkflowVisitChanged('当前步骤已不需要填写工作区。')
         if guard is not None:guard(row,frozen)
         if frozen['pipeline_work']['reference']!=request['reference']:
             raise PermissionError('工作不属于这个智能体团队。')
@@ -1301,12 +1409,30 @@ def _prepared_recovery(core,request,active_ids,read_only,guard):
     verify_frozen(frozen,device_data.identity())
     from runteams_core.storage import product_store
     verify_prepared_session(frozen,product_store.get_chat(frozen['work_chat_id'],include_messages=False),request['workflow_id'],row['task_id'])
-    # Read readiness outside the work transaction. This neither grants a
-    # service nor sends a model turn; execution rechecks before admission.
-    employee_context().prepare_work(core,frozen['work_chat_id'],frozen)
+    directory = request.get('workspace_directory')
+    if directory is not None:
+        from runteams_core.conversations.conversation_folders import checked_directory
+        # Commit the explicit selection before the scheduler checks any other prerequisites.
+        return digest(frozen), checked_directory(directory)
+    from runteams_core.conversations.conversation_folders import pipeline_directory
+    from runteams_core.employees.employee_work_contracts import WorkPreparationRequired
+    try:
+        pipeline_directory(frozen['work_chat_id'], frozen.get('work_folder'))
+        employee_context().prepare_work(core,frozen['work_chat_id'],frozen)
+    except WorkPreparationRequired as error:
+        if error.reason and error.reason != preparation.get('reason'):
+            with core.repository.connect() as connection:
+                connection.execute('BEGIN IMMEDIATE')
+                latest = _row(connection, request['workflow_id'])
+                if latest['state'] == row['state'] and latest['snapshot_json'] == row['snapshot_json']:
+                    replacement = {**frozen, 'pipeline_setup_required':{
+                        'chat_id': frozen['work_chat_id'], 'reason': error.reason, 'message': str(error)[:1000],
+                    }}
+                    _save(core, connection, latest, replacement, latest['state'])
+        raise
     callback=getattr(core,'pipeline_program_control',None)
     if callable(callback):callback('start',[frozen['work_chat_id']])
-    return digest(frozen)
+    return digest(frozen), directory
 
 
 def _execution_needs_review(row, frozen, visit):
@@ -1355,15 +1481,34 @@ def _review_execution(core, identifier, visit, *, record_unknown=True):
             core.repository.event(stream, 'workflow.result_checked', {'visit': visit}, connection=connection)
 
 
-def prepare_continuation(frozen, operation):
+def prepare_continuation(frozen, operation, *, response=''):
     frozen['pipeline_history'] = archive(frozen)
     frozen.pop('employee_run_id')
     for key in ('send_admitted', 'pipeline_unresolved', 'pipeline_result_correction',
-                'pipeline_result_invalidated', 'pipeline_program_error', 'pipeline_pause'):
+                'pipeline_result_invalidated', 'pipeline_program_error', 'pipeline_pause', 'pipeline_user_instruction'):
         frozen.pop(key, None)
     frozen['pipeline_visit'] = frozen['pipeline_visit'] + 1
     frozen['employee_followup'] = {'operation_id': operation, 'action': 'continue_work',
-                                   'response': '', 'attachments': []}
+                                   'response': response, 'attachments': []}
+
+
+def _prepare_blocker_review(frozen, operation, result, *, response=''):
+    prepare_continuation(frozen, operation, response=response)
+    frozen['pipeline_blocker_review'] = {
+        'summary': result.get('summary', ''),
+        'issues': result.get('issues', [])[:8],
+        'dependency': (result.get('human_request') or {}).get('blocker') or {},
+    }
+    frozen.pop('pipeline_submission', None)
+    frozen.pop('pipeline_applied_result', None)
+
+
+def _verify_continuation_session(row, frozen):
+    from runteams_core.employees.employee_work_contracts import verify_prepared_session
+    from runteams_core.storage import product_store
+
+    session = product_store.get_chat(frozen['work_chat_id'], include_messages=False)
+    verify_prepared_session(frozen, session, row['id'], row['task_id'])
 
 
 def _continue_execution(core, request):
@@ -1384,11 +1529,7 @@ def _continue_execution(core, request):
                 or not can_continue_execution(row['state'], row['cursor_key'], frozen,
                                                 (saved.get('bundle') or {}).get('roles', {}))):
             return
-        from runteams_core.employees.employee_work_contracts import verify_prepared_session
-        from runteams_core.storage import product_store
-        session = product_store.get_chat(frozen['work_chat_id'], include_messages=False)
-        verify_prepared_session(frozen, session, identifier, row['task_id'])
-
+        _verify_continuation_session(row, frozen)
         run_id = frozen['employee_run_id']
         prepare_continuation(frozen, request['operation_id'])
         _save(core, connection, row, frozen, 'ready')
@@ -1401,7 +1542,7 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
     core._actor();request=_command_request(data);identifier=request['workflow_id'];key=request['operation_id']
     prepared=_prepared_recovery(core,request,active_ids,read_only,guard)
     with core.repository.connect() as connection:
-        if not read_only and (guard is not None or request['action'] in ('retry','continue','resume_setup','decide','suggest_approval')):
+        if not read_only and (guard is not None or prepared or request['action'] in ('retry','continue','resume_setup','decide','suggest_approval')):
             connection.execute('BEGIN IMMEDIATE')
         row=_row(connection,identifier);frozen=json.loads(row['snapshot_json'])
         if (frozen.get('pipeline_work') or {}).get('reference')!=request['reference']:raise PermissionError('工作不属于这个智能体团队。')
@@ -1437,13 +1578,30 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
                     raise ContractError('任务状态已变化，请刷新后查看当前进度。')
             elif action=='retry':
                 error = launch_failure(connection, row, frozen)
-                mode = retry_mode(row['state'],row['cursor_key'],frozen,saved['bundle']['roles'],launch_error=error)
+                roles = (saved.get('bundle') or {}).get('roles', {})
+                mode = retry_mode(row['state'],row['cursor_key'],frozen,roles,launch_error=error)
                 if not mode or (mode=='verify' and not request['verified']):
                     raise ContractError('请先核对原执行及外部结果，再从当前岗位重试。')
+                instruction = request.get('response', '').strip()
+                if instruction and mode != 'recheck':
+                    raise ContractError('只能为已确认阻塞的岗位补充继续指示。')
                 if mode == 'launch':
                     _save(core, connection, row, frozen, 'ready')
                     core.repository.event('workflow_run:'+str(identifier), 'workflow.launch_retried',
                         {'position_key':row['cursor_key'],'visit':frozen['pipeline_visit']}, connection=connection)
+                elif mode == 'recheck':
+                    _verify_continuation_session(row, frozen)
+                    run_id = frozen['employee_run_id']
+                    _prepare_blocker_review(frozen, key, frozen['pipeline_submission']['result'], response=instruction or (
+                        'Recheck the last blocker. Verify whether the prerequisite is available now. '
+                        'Keep the previous reports and complete only the remaining checks.'
+                    ))
+                    if instruction:
+                        frozen['pipeline_user_instruction'] = instruction
+                    _save(core, connection, row, frozen, 'ready')
+                    core.repository.event('workflow_run:' + str(identifier), 'workflow.stage_continued',
+                        {'position_key': row['cursor_key'], 'previous_visit': request['expected_visit'],
+                         'employee_run_id': run_id, 'reason': 'blocker_recheck'}, connection=connection)
                 else:
                     run_id = frozen.get('employee_run_id')
                     attempt = connection.execute('SELECT output_json FROM employee_runs WHERE id=?', (run_id,)).fetchone()
@@ -1476,7 +1634,13 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
             elif action=='resume_setup':
                 if row['state'] not in ('blocked', 'needs_human') or not signing_setup(frozen):
                     raise ContractError('当前岗位没有待补齐的真机签名配置。')
-                configuration = control.member_configuration_snapshot(frozen['package'], frozen['pipeline_work'])
+                if team_id := request.get('apple_team_id'):
+                    from runteams_core.pipelines.pipeline_context import current as pipeline_context
+
+                    configuration = pipeline_context().member_configuration(
+                        request['reference'], frozen['package']).snapshot(task_values={'apple_team_id': team_id})
+                else:
+                    configuration = control.member_configuration_snapshot(frozen['package'], frozen['pipeline_work'])
                 team_id = (configuration or {}).get('values', {}).get('apple_team_id')
                 if not isinstance(team_id, str) or not team_id.strip():
                     raise ContractError('请先保存 Apple Team ID，再继续验证真机签名。')
@@ -1498,7 +1662,6 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
                     if existing or waiting.get('configuration_fields') or not waiting.get('source_run_id'):
                         raise ContractError('当前阻塞已附有反馈选项，或原执行尚未确认。')
                     suggested = _human_request(request['human_request'])
-                    _require_input_contract(suggested)
                     for item in suggested['options']:
                         _feedback_fields(frozen['pipeline_work'], item.get('configuration_fields', []))
                     waiting['human_request'] = suggested
@@ -1509,20 +1672,24 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
                     response = request['response'].strip()
                     choice = request.get('choice','').strip()
                     option_fields = []
-                    if has_input_contract(existing) and not choice:
+                    if existing and not choice:
                         raise ContractError('请选择一项，并按该选项的要求填写信息。')
                     if choice:
-                        if not existing or not any(item['label']==choice for item in existing['options']):
+                        option = next((item for item in (existing or {}).get('options', []) if item['label'] == choice), None)
+                        if not option:
                             raise ContractError('所选选项已失效，请重新查看当前问题。')
-                        option = next(item for item in existing['options'] if item['label'] == choice)
-                        mode = option.get('input_mode')
+                        mode = option['input_mode']
                         if mode in TEXT_INPUT_MODES and not response:
                             raise ContractError('请填写：' + option['response_prompt'])
-                        if mode is not None and mode not in TEXT_INPUT_MODES and response:
+                        if mode not in TEXT_INPUT_MODES and response:
                             raise ContractError('这个选项不需要填写文字说明。')
                         option_fields = option.get('configuration_fields', [])
                         response = '选择：'+choice+('\n补充：'+response if response else '')
                     fields = dict.fromkeys([*(waiting.get('configuration_fields') or []), *option_fields])
+                    if 'configuration' in request:
+                        from runteams_core.pipelines.pipeline_task_configuration import response_values
+
+                        response_values(row, frozen, fields, request['configuration'])
                     if fields:
                         values = (frozen.get('pipeline_input') or {}).get('parameters', {})
                         if any(values.get(key) in (None, '', []) or
@@ -1561,7 +1728,12 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
                 if row['state'] in control.TERMINAL and not _execution_needs_review(row, frozen, request['expected_visit']):
                     raise ContractError('已结束的工作不重新运行。')
                 if prepared:
-                    if digest(frozen)!=prepared:raise ContractError('岗位准备现场已变化，请重新核对。')
+                    snapshot_digest, directory = prepared
+                    if digest(frozen)!=snapshot_digest:raise ContractError('岗位准备现场已变化，请重新核对。')
+                    if directory is not None:
+                        from runteams_core.conversations.conversation_folders import bind_prepared_task_directory
+                        frozen['work_folder'] = bind_prepared_task_directory(
+                            frozen['work_chat_id'], directory, identifier, row['task_id'], key)
                     frozen.pop('pipeline_setup_required')
                     _save(core,connection,row,frozen,'ready')
                     core.repository.event('workflow_run:'+str(identifier),'workflow.preparation_completed',

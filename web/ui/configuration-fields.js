@@ -34,7 +34,7 @@ const fieldErrors=new Map([
 ]);
 const fieldErrorMarkup=value=>{const translated=fieldErrors.get(value)||value;return typeof translated==='string'?esc(translated):labelError(translated);};
 
-window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon: ICON, singleSelect: csel, idPrefix="employee_config_",errorMarkup}) {
+window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon: ICON, singleSelect: csel, idPrefix="employee_config_",errorMarkup,requiredLabel}) {
  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const renderError=errorMarkup||fieldErrorMarkup;
  const text=(key,fallback)=>window.RunTeamsLocale?.t("configurationField."+key,{},fallback)??fallback;
@@ -51,17 +51,17 @@ window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon:
  function information(help,content,name,labelKey=""){
   return '<span class="credential-info"><button type="button" class="credential-info-trigger" aria-label="'+esc(name)+'"'+(labelKey?' data-app-i18n-aria-label="'+esc(labelKey)+'"':'')+' aria-describedby="'+help+'">'+ICON("info-compact")+'</button><span class="credential-tooltip" role="tooltip" id="'+help+'">'+content+'</span></span>';
  }
- const requiredMark=f=>f.required||f.required_when?'<span class="required-mark" aria-hidden="true">*</span><span class="sr-only">'+(f.required?label("required","必填"):label("conditionalRequired","按使用场景必填"))+'</span>':'';
+ const requiredMark=f=>f.required&&requiredLabel?' '+requiredLabel():f.required||f.required_when?'<span class="required-mark" aria-hidden="true">*</span><span class="sr-only">'+(f.required?label("required","必填"):label("conditionalRequired","按使用场景必填"))+'</span>':'';
  function field(field,v,error=""){
   const f={helpTooltip:true,...field,...field.constraints,options:(field.options||[]).map(o=>Array.isArray(o)?o:[o.value,o.label])};
   const id=idPrefix+f.key,help=id+"-help",err=id+"-error",disabled=f.disabled?"disabled":"";
   const credential=f.localCredential;
   const helpCopy=f.localService?label("localService","保存服务选择后，在下方授权连接。"):
    f.type==="secret"&&!f.note?label("secretHidden","已保存的密钥不会显示。"):"";
-  const requiredHint=f.required_when?esc(f.required_when):f.required&&f.showRequiredHint!==false?label("required","必填"):"";
+  const requiredHint=f.required_when?esc(f.required_when):f.required&&!requiredLabel&&f.showRequiredHint!==false?label("required","必填"):"";
   const limitHints=[f.min_length!=null?text("minLength","最少 {count} 个字符").replace('{count}',f.min_length):'',f.max_length!=null?text("maxLength","最多 {count} 个字符").replace('{count}',f.max_length):'',f.min!=null?text("minimum","最小值 {count}").replace('{count}',f.min):'',f.max!=null?text("maximum","最大值 {count}").replace('{count}',f.max):'',f.step!=null?text("step","步长 {count}").replace('{count}',f.step):''].filter(Boolean).map(esc).join('；');
   const hint=[requiredHint,esc(f.note),limitHints,helpCopy].filter(Boolean).join(" ");
-  const mark=requiredMark(f),labelClass=f.labelInSection?' class="sr-only"':'';
+  const mark=f.labelInSection?'':requiredMark(f),labelClass=f.labelInSection?' class="sr-only"':'';
   const descriptions=[f.type==="resource"||hint||credential?help:"",error?err:""].filter(Boolean).join(" ");
   const descriptionAttr=descriptions?' aria-describedby="'+descriptions+'"':"";
   const attrs='id="'+id+'" data-key="'+esc(f.key)+'" '+disabled+descriptionAttr+' '+(f.required?'aria-required="true"':'')+' '+(error?'aria-invalid="true"':"")+' '+(f.min_length!=null?'minlength="'+f.min_length+'"':'')+' '+(f.max_length!=null?'maxlength="'+f.max_length+'"':'')+' '+(f.pattern?'pattern="'+esc(f.pattern)+'"':'');

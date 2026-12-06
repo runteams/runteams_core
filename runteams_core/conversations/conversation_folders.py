@@ -137,6 +137,44 @@ def bind(chat_id, selection_id, *, expected=None):
             return state
 
 
+class InvalidWorkDirectory(ValueError):
+    pass
+
+
+def checked_directory(value):
+    try:
+        path = Path(value)
+        if str(value).startswith('~/'):
+            path = path.expanduser()
+        if path.is_absolute():
+            path = path.resolve(strict=True)
+            if path.is_dir() and os.access(path, os.R_OK | os.W_OK | os.X_OK):
+                return str(path)
+    except (OSError, RuntimeError, ValueError):
+        pass
+    raise InvalidWorkDirectory('请输入当前可读写的绝对目录。')
+
+
+def prepared_task_directory(chat_id, directory, operation_id):
+    return {'origin': device_data.epoch(chat_id),
+            'choice': {'id': operation_id, 'path': checked_directory(directory), 'custom': True, 'sealed': True}}
+
+
+def bind_prepared_task_directory(chat_id, directory, workflow_id, task_id, operation_id):
+    from runteams_core.storage import product_store as store
+
+    with store.chat_lock(chat_id):
+        item = session(chat_id)
+        if (not item or item.get('messages')
+                or item.get('context', {}).get('employee_work') != {'workflow_id': workflow_id, 'task_id': task_id}):
+            raise PermissionError('原工作对话已开始或归属已变化，请重新查看任务。')
+        selection = prepared_task_directory(chat_id, directory, operation_id)
+        # Only this prepared conversation gets the explicit selection.
+        with records() as data:
+            data['chats'][selection['origin']] = selection['choice']
+        return selection
+
+
 def pick(chat_id=None, *, expected=None, cancel_event=None):
     from runteams_core.conversations import chat_attachments
     from runteams_core.storage import product_store as store
@@ -149,10 +187,11 @@ def pick(chat_id=None, *, expected=None, cancel_event=None):
         return {'cancelled': True}
     if len(paths) != 1:
         raise ValueError('请选择一个工作文件夹。')
-    path = Path(paths[0]).resolve(strict=True)
-    if not path.is_dir() or not os.access(path, os.R_OK | os.W_OK | os.X_OK):
-        raise ValueError('工作文件夹不可用，请重新选择。')
-    choice = {'id': uuid.uuid4().hex, 'path': str(path), 'custom': True}
+    try:
+        path = checked_directory(paths[0])
+    except InvalidWorkDirectory as error:
+        raise ValueError('工作文件夹不可用，请重新选择。') from error
+    choice = {'id': uuid.uuid4().hex, 'path': path, 'custom': True}
     # Recheck after the native picker; a new message may have started meanwhile.
     with store.chat_lock(int(chat_id)) if item else _lock:
         item = session(chat_id)
@@ -264,18 +303,45 @@ def frozen_reference(chat_id):
         return {'origin': origin, 'choice': dict(choice)} if choice and choice.get('custom') else None
 
 
+def _inherited_choice(data, item, reference):
+    origin = data['chats'].get(reference.get('origin'))
+    if not origin or origin != reference.get('choice'):
+        raise ValueError('原工作文件夹记录未能确认。')
+    key = _chat_key(item)
+    if key in data['chats'] and data['chats'][key] != origin:
+        raise ValueError('工作已绑定其他文件夹。')
+    return origin
+
+
+def pipeline_directory(chat_id, reference=None, *, bind=False):
+    """Use an explicit task or employee folder before admitting the first send."""
+    from runteams_core.employees.employee_work_contracts import WorkPreparationRequired
+
+    scope = device_data.identity()
+    item = session(chat_id)
+    if item.get('messages'):
+        return
+    key = _chat_key(item)
+    with records(scope) as data:
+        choice = _inherited_choice(data, item, reference) if reference else data['chats'].get(key)
+        if choice is None and not item.get('messages') and data['defaults']:
+            choice = data['defaults'].get(context_key(item))
+        if not choice or not choice.get('custom'):
+            return
+        if not present(choice, item)['available']:
+            raise WorkPreparationRequired('原工作区目录无法访问。请填写可读写的目录。',
+                                          reason='workspace_required')
+        if bind:
+            data['chats'][key] = dict(choice) if reference else {**choice, 'sealed': True}
+
+
 def inherit(chat_id, reference):
     """A trusted assignment carries the source chat's exact selected directory."""
     scope = device_data.identity()
     item = session(chat_id)
     with records(scope) as data:
-        origin = data['chats'].get(reference.get('origin'))
-        if not origin or origin != reference.get('choice'):
-            raise ValueError('原工作文件夹记录未能确认。')
-        key = _chat_key(item)
-        if key in data['chats'] and data['chats'][key] != origin:
-            raise ValueError('工作已绑定其他文件夹。')
+        origin = _inherited_choice(data, item, reference)
         if not present(origin, item)['available']:
             raise ValueError('工作文件夹不可用，请恢复原目录。')
-        data['chats'][key] = dict(origin)
+        data['chats'][_chat_key(item)] = dict(origin)
         return origin['path']

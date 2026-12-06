@@ -224,9 +224,9 @@ window.RunTeamsWorkAuthorization=(()=>{
  const text=(key,fallback)=>RunTeamsLocale?.t('workAuthorization.'+key,{},fallback)||fallback;
  const copy=(key,fallback)=>'<span data-app-i18n="workAuthorization.'+key+'">'+esc(text(key,fallback))+'</span>';
  const equal=(a,b)=>!!a&&!!b&&JSON.stringify(a)===JSON.stringify(b);
- function context(includeWorkbench=true){
+ function context(){
   if(RunTeamsHost.session.workspace(S))return null;
-  const workbench=includeWorkbench&&window.RunTeamsCreatorWork?.authorizationContext();
+  const workbench=window.RunTeamsCreatorWork?.authorizationContext();
   if(workbench&&S.sel?.type==='creator-work')return workbench;
   const privateWork=window.RunTeamsSourcePipelinePanels?.programContext();
   if(privateWork)return {panel:privateWork,privateWork,pipeline:false};
@@ -261,18 +261,12 @@ window.RunTeamsWorkAuthorization=(()=>{
   if(s.loading&&!s.data)return '';
   const d=s.data;let body='';
   if(d?.available){
-   if(d.enabled)body=`<button class="detail-head-more" type="button" data-menu-trigger="quiet" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作" data-app-i18n-aria-label="automationList.more" onclick="RunTeamsWorkAuthorization.settingsMenu(${s.key},this)" ${s.busy?'disabled':''}>${ICON('more')}</button>`;
    if(d.calls?.some(row=>row.state==='unknown'))body+='<p class="employee-sdk-error" role="alert">'+employeeConsentText('unknownResult','有操作的结果尚未确认。请核对结果。')+'</p>';
    for(const [index,row] of services(s).entries())body+=employeeConnectionMarkup({credential_names:row.credential_names},s,index,row,'work_connection_'+s.key,(verb,i)=>`RunTeamsWorkAuthorization.connection${verb}(${s.key},${i})`,s.pipeline?'智能体团队':'员工');
   }
   if(s.error)body+=`<p class="employee-sdk-error" role="alert">${esc(s.error)}</p>`;
   if(s.error||s.connectionPending)body+=`<button class="btn sm" type="button" onclick="RunTeamsWorkAuthorization.read(${s.key})" ${s.busy?'disabled':''}>${employeeConsentText('checkResult','核对结果')}</button>`;
   return body;
- }
- function settingsMenu(id,anchor){
-  const s=states.get(id);if(!s||s.busy||!s.data?.enabled)return;
-  try{assertCurrent(s);}catch{return;}
-  openMenu(anchor,[{label:text('revoke','撤销授权'),labelKey:'workAuthorization.revoke',fn:()=>revoke(id)}]);
  }
  function paint(s){
   for(const node of document.querySelectorAll('[data-work-authorization="'+s.key+'"]')){
@@ -314,47 +308,34 @@ window.RunTeamsWorkAuthorization=(()=>{
   if(!s.data&&!s.error&&!s.reading)requestAnimationFrame(()=>{if(document.querySelector('[data-work-authorization="'+s.key+'"]'))void read(s);});
   return '<section class="work-authorization-settings" data-work-authorization="'+s.key+'">'+settingsBody(s)+'</section>';
  }
- async function configure(s){
-  assertCurrent(s);
-  if(s.privateWork)return RunTeamsSourcePipelinePanels.configureWork(s.privateWork,s);
-  if(s.pipeline)return RunTeamsSourcePipelinePanels.configureOwn(s);
-  const entry=RunTeamsEmployeeConfiguration.workTarget(s.panel)||RunTeamsEmployeeDirectory.forPanel(s.panel);
-  if(entry)return RunTeamsEmployeeConfiguration.openConversation({...entry,authorizationContext:s},RunTeamsEmployeeDirectory.forPanel(s.panel));
- }
  function pending(s){return s.data?.approvals?.[0];}
- function trust(s){return dialog?.kind==='trust'||pending(s)?.method==='runteams/work-authorization';}
  function dialogOptions(){
-  const s=dialog.state,d=s.data,row=pending(s),isTrust=trust(s),title=isTrust?text('trustTitle','允许运行此版本？'):text('operationTitle','确认操作');
+  const s=dialog.state,row=pending(s),title=text('operationTitle','确认操作');
   let body='',actions='';
-  if(isTrust){
-   body=`<p class="modal-copy">${esc(d?.subject||s.panel.identity?.name||s.panel.title||'')}</p><p class="modal-copy">${copy('risk','此版本包含在电脑上运行的程序，可按系统权限访问文件和网络，并使用你在设置中为它配置的凭据。')}</p><p class="employee-sdk-note">${(d?.packages||[]).map(p=>esc(p.name)+' '+esc(p.version)).join('、')}</p><p class="employee-sdk-note">${copy('versionScope','授权仅适用于此版本，可在设置中撤销。')}</p>`;
-   if(!d?.runtime_available)body+='<p class="employee-sdk-error" role="alert">'+employeeConsentText('runtimeMissing','此版本的应用缺少运行所需的组件。')+'</p>';
-   actions=`<button class="btn pri" type="button" onclick="RunTeamsWorkAuthorization.confirm()" ${s.busy||s.loading||s.uncertain||!d?.runtime_available?'disabled':''}>${copy('allowContinue','允许并继续')}</button>`;
-  }else if(row){
+  if(row){
    const p=row.params||{},official=p._meta?.codex_approval_kind==='mcp_tool_call',description=official?p._meta.tool_description:p.reason||p.message||p.request?.message||p.questions?.map(q=>q.question).join('；')||p.name,args=p.arguments??p._meta?.tool_params;
    body=`<p class="modal-copy">${description?esc(description):employeeConsentText('approvalPrompt','此操作需要你的确认。')}</p>${p.command?`<pre class="employee-mcp-args">${esc(Array.isArray(p.command)?p.command.join(' '):p.command)}</pre>`:''}${args?`<details><summary>${employeeConsentText('viewDetails','查看操作内容')}</summary><pre class="employee-mcp-args">${esc(JSON.stringify(args,null,2))}</pre></details>`:''}<p class="employee-sdk-note">${employeeConsentText('once','授权仅适用于本次操作。')}</p>`;
    actions=`<button class="btn pri" type="button" onclick="RunTeamsWorkAuthorization.confirm()" ${s.busy||s.uncertain||row.can_accept===false?'disabled':''}>${employeeConsentText('allowOnce','允许本次操作')}</button>`;
   }else body='<p class="modal-copy">'+copy('resolved','本次确认已处理或已失效。')+'</p>';
   if(s.error)body+='<p class="employee-sdk-error" role="alert">'+esc(s.error)+'</p>';
   const retry=s.error?`<button class="btn" type="button" onclick="RunTeamsWorkAuthorization.check()" ${s.busy?'disabled':''}>${employeeConsentText('checkResult','核对结果')}</button>`:'';
-  return {className:'employee-sdk-setup work-authorization-dialog',title,body,closeAction:'RunTeamsWorkAuthorization.close()',attrs:'role="dialog" aria-modal="true" aria-label="'+esc(title)+'" onkeydown="RunTeamsWorkAuthorization.key(event)"',footer:`<button class="btn" type="button" onclick="RunTeamsWorkAuthorization.close()" ${s.busy?'disabled':''}>${isTrust?copy('cancel','暂不运行'):employeeConsentText('decline','拒绝')}</button><div class="grow"></div>${retry}${actions}`};
+  return {className:'employee-sdk-setup work-authorization-dialog',title,body,closeAction:'RunTeamsWorkAuthorization.close()',attrs:'role="dialog" aria-modal="true" aria-label="'+esc(title)+'" onkeydown="RunTeamsWorkAuthorization.key(event)"',footer:`<button class="btn" type="button" onclick="RunTeamsWorkAuthorization.close()" ${s.busy?'disabled':''}>${employeeConsentText('decline','拒绝')}</button><div class="grow"></div>${retry}${actions}`};
  }
  function dismiss(accepted=false){const old=dialog;if(!old)return;dialog=null;closeModal();old.resolve?.(accepted);old.trigger?.isConnected&&old.trigger.focus();}
- function show(s,kind){
+ function show(s){
   if(dialog)return dialog.state===s?dialog.promise:Promise.resolve(false);
   if(document.getElementById('modalHost'))return Promise.resolve(false);
   const previous=document.activeElement;
-  let resolve;const promise=new Promise(done=>{resolve=done;});dialog={state:s,kind,promise,resolve,trigger:previous};openDialog(dialogOptions());return promise;
+  let resolve;const promise=new Promise(done=>{resolve=done;});dialog={state:s,promise,resolve,trigger:previous};openDialog(dialogOptions());return promise;
  }
  async function confirm(){
   const current=dialog,s=current?.state;if(!s||s.busy||s.loading||s.uncertain)return;
-  const row=pending(s),isTrust=trust(s);if(!isTrust&&!row)return;
+  const row=pending(s);if(!row)return;
   invalidate(s);s.busy=true;s.error='';paint(s);
   try{
-   await request(s,{...(row?{action:'answer',id:row.id,decision:'accept'}:{action:'enable',confirm:true}),binding_sha256:s.data.binding_sha256});
+   await request(s,{action:'answer',id:row.id,decision:'accept',binding_sha256:s.data.binding_sha256});
    await read(s);if(dialog!==current)return;
    if(s.error)return;
-   if(isTrust&&!s.data.enabled)throw Error(text('unconfirmed','尚未确认授权结果，请核对状态。'));
    if(row&&pending(s)?.id===row.id)throw Error(text('unconfirmed','尚未确认授权结果，请核对状态。'));
    dismiss(true);
   }catch(error){s.uncertain=true;s.error=text('unconfirmed','尚未确认授权结果，请核对状态。');}
@@ -363,8 +344,7 @@ window.RunTeamsWorkAuthorization=(()=>{
  async function check(){
   const current=dialog;if(!current||current.state.busy)return;
   const previous=pending(current.state)?.id;await read(current.state);if(dialog!==current||current.state.error)return;
-  if(current.kind==='trust'&&current.state.data.enabled)dismiss(true);
-  else if(previous&&pending(current.state)?.id!==previous)dismiss(false);
+  if(previous&&pending(current.state)?.id!==previous)dismiss(false);
  }
  async function close(){
   const current=dialog,s=current?.state;if(!s||s.busy)return;
@@ -378,28 +358,11 @@ window.RunTeamsWorkAuthorization=(()=>{
   const nodes=[...document.querySelectorAll('.work-authorization-dialog button:not([disabled]),.work-authorization-dialog summary')].filter(n=>n.getClientRects().length),first=nodes[0],last=nodes.at(-1);
   if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
  }
- async function prepare(c=context()){
-  const s=state(c);if(!s)return true;
-  await read(s);try{assertCurrent(s);}catch{return false;}if(s.error){await configure(s);return false;}
-  if(!s.data.available)return true;
-  if(!s.data.enabled&&!await show(s,'trust'))return false;
-  try{assertCurrent(s);}catch{return false;}
-  if(services(s).some(row=>row.required!==false&&(!row.authorized||row.expires_at&&row.expires_at<=Date.now()/1000))){await configure(s);return false;}
-  // A prior stop is resumed by this explicit work action, never by polling.
-  if(s.data.suspended){try{await request(s,{action:'resume',binding_sha256:s.data.binding_sha256});await read(s);}catch(error){s.error=error.message;await configure(s);return false;}}
-  return !s.error;
- }
- async function beforeSend(id){const c=context(false);return Number(c?.panel.id)===Number(id)?prepare(c):true;}
  async function notify(chat){
   const c=context();if(Number(c?.workbenchId??c?.panel.id)!==Number(chat)||dialog||document.getElementById('modalHost'))return;
   const s=state(c);await read(s);
   try{assertCurrent(s);}catch{return;}
-  if(!s.error&&pending(s))void show(s,'operation');
- }
- async function revoke(id){
-  const s=states.get(id);if(!s?.data?.enabled||s.busy)return;invalidate(s);s.busy=true;s.error='';paint(s);
-  try{await request(s,{action:'disable',binding_sha256:s.data.binding_sha256});await read(s);}catch{s.error=text('unconfirmed','尚未确认授权结果，请核对状态。');}
-  finally{s.busy=false;paint(s);}
+  if(!s.error&&pending(s))void show(s);
  }
  const element=(s,part,index)=>document.getElementById('work_connection_'+s.key+'_'+part+'_'+index);
  function connectionCredential(id,index){const s=states.get(id);if(!s||s.busy)return;s.editing=true;const select=element(s,'credential',index),field=element(s,'token_field',index),input=element(s,'token',index);if(field)field.hidden=select.value!=='new';if(input)input.value='';connectionEnable(id,index);if(select.value==='new')input?.focus();}
@@ -443,5 +406,5 @@ window.RunTeamsWorkAuthorization=(()=>{
    }
   }catch{if(s&&dialog?.state===s)dismiss(false);}finally{polling=false;}
  },1200);
- return {request,assertCurrent,context,settings,settingsMenu,state,read,configure,prepare,beforeSend,notify,revoke,confirm,check,close,key,get:id=>states.get(id),connectionCredential,connectionEnable,connectionAuthorize,connectionRevoke,connectionRead:read};
+ return {request,assertCurrent,context,settings,state,read,notify,confirm,check,close,key,get:id=>states.get(id),connectionCredential,connectionEnable,connectionAuthorize,connectionRevoke,connectionRead:read};
 })();

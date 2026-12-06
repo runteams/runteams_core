@@ -45,11 +45,9 @@ class PipelineStopDetailsTest(unittest.TestCase):
         work['employee_runs'].clear()
         self.assertIsNone(project(work))
 
-    def test_distinguishes_manual_pause_cancel_and_recovery_without_a_result(self):
+    def test_distinguishes_manual_pause_and_recovery_without_a_result(self):
         work = task('paused', pipeline_card_pause={'reason': 'user_paused'})
         self.assertEqual(project(work), {'kind': 'user_paused'})
-        self.assertEqual(project(task('canceled', pipeline_card_stop={'previous_state': 'running'})),
-                         {'kind': 'stopped_by_request'})
         work = task('interrupted', events=[event('interrupted', result_missing_on_recovery=True)])
         self.assertEqual(project(work)['kind'], 'result_missing_on_recovery')
 

@@ -79,7 +79,8 @@ DESCRIPTION = (
     'Use rerun to start one new execution from a historical input with the requested overrides. '
     'Use skip_next or move_next with id, expected_revision and expected_next_run_at from list for a single '
     'future occurrence. For move_next pass move_to. Reschedule changes the recurring schedule. '
-    'Stop current work with stop_current, optionally scoped by id or workflow_id. This does not pause the schedule. '
+    'In employee chats, use stop_current for current employee work, optionally scoped by id or workflow_id. '
+    'This preserves the recurring schedule. '
     'Use list_templates for templates bundled with this asset and import_templates with the returned '
     'revision and selected template_ids. Only perform changes the current user explicitly requested.'
 )
@@ -103,7 +104,7 @@ GUIDANCE = (
     'during review. original verifies retrieval, and excerpt verifies receipt of source text. A listing or '
     'self-report does not prove access.'
     '\n\n'
-    'Use stop_current only on explicit request and preserve future occurrences. Show choices if several work '
+    'In employee chats, use stop_current only on explicit request and preserve future occurrences. Show choices if several work '
     'items match. Stop by ID in the same turn only for a uniquely specified item. Distinguish confirmed stops '
     'from pending verification. Use history to find named runs by task, time, and parameters before review or '
     'compare. Report both inputs, receipts, and deliverables with links labeled for the versions they open. '
