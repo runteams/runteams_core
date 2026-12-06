@@ -556,6 +556,12 @@
               },
               "optional": { "type": "boolean" },
               "images_only": { "type": "boolean" },
+              "required_files": {
+                "description": "Named original files to verify before closing this delivery goal. Keys are used by the producing stage when registering the files.",
+                "type": "object", "minProperties": 1, "maxProperties": 24,
+                "propertyNames": { "pattern": "^[a-z][a-z0-9_-]{0,79}$" },
+                "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "\\S" }
+              },
               "start_heading": { "type": "string", "minLength": 1, "maxLength": 120 },
               "stop_heading": { "type": "string", "minLength": 1, "maxLength": 120 }
             }

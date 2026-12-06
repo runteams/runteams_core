@@ -142,6 +142,9 @@
 .state-panel-row small,.state-panel-empty{font-size:calc(12px * var(--interface-font-scale,1));line-height:18px;color:var(--text-secondary)}
 .state-panel-empty{margin:0;padding:10px}
 
+.source-pipeline-own-settings .group>.settings-section-body>.settings-section-content{
+ padding-inline:var(--detail-space-3,8px);
+}
 .source-pipeline-settings-drawer .configuration-surface textarea.inp{min-height:100px;resize:vertical;width:100%}
 .source-pipeline-settings-drawer .configuration-surface .inp{width:100%;min-width:0}
 .source-pipeline-field-actions{display:flex;justify-content:flex-end;gap:8px;margin-block-start:8px}

@@ -193,7 +193,7 @@
   const label=ordered.map(({state,count,countLabel})=>
    locale.t('pipelineBoard.sidebarStatus.'+state,{count:locale.formatNumber(count)},countLabel)).join(' · ');
   return `<span class="rail-pipeline-status" id="${esc(id)}"${state?` title="${esc(label)}"`:' hidden'}>${
-   state?icon(state)+`<span class="sr-only">${esc(label)}</span>`:''}</span>`;
+   state?icon(state,{key:id})+`<span class="sr-only">${esc(label)}</span>`:''}</span>`;
  }
  function sidebar({active}){
   const token=scope();
@@ -1432,8 +1432,9 @@
   const previous=owner.workflow;
   const card=s.data?.workflows?.find(row=>Number(row.id)===Number(previous?.id));
   const changed=card&&(card.state!==previous?.state||card.cursor_key!==previous?.cursor_key);
+  const observesExternalFiles=previous?.task_delivery?.files?.some(item=>item.external);
   if(!previous||owner.refreshingWork&&!force)return;
-  if(!force&&!changed&&!previous.snapshot_json?.task_pause&&!['ready','running'].includes(previous.state))return;
+  if(!force&&!changed&&!observesExternalFiles&&!previous.snapshot_json?.task_pause&&!['ready','running'].includes(previous.state))return;
   const readWork=async()=>ownsTask(s)&&S.sel===owner?request('work',{reference:s.reference,workflow_id:previous.id}):null;
   // Wait out a pre-command poll so the transport cannot coalesce the fresh read with it.
   const read=owner.refreshingWork?owner.refreshingWork.then(readWork,readWork):readWork();
@@ -1449,7 +1450,9 @@
      const runId=work.snapshot_json?.employee_run_id;
      const run=work.employee_runs?.find(item=>Number(item.id)===Number(runId));
      return JSON.stringify([runId,run?.live_activity,work.snapshot_json?.pipeline_submission?.receipt,
-      work.artifacts?.map(item=>[item.id,item.meta_json?.revision])]);
+      work.artifacts?.map(item=>[item.id,item.meta_json?.revision]),
+      work.task_delivery?.files?.map(item=>item.external?[item.id,item.name,item.size,item.available]:item.id),
+      work.task_delivery?.missing_external,work.task_delivery?.show_report]);
     };
     if(activityKey(latest)===activityKey(previous))return;
    }

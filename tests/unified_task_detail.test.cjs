@@ -160,7 +160,9 @@ test('task headers and drawers share the status icon rules', () => {
   assert.equal(attributes.size, 0);
   assert.equal(status.icon('completed'), '');
   assert.ok(header.markup('team', [{state: 'running', text: 'Review'}]).includes(status.icon('running')));
-  assert.ok(ui.taskDetail(task('running')).body.includes(indicator));
+  const runningTask = task('running');
+  const drawerIndicator = status.icon('running',{animated:true,key:`task-detail:${runningTask.workflow.id}:running`});
+  assert.ok(ui.taskDetail(runningTask).body.includes(drawerIndicator));
   assert.ok(!ui.taskDetail(task('paused')).body.includes(indicator));
 
   const workflow = {state: 'running', cursor_key: 'review'};
@@ -173,12 +175,38 @@ test('task headers and drawers share the status icon rules', () => {
   assert.ok(queuedStatus.includes('data-app-i18n="state.ready">ready</span>'+indicator));
   assert.doesNotMatch(queuedStatus, /<button/);
   const independentQueue=ui.taskDetail(task('ready')).body;
-  assert.ok(independentQueue.includes(queuedStatus));
+  assert.ok(independentQueue.includes(ui.taskStatus(task('ready').workflow)));
   assert.match(independentQueue,/执行记录[^]*data-empty-state="records"[^]*rt-empty-state-art"><svg[^]*尚无执行记录/);
   assert.doesNotMatch(independentQueue,/等待员工开始工作/);
   const queuedWithHistory=ui.taskDetail(task('ready',[{id:16,state:'completed',output_json:{summary:'Previous execution summary'}}])).body;
   assert.match(queuedWithHistory,/执行记录[^]*Previous execution summary/);
   assert.doesNotMatch(queuedWithHistory.split('data-app-i18n="workRecords.executions"')[0],/Previous execution summary/);
+});
+
+test('a replacement keeps the same task status node and restores the animation start time', () => {
+  const {context} = fixture();
+  const {capture} = context.window.RunTeamsWorkStatus;
+  const dot = {};
+  const previousAnimation = {animationName: 'work-status-dot', effect: {target: dot}, startTime: 100};
+  const restartedAnimation = {...previousAnimation, startTime: 450};
+  const running = {
+    dataset: {workStatusKey: 'board:42', workStatusIcon: 'running'}, isConnected: true,
+    hasAttribute: () => true, getAnimations: () => [previousAnimation],
+  };
+  const ready = {dataset: {workStatusKey: 'board:43', workStatusIcon: 'ready'}, isConnected: true, hasAttribute: () => false};
+  let icons = [running, ready];
+  const root = {querySelectorAll: () => icons};
+  const restore = capture(root);
+  running.isConnected = ready.isConnected = false;
+  running.getAnimations = () => [restartedAnimation];
+  const replaced = [];
+  icons = [
+    {dataset: running.dataset, replaceWith: node => replaced.push(node)},
+    {dataset: {...ready.dataset, workStatusIcon: 'running'}, replaceWith: node => replaced.push(node)},
+  ];
+  restore();
+  assert.deepEqual(replaced, [running]);
+  assert.equal(restartedAnimation.startTime, 100);
 });
 
 test('task detail uses one presentation for terminal, paused, and unknown states', () => {

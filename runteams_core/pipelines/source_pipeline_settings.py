@@ -343,7 +343,7 @@ def history(core, ref):
 
 
 def _overview_record(core, connection, row, task_id, frozen, reports):
-    from runteams_core.pipelines import pipeline_task_report
+    from runteams_core.pipelines import external_deliveries, pipeline_task_report
     identifier = row['id']
     if row['state'] == 'recorded':
         return None
@@ -352,6 +352,9 @@ def _overview_record(core, connection, row, task_id, frozen, reports):
               'project_name': row['project_name']}
     if row['state'] == 'completed':
         record['delivery_document'] = pipeline_task_report.final_delivery_reference(core, {'task_id': task_id, 'task': row})
+        files, _ = external_deliveries.status(connection, identifier, frozen)
+        if files:
+            record['external_deliveries'] = files
     attempt = connection.execute(
         "SELECT position_key, input_json, output_json FROM employee_runs "
         "WHERE workflow_run_id=? ORDER BY id DESC LIMIT 1", (identifier,)).fetchone()

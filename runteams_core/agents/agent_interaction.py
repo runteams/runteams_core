@@ -50,6 +50,7 @@ class TurnQuestions:
         self.cancel, self.owner = cancel, owner
         self.lock = threading.RLock()
         self.requests = {}
+        self._latest_answered = None
         self.closed = False
         self.waiting = threading.Event()
 
@@ -91,10 +92,22 @@ class TurnQuestions:
             prompts = request['prompt']['questions']
             if len(prompts) != 1 or prompts[0]['id'] != question_id:
                 return False
-            question = prompts[0]
-            return (not question['multiSelect'] and not question['isSecret']
-                    and request['answers'][question_id]['answers'] == [label]
-                    and any(option['label'] == label for option in question['options']))
+            return self._selected_option(request, prompts[0], label)
+
+    @staticmethod
+    def _selected_option(request, question, label):
+        return (not question['multiSelect'] and not question['isSecret']
+                and request['answers'][question['id']]['answers'] == [label]
+                and any(option['label'] == label for option in question['options']))
+
+    def latest_answer_selected(self, label):
+        """Check an exact, displayed option in the latest answer of this live turn."""
+        with self.lock:
+            if self.closed or self.cancel.is_set() or self._latest_answered is None:
+                return False
+            request = self._latest_answered
+            return any(self._selected_option(request, question, label)
+                       for question in request['prompt']['questions'])
 
     def expire(self, request_id):
         with self.lock:
@@ -180,6 +193,7 @@ class TurnQuestions:
             request['receipt'] = {'accepted': True, 'id': request['prompt']['id'], **receipt}
             request['answers'] = deepcopy(cleaned)
             request['prompt']['status'] = 'answered'
+            self._latest_answered = request
             request['ready'].set()
             if not any(r['prompt']['status'] == 'pending' and r['prompt']['isBlocking'] for r in self.requests.values()):
                 self.waiting.clear()

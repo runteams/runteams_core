@@ -81,7 +81,8 @@ def _pipeline_items(core, connection, workflows):
         artifacts, _ = work_artifacts(frozen, attempts.get(identifier, ()), identifier, read_documents)
         delivery = task_deliveries(core, connection, identifier, frozen, row['state'], row['cursor_key'], artifacts)
         items[identifier] = [
-            _document_item(identifier, item['id'], item['name']) if 'asset_id' in item
+            _document_item(identifier, item['id'], item['name'], size=item['size'], downloadable=item['available'])
+            if item.get('external') else _document_item(identifier, item['id'], item['name']) if 'asset_id' in item
             else _saved_item(identifier, item, item['meta_json']) for item in delivery['files']
         ]
         if delivery['show_report']:
@@ -209,6 +210,15 @@ def _transfer_source(core, workflow, target):
         if not any(item['id'] == target and item['downloadable'] for item in items):
             raise ContractError(MISSING)
         key = target.split('/', 1)[1]
+        if key.startswith('external:'):
+            from runteams_core.pipelines.external_deliveries import open_registered
+
+            row = connection.execute('SELECT snapshot_json FROM workflow_runs WHERE id=?', (workflow,)).fetchone()
+            frozen = json.loads(row['snapshot_json'])
+            with open_registered(connection, workflow, frozen, key.removeprefix('external:')) as (file, record):
+                identity = _file_identity(os.fstat(file.fileno()))
+                yield (file, record['name'], record['mime'], record['identity'][2], record['sha256'], identity), None
+            return
         reference = _report_reference(connection, workflow) if key == 'report' else None
     if reference:
         detail = _report_detail(core, workflow, reference)

@@ -31,6 +31,8 @@
 .work-deliverable-title{font-feature-settings:"halt";min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(13px * var(--interface-font-scale,1));line-height:20px;font-weight:500}
 .work-deliverable-action{white-space:nowrap;color:var(--text-secondary);font-size:calc(11px * var(--interface-font-scale,1));line-height:18px;font-weight:400}
 .work-delivery-file-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-radius:6px}
+.work-delivery-actions{display:flex;align-items:center;gap:2px}
+.work-delivery-file-notice{margin:0;padding:4px 8px;color:var(--text-secondary);font-size:12px}
 .work-delivery-file-row:is(:hover,:focus-within),
 .work-record-list button.result-delivery-summary:is(:hover,:focus-visible){background:var(--surface-hover)}
 .work-delivery-file{display:flex;gap:8px;border-radius:6px}

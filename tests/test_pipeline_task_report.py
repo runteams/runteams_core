@@ -4,11 +4,12 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import sqlite3
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, gettempdir
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from runteams_core.application.http.local_document_http import dispatch as document_http
 from runteams_core.application.local_work_core import LocalWorkCore
 from runteams_core.pipelines.source_pipeline_operations import dispatch
 from runteams_core.documents import rich_document_assets, rich_documents
@@ -63,7 +64,7 @@ class PipelineTaskReportTests(unittest.TestCase):
         policy = {'parameter': 'goal', 'goals': {'package': ['cover']},
                   'sections': {'cover': {'title': '头图', 'output': 'cover.report'}}}
         for existing in (False, True):
-            with self.subTest(existing=existing), TemporaryDirectory() as directory, \
+            with self.subTest(existing=existing), TemporaryDirectory(dir=Path(gettempdir()).resolve()) as directory, \
                     patch.object(device_data, 'root', return_value=Path(directory)), \
                     patch.object(device_data, 'identity', return_value=scope), \
                     patch.object(device_data, 'personal', return_value=True), \
@@ -72,7 +73,7 @@ class PipelineTaskReportTests(unittest.TestCase):
                 core = Documents()
                 core.root = Path(directory) / 'work'
                 core.repository = Repository(storage.path, storage=storage)
-                frozen = {'employee_reference': {}, 'pipeline_work': {'reference': reference, 'asset': {'pipeline': {
+                frozen = {'schema': 'runteams.employee-chat-work/v1', 'employee_reference': {}, 'package': {}, 'pipeline_work': {'reference': reference, 'asset': {'pipeline': {
                     'positions': [{'key': 'design', 'name': '设计'}], 'delivery': policy}}},
                     'pipeline_input': {'parameters': {'goal': 'package'}}}
                 timestamp = '2026-11-06T06:00:00+00:00'
@@ -167,6 +168,52 @@ class PipelineTaskReportTests(unittest.TestCase):
                 self.assertNotIn('验收稿', data.decode())
                 self.assertEqual(list(json.loads(data)['assets'].values()), [attachment])
                 self.assertIn('逐帧复核', core.document_detail(accepted['id'])['content'])
+
+                from runteams_core.storage.device_work_retention import delete_document
+
+                key = f"attachment:{stage['id']}:{png_id}"
+                asset_path = core.root / 'artifacts' / 'rich-assets' / (png_id + '.json')
+                route = f'/api/device/work/workflows/{workflow}/delivery-attachments/trash'
+                self.assertTrue(document_http(core, 'POST', route, {'key': key}).payload['ok'])
+                first = next(item for item in core.document_trash_catalog() if item['title'] == 'cover.png')
+                with core.repository.read_snapshot() as connection:
+                    self.assertEqual(pipeline_task_delivery.files_for_task(core, connection, workflow, frozen, 'completed', 'design'), [])
+                core.restore_document(first['id'])
+                with core.repository.read_snapshot() as connection:
+                    self.assertEqual([item['id'] for item in pipeline_task_delivery.files_for_task(
+                        core, connection, workflow, frozen, 'completed', 'design')], [key])
+                self.assertTrue(document_http(core, 'POST', route, {'key': key}).payload['ok'])
+                removed = next(item for item in core.document_trash_catalog() if item['title'] == 'cover.png')
+                delete_document(core, removed['id'])
+                self.assertTrue(asset_path.is_file())
+                with core.repository.read_snapshot() as connection:
+                    self.assertEqual(pipeline_task_delivery.files_for_task(core, connection, workflow, frozen, 'completed', 'design'), [])
+
+                report_id = edited['document_id']
+                report_paths = {Path(core.artifact(item['id'])['ref']) for item in core.document_revisions(report_id)}
+                report_assets = {core.repository.storage.file_path(ref) for item in core.document_revisions(report_id)
+                                 for ref in core.artifact(item['id'])['meta_json'].get('rich_asset_refs', [])}
+                self.assertTrue(report_assets)
+                core.trash_document(report_id)
+                self.assertTrue(all(path.is_file() for path in report_paths))
+                with core.repository.read_snapshot() as connection:
+                    self.assertFalse(pipeline_task_delivery.task_deliveries(
+                        core, connection, workflow, frozen, 'completed', 'design', [stage_artifact])['show_report'])
+                with self.assertRaises(ContractError):
+                    pipeline_task_report.open_report(core, reference, workflow)
+                core.restore_document(report_id)
+                self.assertEqual(pipeline_task_report.open_report(core, reference, workflow)['document_id'], report_id)
+                with core.repository.read_snapshot() as connection:
+                    self.assertTrue(pipeline_task_delivery.task_deliveries(
+                        core, connection, workflow, frozen, 'completed', 'design', [stage_artifact])['show_report'])
+                core.trash_document(report_id)
+                delete_document(core, report_id)
+                self.assertFalse(any(path.exists() for path in report_paths | set(map(Path, report_assets))))
+                with self.assertRaises(ContractError):
+                    pipeline_task_report.open_report(core, reference, workflow)
+                core.trash_document(stage['id'])
+                delete_document(core, stage['id'])
+                self.assertFalse(asset_path.exists())
 
     def test_literal_handoff_heading_in_example_is_preserved(self):
         from runteams_core.pipelines.pipeline_task_delivery import delivery_markdown
@@ -312,8 +359,9 @@ class PipelineTaskReportTests(unittest.TestCase):
         with self.assertRaises(ContractError):
             rich_documents.write(core, name='覆盖', document=rich_documents.from_markdown('覆盖'),
                                  document_id=report_id, base_revision=1)
-        with self.assertRaises(ContractError):
-            core.trash_document(report_id)
+        core.trash_document(report_id)
+        self.assertIsNone(core.document_detail(report_id))
+        core.restore_document(report_id)
 
         with core.repository.connect() as connection:
             marker = {'task_id': task, 'workflow_id': workflow}

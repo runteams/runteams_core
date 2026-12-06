@@ -191,6 +191,8 @@ class SourceWorkService:
                 if not current or not current.get('pipeline_submission'):raise
                 from runteams_core.pipelines.source_pipeline_flow import defer_settlement
                 defer_settlement(self,identifier,current['pipeline_visit'],error)
+        from runteams_core.pipelines.pipeline_intermediates import recover_cleanup
+        recover_cleanup(self)
         return ids
 
 

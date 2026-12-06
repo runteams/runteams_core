@@ -862,7 +862,7 @@ function deliveryFixture(selection) {
   vm.runInContext(panels.slice(panels.indexOf('function taskReportDelivery('), panels.indexOf('function signingEntry(')), env);
   env.RunTeamsSourcePipelinePanels = {taskReportDelivery: env.taskReportDelivery};
   vm.runInContext(fs.readFileSync('web/ui/work-records.js', 'utf8'), env);
-  return {records: env.window.RunTeamsWorkRecords, S, reference, requests, previews};
+  return {records: env.window.RunTeamsWorkRecords, S, reference, requests, previews, env};
 }
 
 test('task delivery rows preserve when the pipeline offers a report', () => {
@@ -913,7 +913,8 @@ test('repainting task deliveries leaves the shared file list unchanged', () => {
   const {records} = deliveryFixture(selection);
   for (let repeat = 0; repeat < 3; repeat++) {
     const markup = records.taskDeliveriesMarkup(selection, true);
-    assert.equal([...markup.matchAll(/data-delivery-file="task-report-42"/g)].length, 1);
+    assert.equal([...markup.matchAll(/data-result-key="delivery-task-report-42"/g)].length, 1);
+    assert.match(markup, /work-delivery-more[^>]+data-delivery-file="task-report-42"/);
   }
   assert.deepEqual(taskDelivery.files, [{id: 60, name: 'final.mp4'}]);
 });
@@ -931,5 +932,41 @@ test('independent task documents are listed alongside files from the same task',
     const preview = previews.at(-1);
     assert.equal(preview.id, id);
     assert.deepEqual(Array.from(preview.files, item => item.id), [60, 61]);
+  }
+});
+
+test('both task drawers remove a report attachment through the same request and show it after a fresh restore', async () => {
+  const key = `attachment:61:${'a'.repeat(64)}`;
+  const attachment = {id: key, asset_id: 'a'.repeat(64), document_id: 61, name: 'proof.pdf'};
+  for (const pipeline of [false, true]) {
+    const restored = {id: 42, state: 'completed', snapshot_json: {schema: 'runteams.employee-chat-work/v1'},
+      delivery_files: [attachment]};
+    const selection = pipeline
+      ? {type: 'source-pipeline', id: 'work', workflow: restored}
+      : {employeeTask: true, id: 42, taskScope: JSON.stringify(['account', 1, 'device']), workflow: restored};
+    const {records, env} = deliveryFixture(selection);
+    let remove, hidden = false;
+    env.openMenu = (_button, actions) => { remove = actions.find(action => action.labelKey === 'documentList.trash').fn; };
+    env.toast = (_message, kind) => assert.equal(kind, 'ok');
+    env.render = () => {};
+    const latest = () => ({...restored, delivery_files: hidden ? [] : [attachment]});
+    env.api = async (path, method, body) => {
+      if (!method) return latest();
+      assert.equal(path, '/api/device/work/workflows/42/delivery-attachments/trash');
+      assert.equal(method, 'POST');
+      assert.equal(body.key, key);
+      hidden = true;
+      return {ok: true};
+    };
+    env.RunTeamsSourcePipelines = {
+      taskWorkspace: () => ({}),
+      refreshOpenWork: (_workspace, owner) => { owner.workflow = latest(); },
+    };
+    records.taskFileMenu({isConnected: true, dataset: {deliveryFile: key}});
+    await remove();
+    assert.doesNotMatch(records.taskDeliveriesMarkup(selection, true), /proof\.pdf/);
+    hidden = false;
+    await records.refreshTaskDeliveries(selection);
+    assert.match(records.taskDeliveriesMarkup(selection, true), /proof\.pdf/);
   }
 });

@@ -8,7 +8,7 @@
   // These POST endpoints only read a verified workspace or its original receipt.
   // Commands and endpoints that also accept mutations keep the write barrier.
   const pipelineReads=new Set(['ui-state-read','catalog','trash-catalog','workspace','creation-choices','settings','history','records','state','contract','work','operation','control-operation','edit-operation','flow-operation'].map(action=>'/api/device/work/source-pipelines/'+action));
-  function isPanelList(path,body){
+  function isPanelRead(path,body){
     if(path!=='/api/device/work/source-pipelines/asset-knowledge'&&path!=='/api/mcp-connections')return false;
     if(typeof body==='string'){
       try{body=JSON.parse(body);}catch{return false;}
@@ -16,13 +16,14 @@
     if(!body||typeof body!=='object'||Array.isArray(body))return false;
     const fields=Object.keys(body);
     if(path==='/api/mcp-connections')return body.action==='employee-apps-read'&&fields.length===2&&fields.includes('employee');
+    if(fields.length===3&&fields.includes('reference')&&fields.includes('source')&&body.thumbnail===true)return true;
     const owner=fields.filter(key=>key==='chat'||key==='reference');
     return owner.length===1&&fields.every(key=>key===owner[0]||key==='expanded')&&
       (!fields.includes('expanded')||typeof body.expanded==='boolean');
   }
   function isRead(path,method='GET',body){
     return method==='GET'||method==='POST'&&(
-      /^\/api\/assets\/read\/[a-z-]+$/.test(path)||pipelineReads.has(path)||isPanelList(path,body)||
+      /^\/api\/assets\/read\/[a-z-]+$/.test(path)||pipelineReads.has(path)||isPanelRead(path,body)||
       /^\/api\/pipeline-work\/(?:contract|operation|control-operation|schedule-operation)$/.test(path));
   }
   let version=0,deviceVersion=0;
@@ -72,7 +73,7 @@
     const started=now();let generation=options.device?deviceVersion:version,attempts=0;
     // The deadline covers both queueing and transport, not thirty seconds
     // on the wire in addition to an unbounded wait for a slot.
-    const timer=setTimeout(()=>{expired=true;controller.abort();if(!executing&&rejectWaiting){removeQueued();rejectWaiting(timeout());}},read?30000:120000);
+    const timer=setTimeout(()=>{expired=true;controller.abort();if(!executing&&rejectWaiting){removeQueued();rejectWaiting(timeout());}},options.timeoutMs??(read?30000:120000));
     const run=async()=>{
       // Only opted-in directory reads follow ordinary writes. Scope resets
       // and superseding search jobs still cancel, and writes are never replayed.
@@ -86,7 +87,7 @@
       if(!executing)queueMs=Math.round(now()-started);
       executing=true;
       attempts++;
-      const {readGroup,readSequence,readPriority,readCurrent,readDiagnostics,retryOnDisconnect,device,invalidates,...fetchOptions}=options;
+      const {readGroup,readSequence,readPriority,readCurrent,readDiagnostics,retryOnDisconnect,device,invalidates,timeoutMs,...fetchOptions}=options;
       try{const response=await global.fetch(path,{...fetchOptions,...(observed?{headers:{...fetchOptions.headers,'X-RunTeams-Read-Id':requestId}}:{}),signal:controller.signal,cache:'no-store'});status=response.status;
         const text=await response.text();
         if(expired)throw timeout();

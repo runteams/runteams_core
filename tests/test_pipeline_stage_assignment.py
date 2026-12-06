@@ -42,6 +42,15 @@ class PipelineStageAssignmentTests(TestCase):
         self.assertNotIn(self.objective, prompt)
         self.assertEqual(self.frozen['pipeline_input']['objective'], self.objective)
 
+    def test_stage_prompt_carries_team_rules_and_later_user_instructions(self):
+        standard = '正式成片以文件引用交付，工程保留原有项目。'
+        instruction = '本期另外保留压制前的母版。'
+        stage = {**stage_assignment(self.frozen, self.tester), 'team_standard': standard,
+                 'user_continuation_instructions': [instruction]}
+        prompt = stage_prompt(stage)
+        self.assertLess(prompt.index(stage['assignment']), prompt.index(standard))
+        self.assertLess(prompt.index(standard), prompt.index(instruction))
+
     def test_approval_history_uses_only_the_current_tasks_latest_decisions(self):
         db = sqlite3.connect(':memory:')
         self.addCleanup(db.close)

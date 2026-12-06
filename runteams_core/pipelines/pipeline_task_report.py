@@ -9,6 +9,7 @@ from runteams_core.pipelines import pipeline_references
 
 FINAL_DELIVERY_EVENT = 'workflow.delivery_pinned'
 DELIVERY_TEXT_EVENT = 'workflow.delivery_text_revised'
+REPORT_DELETED_EVENT = 'workflow.delivery_report_deleted'
 
 STATES = {
     'ready': '等待开始', 'running': '正在工作',
@@ -60,6 +61,18 @@ def final_delivery_reference(core, work):
         return {'id': root['id'], 'name': work['task']['title']}
 
 
+def _report_hidden(connection, identifier, root):
+    if root is not None:
+        return bool(root['trashed_at'])
+    return connection.execute('SELECT 1 FROM events WHERE stream=? AND type=? LIMIT 1',
+                              ('workflow_run:' + str(identifier), REPORT_DELETED_EVENT)).fetchone() is not None
+
+
+def visible(connection, identifier):
+    row = connection.execute('SELECT task_id FROM workflow_runs WHERE id=?', (identifier,)).fetchone()
+    return bool(row and not _report_hidden(connection, identifier, _root(connection, row['task_id'])))
+
+
 def _body(row, frozen):
     label_text = lambda text: _label(frozen, text)
     pipeline = frozen['pipeline_work']['asset']['pipeline']
@@ -100,6 +113,8 @@ def sync(core, connection, identifier, *, reference=None, expected_root=None, ch
     if not stored or reference is not None and stored != pipeline_references.checked_reference(reference):
         raise PermissionError('任务汇报不属于这个智能体团队。')
     root = _root(connection, row['task_id'])
+    if _report_hidden(connection, identifier, root):
+        return None
     root_id = int(root['id']) if root else None
     if expected_root is not None and root_id != expected_root:
         raise PermissionError('任务汇报文档归属未能确认。')
@@ -168,6 +183,8 @@ def sync(core, connection, identifier, *, reference=None, expected_root=None, ch
 
 def open_report(core, reference, identifier):
     report = _read_or_sync(core, identifier, reference=reference)
+    if report is None:
+        raise ContractError('任务报告已移除。')
     return {'document_id': report['document_root_id'], 'revision': report['revision']}
 
 
@@ -184,6 +201,8 @@ def revise_text(core, reference, identifier, base_revision, text):
         if row['state'] != 'completed' or row['trashed_at'] or not frozen.get('pipeline_lineage'):
             raise ContractError('只能修订已完成并已验收的任务交付正文。')
         report = sync(core, connection, identifier, reference=reference)
+        if report is None:
+            raise ContractError('任务报告已移除。')
         root = report['document_root_id']
         change = {'lineage': digest(frozen['pipeline_lineage']), 'text': text, 'base_revision': base_revision}
         stream = 'workflow_run:' + str(identifier)
@@ -212,7 +231,8 @@ def save_completion(core, connection, identifier):
     connection.execute('SAVEPOINT final_task_report')
     try:
         report = sync(core, connection, identifier)
-        _pin(core, connection, identifier, report)
+        if report is not None:
+            _pin(core, connection, identifier, report)
     except (ContractError, OSError):
         connection.execute('ROLLBACK TO final_task_report')
         core.repository.event('workflow_run:' + str(identifier), 'workflow.report_unavailable',

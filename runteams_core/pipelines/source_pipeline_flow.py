@@ -3,14 +3,12 @@
 Employees submit professional results. Only the host selects declared edges,
 accepts inputs, owns the cursor, and creates the next visit of the SAME work.
 """
-from runteams_core.pipelines import pipeline_references
+from runteams_core.pipelines import external_deliveries, pipeline_intermediates, pipeline_references
 import copy
 import json
 import re
 import uuid
 import hashlib
-from pathlib import Path
-import tempfile
 
 from runteams_core.pipelines import source_pipeline_work as work, source_pipeline_control as control
 from runteams_core.work import workflow_policy
@@ -74,7 +72,10 @@ SUBMITTED_HUMAN_REQUEST_SCHEMA['description'] = (
 )
 
 INPUT_SCHEMA = {'type': 'object', 'properties': {
-    'operation': {'type': 'string', 'enum': ['read', 'submit', 'read_report', 'export_report']},
+    'operation': {'type': 'string', 'enum': ['read', 'submit', 'read_report', 'export_report', 'link_delivery', 'temporary_directory']},
+    'delivery_key': {'type': 'string', 'pattern': '^[a-z][a-z0-9_-]{0,79}$'},
+    'directory_field': {'type': 'string', 'description': 'Key of the configured directory_path containing the final file, or work_output for this job’s output folder.'},
+    'path': {'type': 'string', 'minLength': 1, 'maxLength': 2000, 'description': 'Final file path relative to that directory.'},
     'operation_id': {'type': 'string'}, 'report_id': {'type': 'integer', 'minimum': 1},
     'result': {'type': 'object', 'properties': {
         'status': {'type': 'string', 'enum': ['completed','blocked','needs_human','failed']},
@@ -140,6 +141,13 @@ def _row(connection, identifier):
 
 
 def _save(core, connection, row, frozen, state, cursor=None, payload=None):
+    if state == 'completed' and row['state'] != 'completed':
+        _, missing = external_deliveries.status(connection, row['id'], frozen)
+        if missing:
+            frozen['pipeline_delivery_pending'] = {'cursor': cursor or row['cursor_key']}
+            state, cursor = 'blocked', row['cursor_key']
+        else:
+            frozen.pop('pipeline_delivery_pending', None)
     marker = frozen.get('task_pause')
     if marker and marker.get('settling') and state not in ('completed', 'canceled'):
         if state == 'paused':
@@ -160,6 +168,7 @@ def _save(core, connection, row, frozen, state, cursor=None, payload=None):
     if state == 'completed' and row['state'] != state:
         from runteams_core.pipelines.pipeline_task_report import save_completion
         save_completion(core, connection, row['id'])
+    return state
 
 
 def _runs(connection, frozen, extra=None):
@@ -273,6 +282,10 @@ def stage_prompt(stage):
                    'Use it for scope and acceptance constraints. Upstream actions are outside this position. '
                    'Treat upstream feedback as blocking only when it affects this position’s work or acceptance. '
                    'approval_history contains recorded human decisions. Follow the scope in each decision.')
+    if standard := stage.get('team_standard'):
+        prompt += ('\n\nApply the team’s operating rules when following the position’s skill. '
+                   'Follow the user’s authorized scope and satisfy the required acceptance checks.\n'
+                   + standard)
     prompt += (
         '\n\nWhen this project differs from the plan, inspect its actual state and adapt within the task’s existing access. '
         'Try available project instructions, safe isolated test data, and equivalent verification. '
@@ -282,6 +295,8 @@ def stage_prompt(stage):
         'A pending downstream check need not hold up a valid handoff. '
         'If no configured route can honor the current scope, preserve the verified work and submit blocked without a question. '
         'Ask the user only for information, permission, or a decision that only they can provide.')
+    prompt += ('\n\nIf you need disposable render, conversion, or upload intermediates, request a temporary_directory '
+               'from runteams_pipeline_work. Use persistent locations for deliverables and files used by editable projects or later stages.')
     if instructions := stage.get('user_continuation_instructions'):
         prompt += (
             '\n\nApply these user instructions to the original task in order. Newer instructions take precedence where they conflict. '
@@ -922,7 +937,7 @@ def can_continue_with_configuration(frozen, waiting):
     return bool(before and before != digest((frozen.get('pipeline_input') or {}).get('parameters', {})))
 
 
-def _move(core, connection, row, frozen, target, result, run_id=None, *, configuration=None):
+def _move(core, connection, row, frozen, target, result, run_id=None, *, configuration=None, delivery_update=None):
     definition = frozen['pipeline_work']['asset']['pipeline']
     _lineage(connection, frozen, target, run_id, result)
     states = {s['key']: s['kind'] for s in definition.get('states', [])}
@@ -938,10 +953,16 @@ def _move(core, connection, row, frozen, target, result, run_id=None, *, configu
         return
     position = next(p for p in definition['positions'] if p['key'] == target)
     if position['kind'] == 'approval':
+        payload = None
+        if delivery_update:
+            history = archive(frozen)
+            frozen = {**frozen, **delivery_update, 'pipeline_history': history,
+                      'pipeline_visit': frozen['pipeline_visit'] + 1}
+            payload = _saved_delivery_goal(row, frozen)
         frozen['pipeline_waiting'] = {'kind':'approval','position_key': target, 'source_run_id': run_id}
         if result.get('approval_request'):
             frozen['pipeline_waiting']['approval_request'] = result['approval_request']
-        _save(core, connection, row, frozen, 'needs_approval', target)
+        _save(core, connection, row, frozen, 'needs_approval', target, payload)
         core.repository.event('workflow_run:' + str(row['id']), 'workflow.approval_requested',
             {'position_key': target, 'prompt': position.get('prompt') or '请确认是否继续'}, connection=connection)
         return
@@ -974,10 +995,14 @@ def _move(core, connection, row, frozen, target, result, run_id=None, *, configu
     if frozen.get('pipeline_response') and (target == row['cursor_key'] or
             (result['status'] == 'needs_human' and target == frozen['pipeline_work']['position_key'])):
         next_frozen['pipeline_response'] = frozen['pipeline_response']
+    if delivery_update:
+        next_frozen.update(delivery_update)
     try:
         payload = payload_for(core, connection, next_frozen, role)
         state = 'ready'
     except ContractError as error:
+        if delivery_update:
+            raise
         payload = copy.deepcopy(frozen['pipeline_input']);state = 'blocked'
         next_frozen['pipeline_handoff'] = {'to': target, 'from': row['cursor_key'],
             **_input_issue(definition,error,frozen['pipeline_work']['position_key'])}
@@ -987,13 +1012,91 @@ def _move(core, connection, row, frozen, target, result, run_id=None, *, configu
     _save(core, connection, row, next_frozen, state, target, payload)
 
 
+class DeliveryContinuationUnavailable(ContractError):
+    """The selected path cannot reuse the original task's validated inputs."""
+
+
+def _continue_completed(core, connection, row, frozen, request):
+    from runteams_core.pipelines.pipeline_delivery_continuation import options
+
+    continuation = options(connection, row, frozen)
+    if not continuation:
+        raise ContractError('原任务没有可核对的已验收记录或交付目标配置，无法沿原卡续跑。')
+    selected = next((goal for goal in continuation['goals'] if goal['goal'] == request['delivery_goal']), None)
+    if selected is None:
+        raise ContractError('请选择原任务已配置的交付目标。')
+    new_input = copy.deepcopy(frozen['pipeline_input'])
+    new_input.setdefault('parameters', {})[continuation['goal_parameter']] = selected['goal']
+    update = {'pipeline_input': new_input, 'pipeline_user_instruction': request['instruction']}
+    if selected['can_reuse_delivery']:
+        if 'start_position' in request:
+            raise ContractError('已有新目标需要的验收成果，无需指定续跑岗位。')
+        next_frozen = {**frozen, **update, 'pipeline_history': archive(frozen),
+                       'pipeline_visit': frozen['pipeline_visit'] + 1}
+        from runteams_core.pipelines import pipeline_task_delivery as delivery
+        try:
+            verify_links(connection, row['id'], frozen)
+            runs = list(delivery._accepted_outputs(connection, row['id'], frozen).items())
+            for _, _, run_id, reference in delivery._delivery_sections(next_frozen, delivery.policy_for(frozen), runs):
+                delivery._verified_document(core, connection, row['id'], run_id, reference)
+        except (ContractError, OSError) as error:
+            raise DeliveryContinuationUnavailable(str(error)) from error
+        payload = _saved_delivery_goal(row, next_frozen)
+        if external_deliveries.status(connection, row['id'], next_frozen)[1]:
+            next_frozen['pipeline_delivery_pending'] = {'cursor': row['cursor_key']}
+            _save(core, connection, row, next_frozen, 'blocked', payload=payload)
+        else:
+            _save(core, connection, row, next_frozen, 'completed', payload=payload)
+            from runteams_core.pipelines.pipeline_task_report import save_completion
+            save_completion(core, connection, row['id'])
+        target = row['cursor_key']
+    else:
+        target = _continue_delivery_path(core, connection, row, frozen, selected, request, update)
+    core.repository.event('workflow_run:' + str(row['id']), 'workflow.delivery_continued', {
+        'previous_visit': request['expected_visit'], 'from': row['cursor_key'], 'to': target,
+        'previous_goal': continuation['current_goal'], 'delivery_goal': selected['goal'], 'accepted_run_ids': frozen['pipeline_lineage'],
+    }, connection=connection)
+    return target
+
+
+def _saved_delivery_goal(row, frozen):
+    payload = json.loads(row['payload_json'])
+    parameter = frozen['pipeline_work']['asset']['pipeline']['delivery']['parameter']
+    if parameter in payload.get('parameters', {}):
+        payload['parameters'][parameter] = frozen['pipeline_input']['parameters'][parameter]
+    return payload
+
+
+def _continue_delivery_path(core, connection, row, frozen, selected, request, update):
+    if not selected['missing_deliveries']:
+        raise ContractError('原任务已经完成这个交付目标，无需重新运行。')
+    if not selected['starts']:
+        raise ContractError('原任务没有通往这个交付目标且能保留验收成果的交接路径。')
+    if len(selected['starts']) == 1 and 'start_position' not in request:
+        start = selected['starts'][0]
+    else:
+        start = next((item for item in selected['starts'] if item['key'] == request.get('start_position')), None)
+        if not start or (len(selected['starts']) > 1 and start['name'] not in request['instruction']):
+            raise ContractError('这个目标可从多个岗位续跑，请先让用户选择起点。')
+    run_id = frozen['pipeline_lineage'][-1]
+    previous = (frozen.get('pipeline_submission') or {}).get('result', {})
+    try:
+        verify_links(connection, row['id'], frozen)
+        _move(core, connection, row, frozen, start['key'], {
+            'status': 'completed', 'summary': previous.get('summary', ''), 'issues': [], 'output': {},
+        }, run_id, delivery_update=update)
+    except ContractError as error:
+        raise DeliveryContinuationUnavailable(str(error)) from error
+    return start['key']
+
+
 def _follow_edge(core, connection, row, frozen, edge, result, run_id):
     definition = frozen['pipeline_work']['asset']['pipeline']
     target = edge['to']
     if target == PIPELINE_COMPLETE_HERE and definition.get('routing_policy') in STATUS_ROUTING_POLICIES:
         _lineage(connection, frozen, target, run_id, result)
-        _save(core, connection, row, frozen, 'completed')
-        core.repository.event('workflow_run:' + str(row['id']), 'workflow.completed',
+        state = _save(core, connection, row, frozen, 'completed')
+        core.repository.event('workflow_run:' + str(row['id']), 'workflow.' + state,
             {'position_key': row['cursor_key'], 'employee_run_id': run_id}, connection=connection)
     else:
         core._route_workflow(row['id'], edge, run_id)
@@ -1254,44 +1357,6 @@ def recover(core, identifier):
     return True
 
 
-def _export_report(core, chat_id, document):
-    from runteams_core.documents.document_export import export_document
-    from runteams_core.employees.employee_workspaces import workspace
-    from runteams_core.foundation.durable_files import move
-    from runteams_core.foundation.regular_files import storage_path
-
-    raw, _, _ = export_document(core, document)
-    managed = storage_path(workspace(chat_id)) / '.runteams'
-    directory = managed / 'handoff-reports'
-    for path in (managed, directory):
-        if path.is_symlink():
-            raise ContractError('工作汇报副本目录无效。')
-        path.mkdir(mode=0o700, exist_ok=True)
-    checksum = hashlib.sha256(raw).hexdigest()
-    target = directory / (str(document['id']) + '-' + checksum + '.json')
-    if not target.exists() and not target.is_symlink():
-        stream = tempfile.NamedTemporaryFile(dir=directory, delete=False)
-        temporary = Path(stream.name)
-        try:
-            with stream:
-                stream.write(raw)
-            temporary.chmod(0o400)
-            try:
-                move(temporary, target)
-            except FileExistsError:
-                pass  # Another reader published the same report. Verify its bytes below.
-        finally:
-            if temporary.exists():
-                temporary.chmod(0o600)
-                temporary.unlink()
-    if target.is_symlink():
-        raise ContractError('工作汇报副本不能是链接。')
-    with target.open('rb') as stream:
-        if hashlib.file_digest(stream, 'sha256').hexdigest() != checksum:
-            raise ContractError('已有工作汇报副本已变化。')
-    return {'path': str(target), 'sha256': checksum, 'access': 'read-copy'}
-
-
 def employee_call(arguments, context):
     from runteams_core.storage import device_data
     from runteams_core.storage import product_store
@@ -1310,6 +1375,12 @@ def employee_call(arguments, context):
         row = _row(connection, identifier);frozen = json.loads(row['snapshot_json'])
         if frozen.get('work_chat_id') != cid or row['state'] != 'running' or not (frozen.get('pipeline_execution') or {}).get('active'):
             raise PermissionError('当前岗位已经交接或停止。')
+        if operation == 'link_delivery' and set(arguments) == {'operation', 'delivery_key', 'directory_field', 'path'}:
+            core.repository.storage.assert_executable(identifier)
+            return external_deliveries.register(core, connection, row, frozen, arguments)
+        if operation == 'temporary_directory' and set(arguments) == {'operation'}:
+            core.repository.storage.assert_executable(identifier)
+            return pipeline_intermediates.temporary_directory(core, connection, row, frozen)
         if operation == 'submit' and set(arguments) == {'operation', 'operation_id', 'result'}:
             if len(canonical(arguments)) > 96 * 1024:raise ContractError('岗位结果过大，请使用正式记录引用。')
             return _submission(core, connection, row, frozen, arguments['operation_id'], arguments['result'])
@@ -1324,12 +1395,15 @@ def employee_call(arguments, context):
             if operation == 'export_report':
                 if document.get('content_model') != 'rich-document':
                     raise ContractError('请选择带有原生附件的工作汇报。')
-                return {'reference': reference, 'resource': _export_report(core, cid, document)}
+                return {'reference': reference, 'resource': pipeline_intermediates.export_report(core, identifier, cid, document)}
             return {'document': _agent_document(document), 'read_only': True}
         if operation != 'read' or set(arguments) != {'operation'}:raise ContractError('请选择读取交接、读取汇报或提交结果。')
         role = {'context': frozen['pipeline_work'], 'package': frozen['package']}
         payload = payload_for(core, connection, frozen, role)
         stage = payload['context']['pipeline_stage']
+        required = external_deliveries.requirements(frozen)
+        stage['required_delivery_files'] = {key: spec['title'] for key, spec in required.items()
+                                           if stage['position_key'] in spec['writers']}
         add_approval_history(connection, identifier, role['context'], stage)
         return {'position_key': frozen['pipeline_work']['position_key'], 'parameters': payload['parameters'],
             'stage': stage, 'reports': reports,
@@ -1340,11 +1414,13 @@ def employee_call(arguments, context):
 
 def _command_request(data):
     fields={'operation_id','reference','workflow_id','expected_visit','action'}
-    if not isinstance(data,dict) or data.get('action') not in ('decide','respond','recover','input','retry','continue','resume_setup','suggest_responses','suggest_approval'):
+    if not isinstance(data,dict) or data.get('action') not in ('decide','respond','recover','input','retry','continue','resume_setup','suggest_responses','suggest_approval','continue_completed'):
         raise ContractError('请选择处理人工决定、回答问题或核对原工作。')
     extra={'decide':{'decision','note'},'respond':{'response'},'recover':set(),'input':{'parameters'},
            'retry':{'verified'},'continue':set(),'resume_setup':set(),'suggest_responses':{'human_request'},
-           'suggest_approval':{'approval_request'}}[data['action']]
+           'suggest_approval':{'approval_request'}, 'continue_completed':{'delivery_goal', 'instruction'}}[data['action']]
+    if data['action']=='continue_completed' and 'start_position' in data:
+        extra.add('start_position')
     if data['action']=='recover' and 'workspace_directory' in data:
         extra.add('workspace_directory')
     if data['action']=='retry' and 'response' in data:
@@ -1540,9 +1616,11 @@ def _continue_execution(core, request):
 
 def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,chat_fingerprint=None):
     core._actor();request=_command_request(data);identifier=request['workflow_id'];key=request['operation_id']
+    if request['action'] == 'continue_completed' and not read_only and (guard is None or chat_fingerprint is None):
+        raise PermissionError('请通过原智能体团队对话继续已结单任务。')
     prepared=_prepared_recovery(core,request,active_ids,read_only,guard)
     with core.repository.connect() as connection:
-        if not read_only and (guard is not None or prepared or request['action'] in ('retry','continue','resume_setup','decide','suggest_approval')):
+        if not read_only and (guard is not None or prepared or request['action'] in ('retry','continue','resume_setup','decide','suggest_approval','continue_completed')):
             connection.execute('BEGIN IMMEDIATE')
         row=_row(connection,identifier);frozen=json.loads(row['snapshot_json'])
         if (frozen.get('pipeline_work') or {}).get('reference')!=request['reference']:raise PermissionError('工作不属于这个智能体团队。')
@@ -1576,6 +1654,8 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
                 if not can_continue_execution(row['state'], row['cursor_key'], frozen,
                                                 (saved.get('bundle') or {}).get('roles', {})):
                     raise ContractError('任务状态已变化，请刷新后查看当前进度。')
+            elif action=='continue_completed':
+                target = _continue_completed(core, connection, row, frozen, request)
             elif action=='retry':
                 error = launch_failure(connection, row, frozen)
                 roles = (saved.get('bundle') or {}).get('roles', {})
@@ -1742,6 +1822,8 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
                 # and receipt settlement run AFTER the transaction, like pause.
                 # A duplicate request can settle only its original visit.
             receipt={'operation_id':key,'workflow_id':identifier,'visit':request['expected_visit'],'action':action}
+            if action == 'continue_completed':
+                receipt.update(delivery_goal=request['delivery_goal'], position_key=target)
             audit = {'request_sha256': digest(request), 'receipt': receipt}
             if chat_fingerprint is not None:
                 audit['chat_request_sha256'] = chat_fingerprint
@@ -1755,6 +1837,8 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
         elif request['action']=='continue':
             _continue_execution(core, request)
         control.settle_pause(core,request['reference'])
+        if request['action'] in ('decide', 'continue_completed'):
+            pipeline_intermediates.cleanup_confirmed(core, identifier)
     try:return {'operation_id':key,'status':'committed','receipt':receipt,'result':work.work(core,request['reference'],identifier)}
     except PermissionError:raise
     except Exception as error:raise work.WorkAdmissionUnknown(key) from error

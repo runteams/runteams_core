@@ -270,7 +270,12 @@ def proposal(core, chat_id, arguments, *, actor_id=None, composer=True):
         validate_data(contract['input_schema'],payload.get('parameters',{}))
     data['payload']=payload
     action={'op':'create_pipeline_work',**data,'source_revision':revision,'generation':(saved['bundle'] or {}).get('generation',0)}
-    return {'summary':'交给「'+asset['pipeline']['name']+'」处理「'+arguments['title']+'」','actions':[action],'count':1}
+    summary = '交给「'+asset['pipeline']['name']+'」处理「'+arguments['title']+'」'
+    if goal := contract.get('delivery_goal'):
+        selected = payload.get('parameters', {}).get(goal['parameter'], goal['default'])
+        if isinstance(selected, str) and selected:
+            summary += ' · 交付目标「' + selected + '」'
+    return {'summary':summary,'actions':[action],'count':1}
 
 
 def _intake_requests(arguments):

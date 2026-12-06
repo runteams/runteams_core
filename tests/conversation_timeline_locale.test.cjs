@@ -43,6 +43,22 @@ test('the conversation divider uses today or a full date in the current language
   assert.equal(en({role: 'bot', ts: today.toISOString()}), '');
 });
 
+test('a new assistant reply renders thinking and reserves space for pending user actions', () => {
+  const host = vm.createContext({esc: String, newAgentTrace: () => ({startedAt: Date.now()})});
+  vm.runInContext(source, host);
+
+  const reply = host.newLiveAgentMessage();
+  const initial = host.agentTraceMarkup(reply.trace, reply.streaming);
+  assert.match(initial, /data-app-i18n="conversationDetail\.thinking"/);
+  assert.doesNotMatch(initial, /conversationQueue\.sending/);
+  reply.trace.runtimeStatus = {phase: 'thinking'};
+  assert.match(host.agentTraceMarkup(reply.trace, reply.streaming), /data-app-i18n="conversationDetail\.thinking"/);
+
+  const pending = {role: 'user', state: 'sending'};
+  assert.equal(host.conversationMessageActions(pending, 0, 'chat', {user: true}),
+    '<div class="cmessage-actions" aria-hidden="true"></div>');
+});
+
 test('browser completion markers stay out of live and saved conversation activity', () => {
   const host = vm.createContext({});
   vm.runInContext(source, host);

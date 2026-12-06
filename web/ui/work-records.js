@@ -55,7 +55,7 @@
   return {title:`<span data-app-i18n="${key}">${label}</span>`,
    listAttrs:`aria-label="${label}" data-app-i18n-aria-label="${key}"`};
  }
- function stateMarkup(state,returnTo,{showActivity=false,copyOverride}={}){
+ function stateMarkup(state,returnTo,{showActivity=false,copyOverride,motionKey}={}){
   const labels={human_handled:'已人工处理',human_requested:'曾请求人工处理',handed_off:'已交接',returned:'已退回{name}'};
   const custom=Object.hasOwn(labels,state);
   const key='state.'+state,vars=state==='returned'?{name:returnTo}:{};
@@ -63,10 +63,10 @@
   const tone=custom?'neutral':coreWorkflowStateClass(state);
   const attrs=`class="work-record-state ${esc(tone)}" data-work-state="${esc(state)}"`;
   const i18n=`data-app-i18n="${copy.key}"${state==='returned'?` data-app-i18n-vars="${esc(JSON.stringify(vars))}"`:''}`;
-  return badgeMarkup(attrs,i18n,copy.label,showActivity);
+  return badgeMarkup(attrs,i18n,copy.label,showActivity,motionKey);
  }
- function badgeMarkup(attrs,i18n,label,showActivity){
-  const indicator=showActivity?window.RunTeamsWorkStatus.icon('running',{animated:true}):'';
+ function badgeMarkup(attrs,i18n,label,showActivity,motionKey){
+  const indicator=showActivity?window.RunTeamsWorkStatus.icon('running',{animated:true,key:motionKey}):'';
   return indicator?`<span ${attrs}><span ${i18n}>${esc(label)}</span>${indicator}</span>`:
    `<span ${attrs} ${i18n}>${esc(label)}</span>`;
  }
@@ -110,11 +110,12 @@
  }
  function taskStatus(work,phase){
   const state=taskDetailState(work);
-  if(phase&&state&&state!=='canceled'&&state!=='completed'&&!work.execution_blocked_by_restore)return transitionBadge(phase);
+  const motionKey=work?.id?`task-detail:${work.id}:${phase||state}`:'';
+  if(phase&&state&&state!=='canceled'&&state!=='completed'&&!work.execution_blocked_by_restore)return transitionBadge(phase,motionKey);
   if(!state||state==='paused')return '';
   const copy=state==='running'?{key:'pipelineBoard.runtimeRunning',label:'运行中'}:
    state==='canceled'?{key:'pipelineWork.ended',label:'已结束'}:undefined;
-  return stateMarkup(state,undefined,{copyOverride:copy,showActivity:state==='running'||state==='ready'});
+  return stateMarkup(state,undefined,{copyOverride:copy,showActivity:state==='running'||state==='ready',motionKey});
  }
  function taskPhase(selection,work){
   if(work?.execution_blocked_by_restore||['completed','canceled'].includes(taskDetailState(work)))return '';
@@ -135,10 +136,10 @@
   return `<p data-app-i18n="${key}">${esc(label)}</p>`+
    (key==='workflowDetail.taskPaused'&&noNextStep?`<p data-app-i18n="${nextStepKey}">${esc(window.RunTeamsLocale?.t(nextStepKey,{},nextStep)??nextStep)}</p>`:'');
  }
- function transitionBadge(phase){
+ function transitionBadge(phase,motionKey){
   const resuming=phase==='resuming',key=resuming?'resumingTask':'pausingTask';
   return badgeMarkup('class="work-record-state neutral" role="status"',`data-app-i18n="workflowDetail.${key}"`,
-   resuming?'正在恢复工作':'正在暂停',true);
+   resuming?'正在恢复工作':'正在暂停',true,motionKey);
  }
  const taskStateUnknown=state=>typeof state==='string'&&state!=='cancelled'&&workRecordStateCopy(state).key==='workRecords.state.unknown';
  function taskNeedsRecovery(state){return taskWaitingForHelp(state)||taskStateUnknown(state);}
@@ -305,9 +306,14 @@
   return files.map(file=>({...file,name:file.name||file.filename||fallback}));
  }
  function taskDeliveriesMarkup(selection,expanded){
-  const rows=taskDeliveryItems(selection).map(file=>isTaskDocument(file)?taskDocumentRowMarkup(file):taskFileRowMarkup(file)).join('');
+  const missing=selection.workflow.task_delivery?.missing_external||[];
+  const rows=taskDeliveryItems(selection).map(file=>isTaskDocument(file)?taskDocumentRowMarkup(file):taskFileRowMarkup(file)).join('')+
+   missing.filter(file=>!file.linked).map(file=>deliveryFileRowMarkup({name:file.title,key:'delivery-missing-'+file.key,icon:'file',
+    attributes:`data-external-key="${esc(file.key)}"`,action:"RunTeamsWorkRecords.externalTaskAction(this,'locate')",
+    metadata:'<small data-app-i18n="pipelineWork.deliveryAttach">登记正式文件</small>'})).join('');
+  const notice=missing.length?'<p class="work-delivery-file-notice" data-app-i18n="pipelineWork.deliveryIncomplete">正式文件尚未齐全或无法打开。</p>':'';
   const {title,listAttrs}=sectionCopy('deliveries');
-  return rows?taskSection(selection,'deliveries',title,`<div class="work-deliverable-list" role="list" ${listAttrs}>${rows}</div>`,expanded):'';
+  return rows?taskSection(selection,'deliveries',title,`${notice}<div class="work-deliverable-list" role="list" ${listAttrs}>${rows}</div>`,expanded||missing.length>0):'';
  }
  function taskFileDuration(duration){
   if(!Number.isFinite(duration)||duration<=0)return '';
@@ -349,7 +355,8 @@
   return deliveryFileRowMarkup({name,key:overviewKey||'delivery-'+id,icon:'doc',style:'document',metadata,
    attributes:overviewKey?'':`data-delivery-file="${esc(id)}" aria-haspopup="dialog"`,
    action:overviewKey?'RunTeamsAssetOverview.openDelivery(this.dataset.resultKey,this)':'RunTeamsWorkRecords.openTaskFile(this)',
-   more:overviewKey?deliveryMoreMarkup(overviewKey,name,'RunTeamsAssetOverview.deliveryMenu(this)'):''});
+   more:overviewKey?deliveryMoreMarkup(overviewKey,name,'RunTeamsAssetOverview.deliveryMenu(this)'):
+    deliveryMoreMarkup(id,name,'RunTeamsWorkRecords.taskFileMenu(this)')});
  }
  function fileDeliveryRowMarkup(file,{task=false,key,action,more}){
   const {name}=file;
@@ -362,11 +369,25 @@
   });
  }
  function taskFileRowMarkup(file){
+  if(file.external){
+   const key=esc(file.key),id=esc(file.id),metadata=file.available?`<small>${taskFileMetadataMarkup(taskFileMetadata(file))}</small>`:
+    '<small data-app-i18n="pipelineWork.deliveryMissing">文件不可用，重新定位</small>';
+   const download=file.available?`<button type="button" class="work-delivery-more" data-external-key="${key}" aria-label="下载" data-app-i18n-aria-label="documentReader.download" onclick="RunTeamsWorkRecords.externalTaskAction(this,'download')">${ICON('download')}</button>`:'';
+   const more=deliveryMoreMarkup(file.id,file.name,'RunTeamsWorkRecords.taskFileMenu(this)');
+   return deliveryFileRowMarkup({name:file.name,key:'delivery-'+id,icon:resultEvidenceIcon(file),style:'external',metadata,
+    attributes:`data-external-key="${key}"`,action:`RunTeamsWorkRecords.externalTaskAction(this,'${file.available?'open':'locate'}')`,
+    more:`<div class="work-delivery-actions">${download}${more}</div>`});
+  }
   return fileDeliveryRowMarkup(file,{task:true,key:'delivery-'+file.id,action:'RunTeamsWorkRecords.openTaskFile(this)',
    more:deliveryMoreMarkup(file.id,file.name,'RunTeamsWorkRecords.taskFileMenu(this)')});
  }
  function overviewDeliveryRowMarkup(file,key){
   if(isTaskDocument(file))return taskDocumentRowMarkup(file,key);
+  if(file.external)return deliveryFileRowMarkup({name:file.name,key,icon:resultEvidenceIcon(file),style:'external',
+   action:'RunTeamsAssetOverview.openDelivery(this.dataset.resultKey,this)',
+   metadata:file.available?`<small>${taskFileMetadataMarkup(taskFileMetadata(file))}</small>`:
+    '<small data-app-i18n="pipelineWork.deliveryMissing">文件不可用，重新定位</small>',
+   more:deliveryMoreMarkup(key,file.name,'RunTeamsAssetOverview.deliveryMenu(this)')});
   return fileDeliveryRowMarkup(file,{key,action:'RunTeamsAssetOverview.openDelivery(this.dataset.resultKey,this)',
    more:deliveryMoreMarkup(key,file.name,'RunTeamsAssetOverview.deliveryMenu(this)')});
  }
@@ -459,11 +480,78 @@
  function taskFileMenu(button){
   const entry=taskFileSelection(button);
   if(!entry)return;
-  deliveryMenu(button,()=>downloadResultEvidenceFile(entry.file,entry.isCurrent),'.unified-task-detail-drawer > .right-detail-body');
+  const selection=S.sel;
+  if(entry.file.external){
+   const key=entry.file.key;
+   deliveryMenu(button,entry.file.available?()=>externalTaskAction(button,'reveal',key):null,'.unified-task-detail-drawer > .right-detail-body',
+    null,!entry.file.available?()=>externalTaskAction(button,'locate',key):null,
+    ()=>externalTaskAction(button,'trash',key));
+   return;
+  }
+  deliveryMenu(button,()=>revealDelivery(entry.file,entry.isCurrent),'.unified-task-detail-drawer > .right-detail-body',
+   ()=>trashDelivery(entry.file,entry.isCurrent,()=>refreshTaskDeliveries(selection),Number(selection.workflow.id)));
  }
- function deliveryMenu(button,download,dismissOnScroll){
-  openMenu(button,[{label:'下载',labelKey:'documentReader.download',fn:download}],
+ async function externalTaskAction(button,action,key=button.dataset.externalKey){
+  const selection=S.sel,workspace=RunTeamsSourcePipelines.taskWorkspace();
+  if(!workspace||selection?.id!=='work'||!selection.workflow||!key||button.disabled)return;
+  button.disabled=true;
+  try{
+   const result=await RunTeamsSourcePipelines.request('external-delivery',{
+    reference:workspace.reference,workflow_id:Number(selection.workflow.id),delivery_key:key,action,
+   },{retryOnDisconnect:false});
+   if(S.sel!==selection||result?.cancelled)return;
+   if(!result?.ok)throw Error(result?.error);
+   if(action==='locate'||action==='trash'){window.RunTeamsAssetOverview?.invalidateDeliveries();await refreshTaskDeliveries(selection);}
+  }catch(error){
+   if(S.sel===selection){
+    toast(error.message||RunTeamsLocale.t('pipelineWork.deliveryActionFailed'),'err');
+    await refreshTaskDeliveries(selection);
+   }
+  }finally{if(button.isConnected)button.disabled=false;}
+ }
+ async function revealDelivery(file,isCurrent){
+  if(!isCurrent())return;
+  try{
+   const id=file.asset_id?Number(file.document_id):file.resolveDocumentId?await file.resolveDocumentId():Number(file.id);
+   if(!isCurrent()||!Number.isSafeInteger(id)||id<=0)return;
+   const resource=file.asset_id?`documents/${id}/assets/${encodeURIComponent(file.asset_id)}`:`artifacts/${id}`;
+   const response=await api(`/api/device/work/${resource}/reveal`,'POST',{});
+   if(!response?.ok)throw Error(response?.error);
+  }catch(error){if(isCurrent())toast(error.message||RunTeamsLocale.t('pipelineWork.deliveryActionFailed'),'err');}
+ }
+ function refreshTaskDeliveries(selection){
+  if(selection?.employeeTask)return refreshEmployeeTask(selection,{force:true});
+  if(selection?.type!=='source-pipeline'||selection.id!=='work')return;
+  const workspace=RunTeamsSourcePipelines.taskWorkspace();
+  if(workspace)return RunTeamsSourcePipelines.refreshOpenWork(workspace,selection,{force:true});
+ }
+ function deliveryMenu(button,reveal,dismissOnScroll,trash,locate,unlink){
+  openMenu(button,[...(reveal?[{label:'在 Finder 中显示',labelKey:'pipelineWork.deliveryReveal',fn:reveal}]:[]),
+   ...(locate?[{label:'重新定位',labelKey:'pipelineWork.deliveryRelocate',fn:locate}]:[]),
+   ...(unlink?[{label:'移除引用',labelKey:'pipelineWork.deliveryUnlink',fn:unlink}]:[]),
+   ...(trash?[{label:'移到垃圾箱',labelKey:'documentList.trash',fn:trash}]:[])],
    {variant:'deliveryAction',align:'right',keyboardReturn:()=>button,dismissOnScroll});
+ }
+ async function trashDelivery(file,isCurrent,refresh,workflowId){
+  if(!isCurrent())return;
+  try{
+   let result;
+   if(file.asset_id){
+    result=await api(`/api/device/work/workflows/${workflowId}/delivery-attachments/trash`,'POST',{key:file.id});
+   }else{
+    const id=file.resolveDocumentId?await file.resolveDocumentId():Number(file.id);
+    if(!isCurrent())return;
+    if(!Number.isSafeInteger(id)||id<=0)throw Error();
+    result=await api(`/api/device/work/artifacts/${id}/trash`,'POST',{});
+   }
+   if(!result?.ok)throw Error(result?.error);
+   window.RunTeamsAssetOverview?.invalidateDeliveries();
+   if(!isCurrent())return;
+   toast('已移到垃圾箱。30 天内可以恢复。','ok','documentList.trashed');
+   await refresh();
+  }catch(error){
+   if(isCurrent())toast(error.message||RunTeamsLocale.t('documentList.trashFailed'),'err');
+  }
  }
  function taskRowMarkup(result){
   const output=result.outputs?.[0],run=result.contributions?.find(item=>Number(item.id)===Number(output?.run_id));
@@ -506,10 +594,18 @@
   selectDetailWorkspace(selection);render();
   return refreshEmployeeTask(selection,{silent:false});
  }
- async function refreshEmployeeTask(selection=S.sel,{silent=true}={}){
-  if(!selection?.employeeTask||!independentTaskCurrent(selection)||selection.readingTask)return;
-  selection.readingTask=true;
+ async function refreshEmployeeTask(selection=S.sel,{silent=true,force=false}={}){
+  if(!selection?.employeeTask||!independentTaskCurrent(selection))return;
+  if(selection.readingTask){
+   if(!force)return selection.readingTask;
+   await selection.readingTask;
+   return refreshEmployeeTask(selection,{silent,force});
+  }
   if(!silent||!selection.workflow){selection.loading=true;selection.error='';render();}
+  const read=selection.readingTask=readEmployeeTask(selection);
+  try{await read;}finally{if(selection.readingTask===read)delete selection.readingTask;}
+ }
+ async function readEmployeeTask(selection){
   try{
    const work=await api(`/api/core/workflows/${Number(selection.id)}`);
    if(!independentTaskCurrent(selection))return;
@@ -520,7 +616,6 @@
    selection.workflow=work;selection.loading=false;selection.error='';
    if(changed)render();
   }catch(error){if(independentTaskCurrent(selection)){selection.loading=false;selection.error=error.message;render();}}
-  finally{selection.readingTask=false;}
  }
  function continueEmployeeTask(){
   const selection=S.sel,work=selection?.workflow;
@@ -1249,7 +1344,7 @@
  },true);
  window.setInterval?.(()=>refreshVisibleTask(),2000);
  window.addEventListener('focus',()=>refreshVisibleTask(true));
- window.RunTeamsWorkRecords=Object.freeze({controlTask,taskPhase,taskDetailState,taskNotice,taskStatus,taskNeedsRecovery,taskRepairNeeded,taskExecutionDescription,taskExecutionOutcome,taskHistory,taskButton,taskConfirmButton,taskRecoveryActions,openTaskRepair,sectionCopy,taskSection,toggleTaskSection,taskControlMarkup,taskDetail,taskActivityMarkup,refreshEmployeeTask,continueEmployeeTask,employeeTaskRecord,openEmployeeTask,readResults,listTime,timeMarkup,stateMarkup,prose,failureReasonMarkup,systemFailureText,rowMarkup,overviewDeliveryRowMarkup,deliveryMenu,taskRowMarkup,taskResults,activityPreviews,taskDeliveries,taskDeliveriesMarkup,openTaskFile,taskFileMenu,attemptsMarkup,executionPosition,overviewExecutionRole,executionSummary,currentExecutionOutsideHistory,hasFailureReason,missingFailureReason,executionSectionMarkup,toggleExecutionSection,toggleEarlierExecutions,runtimeMarkup,focusAttemptControl,openAttempt,openAttemptFromDescription,retryAttempt,refreshOpenAttempt,attemptSection,toggleAttemptSection,returnFromAttempt,returnToTasks,openCurrentTask,scopeForPanel,activeForPanel,workbenchReturn,openFromWorkbench,returnToWorkbench,toggle,refreshForPanel,capture,position,restore,loadReport,reportMarkup,reportActionMarkup,openReport,openOrigin,originTaskPending,returnFromOrigin,liveActivityMarkup});
+ window.RunTeamsWorkRecords=Object.freeze({controlTask,taskPhase,taskDetailState,taskNotice,taskStatus,taskNeedsRecovery,taskRepairNeeded,taskExecutionDescription,taskExecutionOutcome,taskHistory,taskButton,taskConfirmButton,taskRecoveryActions,openTaskRepair,sectionCopy,taskSection,toggleTaskSection,taskControlMarkup,taskDetail,taskActivityMarkup,refreshEmployeeTask,continueEmployeeTask,employeeTaskRecord,openEmployeeTask,readResults,listTime,timeMarkup,stateMarkup,prose,failureReasonMarkup,systemFailureText,rowMarkup,deliveryFileRowMarkup,deliveryMoreMarkup,taskFileMetadata,taskFileMetadataMarkup,overviewDeliveryRowMarkup,deliveryMenu,revealDelivery,externalTaskAction,trashDelivery,refreshTaskDeliveries,taskRowMarkup,taskResults,activityPreviews,taskDeliveries,taskDeliveriesMarkup,openTaskFile,taskFileMenu,attemptsMarkup,executionPosition,overviewExecutionRole,executionSummary,currentExecutionOutsideHistory,hasFailureReason,missingFailureReason,executionSectionMarkup,toggleExecutionSection,toggleEarlierExecutions,runtimeMarkup,focusAttemptControl,openAttempt,openAttemptFromDescription,retryAttempt,refreshOpenAttempt,attemptSection,toggleAttemptSection,returnFromAttempt,returnToTasks,openCurrentTask,scopeForPanel,activeForPanel,workbenchReturn,openFromWorkbench,returnToWorkbench,toggle,refreshForPanel,capture,position,restore,loadReport,reportMarkup,reportActionMarkup,openReport,openOrigin,originTaskPending,returnFromOrigin,liveActivityMarkup});
  window.addEventListener('runteams:business-scope-will-change',()=>saved.clear());
  window.addEventListener('runteams:languagechange',()=>{
   for(const time of document.querySelectorAll('time[data-work-record-time]')){

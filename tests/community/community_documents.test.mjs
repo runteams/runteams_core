@@ -83,12 +83,14 @@ test('a library trash view reads only its actual document source',()=>{
 
 function restoreBatch(kinds,{localLibrary={library_id:'library'},readDocuments,restore}={}){
  const calls=[],restored=[],notices=[],keys=new Set(kinds.map((_,index)=>String(index)));
+ let deliveryInvalidations=0;
  const context={S:{localLibrary},listBatch:null,listSelection:{keys,scope:'device'},syncListSelection(){},
   trashBinding:()=> 'device',refreshTrash:async()=>calls.push('trash'),
   refreshDocuments:async()=>{calls.push('documents');await readDocuments?.(context.S);},
   refreshDeviceDirectory:async options=>{assert.equal(options.identityOnly,true);calls.push('identities');},
   refreshDeviceWorkDirectory:async()=>calls.push('workflows'),
   refreshChatDirectory:async options=>{assert.equal(options.afterMutation,true);calls.push('chats');},
+  RunTeamsAssetOverview:{invalidateDeliveries(){deliveryInvalidations++;}},
   RunTeamsEmployeeDirectory:{refreshAfterMutation:async()=>calls.push('employees')},
   RunTeamsSourcePipelines:{refreshCatalog:async()=>calls.push('pipelines')},
   render:()=>calls.push('render'),toast:(_message,_severity,key)=>notices.push(key),
@@ -96,13 +98,14 @@ function restoreBatch(kinds,{localLibrary={library_id:'library'},readDocuments,r
  const entries=kinds.map((kind,index)=>({key:String(index),item:{id:index+1},kind,scope:'device'}));
  load('refreshTrashAfterMutation',context);
  const run=load('runListBatch',context);
- return {calls,restored,notices,keys,run:()=>run('trash','restore',entries,'device')};
+ return {calls,restored,notices,keys,deliveryInvalidations:()=>deliveryInvalidations,run:()=>run('trash','restore',entries,'device')};
 }
 
 test('restoring local documents never refreshes employee or pipeline work',async()=>{
- const {calls,restored,keys,run}=restoreBatch(['document','document']);
+ const {calls,restored,keys,deliveryInvalidations,run}=restoreBatch(['document','document']);
  await run();assert.deepEqual(calls,['trash','documents','render']);
  assert.deepEqual(restored,['document','document']);assert.equal(keys.size,0);
+ assert.equal(deliveryInvalidations(),2);
 });
 
 test('Trash keeps cached rows readable and restricts actions only for sources that failed to refresh',async()=>{
@@ -145,10 +148,11 @@ test('restoring a local team refreshes its standalone discussions',async()=>{
 });
 
 test('a partial document restore keeps the failed selection and the narrow refresh',async()=>{
- const {calls,notices,keys,run}=restoreBatch(['document','document'],{
+ const {calls,notices,keys,deliveryInvalidations,run}=restoreBatch(['document','document'],{
   restore:item=>item.id===1?{}:{error:'restore rejected'}});
  await run();assert.deepEqual(calls,['trash','documents','render']);
  assert.deepEqual([...keys],['1']);assert.deepEqual(notices,['listSelection.partial']);
+ assert.equal(deliveryInvalidations(),1);
 });
 
 test('a failed document refresh asks the user to check the list',async()=>{

@@ -1,5 +1,7 @@
 import os
 import base64
+import io
+import sqlite3
 from contextlib import closing, ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -216,6 +218,87 @@ class AssetMemoryTests(TestCase):
             for request in [{'source':1, 'open':True}, {'upload':'begin', 'name':'sample.txt', 'size':5}]:
                 with self.subTest(request=request), self.assertRaises(PermissionError):
                     asset_sources.drawer({'chat':chat, **request})
+
+    def test_pipeline_drawer_thumbnail_and_trash_restore_use_the_original_source(self):
+        from PIL import Image
+        from runteams_core.conversations import asset_sources as sources
+        from runteams_core.pipelines.bound_pipeline_context import BoundPipelineContext
+        from runteams_core.storage import device_data
+
+        image = io.BytesIO()
+        Image.new('RGB', (640, 320), 'blue').save(image, 'PNG')
+        raw = image.getvalue()
+        bank = memory.bank_for(self.team)
+        with device_data.connect() as connection:
+            identifier = sources._store(connection, bank, 'cover.png', raw, [])
+        with patch.object(BoundPipelineContext, 'definition', return_value=('revision', {})):
+            owner = {'reference': self.team}
+            item, = sources.drawer(owner)['sources']
+            self.assertEqual(item['size'], len(raw))
+            preview = sources.drawer({**owner, 'source': identifier, 'thumbnail': True})['thumbnail']
+            with Image.open(io.BytesIO(base64.b64decode(preview.split(',', 1)[1]))) as thumbnail:
+                self.assertEqual((thumbnail.format, thumbnail.size), ('WEBP', (192, 96)))
+            move = {**owner, 'source': identifier, 'revision': item['revision'], 'trash': True}
+            trashed = sources.drawer(move)
+            self.assertEqual(sources.drawer(move), trashed)
+            self.assertEqual(sources.drawer(owner)['sources'], [])
+            with self.assertRaises(ValueError):
+                sources.drawer({**owner, 'source': identifier, 'open': True})
+            self.assertEqual(sources.trash_catalog()[0]['title'], 'cover.png')
+            with device_data.connect() as connection:
+                replacement = sources._store(connection, bank, 'cover.png', b'a different file', [])
+            with self.assertRaisesRegex(ValueError, '同名'):
+                sources.change_trash(trashed['id'], 'restore')
+            self.assertEqual(sources.trash_catalog()[0]['id'], trashed['id'])
+            with device_data.connect() as connection:
+                connection.execute('DELETE FROM asset_sources WHERE id=?', (replacement,))
+            self.assertTrue(sources.change_trash(trashed['id'], 'restore')['ok'])
+            restored, = sources.drawer(owner)['sources']
+            self.assertEqual((restored['id'],restored['size']), (identifier,len(raw)))
+            self.assertNotEqual(restored['revision'], item['revision'])
+            with self.assertRaisesRegex(ValueError, '已变化'):
+                sources.drawer(move)
+            self.assertEqual(sources.trash_catalog(), [])
+
+    def test_knowledge_schema_8_upgrade_preserves_existing_files(self):
+        from runteams_core.storage import device_data
+
+        with closing(sqlite3.connect(':memory:')) as db:
+            db.executescript(device_data.schema(8))
+            db.execute('PRAGMA user_version=8')
+            db.execute("INSERT INTO asset_sources(id,bank,name,original,pages) VALUES(1,'team','old.txt',X'31',0)")
+            db.commit()
+            device_data._initialize(db)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], device_data.SCHEMA_VERSION)
+            self.assertEqual(db.execute('SELECT original FROM asset_sources WHERE id=1').fetchone()[0], b'1')
+            self.assertEqual(db.execute('SELECT count(*) FROM asset_source_trash').fetchone()[0], 0)
+
+    def test_knowledge_trash_is_bank_scoped_for_bundled_files_and_purges_expired_imports(self):
+        from runteams_core.conversations import asset_sources as sources
+        from runteams_core.storage import device_data
+
+        bank, other = 'team-a', 'team-b'
+        bundled_id = 'a' * 64
+        bundled = {bundled_id: {'path':'manual.pdf', 'size':20}}
+        receipt = sources.trash_source(bank, bundled_id, '', bundled)
+        self.assertEqual(sources.catalog(bank, bundled=bundled)['sources'], [])
+        self.assertEqual(sources.catalog(other, bundled=bundled)['sources'][0]['id'], bundled_id)
+        sources.change_trash(receipt['id'], 'restore')
+        self.assertEqual(sources.catalog(bank, bundled=bundled)['sources'][0]['id'], bundled_id)
+        receipt = sources.trash_source(bank, bundled_id, '', bundled)
+        sources.change_trash(receipt['id'], 'delete')
+        self.assertEqual(sources.catalog(bank, bundled=bundled)['sources'], [])
+
+        with device_data.connect() as db:
+            identifier = sources._store(db, bank, 'notes.md', b'original', ['page'])
+        item, = sources.catalog(bank)['sources']
+        receipt = sources.trash_source(bank, identifier, item['revision'], {})
+        with device_data.connect() as db:
+            db.execute("UPDATE asset_source_trash SET trashed_at='2020-01-01T00:00:00+00:00' WHERE id=?", (receipt['id'],))
+        self.assertEqual(sources.trash_catalog(), [])
+        with device_data.connect(readonly=True) as db:
+            self.assertIsNone(db.execute('SELECT 1 FROM asset_sources WHERE id=?', (identifier,)).fetchone())
+            self.assertIsNone(db.execute('SELECT 1 FROM asset_source_pages WHERE source_id=?', (identifier,)).fetchone())
 
     def test_expanding_drawer_returns_whole_catalog_without_changing_agent_pagination(self):
         from runteams_core.conversations import asset_sources

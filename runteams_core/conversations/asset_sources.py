@@ -1,5 +1,6 @@
 """Durable source snapshots for direct asset conversations."""
 from contextlib import closing, contextmanager
+from datetime import datetime, timedelta, timezone
 from functools import cache
 from pathlib import Path
 import base64
@@ -22,6 +23,9 @@ from runteams_core.storage import device_data
 FORMATS = {'.md', '.markdown', '.txt', '.pdf', '.csv', '.json', '.srt', '.vtt'} | office_text.FORMATS
 CATALOG_SIZE = 12
 EXCERPT_SIZE = 4000
+IMAGE_TYPES = {'.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg',
+               '.webp':'image/webp', '.gif':'image/gif'}
+TRASH_RETENTION = timedelta(days=30)
 
 
 def _pages(name, raw):
@@ -102,6 +106,67 @@ def _prior_source(connection, bank, source, revision, bundled):
     if row is None:
         raise ValueError('个人资料已变化，请重新读取资料目录。')
     return {**dict(row), 'origin': 'personal'}
+
+
+def _trash_bank(identifier):
+    return f'knowledge-trash:{identifier}'
+
+
+def trash_source(bank, source, revision, bundled):
+    from runteams_core.storage.repository import utc_now
+
+    with device_data.connect() as c:
+        previous = c.execute('SELECT id,revision FROM asset_source_trash WHERE bank=? AND source=?',
+                             (bank, str(source))).fetchone()
+        if previous is not None and previous['revision'] == revision:
+            return {'ok': True, 'id': previous['id']}
+        prior = _prior_source(c, bank, source, revision, bundled)
+        identifier = c.execute(
+            'INSERT INTO asset_source_trash(bank,source,origin,name,revision,trashed_at) VALUES(?,?,?,?,?,?) RETURNING id',
+            (bank, str(source), prior['origin'], prior['name'], revision, utc_now())).fetchone()[0]
+        if prior['origin'] == 'bundled':
+            c.execute('INSERT INTO asset_bundled_exclusions(bank,source) VALUES(?,?)', (bank, source))
+        else:
+            c.execute('UPDATE asset_sources SET bank=? WHERE bank=? AND id=?', (_trash_bank(identifier), bank, source))
+    return {'ok': True, 'id': identifier}
+
+
+def _discard_trashed_source(c, row):
+    if row['origin'] == 'personal':
+        c.execute('DELETE FROM asset_sources WHERE bank=? AND id=?', (_trash_bank(row['id']), int(row['source'])))
+    c.execute('DELETE FROM asset_source_trash WHERE id=?', (row['id'],))
+
+
+def trash_catalog():
+    cutoff = (datetime.now(timezone.utc) - TRASH_RETENTION).isoformat(timespec='seconds')
+    with device_data.connect() as c:
+        for row in c.execute('SELECT * FROM asset_source_trash WHERE trashed_at<=?', (cutoff,)).fetchall():
+            _discard_trashed_source(c, row)
+        rows = c.execute('SELECT id,name,trashed_at FROM asset_source_trash ORDER BY trashed_at DESC').fetchall()
+    return [{'kind': 'knowledge', 'id': row['id'], 'title': Path(row['name']).name,
+             'trashed_at': row['trashed_at'], 'expires_at': (datetime.fromisoformat(row['trashed_at']) +
+             TRASH_RETENTION).isoformat(timespec='seconds')} for row in rows]
+
+
+def change_trash(identifier, action):
+    with device_data.connect() as c:
+        row = c.execute('SELECT * FROM asset_source_trash WHERE id=?', (identifier,)).fetchone()
+        if not row:
+            raise ValueError('这份资料已不在垃圾箱中。')
+        if action == 'delete':
+            _discard_trashed_source(c, row)
+            return {'ok': True}
+        if row['origin'] == 'bundled':
+            c.execute('DELETE FROM asset_bundled_exclusions WHERE bank=? AND source=?', (row['bank'], row['source']))
+        else:
+            if c.execute('SELECT 1 FROM asset_sources WHERE bank=? AND name=?', (row['bank'], row['name'])).fetchone():
+                raise ValueError('知识库已有同名资料，请先处理同名文件再恢复。')
+            restored = c.execute("UPDATE asset_sources SET bank=?,revision=lower(hex(randomblob(16))) WHERE bank=? AND id=?",
+                                 (row['bank'], _trash_bank(identifier), int(row['source'])))
+            if restored.rowcount != 1:
+                raise ValueError('垃圾箱中的原文件已不可用。')
+        c.execute('DELETE FROM asset_source_trash WHERE id=?', (identifier,))
+    return {'ok': True}
 
 
 def apply_chat_change(connection, bank, operation, action, staged, *, source=None, revision=None, bundled=None):
@@ -234,7 +299,7 @@ def catalog(bank, offset=0, *, bundled=None, limit=CATALOG_SIZE, include_persona
         if include_personal:
             count = c.execute('SELECT count(*) FROM asset_sources WHERE bank=?', (bank,)).fetchone()[0]
             rows = c.execute(
-                "SELECT s.id,s.name,s.pages,s.revision,substr(p.text,1,160) AS preview,'personal' AS origin FROM asset_sources s "
+                "SELECT s.id,s.name,s.pages,s.revision,length(s.original) AS size,substr(p.text,1,160) AS preview,'personal' AS origin FROM asset_sources s "
                 'LEFT JOIN asset_source_pages p ON p.source_id=s.id AND p.page=1 WHERE s.bank=? '
                 'ORDER BY s.name,s.id LIMIT ? OFFSET ?', (bank, -1 if limit is None else limit, offset)).fetchall()
         if limit is None:
@@ -389,44 +454,67 @@ def _viewer_directory(sha):
     return tempfile.TemporaryDirectory(prefix='runteams-knowledge-', dir=storage_path(tempfile.gettempdir()))
 
 
+def viewer_original(stream, name, size, sha):
+    """Materialize a named viewer file for sources stored as document or knowledge data."""
+    with _viewer_lock:
+        viewer = _viewer_directory(sha)
+        directory = Path(viewer.name)
+    shell_directory = Path(tempfile.gettempdir()) / directory.name
+    viewer_name = Path(name).name
+    if os.name == 'nt' and len(str(shell_directory / viewer_name).encode('utf-16-le')) >= 520:
+        viewer_name = 'original' + Path(name).suffix.lower()
+    path = _write_original(stream, viewer_name, size, sha, directory)['path']
+    os.chmod(path, 0o400)
+    if os.name == 'nt':
+        with _viewer_lock:
+            viewer.record(path, handing_off=True)
+    return shell_directory / viewer_name
+
+
+def thumbnail_original(bank, source, bundled):
+    from PIL import Image, ImageOps
+    from runteams_core.conversations.chat_attachments import MAX_FILE_BYTES
+
+    with _original_source(bank, source, bundled) as (name, size, sha, _, stream):
+        if size > MAX_FILE_BYTES or Path(name).suffix.lower() not in IMAGE_TYPES:
+            return {'thumbnail': ''}
+        original = io.BytesIO()
+        knowledge_archive.copy_checked(stream, original, size, sha)
+    original.seek(0)
+    try:
+        with Image.open(original, formats=['PNG', 'JPEG', 'WEBP', 'GIF']) as image:
+            if image.width * image.height > 24_000_000:
+                return {'thumbnail': ''}
+            image = ImageOps.exif_transpose(image)
+            image.thumbnail((192, 192), Image.Resampling.LANCZOS)
+            result = io.BytesIO()
+            image.save(result, 'WEBP', quality=78)
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return {'thumbnail': ''}
+    return {'thumbnail': 'data:image/webp;base64,' + base64.b64encode(result.getvalue()).decode('ascii')}
+
+
 def open_original(bank, source, bundled):
     """Preview readable content in the drawer's overlay, or open the verified file locally."""
     from runteams_core.conversations.chat_attachments import MAX_FILE_BYTES
     from runteams_core.foundation import file_manager
 
-    image_types = {'.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg',
-                   '.webp':'image/webp', '.gif':'image/gif'}
     with _original_source(bank, source, bundled) as (name, size, sha, _, stream):
         knowledge_archive.file_name(name)
         suffix = Path(name).suffix.lower()
-        if size <= MAX_FILE_BYTES and suffix in (image_types.keys() | (FORMATS - {'.pdf'})):
+        if size <= MAX_FILE_BYTES and suffix in (IMAGE_TYPES.keys() | (FORMATS - {'.pdf'})):
             output = io.BytesIO()
             knowledge_archive.copy_checked(stream, output, size, sha)
             if suffix in office_text.FORMATS:
                 output.seek(0)
                 return office_text.preview(suffix, output)
-            if suffix in image_types:
+            if suffix in IMAGE_TYPES:
                 data = base64.b64encode(output.getvalue()).decode('ascii')
-                return {'kind':'image', 'url':'data:' + image_types[suffix] + ';base64,' + data}
+                return {'kind':'image', 'url':'data:' + IMAGE_TYPES[suffix] + ';base64,' + data}
             return {'kind':'text', 'text':output.getvalue().decode('utf-8-sig', errors='replace')}
 
-        # External readers need a stable copy after the request returns.
-        with _viewer_lock:
-            viewer = _viewer_directory(sha)
-            directory = Path(viewer.name)
-        shell_directory = Path(tempfile.gettempdir()) / directory.name
-        viewer_name = Path(name).name
-        if os.name == 'nt' and len(str(shell_directory / viewer_name).encode('utf-16-le')) >= 520:
-            # Some associated readers accept the open request but cannot play a MAX_PATH filename.
-            # Only the viewer copy gets a shorter name. Library and export names stay intact.
-            viewer_name = 'original' + suffix
-        path = _write_original(stream, viewer_name, size, sha, directory)['path']
-    os.chmod(path, 0o400)
-    if os.name == 'nt':
-        with _viewer_lock:
-            viewer.record(path, handing_off=True)
-    # Third-party readers receive an ordinary shell path.
-    file_manager.open_path(str(shell_directory / viewer_name))
+        path = viewer_original(stream, name, size, sha)
+    file_manager.open_path(path)
     return {'kind':'opened'}
 
 
@@ -477,6 +565,27 @@ def drawer(data):
             raise ValueError('资料编号无效。')
     if set(args) == {'source', 'open'} and args['open'] is True:
         return open_original(bank, args['source'], bundled_catalog(ref, cid))
+    if set(args) == {'source', 'reveal'} and args['reveal'] is True:
+        from runteams_core.foundation.file_manager import reveal
+
+        source = args['source']
+        bundled = bundled_catalog(ref, cid)
+        if isinstance(source, str):
+            path = _bundled_record(bank, source, bundled)['file']
+            with knowledge_archive.regular(path):
+                reveal(path)
+        else:
+            with _original_source(bank, source, bundled) as (name, size, sha, _, stream):
+                path = viewer_original(stream, name, size, sha)
+            reveal(path)
+        return {'ok': True}
+    if cid is None and set(args) == {'source', 'thumbnail'} and args['thumbnail'] is True:
+        return thumbnail_original(bank, args['source'], bundled_catalog(ref, cid))
+    if cid is None and set(args) == {'source', 'trash', 'revision'} and args['trash'] is True:
+        revision = args['revision']
+        if not isinstance(revision, str) or len(revision) > 64:
+            raise ValueError('资料版本无效，请重新读取资料目录。')
+        return trash_source(bank, args['source'], revision, bundled_catalog(ref, cid))
     if set(args) == {'source', 'export'} and args['export'] is True:
         directory = chat_attachments.choose_location('folder', '选择保存原文件的位置')
         if not directory:

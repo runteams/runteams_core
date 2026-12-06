@@ -26,7 +26,7 @@ from runteams_core.conversations.workspace_context import selected
 
 _active = ContextVar('device_data_connection', default=None)
 _schema_lock = threading.RLock()
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 LOCAL_CHAT_ID_MIN = 2**48
 
 
@@ -77,6 +77,8 @@ def _knowledge_schema(version):
     knowledge = (resource_root() / 'contracts/device-asset-knowledge.sql').read_text(encoding='utf-8')
     if version < 8:
         knowledge = knowledge.split('ALTER TABLE asset_sources', 1)[0]
+    elif version < 9:
+        knowledge = knowledge.split('CREATE TABLE asset_source_trash', 1)[0]
     return knowledge if version >= 7 else knowledge.replace('pages >= 0', 'pages > 0')
 
 
@@ -103,7 +105,7 @@ def _initialize(c):
         if version == SCHEMA_VERSION:
             verify(c, schema())
             return
-        if version not in (0, 5, 6, 7) or (version == 0 and c.execute(
+        if version not in (0, 5, 6, 7, 8) or (version == 0 and c.execute(
                 "SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT 1").fetchone()):
             raise ValueError('本机数据版本不受支持，原资料保持不变。')
         c.execute('PRAGMA journal_mode=WAL')
@@ -113,7 +115,7 @@ def _initialize(c):
             version = c.execute('PRAGMA user_version').fetchone()[0]
             if version == SCHEMA_VERSION:
                 verify(c, schema())
-            elif version in (5, 6, 7):
+            elif version in (5, 6, 7, 8):
                 _upgrade_knowledge(c, version)
                 c.execute('PRAGMA user_version=' + str(SCHEMA_VERSION))
                 verify(c, schema())
@@ -146,7 +148,7 @@ def _upgrade_knowledge(c, version):
         c.execute('INSERT INTO asset_source_pages SELECT * FROM old_source_pages')
         c.execute('DROP TABLE old_source_pages')
         c.execute('DROP TABLE old_sources')
-    execute(c, _knowledge_schema(SCHEMA_VERSION)[len(knowledge):])
+    execute(c, _knowledge_schema(SCHEMA_VERSION)[len(_knowledge_schema(max(version, 7))):])
 
 
 @contextmanager

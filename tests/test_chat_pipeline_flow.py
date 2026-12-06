@@ -11,6 +11,10 @@ import test_pipeline_feedback
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.pipelines import chat_pipeline_flow as chat
 from runteams_core.pipelines import source_pipeline_flow as flow
+from runteams_core.storage.repository import utc_now
+
+
+move_original_stage = flow._move
 
 
 class ChatPipelineFlowTests(TestCase):
@@ -80,6 +84,147 @@ class ChatPipelineFlowTests(TestCase):
         ]
         self.state('ready')
         self.message['text'] = '暂缓原工作，目标改为核查第二批，地区改为华南，再继续。'
+
+    def completed_delivery(self, *, approval_first=False):
+        graph = self.snapshot['pipeline_work']['asset']['pipeline']
+        graph.update(routing_policy='status-first', parameters=[
+            {'key': 'goal', 'source': 'user', 'type': 'select', 'options': ['生产资料', '正式视频']},
+            {'key': 'draft', 'source': 'employee', 'writers': ['test']},
+            {'key': 'video', 'source': 'employee', 'writers': ['export']},
+        ], delivery={'parameter': 'goal', 'goals': {'生产资料': ['draft'], '正式视频': ['draft', 'video']}, 'sections': {
+            'draft': {'title': '已验收文稿', 'output': 'draft.report'},
+            'video': {'title': '正式成片', 'output': 'video.report'},
+        }})
+        graph['positions'].extend([
+            {'key': 'voice', 'kind': 'employee', 'name': '配音岗'},
+            {'key': 'export', 'kind': 'employee', 'name': '剪映导出岗'},
+        ])
+        graph['edges'] = [
+            {'from': 'test', 'to': 'done', 'when': 'completed'},
+            {'from': 'test', 'to': 'approval' if approval_first else 'voice', 'when': 'outcome:to-voice'},
+            {'from': 'approval', 'to': 'voice', 'when': 'approved'},
+            {'from': 'voice', 'to': 'export', 'when': 'completed'},
+            {'from': 'export', 'to': 'done', 'when': 'completed'},
+        ]
+        result = {'status': 'completed', 'summary': '文稿已经验收', 'issues': [], 'output': {}}
+        now = utc_now()
+        with self.repo.connect() as connection:
+            run = connection.execute("INSERT INTO employee_runs(workflow_run_id,position_key,attempt,state,input_json,"
+                                     "output_json,created_at,updated_at) VALUES(?,'test',1,'completed','{}','{}',?,?)",
+                                     (self.identifier, now, now)).lastrowid
+            meta = {'work_report': {'workflow_id': self.identifier, 'employee_run_id': run}, 'revision': 2, 'sha256': 'verified'}
+            artifact = connection.execute("INSERT INTO artifacts(employee_run_id,name,ref,meta_json,created_at) "
+                                          "VALUES(?,'原文稿','draft','{}',?)", (run, now)).lastrowid
+            meta['revision_of'] = artifact
+            self.accepted_report = {'id': artifact, 'artifact_id': artifact, 'revision': 2, 'sha256': 'verified'}
+            connection.execute('UPDATE artifacts SET meta_json=? WHERE id=?', (json.dumps(meta), artifact))
+            result['output']['draft'] = {'report': {**self.accepted_report, 'report_id': artifact}}
+            connection.execute('UPDATE employee_runs SET output_json=? WHERE id=?',
+                               (json.dumps({**result, 'report_references': [self.accepted_report]}), run))
+        self.snapshot.pop('pipeline_waiting')
+        self.snapshot.update(employee_run_id=run, pipeline_lineage=[run], pipeline_applied_result=True,
+                             pipeline_submission={'result': result}, pipeline_input={
+                                 'objective': '验收', 'parameters': {'goal': '生产资料'}, 'inputs': [{'name': '原资料'}],
+                             })
+        self.state('completed', 'done')
+        self.message['text'] = '继续原任务，最终用剪映导出正式视频。'
+        self.stack.enter_context(patch.object(flow, '_move', wraps=move_original_stage))
+        role = {'context': {**self.snapshot['pipeline_work'], 'position_key': 'voice'}, 'package': {}, 'configuration': {}}
+        self.stack.enter_context(patch.object(flow.control, 'bundle_for_work', return_value={'roles': {'voice': role}}))
+        self.stack.enter_context(patch.object(flow.work, 'stage_snapshot', side_effect=lambda p, c, _: {
+            'pipeline_work': c, 'package': p, 'employee_reference': {},
+        }))
+
+    def test_completed_delivery_resumes_same_work_with_accepted_report_version_and_new_goal(self):
+        self.completed_delivery()
+        inspected = self.inspect()
+        plan = next(goal for goal in inspected['continuation']['goals'] if goal['goal'] == '正式视频')
+        self.assertEqual([start['key'] for start in plan['starts']], ['voice'])
+        args = self.args('continue_completed', delivery_goal='正式视频')
+
+        def payload(core, connection, frozen, role):
+            return {**frozen['pipeline_input'], 'reports': flow._reports(core, connection, frozen)}
+
+        with patch.object(flow, 'payload_for', side_effect=payload):
+            result = chat._execute(self.core, self.turn, args)
+            self.assertEqual(chat._execute(self.core, self.turn, args), result)
+        self.assertEqual((result['work']['workflow_id'], result['work']['task_id']), (self.identifier, inspected['task_id']))
+        self.assertEqual((result['work']['state'], result['work']['position']['key'], result['work']['visit']), ('ready', 'voice', 5))
+        self.confirm.assert_not_called()
+        saved = self.read()['snapshot']
+        self.assertEqual(saved['pipeline_input']['parameters']['goal'], '正式视频')
+        self.assertEqual(saved['pipeline_user_instruction'], self.message['text'])
+        self.assertEqual(saved['pipeline_history'][0]['snapshot']['pipeline_input']['parameters']['goal'], '生产资料')
+        self.assertEqual(saved['pipeline_lineage'], self.snapshot['pipeline_lineage'])
+        with self.repo.read_snapshot() as connection:
+            row = flow._row(connection, self.identifier)
+            self.assertEqual(json.loads(row['payload_json'])['reports'], [self.accepted_report])
+            self.assertEqual(connection.execute('SELECT count(*) FROM workflow_runs').fetchone()[0], 1)
+            self.assertEqual(connection.execute('SELECT count(*) FROM employee_runs').fetchone()[0], 1)
+
+    def test_continuation_preserves_approval_on_original_card(self):
+        self.completed_delivery(approval_first=True)
+        result = chat._execute(self.core, self.turn, self.args('continue_completed', delivery_goal='正式视频'))
+        self.assertEqual((result['work']['state'], result['work']['position']['key'], result['work']['visit']),
+                         ('needs_approval', 'approval', 5))
+        self.assertEqual(self.read()['snapshot']['pipeline_lineage'], self.snapshot['pipeline_lineage'])
+        self.confirm.assert_not_called()
+
+    def test_new_goal_already_delivered_uses_original_report_without_another_visit_by_an_employee(self):
+        from runteams_core.pipelines import pipeline_task_delivery as delivery, pipeline_task_report
+
+        self.completed_delivery()
+        self.snapshot['pipeline_work']['asset']['pipeline']['delivery']['goals']['已验收文稿'] = ['draft']
+        self.state('completed', 'done')
+        self.message['text'] = '把原任务的交付目标改成已验收文稿。'
+        args = self.args('continue_completed', delivery_goal='已验收文稿')
+        with (patch.object(delivery, '_verified_document') as verify,
+              patch.object(pipeline_task_report, 'save_completion') as save,
+              patch.object(flow, 'payload_for') as schedule):
+            result = chat._execute(self.core, self.turn, args)
+        self.assertEqual(result['work']['state'], 'completed')
+        self.assertEqual(result['receipt']['delivery_goal'], '已验收文稿')
+        self.assertEqual(verify.call_args.args[-1], self.accepted_report)
+        self.assertEqual(save.call_args.args[-1], self.identifier)
+        schedule.assert_not_called()
+
+    def test_cannot_bypass_next_stage_or_replace_the_original_with_unconfirmed_new_work(self):
+        from runteams_core.agents.tools import agent_tool_registry as registry
+
+        self.completed_delivery()
+        original = self.read()
+        with self.assertRaisesRegex(ContractError, '选择起点'):
+            chat._execute(self.core, self.turn, self.args('continue_completed', delivery_goal='正式视频', start_position='export'))
+        args = self.args('continue_completed', delivery_goal='正式视频')
+        proposal = {'summary': '新工单', 'actions': [{'op': 'create_pipeline_work', 'title': '新成片',
+                                                     'payload': {'parameters': {'goal': '正式视频'}}}]}
+        with (patch('runteams_core.work.device_work_services.current', return_value=self.core),
+              patch.object(chat.access, 'conversation_proposal', return_value=proposal),
+              patch.object(flow.control, 'dispatch_contract', return_value={'position_name': '选题岗'})):
+            with self.assertRaisesRegex(registry.AgentToolError, '请先使用 continue_completed'):
+                registry._propose_pipeline_work({}, self.context)
+            self.confirm.assert_not_called()
+            with (patch.object(flow, 'payload_for', side_effect=ContractError('缺少原始文稿')),
+                  self.assertRaisesRegex(ContractError, '缺少原始文稿')):
+                chat._execute(self.core, self.turn, args)
+            self.confirm.return_value = {'answers': {'pipeline-action': {'answers': ['取消']}}}
+            self.confirm.side_effect = None
+            for _ in range(2):
+                result = registry._propose_pipeline_work({}, self.context)
+                self.assertEqual((result.kind, result.data), ('pipeline_flow', {'status': 'cancelled'}))
+            self.confirm.assert_called_once()
+        self.assertEqual(self.read(), original)
+
+    def test_explicit_fallback_confirmation_uses_current_turn_and_does_not_emit_duplicate_proposal(self):
+        self.message['text'] = '继续原任务，做完剩下的工作。'
+        action = {'op': 'create_pipeline_work', 'title': '再交办', 'payload': {'parameters': {}}}
+        with patch.object(flow.control, 'dispatch_contract', return_value={'position_name': '选题岗'}):
+            self.assertEqual(chat.authorize_new_work(self.core, self.context, {'actions': [action]}), 'authorized')
+            self.assertEqual(chat.authorize_new_work(self.core, self.context, {'actions': [action]}), 'already_confirmed')
+        question = self.confirm.call_args.args[0][0]
+        self.assertIn('另建', question['question'])
+        self.assertIn('选题岗', question['options'][0]['description'])
+        self.confirm.assert_called_once()
 
     def test_pause_edit_and_resume_keep_original_work_and_previous_inputs(self):
         self.queued()

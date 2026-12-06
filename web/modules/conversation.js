@@ -466,7 +466,7 @@ function agentTraceMarkup(trace,streaming,surface=null,stopping=false,hasReply=f
   const rows=agentTraceActivityMarkup(trace,!!streaming&&!trace.complete&&!trace.failed&&!trace.cancelled),seconds=agentTraceSeconds(trace),waiting=(trace.requests||[]).some(request=>request.status==='pending')&&!trace.runtimeStatus;
   if(streaming){
     const phase=trace.runtimeStatus?.phase;
-    const [status,statusKey]=stopping?['正在停止','conversationDetail.stopping']:trace.sending?['正在发送…','conversationQueue.sending']:phase==='compacting'?['正在整理对话上下文','conversationDetail.compacting']:phase==='thinking'?['正在思考','conversationDetail.thinking']:[String(trace.current||''),''];
+    const [status,statusKey]=stopping?['正在停止','conversationDetail.stopping']:phase==='compacting'?['正在整理对话上下文','conversationDetail.compacting']:phase==='thinking'?['正在思考','conversationDetail.thinking']:[String(trace.current||''),''];
     const hasRunning=(trace.steps||[]).some(step=>(step.status||'running')==='running');
     return `<div class="agent-work-stream" aria-label="工作过程" data-app-i18n-aria-label="conversationDetail.workStream">${rows}${!waiting&&(!hasRunning||stopping||trace.runtimeStatus?.phase==='compacting')&&(!hasReply||stopping||trace.runtimeStatus?.phase==='compacting')?conversationWaitingMarkup(status,trace.startedAt,statusKey):''}</div>`;
   }
@@ -521,10 +521,21 @@ function conversationApplyInteractionEvent(message,event){
   return true;
 }
 
+function conversationQuestionImmediate(request){
+  const question=request.questions[0];
+  return request.questions.length===1&&!question.multiSelect&&!!question.options?.length;
+}
+
 /* module-function:conversationQuestionState */
 function conversationQuestionState(message,request){
   message.questionDrafts=message.questionDrafts||{};
-  message.questionDraft=message.questionDrafts[request.id]||(message.questionDrafts[request.id]={id:request.id,page:0,selected:Object.fromEntries(request.questions.filter(q=>request.isBlocking===false&&(q.options||[]).length&&!q.multiSelect).map(q=>[q.id,[0]])),custom:{},error:'',sending:false,collapsed:false});
+  if(!message.questionDrafts[request.id]){
+    const defaults=request.isBlocking===false&&!conversationQuestionImmediate(request)
+      ?request.questions.filter(q=>q.options?.length&&!q.multiSelect).map(q=>[q.id,[0]])
+      :[];
+    message.questionDrafts[request.id]={id:request.id,page:0,selected:Object.fromEntries(defaults),custom:{},error:'',sending:false,collapsed:false};
+  }
+  message.questionDraft=message.questionDrafts[request.id];
   return message.questionDraft;
 }
 
@@ -586,23 +597,35 @@ function conversationQuestionInOverview(surface,state){
 /* module-function:conversationDockCard */
 function conversationDockCard(message,index,surface,request){
   const state=conversationQuestionState(message,request),page=Math.min(state.page,request.questions.length-1),q=request.questions[page],options=q.options||[],selected=state.selected[q.id]||[],locked=state.sending,count=request.questions.length,valid=!!(selected.length||String(state.custom[q.id]||'').trim());
-  const overview=conversationQuestionInOverview(surface,state);
+  const overview=conversationQuestionInOverview(surface,state),immediate=conversationQuestionImmediate(request);
+  const immediateClass=immediate?' is-immediate-choice':'',sendingOption=immediate&&locked&&selected.length;
+  const typed=!!String(state.custom[q.id]||'').trim();
+  const submitButton=(label,key,complete)=>{
+    if(sendingOption)return `<span class="agent-question-choice-status" role="status">${conversationProgressLabel('发送中',false,'conversationQuestion.sending')}</span>`;
+    return `<button type="button" class="agent-question-submit" ${locked||!complete?'disabled':''} aria-busy="${locked}" onclick="conversationQuestionSubmit('${surface}',${index})">${locked?conversationProgressLabel('发送中',false,'conversationQuestion.sending'):`<span data-app-i18n="${key}">${label}</span>`}</button>`;
+  };
   const optionRows=(q,page)=>{
     const options=q.options||[],selected=state.selected[q.id]||[];
-    return options.map((option,oi)=>`<button type="button" class="agent-question-option${selected.includes(oi)?' selected':''}" role="${q.multiSelect?'checkbox':'radio'}" aria-checked="${selected.includes(oi)}" ${locked?'disabled':''} onclick="conversationQuestionSelect('${surface}',${index},${oi},${page})"><span class="agent-question-number" aria-hidden="true">${oi+1}</span><span class="agent-question-option-copy"><b>${esc(option.label)}</b>${option.description?`<small>${esc(option.description)}</small>`:''}</span><span class="agent-question-check" aria-hidden="true">${selected.includes(oi)?ICON(q.multiSelect?'check':'arrow'):''}</span></button>`).join('');
+    return options.map((option,oi)=>{
+      const checked=selected.includes(oi),semantics=immediate?'':`role="${q.multiSelect?'checkbox':'radio'}" aria-checked="${checked}"`;
+      return `<button type="button" class="agent-question-option${q.multiSelect?'':' is-single-option'}${checked?' selected':''}" ${semantics} ${locked?'disabled':''} onclick="conversationQuestionSelect('${surface}',${index},${oi},${page},this.closest('[data-question-id]').dataset.questionId)"><span class="agent-question-number" aria-hidden="true">${oi+1}</span><span class="agent-question-option-copy"><b>${esc(option.label)}</b>${option.description?`<small>${esc(option.description)}</small>`:''}</span><span class="agent-question-check" aria-hidden="true">${checked||immediate?ICON(q.multiSelect?'check':'arrow'):''}</span></button>`;
+    }).join('');
   };
+  const groupRole=q=>q.multiSelect||immediate?'group':'radiogroup';
   const rows=optionRows(q,page);
   const errorKey=state.error==="请先选择或填写答案"?"required":state.error==="请回答这个问题"?"missing":state.error==="暂时无法确认答案是否已提交，可原样重试。"?"unknown":"";
   if(overview){
     const groups=request.questions.map((question,i)=>{
       const options=optionRows(question,i);
       const field=conversationQuestionInput(question,state.custom[question.id]||'',surface,index,locked,i);
-      return `<div class="overview-question" data-answer-index="${i}"><div class="agent-question-title">${conversationQuestionPrompt(question)}</div>${options?`<div class="agent-question-options" role="${question.multiSelect?'group':'radiogroup'}" aria-label="${esc(conversationQuestionText(question))}">${options}</div>`:''}<label class="agent-question-custom${options?' is-inline':''}">${field}</label></div>`;
+      return `<div class="overview-question" data-answer-index="${i}"><div class="agent-question-title">${conversationQuestionPrompt(question)}</div>${options?`<div class="agent-question-options" role="${groupRole(question)}" aria-label="${esc(conversationQuestionText(question))}">${options}</div>`:''}<label class="agent-question-custom${options?' is-inline':''}">${field}</label></div>`;
     }).join('');
     const complete=request.questions.every(item=>state.selected[item.id]?.length||String(state.custom[item.id]||'').trim());
-    return `<section class="agent-question-card agent-question-docked" data-question-id="${esc(request.id)}">${groups}${state.error?`<p class="agent-question-error" role="alert">${esc(state.error)}</p>`:''}<footer class="agent-question-foot"><button type="button" class="agent-question-submit" ${locked||!complete?'disabled':''} aria-busy="${locked}" onclick="conversationQuestionSubmit('${surface}',${index})">${locked?conversationProgressLabel('发送中',false,'conversationQuestion.sending'):'<span data-app-i18n="assetOverview.submit">提交此项</span>'}</button></footer></section>`;
+    return `<section class="agent-question-card agent-question-docked${immediateClass}" data-question-id="${esc(request.id)}">${groups}${state.error?`<p class="agent-question-error" role="alert">${esc(state.error)}</p>`:''}<footer class="agent-question-foot">${submitButton('提交此项','assetOverview.submit',immediate?typed:complete)}</footer></section>`;
   }
-  return `<section class="agent-question-card agent-question-docked ${options.length?'has-options':'is-free-input'}" data-question-id="${esc(request.id)}" data-question-page="${page}" aria-label="问题" data-app-i18n-aria-label="conversationQuestion.title" onkeydown="conversationQuestionKeydown(event,'${surface}',${index})"><header class="agent-question-head">${ICON('question')}<span><span data-app-i18n="conversationQuestion.title">问题</span>${count>1?` ${page+1} / ${count}`:''}</span><button type="button" class="agent-question-dismiss" aria-label="收起问题" data-app-i18n-aria-label="conversationQuestion.dismiss" ${locked?'disabled':''} onclick="conversationQuestionCollapse('${surface}',${index})">${ICON('x')}</button></header><div class="agent-question-scroll"><div class="agent-question-title">${conversationQuestionPrompt(q)}</div>${rows?`<div class="agent-question-options" role="${q.multiSelect?'group':'radiogroup'}" aria-label="${esc(conversationQuestionText(q))}">${rows}</div>`:''}${!options.length?`<label class="agent-question-custom">${conversationQuestionInput(q,state.custom[q.id]||'',surface,index,locked)}</label>`:''}</div>${state.error?`<p class="agent-question-error" role="alert"${errorKey?` data-app-i18n="conversationQuestion.${errorKey}"`:""}>${esc(state.error)}</p>`:''}<footer class="agent-question-foot">${options.length?`<label class="agent-question-custom is-inline">${ICON('edit')}${conversationQuestionInput(q,state.custom[q.id]||'',surface,index,locked)}</label>`:'<span></span>'}<div>${page>0?`<button type="button" class="agent-question-back" ${locked?'disabled':''} onclick="conversationQuestionPage('${surface}',${index},${page-1})" data-app-i18n="conversationQuestion.back">上一步</button>`:''}<button type="button" class="agent-question-back" ${locked?'disabled':''} onclick="conversationQuestionCollapse('${surface}',${index})" data-app-i18n="conversationQuestion.skip">跳过</button><button type="button" class="agent-question-submit" ${locked||!valid?'disabled':''} aria-busy="${locked}" onclick="conversationQuestionSubmit('${surface}',${index})">${locked?conversationProgressLabel('发送中',false,'conversationQuestion.sending'):`<span data-app-i18n="conversationQuestion.${page<count-1?'next':'send'}">${page<count-1?'下一步':'发送'}</span>`}</button></div></footer></section>`;
+  const next=page<count-1;
+  const submit=submitButton(next?'下一步':'发送',`conversationQuestion.${next?'next':'send'}`,immediate?typed:valid);
+  return `<section class="agent-question-card agent-question-docked ${options.length?'has-options':'is-free-input'}${immediateClass}" data-question-id="${esc(request.id)}" data-question-page="${page}" aria-label="问题" data-app-i18n-aria-label="conversationQuestion.title" onkeydown="conversationQuestionKeydown(event,'${surface}',${index})"><header class="agent-question-head">${ICON('question')}<span><span data-app-i18n="conversationQuestion.title">问题</span>${count>1?` ${page+1} / ${count}`:''}</span><button type="button" class="agent-question-dismiss" aria-label="收起问题" data-app-i18n-aria-label="conversationQuestion.dismiss" ${locked?'disabled':''} onclick="conversationQuestionCollapse('${surface}',${index})">${ICON('x')}</button></header><div class="agent-question-scroll"><div class="agent-question-title">${conversationQuestionPrompt(q)}</div>${rows?`<div class="agent-question-options" role="${groupRole(q)}" aria-label="${esc(conversationQuestionText(q))}">${rows}</div>`:''}${!options.length?`<label class="agent-question-custom">${conversationQuestionInput(q,state.custom[q.id]||'',surface,index,locked)}</label>`:''}</div>${state.error?`<p class="agent-question-error" role="alert"${errorKey?` data-app-i18n="conversationQuestion.${errorKey}"`:""}>${esc(state.error)}</p>`:''}<footer class="agent-question-foot">${options.length?`<label class="agent-question-custom is-inline">${ICON('edit')}${conversationQuestionInput(q,state.custom[q.id]||'',surface,index,locked)}</label>`:'<span></span>'}<div>${page>0?`<button type="button" class="agent-question-back" ${locked?'disabled':''} onclick="conversationQuestionPage('${surface}',${index},${page-1})" data-app-i18n="conversationQuestion.back">上一步</button>`:''}<button type="button" class="agent-question-back" ${locked?'disabled':''} onclick="conversationQuestionCollapse('${surface}',${index})" data-app-i18n="conversationQuestion.skip">跳过</button>${submit}</div></footer></section>`;
 }
 
 /* module-function:conversationQuestionOpen */
@@ -689,15 +712,39 @@ function conversationQuestionResize(field){if(field?.tagName!=='TEXTAREA')return
 function conversationQuestionRequest(message,index){return (message.trace?.requests||[]).find(item=>item.status==='pending'&&item.id===message.questionDraft?.id)||(message.trace?.requests||[]).find(item=>item.status==='pending');}
 
 /* module-function:conversationQuestionSelect */
-function conversationQuestionSelect(surface,index,option,page){
-  const message=_conversationMsg(surface,index),request=message&&conversationQuestionRequest(message,index);if(!request)return;
-  const state=conversationQuestionState(message,request),q=request.questions[page??state.page];if(!q||state.sending||message.stopping)return;
+function conversationQuestionSelect(surface,index,option,page,requestId){
+  const message=_conversationMsg(surface,index),request=message&&conversationQuestionRequest(message,index);
+  if(!request||requestId&&request.id!==requestId)return;
+  const state=conversationQuestionState(message,request),q=request.questions[page??state.page];
+  if(!q?.options?.[option]||state.sending||message.stopping)return;
   const previous=state.selected[q.id]||[];state.selected[q.id]=q.multiSelect?(previous.includes(option)?previous.filter(value=>value!==option):[...previous,option]):[option];if(!q.multiSelect)state.custom[q.id]='';state.error='';
+  if(conversationQuestionImmediate(request))return conversationQuestionSubmit(surface,index);
   conversationQuestionRefresh(message,surface);
 }
 
 /* module-function:conversationQuestionCustom */
-function conversationQuestionCustom(surface,index,value,page){const message=_conversationMsg(surface,index),request=message&&conversationQuestionRequest(message,index);if(!request)return;const state=conversationQuestionState(message,request);if(state.sending||message.stopping)return;const q=request.questions[page??state.page];if(!q)return;state.custom[q.id]=value;if(value.trim()&&!q.multiSelect)state.selected[q.id]=[];state.error='';const mounted=document.querySelector?.(`[data-question-id="${request.id}"]`),dock=mounted?.closest('.agent-question-dock');if(dock)dock.__questionMarkup=conversationQuestionDock(surface,dock.dataset.questionPlacement);const send=mounted?.querySelector('.agent-question-submit');if(send)send.disabled=!(page===undefined?((state.selected[q.id]||[]).length||value.trim()):request.questions.every(item=>state.selected[item.id]?.length||String(state.custom[item.id]||'').trim()));mounted?.querySelector('.agent-question-error')?.remove();if(q.multiSelect)return;const card=document.querySelector(`[data-question-id="${request.id}"]`);(page===undefined?card:card?.querySelector(`[data-answer-index="${page}"]`))?.querySelectorAll('.agent-question-option').forEach(option=>{option.classList.remove('selected');option.setAttribute('aria-checked','false');option.querySelector('.agent-question-check').innerHTML='';});}
+function conversationQuestionCustom(surface,index,value,page){
+  const message=_conversationMsg(surface,index),request=message&&conversationQuestionRequest(message,index);if(!request)return;
+  const state=conversationQuestionState(message,request);if(state.sending||message.stopping)return;
+  const q=request.questions[page??state.page];if(!q)return;
+  const immediate=conversationQuestionImmediate(request),filled=!!value.trim();
+  state.custom[q.id]=value;
+  if(filled&&!q.multiSelect)state.selected[q.id]=[];
+  state.error='';
+  const mounted=document.querySelector?.(`[data-question-id="${request.id}"]`),dock=mounted?.closest('.agent-question-dock');
+  if(dock)dock.__questionMarkup=conversationQuestionDock(surface,dock.dataset.questionPlacement);
+  const send=mounted?.querySelector('.agent-question-submit');
+  if(send)send.disabled=immediate?!filled:!(page===undefined
+    ?state.selected[q.id]?.length||filled
+    :request.questions.every(item=>state.selected[item.id]?.length||String(state.custom[item.id]||'').trim()));
+  mounted?.querySelector('.agent-question-error')?.remove();
+  if(q.multiSelect||immediate&&!filled)return;
+  const group=page===undefined?mounted:mounted?.querySelector(`[data-answer-index="${page}"]`);
+  group?.querySelectorAll('.agent-question-option').forEach(option=>{
+    option.classList.remove('selected');
+    if(!immediate){option.setAttribute('aria-checked','false');option.querySelector('.agent-question-check').innerHTML='';}
+  });
+}
 
 /* module-function:conversationQuestionRefresh */
 function conversationQuestionRefresh(message,surface,panel=null){if(surface==='panel'&&panel&&S.conversationPanel!==panel)return;if(message.streaming)refreshLiveAgentMessage(message,surface,surface==='panel'?(panel||S.conversationPanel):null);else render();}
@@ -721,16 +768,31 @@ async function conversationQuestionSubmit(surface,index){
 /* module-function:conversationQuestionKeydown */
 function conversationQuestionKeydown(event,surface,index){
   if(event.isComposing||event.keyCode===229||event.target?.dataset?.composing==='true'||event.repeat)return;
+  const card=event.currentTarget,immediate=card?.classList.contains('is-immediate-choice');
   const editing=['TEXTAREA','INPUT'].includes(event.target?.tagName);
   if(editing){
     if(event.key!=='Enter'||event.shiftKey)return;
     if(typeof accountSettingsPrefs==='function'&&accountSettingsPrefs().send_mode==='meta-enter'&&!event.metaKey&&!event.ctrlKey)return;
-    event.preventDefault();event.stopPropagation?.();conversationQuestionSubmit(surface,index);return;
+    event.preventDefault();event.stopPropagation?.();
+    if(!immediate||event.target.value.trim())conversationQuestionSubmit(surface,index);
+    return;
   }
   const message=_conversationMsg(surface,index),request=message&&conversationQuestionRequest(message,index);if(!request)return;const state=conversationQuestionState(message,request),q=request.questions[state.page],count=(q.options||[]).length;
-  if(/^[1-9]$/.test(event.key)&&Number(event.key)<=count){event.preventDefault();conversationQuestionSelect(surface,index,Number(event.key)-1);}
-  else if(['ArrowDown','ArrowUp'].includes(event.key)&&count){event.preventDefault();const previous=(state.selected[q.id]||[])[0]??(event.key==='ArrowDown'?-1:0),next=(previous+(event.key==='ArrowDown'?1:-1)+count)%count;conversationQuestionSelect(surface,index,next);}
-  else if(event.key==='Enter'){event.preventDefault();conversationQuestionSubmit(surface,index);}
+  if(state.sending||message.stopping||event.metaKey||event.ctrlKey||event.altKey)return;
+  if(/^[1-9]$/.test(event.key)&&Number(event.key)<=count){event.preventDefault();conversationQuestionSelect(surface,index,Number(event.key)-1,undefined,card?.dataset.questionId);}
+  else if(['ArrowDown','ArrowUp'].includes(event.key)&&count){
+    event.preventDefault();
+    const down=event.key==='ArrowDown';
+    if(immediate){
+      const buttons=[...card.querySelectorAll('.agent-question-option:not(:disabled)')];
+      const current=buttons.indexOf(event.target),next=current<0?(down?0:buttons.length-1):(current+(down?1:-1)+buttons.length)%buttons.length;
+      buttons[next]?.focus();
+      return;
+    }
+    const previous=(state.selected[q.id]||[])[0]??(down?-1:0),next=(previous+(down?1:-1)+count)%count;
+    conversationQuestionSelect(surface,index,next);
+  }
+  else if(event.key==='Enter'&&!immediate){event.preventDefault();conversationQuestionSubmit(surface,index);}
 }
 
 /* module-function:conversationRestoreLiveInteraction */
@@ -933,7 +995,9 @@ const conversationMessageTimeFormats={
 
 /* module-function:conversationMessageActions */
 function conversationMessageActions(message,index,surface,options={}){
-  if(message.workNotice||message.streaming||message.state==="sending")return "";
+  if(message.workNotice||message.streaming)return "";
+  // Preserve the reply's position when the server acknowledges the user message.
+  if(message.state==="sending")return options.user?'<div class="cmessage-actions" aria-hidden="true"></div>':"";
   const copy=message.text?`<button type="button" title="复制" data-app-i18n-title="conversationDetail.copy" aria-label="复制消息" data-app-i18n-aria-label="conversationDetail.copyMessage" onclick="copyConversationMessage('${surface}',${index},this)">${ICON("message-copy")}</button>`:"",
     edit=options.user?`<button type="button" title="编辑并重新发送" data-app-i18n-title="conversationDetail.editResend" aria-label="编辑并重新发送" data-app-i18n-aria-label="conversationDetail.editResend" onclick="editConversationMessage('${surface}',${index})">${ICON("message-edit")}</button>`:"";
   const date=docParseTime(message.ts);
@@ -1981,7 +2045,7 @@ async function sendChat(options={}){
   if(!conversationRuntimeReady("chat")){conversationSyncSendState("chat");return;}
   const folderRefs=[];
   const pending=queued?(queued.folders||[]):S.chatAttachments.slice(),files=pending.filter(x=>x.kind!=="folder_path"),pendingCapabilities=queued?[]:conversationCapabilitiesForSend("chat",rawDraft),annotatedMessage=conversationMessageFromDraft(rawDraft,pendingCapabilities,folderRefs,conversationFolderAttachments(pending)),firstPipelineRequest=S.chatMode==="pipeline-create"&&S.chatId==="new"&&hasUserText,msg=firstPipelineRequest&&!/^\s*(?:请)?(?:帮我)?创(?:建|造)(?:一个|一支)?智能体团队/.test(annotatedMessage)?`创建智能体团队：${annotatedMessage}`:annotatedMessage,attachmentTokens=files.filter(x=>x.pickToken).map(x=>x.pickToken),startedAsNew=S.chatId==="new",activityContextAtSend=typeof RunTeamsChatActivity==='undefined'?'':RunTeamsChatActivity.context(S);let accepted=false,out=null,createdSession=false,attempted=false,completed=false,configurationRequired=false;
-  const sent={role:"user",ts:new Date().toISOString(),text:annotatedMessage,metadata:conversationFolderSendFields(folderRefs),state:"sending",localId:"m"+Date.now()+Math.random().toString(16).slice(2),capabilities:pendingCapabilities,attachments:files.map(x=>({id:x.localId,name:x.name,size:x.size,mime_type:x.mime_type,kind:x.kind,file_count:x.file_count,local_kind:x.local_kind,grant_id:x.grant_id,preview:x.preview}))},live=newLiveAgentMessage("chat-live-");live.trace.sending=true;
+  const sent={role:"user",ts:new Date().toISOString(),text:annotatedMessage,metadata:conversationFolderSendFields(folderRefs),state:"sending",localId:"m"+Date.now()+Math.random().toString(16).slice(2),capabilities:pendingCapabilities,attachments:files.map(x=>({id:x.localId,name:x.name,size:x.size,mime_type:x.mime_type,kind:x.kind,file_count:x.file_count,local_kind:x.local_kind,grant_id:x.grant_id,preview:x.preview}))},live=newLiveAgentMessage("chat-live-");
   S.chatMsgs.push(sent,live);if(!queued){S.chatAttachments=[];S.chatCapabilities=[];S.chatDraft="";}S.chatBusy=true;S.chatCanSteer=false;S.chatStopping=false;S.chatStopRequested=false;S.chatTurn=null;S.chatActivity="";render();requestAnimationFrame(scrollChat);let cancelled=false;
   const ownsChat=()=>S.chatMsgs.includes(sent);
   const current=()=>ownsChat()&&!S.chatStopRequested&&conversationRuntimeReady('chat');
@@ -1995,7 +2059,7 @@ async function sendChat(options={}){
       if(current()){
         const rewind=queued?null:S.chatRewind,reuseAttachmentIds=files.filter(x=>x.reuseId).map(x=>x.reuseId);
         attempted=true;await (typeof RunTeamsCreatorWork==='undefined'?streamApi:RunTeamsCreatorWork.send)("/api/chat/"+S.chatId+"/stream",{message:msg,...conversationFolderSendFields(folderRefs,msg.length-annotatedMessage.length),attachments:uploads,attachment_tokens:attachmentTokens,local_asset_ids:files.filter(x=>x.kind==="local_asset"&&!x.reuseId).map(x=>x.grant_id),capabilities:pendingCapabilities,rewind_message_id:rewind&&rewind.messageId,reuse_attachment_ids:reuseAttachmentIds},event=>{
-          if(event.type==="accepted"){accepted=true;S.chatTurn=event;delete live.trace.sending;refreshLiveAgentMessage(live,"chat");if(typeof RunTeamsChatActivity!=='undefined')RunTeamsChatActivity.started(S,queueOwner.id,activityContextAtSend);if(queued)conversationQueueAccepted("chat",queueOwner,queued.id);if(!queued)S.chatRewind=null;sent.id=event.message_id;sent.state="sent";sent.attachments=(event.attachments||[]).map(x=>({...x}));sent.capabilities=event.capabilities||pendingCapabilities;pending.forEach(x=>{if(x.preview)URL.revokeObjectURL(x.preview);});if(startedAsNew)activateCreatedChat();else if(String(S.chatId)===String(queueOwner.id))refreshSentConversationMessage(sent,S.chatMsgs.indexOf(sent),"chat",S.chatId);if(S.chatStopRequested)requestConversationStop(queueOwner.id,event).catch(()=>{});}
+          if(event.type==="accepted"){accepted=true;S.chatTurn=event;if(typeof RunTeamsChatActivity!=='undefined')RunTeamsChatActivity.started(S,queueOwner.id,activityContextAtSend);if(queued)conversationQueueAccepted("chat",queueOwner,queued.id);if(!queued)S.chatRewind=null;sent.id=event.message_id;sent.state="sent";sent.attachments=(event.attachments||[]).map(x=>({...x}));sent.capabilities=event.capabilities||pendingCapabilities;pending.forEach(x=>{if(x.preview)URL.revokeObjectURL(x.preview);});if(startedAsNew)activateCreatedChat();else if(String(S.chatId)===String(queueOwner.id))refreshSentConversationMessage(sent,S.chatMsgs.indexOf(sent),"chat",S.chatId);if(S.chatStopRequested)requestConversationStop(queueOwner.id,event).catch(()=>{});}
           else if(event.type==="steer_accepted"){conversationSteerAccepted("chat",event);}else if(event.type==="agent_event"){if(S.chatStopRequested)return;if(event.event?.kind==="turn_control"){S.chatCanSteer=!!event.event.can_steer;conversationSyncSendState("chat");return;}applyAgentStreamEvent(live,event.event);if(event.event?.message)conversationQuestionAnswerMessage("chat",event.event.message,null,event.event.prefix_message);refreshLiveAgentMessage(live,"chat");}
           else if(event.type==="result")out=event;
           else if(event.type==="cancelled")cancelled=true;

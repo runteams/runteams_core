@@ -33,12 +33,42 @@
  }
  const dots=[3,8,13].flatMap(y=>[3,8,13].map(x=>`<circle cx="${x}" cy="${y}" r="1.65"/>`)).join('');
 
- function icon(state,{animated=false}={}){
+ function icon(state,{animated=false,key=''}={}){
   if(state==='attention')state='needs_human';
   if(state!=='running'&&!Object.hasOwn(glyphs,state))return '';
-  const attrs=`class="work-status-icon" data-work-status-icon="${state}" aria-hidden="true"${animated?' data-work-status-animated':''}`;
+  const attrs=`class="work-status-icon" data-work-status-icon="${state}" aria-hidden="true"${animated?' data-work-status-animated':''}${key?` data-work-status-key="${esc(key)}"`:''}`;
   if(state==='running')return `<svg ${attrs} viewBox="0 0 16 16" fill="currentColor">${dots}</svg>`;
   return `<span ${attrs}>${ICON(glyphs[state][0])}</span>`;
+ }
+
+ function capture(root){
+  const selector='[data-work-status-key]',previous=new Map();
+  const identity=node=>JSON.stringify([node.dataset.workStatusKey,node.dataset.workStatusIcon]);
+  for(const node of root.querySelectorAll(selector)){
+   const key=identity(node),entries=previous.get(key)||[];
+   const animations=node.hasAttribute('data-work-status-animated')?node.getAnimations({subtree:true}):[];
+   entries.push({node,animations:animations.map(animation=>({target:animation.effect.target,
+    name:animation.animationName,startTime:animation.startTime}))});
+   previous.set(key,entries);
+  }
+  if(!previous.size)return ()=>{};
+  return ()=>{
+   for(const fresh of root.querySelectorAll(selector)){
+    const entries=previous.get(identity(fresh));
+    const saved=entries?.find(entry=>entry.node===fresh)||entries?.find(entry=>!entry.node.isConnected);
+    if(!saved)continue;
+    entries.splice(entries.indexOf(saved),1);
+    if(saved.node===fresh)continue;
+    // Reuse the mounted Lottie player; CSS animations may be recreated by detaching its SVG.
+    fresh.replaceWith(saved.node);
+    if(!saved.node.hasAttribute('data-work-status-animated'))continue;
+    for(const animation of saved.node.getAnimations({subtree:true})){
+     const former=saved.animations.find(entry=>entry.target===animation.effect.target&&entry.name===animation.animationName);
+     if(Number.isFinite(former?.startTime))animation.startTime=former.startTime;
+     else if(!former&&animation.animationName==='work-status-failure')animation.finish();
+    }
+   }
+  };
  }
 
  function mountMotion(node){
@@ -74,5 +104,5 @@
   };
  }
 
- window.RunTeamsWorkStatus=Object.freeze({icon,mountMotion,taskStatus,selectTasks});
+ window.RunTeamsWorkStatus=Object.freeze({icon,capture,mountMotion,taskStatus,selectTasks});
 })();

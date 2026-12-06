@@ -144,14 +144,32 @@ def bundle_for_work(core, connection, frozen):
     return bundle
 
 
+def _delivery_contract(asset, contract):
+    pipeline = asset['pipeline']
+    if not (delivery := pipeline.get('delivery')):
+        return contract
+    key = delivery['parameter']
+    field = next(field for field in pipeline['parameters'] if field['key'] == key)
+    contract['delivery_goal'] = {'parameter': key, 'default': field.get('default')}
+    property_schema = contract['input_schema'].get('properties', {}).get(key)
+    if isinstance(property_schema, dict):
+        # The employee schema still validates allowed values. The owning team
+        # supplies the default and explanation for this pipeline's admission.
+        if 'default' in field:
+            property_schema['default'] = field['default']
+        if 'note' in field:
+            property_schema['description'] = field['note']
+    return contract
+
+
 def dispatch_contract(core, ref,start_column_key=None):
     """Describe the current configuration for new work."""
     core._actor(); ref = pipeline_references.checked_reference(ref)
     saved = read(core, ref)
     from runteams_core.pipelines.pipeline_context import current as pipeline_context
-    revision, _ = pipeline_context().definition(ref)
+    revision, asset = pipeline_context().definition(ref)
     if not saved['bundle'] or saved['bundle']['revision'] != revision:
-        return work.describe(ref,start_column_key)
+        return _delivery_contract(asset, work.describe(ref,start_column_key))
     bundle = saved['bundle']; position, member = work._selection(bundle['asset'],start_column_key)
     role = bundle['roles'][position['key']]
     from runteams_core.employees.employee_context import current as employee_context
@@ -162,12 +180,12 @@ def dispatch_contract(core, ref,start_column_key=None):
     declared = extension(skill).get('work')
     entry = work._entry(bundle['asset'], start_column_key)
     work.check_manual_entry(bundle['asset']['pipeline'], entry, declared)
-    return {'reference': ref, 'revision': bundle['revision'], 'name': bundle['asset']['pipeline']['name'],
+    return _delivery_contract(bundle['asset'], {'reference': ref, 'revision': bundle['revision'], 'name': bundle['asset']['pipeline']['name'],
         'position_key': entry['key'], 'position_name': entry['name'],'kind':entry['kind'],
         'employee_source': member.get('source', member['ref']), 'employee_name': employee['employee']['name'] if entry['kind']=='employee' else None,
         'skill_key': position['skill_key'],
         'assets':copy.deepcopy(declared.get('assets',[])) if declared else [],
-        'input_schema': copy.deepcopy(declared['input_schema']) if declared and entry['kind']=='employee' else {'type': 'object'}}
+        'input_schema': copy.deepcopy(declared['input_schema']) if declared and entry['kind']=='employee' else {'type': 'object'}})
 
 
 def admit(connection, core, ref, candidate,start_column_key=None):
@@ -749,6 +767,8 @@ def end_execution(core, identifier, token=None, *, recovery=False):
             frozen.pop('pipeline_execution', None)
             connection.execute('UPDATE workflow_runs SET snapshot_json=? WHERE id=?', (canonical(frozen).decode(), identifier))
     settle_pause(core, frozen['pipeline_work']['reference'])
+    from runteams_core.pipelines.pipeline_intermediates import cleanup_confirmed
+    cleanup_confirmed(core, identifier)
 
 
 def check_chat_operation(chat_id):

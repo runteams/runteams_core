@@ -3,7 +3,7 @@
  'use strict';
  const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
  const interval=6000;
- let active=null,stopMotion=null;
+ let active=null,motionIcon=null,stopMotion=null;
 
  function markup(owner,items,{employee=false,previous=null}={}){
   const signature=employee?JSON.stringify(items):'';
@@ -13,7 +13,7 @@
   const slides=items.map(({id,state,text,label=text,labelKey,textKey,labelVars={name:text},action},index)=>{
    const vars=esc(JSON.stringify(labelVars));
    const titleKey=labelKey?` data-app-i18n-title="${esc(labelKey)}" data-app-i18n-aria-label="${esc(labelKey)}" data-app-i18n-vars="${vars}"`:'';
-   const content=`<span class="header-status-text"${textKey?` data-app-i18n="${esc(textKey)}" data-app-i18n-vars="${vars}"`:''}>${esc(text)}</span>${window.RunTeamsWorkStatus.icon(state)}`;
+   const content=`<span class="header-status-text"${textKey?` data-app-i18n="${esc(textKey)}" data-app-i18n-vars="${vars}"`:''}>${esc(text)}</span>${window.RunTeamsWorkStatus.icon(state,{key:id?`header:${owner}:${id}`:''})}`;
    const current=index===0,tag=action?'button':'span';
    return `<${tag} class="header-status-slide${current?' is-current':''}" data-status-id="${esc(id||'')}"${state?` data-task-state="${esc(state)}"`:''} title="${esc(label)}"${action||labelKey?` aria-label="${esc(label)}"`:''}${titleKey}${employee&&!id?' role="status"':''}${action?` type="button" onclick="${esc(action)}"`:''}${current?'':` aria-hidden="true"${action?' tabindex="-1"':''}`}>${content}</${tag}>`;
   }).join('');
@@ -21,8 +21,11 @@
  }
 
  function playIndicator(slide){
+  const icon=slide?.querySelector('.work-status-icon')||null;
+  if(icon===motionIcon)return;
   stopMotion?.();
-  stopMotion=window.RunTeamsWorkStatus.mountMotion(slide?.querySelector('.work-status-icon'));
+  motionIcon=icon;
+  stopMotion=window.RunTeamsWorkStatus.mountMotion(icon);
  }
 
  function show(state,index,animate=false){

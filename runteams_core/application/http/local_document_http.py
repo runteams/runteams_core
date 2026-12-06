@@ -7,6 +7,9 @@ import re
 import stat
 from runteams_core.foundation.contracts import ContractError
 
+DELIVERY_TRASH = re.compile(r'/api/device/work/workflows/([1-9][0-9]*)/delivery-attachments/trash')
+REVEAL = re.compile(r'/api/device/work/(?:artifacts/([1-9][0-9]*)|documents/([1-9][0-9]*)/assets/([a-f0-9]{64}))/reveal')
+
 
 @dataclass
 class DocumentResponse:
@@ -19,7 +22,7 @@ class DocumentResponse:
 def handles(path):
     from runteams_core.pipelines.chat_delivery_export import PATH as delivery_export_path
 
-    return bool(delivery_export_path.fullmatch(path)) or path in ('/api/device/work/trash', '/api/device/work/document-folders', '/api/device/work/documents/export') or bool(re.fullmatch(
+    return bool(REVEAL.fullmatch(path) or DELIVERY_TRASH.fullmatch(path) or delivery_export_path.fullmatch(path)) or path in ('/api/device/work/trash', '/api/device/work/document-folders', '/api/device/work/documents/export') or bool(re.fullmatch(
         r'/api/(?:core|device/work)/(?:documents(?:/[1-9][0-9]*(?:/(?:download|assets(?:/[a-f0-9]{64})?|templates(?:/[a-f0-9]{64})?))?)?|artifacts/[1-9][0-9]*/(?:revisions|content|revert|trash|restore|delete))', path))
 
 
@@ -57,7 +60,19 @@ def _preview_content(core, identifier):
 def dispatch(core, method, path, data):
     from runteams_core.documents import rich_documents, rich_document_assets as assets
     core._actor()
+    match = REVEAL.fullmatch(path)
+    if match:
+        if method != 'POST' or data:
+            raise ContractError('显示交付文件的请求无效。')
+        _reveal_delivery(core, *match.groups())
+        return DocumentResponse({'ok': True})
     from runteams_core.pipelines import chat_delivery_export
+    delivery = DELIVERY_TRASH.fullmatch(path)
+    if delivery:
+        if method != 'POST' or set(data) != {'key'}:
+            raise ContractError('交付附件操作无效。')
+        from runteams_core.work.delivery_trash import trash_attachment
+        return DocumentResponse(trash_attachment(core, int(delivery[1]), data['key']))
     match = chat_delivery_export.PATH.fullmatch(path)
     if match:
         if method != 'GET' or data:
@@ -176,3 +191,31 @@ def dispatch(core, method, path, data):
     links = core.document_page_ids(result, identifier) if method == 'GET' else core.page_ids()
     return DocumentResponse({**result,'storage_scope':'device','device_page_ids':links},
                             201 if method=='POST' and not identifier else 200)
+
+
+def _reveal_delivery(core, artifact_id, document_id, asset_id):
+    from runteams_core.foundation.file_manager import reveal
+    from runteams_core.foundation.regular_files import open_beneath
+
+    if artifact_id:
+        artifact = core.artifact(int(artifact_id))
+        if not artifact or artifact.get('trashed_at') or not artifact.get('ref'):
+            raise ContractError('交付文件不可用。')
+        root = (Path(core.root) / 'artifacts').resolve()
+        path = Path(artifact['ref'])
+        if not path.is_relative_to(root):
+            raise ContractError('交付文件不可用。')
+        with os.fdopen(open_beneath(root, path.relative_to(root).parts), 'rb') as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise ContractError('交付文件不可用。')
+            reveal(path)
+        return
+    import base64
+    import hashlib
+    from io import BytesIO
+    from runteams_core.conversations.asset_sources import viewer_original
+    from runteams_core.documents.rich_document_assets import read
+
+    attachment = read(core, int(document_id), asset_id)
+    raw = base64.b64decode(attachment['data'].partition(',')[2], validate=True)
+    reveal(viewer_original(BytesIO(raw), attachment['name'], len(raw), hashlib.sha256(raw).hexdigest()))

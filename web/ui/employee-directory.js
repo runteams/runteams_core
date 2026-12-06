@@ -367,7 +367,10 @@
   for(const node of document.querySelectorAll('[data-employee-work-status]')){
    if(node.dataset.employeeWorkStatus!==entry.key)continue;
    const html=employeeDeskNowMarkup(entry.key,node);
-   if(html)node.outerHTML=html;
+   if(!html)continue;
+   const restoreMotion=RunTeamsWorkStatus.capture(node.parentElement);
+   node.outerHTML=html;
+   restoreMotion();
   }
   RunTeamsHeaderStatus.sync();
  }

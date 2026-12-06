@@ -29,10 +29,15 @@ def validate(policy, parameters):
     for keys in policy['goals'].values():
         if set(keys) - sections.keys() or all(sections[key].get('optional') for key in keys):
             raise ContractError('每项期望交付都必须包含至少一个必需成果。')
+        slots = [slot for key in keys for slot in sections[key].get('required_files', {})]
+        if len(slots) != len(set(slots)):
+            raise ContractError('同一交付目标的正式文件标识必须唯一。')
     for section in sections.values():
         field = fields.get(section['output'].split('.')[0], {})
         if field.get('source') != 'employee' or field.get('type') == 'secret':
             raise ContractError('交付物只能引用员工的公开交接结果。')
+        if section.get('required_files') and (section.get('optional') or not field.get('writers')):
+            raise ContractError('需要登记正式文件的交付项必须为必需项，并声明负责产出的岗位。')
     return policy
 
 
@@ -58,14 +63,16 @@ def _report(section, runs):
     return None
 
 
-def _verified_document(core, connection, identifier, run_id, ref):
+def _verified_document(core, connection, identifier, run_id, ref, *, direct_chat=None):
     file = connection.execute(
         'SELECT * FROM artifacts WHERE id=? AND trashed_at IS NULL',
         (ref['artifact_id'],)).fetchone()
     meta = json.loads(file['meta_json']) if file else {}
     binding = meta.get('work_report') or {}
+    producer = binding.get('employee_run_id')
+    owned = producer == run_id or (producer is None and direct_chat and binding.get('chat_id') == direct_chat)
     if (meta.get('content_model') != rich_documents.MODEL or binding.get('workflow_id') != identifier
-            or binding.get('employee_run_id') != run_id or meta.get('revision_of') != ref['id']
+            or not owned or meta.get('revision_of') != ref['id']
             or meta.get('revision', 1) != ref['revision'] or meta.get('sha256') != ref['sha256']):
         raise ContractError('成果文件与当次验收的版本不一致。')
     content = core._read_document_body(file)
@@ -252,7 +259,7 @@ def _published_pins(value):
             yield from _published_pins(child)
 
 
-def _file_rows(core, connection, identifier, reports, *, images_only=False):
+def _file_rows(core, connection, identifier, reports, *, images_only=False, direct_chat=None):
     def blocks(document):
         for block in document:
             yield block
@@ -260,7 +267,7 @@ def _file_rows(core, connection, identifier, reports, *, images_only=False):
 
     for run, ref in reports:
         try:
-            document = _verified_document(core, connection, identifier, run, ref)
+            document = _verified_document(core, connection, identifier, run, ref, direct_chat=direct_chat)
         except (OSError, ContractError):
             continue
         for block in blocks(document['blocks']):
@@ -281,7 +288,9 @@ def _file_rows(core, connection, identifier, reports, *, images_only=False):
 
 def task_deliveries(core, connection, identifier, frozen, state, cursor, artifacts):
     """Project the task's published or currently reviewable items for both clients."""
-    files = files_for_task(core, connection, identifier, frozen, state, cursor)
+    from runteams_core.pipelines import external_deliveries
+    originals, missing = external_deliveries.status(connection, identifier, frozen)
+    files = originals + files_for_task(core, connection, identifier, frozen, state, cursor)
     waiting = frozen.get('pipeline_waiting') or {}
     lineage = frozen.get('pipeline_lineage')
     accepted = set(lineage) if isinstance(lineage, list) else None
@@ -308,11 +317,22 @@ def task_deliveries(core, connection, identifier, frozen, state, cursor, artifac
 
     has_stage_report = any((item.get('purpose') or item['meta_json'].get('purpose')) == 'document'
                            for item in artifacts)
-    return {'files': files, 'show_report': state != 'completed' or not files or has_stage_report}
+    from runteams_core.pipelines.pipeline_task_report import visible
+    return {'files': files, 'missing_external': missing if state == 'completed' or frozen.get('pipeline_delivery_pending') else [],
+            'show_report': (state != 'completed' or not files or has_stage_report) and visible(connection, identifier)}
 
 
 def files_for_task(core, connection, identifier, frozen, state, cursor):
     """Expose published report attachments and files requested for the current review."""
+    files = _delivery_files(core, connection, identifier, frozen, state, cursor)
+    if not files:
+        return files
+    from runteams_core.work.delivery_trash import hidden_attachments
+    hidden = hidden_attachments(connection, identifier)
+    return [file for file in files if file['id'] not in hidden]
+
+
+def _delivery_files(core, connection, identifier, frozen, state, cursor):
     waiting = frozen.get('pipeline_waiting') or {}
     if (state in ('needs_human', 'blocked') and waiting.get('kind') == 'result'
             and waiting.get('position_key') == cursor):
@@ -329,6 +349,7 @@ def files_for_task(core, connection, identifier, frozen, state, cursor):
         try:
             return list({file['id']: file for _, section, run, ref in
                          _delivery_sections(frozen, policy, list(outputs.items()))
+                         if not section.get('required_files') and section['output'] != 'export_package.report'
                          for file in _file_rows(core, connection, identifier, [(run, ref)],
                                                 images_only=section.get('images_only', False))}.values())
         except ContractError:
@@ -338,8 +359,10 @@ def files_for_task(core, connection, identifier, frozen, state, cursor):
     pins = list(_published_pins(last_output.get('output', {})))
     reviewed = [(run, ref) for run, ref in reports if run != last_run and
                 tuple(ref.get(key) for key in ('id', 'artifact_id', 'revision', 'sha256')) in pins]
-    for report in reviewed + [entry for entry in reports if entry not in reviewed]:
-        files = list({file['id']: file for file in _file_rows(core, connection, identifier, [report])}.values())
+    for run, ref in reviewed + [entry for entry in reports if entry not in reviewed]:
+        direct_chat = None if frozen.get('pipeline_work') else outputs[run].get('report_work_chat_id')
+        files = list({file['id']: file for file in _file_rows(
+            core, connection, identifier, [(run, ref)], direct_chat=direct_chat)}.values())
         if files:
             return files
     return []

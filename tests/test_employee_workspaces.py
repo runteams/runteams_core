@@ -1,4 +1,6 @@
 from pathlib import Path
+import sys
+from types import SimpleNamespace
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -22,14 +24,15 @@ class EmployeeWorkspaceTests(unittest.TestCase):
         self.assertTrue(storage_path(work / '.runteams/configuration').is_dir())
 
     def test_handoff_report_in_deep_employee_workspace(self):
-        from runteams_core.pipelines.source_pipeline_flow import _export_report
+        from runteams_core.pipelines.pipeline_intermediates import export_report
         work = self.deep_workspace()
         storage_path(work).mkdir(parents=True)
+        core = SimpleNamespace(repository=SimpleNamespace(path=str(work.parent / 'runteams.db')))
         with patch('runteams_core.documents.document_export.export_document', return_value=(b'report', None, None)), \
              patch('runteams_core.employees.employee_workspaces.workspace', return_value=work):
-            result = _export_report(None, 1, {'id': 2})
+            result = export_report(core, 1, 1, {'id': 2})
             self.assertEqual(Path(result['path']).read_bytes(), b'report')
-            self.assertEqual(_export_report(None, 1, {'id': 2}), result)
+            self.assertEqual(export_report(core, 1, 1, {'id': 2}), result)
 
     def test_task_inputs_in_deep_employee_workspace(self):
         from runteams_core.work import task_inputs
@@ -45,6 +48,27 @@ class EmployeeWorkspaceTests(unittest.TestCase):
         self.assertEqual(saved.read_text(encoding='utf-8'), '复核资料')
         self.assertEqual(task_inputs.materialize(root, 1, [], work), [])
         self.assertFalse(saved.exists())
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Uses macOS file cloning')
+    def test_handoff_reports_reuse_source_without_sharing_writable_inodes(self):
+        from runteams_core.pipelines import pipeline_intermediates
+
+        work = self.deep_workspace()
+        work.mkdir(parents=True)
+        jobs = {chat: (work / str(chat)) for chat in (10, 20)}
+        for path in jobs.values():
+            path.mkdir()
+        core = SimpleNamespace(repository=SimpleNamespace(path=str(work / 'runteams.db')))
+        with patch('runteams_core.documents.document_export.export_document', return_value=(b'accepted report', None, None)), \
+                patch('runteams_core.employees.employee_workspaces.workspace', side_effect=jobs.__getitem__), \
+                patch.object(pipeline_intermediates, '_clone', wraps=pipeline_intermediates._clone) as clone:
+            paths = [Path(pipeline_intermediates.export_report(core, 1, chat, {'id': 2})['path']) for chat in jobs]
+        self.assertEqual(clone.call_count, 2)
+        self.assertEqual(clone.call_args_list[0].args[0], clone.call_args_list[1].args[0])
+        self.assertNotEqual(paths[0].stat().st_ino, paths[1].stat().st_ino)
+        paths[0].chmod(0o600)
+        paths[0].write_bytes(b'changed in one job')
+        self.assertEqual(paths[1].read_bytes(), b'accepted report')
 
     def test_reopen_skill_in_deep_release_directory(self):
         with tempfile.TemporaryDirectory(dir=storage_path(tempfile.gettempdir())) as directory:

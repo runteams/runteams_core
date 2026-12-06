@@ -151,6 +151,26 @@ def references(core, document, document_id):
     return sorted(refs)
 
 
+def unpublished_uploads(core, document_root, referenced):
+    """Find uploads owned by a document even if no revision ever saved them."""
+    directory = _directory(core, 'rich-assets')
+    if not directory.exists():
+        return set()
+    uploads = set()
+    for path in directory.glob('*.json'):
+        if str(path) in referenced or not IDENTIFIER.fullmatch(path.stem):
+            continue
+        try:
+            value = _read(path)
+        except ContractError:
+            continue
+        if (isinstance(value, dict) and value.get('schema') == 'runteams.document-attachment/1'
+                and value.get('document_root') == document_root
+                and hashlib.sha256(_encoded(value)).hexdigest() == path.stem):
+            uploads.add(str(path))
+    return uploads
+
+
 def _templates(core, create=False):
     core._actor()
     directory = _directory(core, 'rich-templates', create=create)

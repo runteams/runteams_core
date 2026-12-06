@@ -350,8 +350,6 @@ class Documents(RepositoryService):
         now = utc_now()
         with self.repository.connect() as connection:
             chain = self._document_chain(connection, artifact_id)
-            if chain and self._decode_meta(chain[-1]['meta_json']).get('source') == 'pipeline_task_report':
-                raise ContractError('任务汇报随任务保留。')
             ids = [int(row["id"]) for row in chain]
             changed = 0
             for identifier in ids:
@@ -365,6 +363,17 @@ class Documents(RepositoryService):
             row = connection.execute("SELECT * FROM artifacts WHERE id=? AND trashed_at IS NOT NULL", (int(artifact_id),)).fetchone()
             changed = 0
             if row:
+                meta = self._decode_meta(row['meta_json'])
+                if meta.get('source') == 'pipeline_delivery_attachment':
+                    # Restoring a delivery link exposes the original attachment again.
+                    owner = int(meta['delivery_attachment']['key'].split(':')[1])
+                    document = connection.execute('SELECT trashed_at FROM artifacts WHERE id=?', (owner,)).fetchone()
+                    if document is None:
+                        raise ContractError('原文档已永久删除，无法恢复附件。')
+                    if document['trashed_at']:
+                        raise ContractError('请先从垃圾箱恢复原文档。')
+                    connection.execute('DELETE FROM artifacts WHERE id=?', (row['id'],))
+                    return True
                 root = self._document_root_id(row)
                 for candidate in self._document_rows(connection, include_trashed=True):
                     if self._document_root_id(candidate) == root:

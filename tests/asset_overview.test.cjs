@@ -77,6 +77,70 @@ test('employee overview answers one request, including all its questions, in one
   assert.match(show(), /data-question-id="reply"/);
 });
 
+function choiceCard({overview=false,multiSelect=false}={}) {
+  const question={id:'scope',question:'要怎么继续？',multiSelect,options:[{label:'恢复团队'},{label:'保持暂停'}]};
+  const request={id:'choice',status:'pending',isBlocking:false,questions:[question]};
+  const message={streaming:true,trace:{requests:[request]}};
+  const sent=[];
+  const context=vm.createContext({
+    window:{RunTeamsAssetOverview:{employee:()=>overview}},document:{querySelector:()=>null},
+    S:overview?{conversationPanel:{id:7,messages:[message]}}:{chatId:7,chatMsgs:[message]},
+    ICON:()=>'',esc:String,renderMarkdown:String,
+    api:(url,method,body)=>new Promise(resolve=>sent.push({url,method,body,resolve})),
+  });
+  vm.runInContext(fs.readFileSync('web/modules/conversation.js','utf8'),context);
+  context.conversationQuestionRefresh=()=>{};
+  return {context,request,message,sent,surface:overview?'panel':'chat'};
+}
+
+test('one click submits a standalone choice in either surface and blocks duplicate sends', async () => {
+  for(const overview of [false,true]){
+    const {context,request,message,sent,surface}=choiceCard({overview});
+    const show=()=>context.conversationDockCard(message,0,surface,request);
+    assert.doesNotMatch(show(),/role="radio"|is-single-option selected/);
+    assert.match(show(),/class="agent-question-submit" disabled/);
+    assert.equal(context.conversationQuestionSelect(surface,0,0,0,'stale'),undefined);
+    const first=context.conversationQuestionSelect(surface,0,1,0,request.id);
+    context.conversationQuestionSelect(surface,0,0,0,request.id);
+    assert.equal(sent.length,1);
+    assert.equal(sent[0].body.answers.scope.answers[0],'保持暂停');
+    assert.match(show(),/agent-question-choice-status/);
+    sent[0].resolve({error:'连接中断'});
+    await first;
+    assert.match(show(),/连接中断/);
+    const retry=context.conversationQuestionSelect(surface,0,1,0,request.id);
+    assert.deepEqual(sent[1].body,sent[0].body);
+    sent[1].resolve({accepted:true});
+    await retry;
+    assert.equal(request.status,'answered');
+  }
+});
+
+test('arrow navigation does not submit and typed or multiple answers still wait for Send', async () => {
+  const {context,message,request,surface,sent}=choiceCard();
+  let focused;
+  const buttons=[{focus:()=>{focused=0;}},{focus:()=>{focused=1;}}];
+  context.conversationQuestionKeydown({key:'ArrowDown',target:buttons[0],preventDefault(){},
+    currentTarget:{classList:{contains:()=>true},querySelectorAll:()=>buttons}},surface,0);
+  assert.equal(focused,1);
+  context.conversationQuestionCustom(surface,0,'先确认范围');
+  assert.equal(sent.length,0);
+  assert.doesNotMatch(context.conversationDockCard(message,0,surface,request),/class="agent-question-submit" disabled/);
+  const custom=context.conversationQuestionSubmit(surface,0);
+  assert.equal(sent[0].body.answers.scope.answers[0],'先确认范围');
+  sent[0].resolve({accepted:true});
+  await custom;
+
+  const many=choiceCard({multiSelect:true});
+  many.context.conversationQuestionSelect(many.surface,0,0);
+  many.context.conversationQuestionSelect(many.surface,0,1);
+  assert.equal(many.sent.length,0);
+  const multiple=many.context.conversationQuestionSubmit(many.surface,0);
+  assert.equal(many.sent[0].body.answers.scope.answers.join(','),'恢复团队,保持暂停');
+  many.sent[0].resolve({accepted:true});
+  await multiple;
+});
+
 test('reopening a question from an employee chat moves it from the overview into the composer', async () => {
   const request = {id:'choice',status:'pending',questions:[
     {id:'a',question:'Which task?',options:[{label:'Audit'}]},
@@ -195,12 +259,20 @@ test('overview lists finalized documents and files directly, with overflow only 
   await context.window.RunTeamsAssetOverview.openDelivery('doc-10');
   context.window.RunTeamsAssetOverview.openDelivery('file-33');
   assert.deepEqual(opened,[10,[33,'final.pdf']]);
-  const downloaded=[];
-  context.openMenu=(_button,[action])=>action.fn();
-  context.RunTeamsRichDocuments={downloadDelivery:id=>downloaded.push(id)};
-  context.downloadResultEvidenceFile=(item,isCurrent)=>{assert.ok(isCurrent());downloaded.push(item.id);};
-  for(const key of ['doc-10','file-33'])context.window.RunTeamsAssetOverview.deliveryMenu({isConnected:true,dataset:{deliveryFile:key}});
-  assert.deepEqual(downloaded,[10,33]);
+  const revealed=[];
+  let reveal;
+  context.openMenu=(_button,[action])=>{assert.equal(action.labelKey,'pipelineWork.deliveryReveal');reveal=action.fn;};
+  const read=context.api;
+  context.api=async route=>{
+    if(!route.endsWith('/reveal'))return read(route);
+    revealed.push(route);
+    return {ok:true};
+  };
+  for(const key of ['doc-10','file-33']){
+    context.window.RunTeamsAssetOverview.deliveryMenu({isConnected:true,dataset:{deliveryFile:key}});
+    await reveal();
+  }
+  assert.deepEqual(revealed,['/api/device/work/artifacts/10/reveal','/api/device/work/artifacts/33/reveal']);
   selection.overviewRecords.push({key:'three',state:'recorded',report_document:{id:77,name:'Third document'}});
   assert.match(sections()[0],/settings-section-footer-action/);
   assert.doesNotMatch(sections()[0],/Third document/);
@@ -426,12 +498,24 @@ test('pipeline overview uses collapsible sections with full-row deliveries and l
   context.workspaceDeviceStorageScope = () => 'device';
   context.RunTeamsLocale = {t:key=>key};
   context.S.conversationPanel={id:7};
+  const hostSource=fs.readFileSync('web/index.html','utf8');
+  for(const name of ['resultEvidencePreviewKind','resultEvidenceIcon']){
+    vm.runInContext(hostSource.match(new RegExp('function '+name+'\\([^]*?\\n}'))[0],context);
+  }
+  context.formatFileSize=size=>size+' B';
   for(const [type,owner] of [['source-pipeline',{reference}],['employee-overview',{chat:7}]]){
     selection.type=type;
     selection.knowledge={key:JSON.stringify(['account','device',owner]),owner,request:1,total:2,
-      items:[1,2].map(id=>({id,name:'Source '+id}))};
+      items:[{id:1,name:'Source 1.png',size:312},{id:2,name:'Source 2.xlsx',size:80}]};
     assert.match(render(),/<!--overview:deliveries-->[\s\S]+<!--overview:activity-->[\s\S]+<!--overview:automation-->[\s\S]+<!--overview:knowledge-->[\s\S]+<!--overview:configuration-->/);
-    assert.doesNotMatch(section('knowledge'),/settings-section-footer-action/);
+    const knowledge=section('knowledge');
+    assert.doesNotMatch(knowledge,/settings-section-footer-action/);
+    if(type==='source-pipeline'){
+      assert.match(knowledge,/data-knowledge-image[^]*<img alt="" hidden>[^]*Source 1\.png[^]*<span>PNG<\/span> <span>312 B<\/span>/);
+      assert.match(knowledge,/work-delivery-more[^>]*onclick="RunTeamsAssetOverview\.knowledgeMenu/);
+      assert.match(knowledge,/data-icon="file-table"[^]*Source 2\.xlsx[^]*<span>XLSX<\/span> <span>80 B<\/span>/);
+      assert.doesNotMatch(knowledge,/work-deliverable-action/);
+    }
     selection.knowledge.items.push({id:3,name:'Source 3'});
     selection.knowledge.total=3;
     assert.match(section('knowledge'),/Source 2[\s\S]*settings-section-footer-action[^>]*aria-controls="overview-knowledge-files"[^>]*>.*查看全部/);

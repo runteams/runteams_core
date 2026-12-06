@@ -21,3 +21,12 @@ CREATE TABLE asset_bundled_exclusions(
 CREATE TABLE asset_source_actions(
  operation TEXT PRIMARY KEY,
  result TEXT NOT NULL);
+CREATE TABLE asset_source_trash(
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ bank TEXT NOT NULL,
+ source TEXT NOT NULL,
+ origin TEXT NOT NULL CHECK(origin IN ('personal','bundled')),
+ name TEXT NOT NULL,
+ revision TEXT NOT NULL,
+ trashed_at TEXT NOT NULL,
+ UNIQUE(bank,source));

@@ -1,11 +1,13 @@
 """Confirmed personal-work trash policy and retryable managed-file cleanup."""
 import datetime
 import json
+import re
 import shutil
 from pathlib import Path
 
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.foundation.regular_files import storage_path
+from runteams_core.storage import device_data
 
 RETENTION_DAYS=30
 REQUESTED='device_work.cleanup_requested'
@@ -25,24 +27,90 @@ def job_stream(value):
         if value.get('kind')=='document' else stream(value['workflow_id']))
 
 
-def attachment_files(core,rows,*,strict=True):
+def _stored_path(root, ref):
+    from runteams_core.assets.file_trees import safe_relative
     from runteams_core.work.device_work import FILE_PREFIX
-    refs=set()
+
+    return (storage_path(root) / safe_relative(ref.removeprefix(FILE_PREFIX)) if ref.startswith(FILE_PREFIX)
+            else storage_path(ref))
+
+
+def _work_chats():
+    with device_data.connect(readonly=True) as connection:
+        return connection.execute(
+            "SELECT c.id,i.identity,"
+            "json_extract(c.context_json,'$.employee_work.workflow_id') AS workflow_id,"
+            "json_extract(c.context_json,'$.employee_work.task_id') AS task_id "
+            "FROM chats c JOIN device_chat_index i ON i.chat_id=c.id "
+            "WHERE json_type(c.context_json,'$.employee_work')='object'").fetchall()
+
+
+def _workspace_id(value):
+    return isinstance(value, str) and re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', value)
+
+
+def _path_in_use(path, protected):
+    resolved = path.resolve()
+    return any(p.is_relative_to(resolved) or resolved.is_relative_to(p) for p in protected)
+
+
+def _remove_chat_workspaces(core, job, protected):
+    identities = set(job.get('chat_workspaces', ()))
+    if not identities:
+        return
+    from runteams_core.conversations.conversation_folders import records
+    from runteams_core.employees.employee_workspaces import WORKSPACES
+
+    root = device_data.root()
+    chats = _work_chats()
+    protected = set(protected)
+    with core.repository.connect() as connection, records() as folders:
+        held = {chat_id for row in connection.execute(
+            "SELECT json_extract(snapshot_json,'$.work_chat_id'),json_extract(snapshot_json,'$.source.chat_id') "
+            "FROM workflow_runs WHERE id!=?", (job['workflow_id'],)) for chat_id in row if chat_id is not None}
+        protected.update(storage_path(choice['path']).resolve()
+                         for group in folders.values() for choice in group.values() if choice.get('custom'))
+        protected_parents = {parent for selected in protected for parent in selected.parents}
+        for chat in chats:
+            identity = chat['identity']
+            if (chat['workflow_id'] != job['workflow_id'] or chat['task_id'] != job['task_id']
+                    or identity not in identities or chat['id'] in held or not _workspace_id(identity)):
+                continue
+            path = storage_path(root / WORKSPACES / identity).resolve()
+            if path not in protected_parents and not (set((path, *path.parents)) & protected):
+                remove_owned(core, WORKSPACES, identity, directory=True, root=root)
+
+
+def attachment_files(core,rows,*,strict=True):
+    rich_root = storage_path(core.root) / 'artifacts' / 'rich-assets'
+    references = set()
     for row in rows:
         meta=json.loads(row['meta_json'] or '{}')
         for ref in meta.get('rich_asset_refs',[]):
-            ref=core.repository.storage.canonical_data(ref)
-            if not isinstance(ref,str) or not ref.startswith(FILE_PREFIX+'artifacts/rich-assets/'):
-                if strict:raise ContractError('文档附件路径无效。')
-                continue
-            refs.add(core.repository.storage.file_path(ref))
+            if isinstance(ref, str):
+                references.add(ref)
+            elif strict:
+                raise ContractError('文档附件路径无效。')
+    refs = set()
+    for ref in references:
+        try:
+            path = _stored_path(core.root, ref)
+        except ValueError:
+            if strict:
+                raise ContractError('文档附件路径无效。') from None
+            continue
+        if rich_root in path.parents and '..' not in path.parts:
+            storage = core.repository.storage
+            refs.add(storage.file_path(storage.canonical_data(str(path))) if strict else str(path))
+        elif strict:
+            raise ContractError('文档附件路径无效。')
     return refs
 
 
 def referenced_files(core):
     with core.repository.connect() as connection:
-        rows=connection.execute('SELECT ref,meta_json FROM artifacts').fetchall()
-    return {row['ref'] for row in rows}|attachment_files(core,rows,strict=False)
+        rows=connection.execute('SELECT ref AS file_reference,meta_json FROM artifacts').fetchall()
+    return {str(_stored_path(core.root, row['file_reference'])) for row in rows if row['file_reference']} | attachment_files(core,rows,strict=False)
 
 
 def attachment_cleanup(core,connection,rows):
@@ -50,6 +118,8 @@ def attachment_cleanup(core,connection,rows):
 
 
 def request(core,connection,workflow_ids):
+    workflow_ids = list(workflow_ids)
+    chats = _work_chats() if workflow_ids else ()
     jobs=[]
     for identifier in workflow_ids:
         row=connection.execute('SELECT task_id FROM workflow_runs WHERE id=?',(int(identifier),)).fetchone()
@@ -61,8 +131,10 @@ def request(core,connection,workflow_ids):
             "AND json_extract(a.meta_json,'$.pipeline_task_report.task_id')=?)",
             (int(identifier), row['task_id'])).fetchall()
         refs=[r['ref'] for r in rows]
+        workspaces = sorted({chat['identity'] for chat in chats if chat['workflow_id'] == int(identifier)
+                             and chat['task_id'] == row['task_id'] and _workspace_id(chat['identity'])})
         jobs.append({'workflow_id':int(identifier),'task_id':int(row['task_id']),
-            'run_ids':runs,'artifact_refs':refs,**attachment_cleanup(core,connection,rows)})
+            'run_ids':runs,'artifact_refs':refs,'chat_workspaces':workspaces,**attachment_cleanup(core,connection,rows)})
     return jobs
 
 
@@ -73,11 +145,14 @@ def job(core,identifier):
     return json.loads(row[0]) if row else None
 
 
-def remove_owned(core,group,name,*,directory):
+def remove_owned(core,group,name,*,directory,root=None):
     """Never follow a managed parent or leaf link into the user's files."""
     core.repository.storage.check_scope()
-    parent=Path(core.root)/group;target=parent/name
-    if parent.is_symlink():raise CleanupIncomplete()
+    from runteams_core.foundation.regular_files import is_link
+    base=storage_path(root if root is not None else core.root)
+    parent=base/group;target=parent/name
+    if any(p.exists() and is_link(p.lstat()) or p.is_symlink() for p in (base,parent)):
+        raise CleanupIncomplete()
     if target.is_symlink():target.unlink()
     elif target.exists():
         if directory:shutil.rmtree(target)
@@ -101,20 +176,31 @@ def _finish(core,value):
         if connection.execute('SELECT 1 FROM events WHERE stream=? AND type=? LIMIT 1',
                 (target,COMPLETED)).fetchone():return
     try:
-        protected=referenced_files(core)
-        refs=[core.repository.storage.file_path(ref) for ref in value['artifact_refs']+value.get('attachment_refs',[])]
-        refs=[ref for ref in refs if ref not in protected]
-        core._delete_artifact_files(refs)
-        artifact_root=(storage_path(core.root)/'artifacts').resolve()
-        for ref in refs:
-            path=storage_path(ref).resolve()
-            if artifact_root in path.parents and path.is_file():raise CleanupIncomplete()
+        with core.repository.connect():
+            protected=referenced_files(core)
+            storage = core.repository.storage
+            refs=[storage.file_path(storage.canonical_data(ref)) for ref in value['artifact_refs']+value.get('attachment_refs',[])]
+            refs=[ref for ref in refs if ref and str(storage_path(ref)) not in protected]
+            if refs:
+                core._delete_artifact_files(refs)
+            artifact_root=(storage_path(core.root)/'artifacts').resolve()
+            for ref in refs:
+                path=storage_path(ref).resolve()
+                if artifact_root in path.parents and path.is_file():raise CleanupIncomplete()
         if value.get('kind')!='document':
-            remove_inputs(core,[int(value['task_id'])])
-            remove_owned(core,'workspaces','workflow-'+str(int(value['workflow_id'])),directory=True)
+            protected = {storage_path(ref).resolve() for ref in protected}
+            input_name = f"task-{int(value['task_id'])}"
+            workspace_name = f"workflow-{int(value['workflow_id'])}"
+            if not _path_in_use(storage_path(core.root)/'task-inputs'/input_name, protected):
+                remove_inputs(core,[int(value['task_id'])])
+            if not _path_in_use(storage_path(core.root)/'workspaces'/workspace_name, protected):
+                remove_owned(core,'workspaces',workspace_name,directory=True)
             for run_id in value['run_ids']:
-                remove_owned(core,'reviews','quality-review-'+str(int(run_id))+'.jsonl',directory=False)
-    except (OSError,ContractError):
+                name = f'quality-review-{int(run_id)}.jsonl'
+                if not _path_in_use(storage_path(core.root)/'reviews'/name, protected):
+                    remove_owned(core,'reviews',name,directory=False)
+            _remove_chat_workspaces(core, value, protected)
+    except (OSError,ContractError,ValueError):
         raise CleanupIncomplete() from None
     core.repository.event(target,COMPLETED,{'document_id':value['document_id']} if value.get('kind')=='document'
         else {'workflow_id':value['workflow_id']})
@@ -137,6 +223,7 @@ def purge_tasks(core,*,now=None):
     with core.repository.connect() as connection:
         ids=[int(row[0]) for row in connection.execute('SELECT w.id FROM workflow_runs w JOIN tasks t ON t.id=w.task_id '
             'WHERE t.trashed_at IS NOT NULL AND julianday(t.trashed_at)<=julianday(?) '
+            "AND w.state!='running' AND coalesce(json_extract(w.snapshot_json,'$.pipeline_execution.active'),0)=0 "
             'AND NOT EXISTS(SELECT 1 FROM artifacts a JOIN employee_runs r ON r.id=a.employee_run_id WHERE r.workflow_run_id=w.id)',(cutoff,))]
     count=0
     for identifier in ids:
@@ -177,8 +264,22 @@ def request_document(core,identifier,*,cutoff=None):
         if any(candidate['trashed_at'] is None for candidate in rows):raise ContractError('请先将整份文档移入垃圾箱')
         if cutoff and any(not connection.execute('SELECT julianday(?)<=julianday(?)',
                 (candidate['trashed_at'],cutoff)).fetchone()[0] for candidate in rows):raise ContractError('文档还在保留期内')
+        meta = core._decode_meta(rows[-1]['meta_json'])
+        attachments = attachment_files(core, rows)
+        if meta.get('content_model') == 'rich-document':
+            from runteams_core.documents.rich_document_assets import unpublished_uploads
+            attachments.update(unpublished_uploads(core, root, referenced_files(core)))
         value={'kind':'document','document_id':int(root),'artifact_ids':[int(row['id']) for row in rows],
-            'artifact_refs':[row['ref'] for row in rows],**attachment_cleanup(core,connection,rows)}
+            'artifact_refs':[row['ref'] for row in rows], 'attachment_refs': sorted(attachments)}
+        if meta.get('source') == 'pipeline_task_report':
+            from runteams_core.pipelines.pipeline_task_report import REPORT_DELETED_EVENT
+            core.repository.event('workflow_run:' + str(meta['pipeline_task_report']['workflow_id']),
+                REPORT_DELETED_EVENT, {'document_id': root}, connection=connection)
+        elif meta.get('source') == 'pipeline_delivery_attachment':
+            from runteams_core.work.delivery_trash import ATTACHMENT_DELETED_EVENT
+            delivery = meta['delivery_attachment']
+            core.repository.event('workflow_run:' + str(delivery['workflow_id']), ATTACHMENT_DELETED_EVENT,
+                {'key': delivery['key']}, connection=connection)
         for candidate in rows:connection.execute('DELETE FROM artifacts WHERE id=?',(candidate['id'],))
         core.repository.event(job_stream(value),REQUESTED,value,connection=connection)
     return value

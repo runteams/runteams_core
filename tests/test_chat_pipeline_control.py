@@ -4,7 +4,9 @@ from threading import Event
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
+from uuid import uuid4
 
+from runteams_core.agents.agent_interaction import TurnQuestions
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.pipelines import chat_pipeline_control as runtime
 from runteams_core.pipelines import source_pipeline_control as control
@@ -25,7 +27,10 @@ class ChatPipelineControlTests(TestCase):
             options[0]['id']: {'answers': [options[0]['options'][0]['label']]}}})
         self.wake = Mock()
         self.context = {'chat_id': 71, 'actor_id': 'library'}
-        self.assertTrue(runtime.bind_turn(self.context, 13, Event(), self.confirm, lambda: (), self.wake))
+        cancel = Event()
+        cancel.questions = TurnQuestions(cancel, ('library', 71, 'test-turn'))
+        self.questions = cancel.questions
+        self.assertTrue(runtime.bind_turn(self.context, 13, cancel, self.confirm, lambda: (), self.wake))
         self.bound = self.context['pipeline_runtime_turn']
         self.core = SimpleNamespace(_actor=Mock(), repository=SimpleNamespace(read_snapshot=nullcontext))
         self.definition = {'positions': [{'key': 'review', 'kind': 'employee'}], 'edges': [], 'states': []}
@@ -53,6 +58,12 @@ class ChatPipelineControlTests(TestCase):
     def update(self):
         preview = self.execute('preview_update', revision=9)
         return {key: preview[key] for key in ('revision', 'source_revision', 'impact')}
+
+    def answer_scope(self, chosen, *, options=('恢复团队，跑完整生产资料', '保持暂停'), broker=None):
+        broker = self.questions if broker is None else broker
+        key = broker.ask_deferred([{'id': 'run_scope', 'question': '是否恢复团队，以及任务跑到哪一步？',
+                                    'options': list(options)}], Mock())
+        return broker.answer(key, {'run_scope': {'answers': [chosen]}}, broker.owner)
 
     def test_preview_identifies_unresolved_work_and_only_native_confirmation_allows_apply(self):
         preview = self.execute('preview_update')
@@ -115,6 +126,59 @@ class ChatPipelineControlTests(TestCase):
         self.command.assert_called_once()
         self.assertEqual(self.command.call_args[0][1]['action'], 'start')
         self.wake.assert_called_once_with(48)
+
+    def test_submitted_resume_choice_allows_same_turn_work_proposal(self):
+        self.message['text'] = '做一套塔罗内容，免费档，3 组，B 站和抖音。'
+        intent = '恢复团队，跑完整生产资料'
+        self.answer_scope(intent)
+        access = runtime.access
+        payload = {'schema': 'runteams.task-input/v2', 'objective': '从选题跑到完整生产资料交付',
+                   'parameters': {'tier': 'free', 'groups': 3, 'platforms': ['bilibili', 'douyin']}}
+        proposal = {'operation_id': str(uuid4()), 'title': '塔罗内容生产', 'payload': payload}
+
+        def start(core, request, active):
+            self.assertEqual(request['action'], 'start')
+            self.state['status'] = 'running'
+            return {'status': 'committed', 'state': {'status': 'running', 'workflows': []}}
+
+        self.command.side_effect = start
+        self.state['bundle'] = {'generation': 1}
+        with patch.object(access, '_asset', return_value=(self.state, {'pipeline': {'name': '塔罗内容生产'}}, 'r1')), \
+             patch.object(access.work, '_request'), \
+             patch.object(control, 'dispatch_contract', return_value={'kind': 'approval'}), \
+             patch.object(runtime.chat.product_store, 'get_chat', return_value={'messages': []}):
+            with self.assertRaisesRegex(ContractError, '已暂停'):
+                access.conversation_proposal(self.core, 71, proposal, actor_id='library')
+            self.assertEqual(self.execute('resume', revision=9, intent=intent)['status'], 'committed')
+            result = access.conversation_proposal(self.core, 71, proposal, actor_id='library')
+        self.assertEqual(result['actions'][0]['payload'], payload)
+        self.command.assert_called_once()
+        self.confirm.assert_not_called()
+
+    def test_resume_rejects_unselected_free_text_and_superseded_choices(self):
+        self.message['text'] = '做一套塔罗内容。'
+        intent = '恢复团队，跑完整生产资料'
+        self.answer_scope(intent, broker=TurnQuestions(Event(), self.questions.owner))
+        with self.assertRaises(PermissionError):
+            self.execute('resume', revision=9, intent=intent)
+        self.answer_scope(intent, options=('保持暂停', '只做选题'))
+        with self.assertRaises(PermissionError):
+            self.execute('resume', revision=9, intent=intent)
+        self.answer_scope(intent)
+        self.answer_scope('保持暂停')
+        for choice in (intent, '保持暂停'):
+            with self.subTest(choice=choice), self.assertRaises(PermissionError):
+                self.execute('resume', revision=9, intent=choice)
+        self.command.assert_not_called()
+
+    def test_resume_choice_cannot_authorize_other_mutations(self):
+        self.message['text'] = '做一套塔罗内容。'
+        intent = '恢复团队，跑完整生产资料'
+        self.answer_scope(intent)
+        for operation, fields in (('pause', {'revision': 9}), ('apply_update', self.update())):
+            with self.subTest(operation=operation), self.assertRaises(PermissionError):
+                self.execute(operation, intent=intent, **fields)
+        self.command.assert_not_called()
 
     def test_local_tool_only_advertises_local_operations(self):
         from runteams_core.agents.tools import agent_tool_registry

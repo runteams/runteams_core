@@ -19,7 +19,8 @@ DESCRIPTION = (
     'the entire pipeline bound to this conversation. Never use this for an individual task. '
     'Inspect before a change. Use preview_update while fully paused and pass its exact source_revision and '
     'impact to apply_update. Report the impact and any blockers. Applying leaves the pipeline paused. '
-    'Use resume only on explicit current user instruction and do not retry an uncertain operation; use receipt. '
+    'Use resume only on explicit current user instruction or a selected option confirming that the team should resume. '
+    'Do not retry an uncertain operation; use receipt. '
     'For the author of the current team, inspect_draft reads its saved flow graph; save_draft saves an explicit '
     'graph change as a new source revision without applying it. Use draft_receipt to check an uncertain save. '
     'Use draft_history to list or inspect historical definitions, compare_drafts for two revisions and restore_draft '
@@ -30,7 +31,15 @@ GUIDANCE = (
     '# Control the team runtime'
     '\n\n'
     'For overall state, inspect with runteams_control_pipeline_runtime. Pause or resume the entire team only '
-    'on explicit request with quoted intent and the inspected revision. Pausing stops dispatch and requests '
+    'on explicit request with quoted intent and the inspected revision. When a paused team has an assignment or requested continuation '
+    'and the user has not already asked to resume it, offer a single-select question with explicit options. '
+    'Use “恢复团队” or “Resume team” for the affirmative label, optionally followed by a scope, for example '
+    '“恢复团队，跑完整生产资料” or “Resume team and deliver the full package”. Include a keep-paused option. '
+    'If the user selects an affirmative option, quote the full selected label as resume intent in this same turn. '
+    'After the receipt shows the team is running, continue the assignment using the selected scope and existing '
+    'task requirements. For an existing task, inspect and continue its original card after the team resumes. '
+    'If the user keeps it paused or resuming fails, stop the assignment. '
+    'Pausing stops dispatch and requests '
     'interruption. The state stays pausing until acknowledged. Pause before previewing saved source updates. '
     'preview_update is read-only. Report in-flight work, preserved waits, blockers, and items to reconcile. '
     'Call apply_update only on request and use the inspected revision, source_revision, impact, and quoted '
@@ -75,7 +84,8 @@ INPUT_SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['o
              'description': f'Complete replacement {key} list for save_draft. Omit to preserve it.'}
        for key in ('positions', 'edges', 'states')},
     'impact': {'type': 'string', 'pattern': '^[a-f0-9]{64}$', 'description': 'Only for apply_update. Copy from the preview.'},
-    'intent': {'type': 'string', 'minLength': 2, 'maxLength': 4000, 'description': 'Quote the current instruction for a mutation.'},
+    'intent': {'type': 'string', 'minLength': 2, 'maxLength': 4000, 'description':
+               'Quote the current instruction for a mutation, or for resume quote the full confirmed option label.'},
 }}
 
 
@@ -273,6 +283,15 @@ def _confirm_update(turn, preview, policy):
     return (answer or {}).get('answers', {}).get(key, {}).get('answers') == [update]
 
 
+def _resume_confirmed(turn, intent):
+    command = intent.casefold().replace('，', ',').split(',', 1)[0].split(' and ', 1)[0]
+    if command not in ('恢复团队', '恢复团队运行', '恢复整条流水线', '恢复流水线', '继续运行团队',
+                       'resume team', 'resume the team', 'resume pipeline', 'resume the pipeline'):
+        return False
+    questions = getattr(turn.cancel, 'questions', None)
+    return questions is not None and questions.latest_answer_selected(intent)
+
+
 def _execute(core, runtime, arguments, policy):
     turn = runtime.turn
     operation = arguments['operation']
@@ -318,7 +337,8 @@ def _execute(core, runtime, arguments, policy):
         if operation == 'receipt':
             return {'status': 'unknown'}
         intent = arguments['intent']
-        if not intent.strip() or intent not in message['text']:
+        if not intent.strip() or (intent not in message['text'] and not (
+                operation == 'resume' and _resume_confirmed(turn, intent))):
             raise PermissionError('控制整条流水线需要本轮用户的明确指令。')
         state = control.state(core, reference, active())
         if state['revision'] != arguments['revision']:

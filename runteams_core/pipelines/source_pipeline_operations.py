@@ -9,12 +9,22 @@ def dispatch(core,action,data,active_ids=(),wake=lambda:None):
         return check(data), 200
     from runteams_core.pipelines import source_pipeline_trash as trash
     if action == 'trash-catalog' and not data:
-        return {'items': trash.catalog(core), 'storage_scope': 'device'}, 200
+        from runteams_core.conversations import asset_sources
+        return {'items': [*trash.catalog(core), *asset_sources.trash_catalog()], 'storage_scope': 'device'}, 200
+    if action == 'knowledge-trash':
+        from runteams_core.conversations import asset_sources
+        if (set(data) != {'id', 'action'} or type(data['id']) is not int or not 0 < data['id'] < 2**53
+                or data['action'] not in ('restore', 'delete')):
+            raise ContractError('知识库垃圾箱操作无效。')
+        return asset_sources.change_trash(data['id'], data['action']), 200
     if action == 'trash' and set(data) == {'reference'}:
         return trash.change(core, data['reference'], active_ids=active_ids), 200
     if action == 'restore' and set(data) == {'reference', 'id'} and type(data['id']) is int:
         return trash.change(core, data['reference'], restore_id=data['id']), 200
     trash.check_available(core, data.get('reference'))
+    if action == 'external-delivery':
+        from runteams_core.pipelines.external_deliveries import command
+        return command(core, data), 200
     if action == 'asset-knowledge':
         from runteams_core.conversations.asset_sources import drawer
         from runteams_core.authoring.creator_contracts import CreatorContractError

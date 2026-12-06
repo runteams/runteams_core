@@ -293,16 +293,24 @@ const RunTeamsEnvironment = (() => {
    if(directory.referenceKey(scope?.employee_reference)===key&&!S.sel.overviewRecords)void load(S.sel,pending);
   };
  }
+ let deliveriesRevision=0;
+ function invalidateDeliveries(){deliveriesRevision++;}
  async function load(selection=S.sel,pending){
   if(!active()||S.sel!==selection||selection.overviewLoading)return;
   const workspace=RunTeamsSourcePipelines.current(),scope=workspace?null:RunTeamsWorkRecords.scopeForPanel();
   const revision=selection.overviewWorkRevision;
+  const deliveries=deliveriesRevision;
   selection.overviewLoading=true;selection.overviewError=false;
   try{
    const data=workspace?await RunTeamsSourcePipelines.request('records',{reference:workspace.reference,overview:true}):scope?await (pending||api(scopeUrl(scope),undefined,undefined,{readCurrent:true})):{results:[]};
-   if(S.sel===selection&&selection.overviewWorkRevision===revision)selection.overviewRecords=RunTeamsWorkRecords.readResults(data).results;
-  }catch{if(S.sel===selection&&selection.overviewWorkRevision===revision)selection.overviewError=true;}
-  finally{selection.overviewLoading=false;if(S.sel===selection)render();}
+   if(S.sel===selection&&selection.overviewWorkRevision===revision&&deliveriesRevision===deliveries){
+    selection.overviewRecords=RunTeamsWorkRecords.readResults(data).results;
+   }
+  }catch{if(S.sel===selection&&selection.overviewWorkRevision===revision&&deliveriesRevision===deliveries)selection.overviewError=true;}
+  finally{
+   selection.overviewLoading=false;
+   if(S.sel===selection)render();
+  }
  }
  function rememberOrigin(key){
   S.sel.overviewOrigin={key,url:location.pathname+location.search+location.hash,top:document.querySelector('.overview-scroll')?.scrollTop||0};
@@ -388,6 +396,10 @@ const RunTeamsEnvironment = (() => {
   }
   for(const record of S.sel.overviewRecords||[]){
    if(!['completed','recorded'].includes(record.state))continue;
+   for(const file of record.external_deliveries||[]){
+    const key=`external-${record.workflow_id}-${file.key}`;
+    items.set(key,{key,id:file.id,file,workflow:record.workflow_id});
+   }
    if(Object.hasOwn(record,'delivery_document')){
     if(record.delivery_document)add({...record.delivery_document,purpose:'document',taskReport:true},true);
     continue;
@@ -409,6 +421,7 @@ const RunTeamsEnvironment = (() => {
   const item=deliveryItems().get(key);
   if(!item)return;
   const selection=S.sel;
+  if(item.file.external)return externalOverviewDelivery(item,item.file.available?'open':'locate');
   if(item.document){
    if(!item.file.taskReport)return openDocumentReaderById(item.id);
    const isCurrent=()=>S.sel===selection;
@@ -426,8 +439,27 @@ const RunTeamsEnvironment = (() => {
  function deliveryMenu(button){
   const selection=S.sel,item=active()&&button.isConnected&&deliveryItems().get(button.dataset.deliveryFile);
   if(!item)return;
-  RunTeamsWorkRecords.deliveryMenu(button,()=>item.document?RunTeamsRichDocuments.downloadDelivery(item.id):
-   downloadResultEvidenceFile(item.file,()=>S.sel===selection),'.asset-overview .overview-scroll');
+  const isCurrent=()=>S.sel===selection;
+  if(item.file.external){
+   RunTeamsWorkRecords.deliveryMenu(button,item.file.available?()=>externalOverviewDelivery(item,'reveal'):null,
+    '.asset-overview .overview-scroll',null,item.file.available?null:()=>externalOverviewDelivery(item,'locate'),
+    ()=>externalOverviewDelivery(item,'trash'));
+   return;
+  }
+  RunTeamsWorkRecords.deliveryMenu(button,()=>RunTeamsWorkRecords.revealDelivery(item.file,isCurrent),'.asset-overview .overview-scroll',
+   !RunTeamsHost.session.workspace(S)?()=>RunTeamsWorkRecords.trashDelivery({...item.file,id:item.id},isCurrent,render):null);
+ }
+ async function externalOverviewDelivery(item,action){
+  const selection=S.sel,reference=knowledgeState()?.owner.reference;
+  if(!reference)return;
+  try{
+   const result=await RunTeamsSourcePipelines.request('external-delivery',{
+    reference,workflow_id:item.workflow,delivery_key:item.file.key,action,
+   },{retryOnDisconnect:false});
+   if(S.sel!==selection||result?.cancelled)return;
+   if(!result?.ok)throw Error(result?.error);
+   if(action==='locate'||action==='trash'){invalidateDeliveries();render();}
+  }catch(error){if(S.sel===selection)toast(error.message||RunTeamsLocale.t('pipelineWork.deliveryActionFailed'),'err');}
  }
  function toggleDeliveries(){
   if(!active())return;
@@ -445,9 +477,58 @@ const RunTeamsEnvironment = (() => {
   if(sel.knowledge?.key!==key)sel.knowledge={key,owner,total:null,items:[],request:0,error:''};
   return sel.knowledge;
  }
- function knowledgeRow(item){
+ function knowledgeRow(item,pipelineKnowledge){
   const name=item.name.split('/').pop();
+  if(pipelineKnowledge){
+   const rows=RunTeamsWorkRecords,source=String(item.id);
+   const thumbnail=/\.(png|jpe?g|webp|gif)$/i.test(name);
+   const metadata=rows.taskFileMetadata(item);
+   if(item.size===0)metadata.push(formatFileSize(0));
+   return rows.deliveryFileRowMarkup({name,key:'knowledge-'+source,icon:resultEvidenceIcon(item),
+    style:thumbnail?'media':'document',thumbnail,
+    attributes:`data-source="${esc(JSON.stringify(item.id))}"${thumbnail?' data-knowledge-image':''}`,
+    action:'RunTeamsAssetOverview.openKnowledge(JSON.parse(this.dataset.source))',
+    metadata:`<small>${rows.taskFileMetadataMarkup(metadata)}</small>`,
+    more:rows.deliveryMoreMarkup(source,name,'RunTeamsAssetOverview.knowledgeMenu(this)')});
+  }
   return `<button type="button" class="work-deliverable" data-source="${esc(JSON.stringify(item.id))}" onclick="RunTeamsAssetOverview.openKnowledge(JSON.parse(this.dataset.source))"><span class="work-deliverable-icon" aria-hidden="true">${ICON('doc')}</span><b class="work-deliverable-title" title="${esc(item.name)}">${esc(name)}</b><span class="work-deliverable-action">${esc(knowledgeText('open'))}</span></button>`;
+ }
+ const observedKnowledgeImages=new WeakSet();
+ let knowledgeImageObserver;
+ function observeKnowledgeImages(drawer){
+  knowledgeImageObserver?.disconnect();
+  const nodes=drawer?.querySelectorAll('[data-knowledge-image]');
+  if(!nodes?.length)return;
+  const s=knowledgeState();
+  if(!s?.owner.reference)return;
+  const items=new Map(s.items.map(item=>[item.id,item]));
+  const cache=s.thumbnails??=new Map();
+  function load(target){
+   const item=items.get(JSON.parse(target.dataset.source));
+   if(!item||!target.isConnected||knowledgeState()!==s)return;
+   observedKnowledgeImages.add(target);
+   const key=JSON.stringify([item.id,item.revision]);
+   if(!cache.has(key)){
+    if(cache.size>=128)cache.delete(cache.keys().next().value);
+    cache.set(key,RunTeamsSourcePipelines.request('asset-knowledge',{...s.owner,source:item.id,thumbnail:true},
+     {readPriority:'background'}).then(reply=>reply.thumbnail).catch(()=>''));
+   }
+   cache.get(key).then(url=>{
+    if(!/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(url)||!target.isConnected||knowledgeState()!==s)return;
+    const image=target.querySelector('img');
+    image.onload=()=>{image.hidden=false;image.parentElement.classList.add('has-thumbnail');};
+    image.src=url;
+   });
+  }
+  const pending=[...nodes].filter(node=>!observedKnowledgeImages.has(node));
+  if(!window.IntersectionObserver){pending.forEach(load);return;}
+  knowledgeImageObserver=new IntersectionObserver((entries,observer)=>{
+   for(const {target,isIntersecting} of entries){
+    if(!isIntersecting)continue;
+    observer.unobserve(target);load(target);
+   }
+  });
+  pending.forEach(node=>knowledgeImageObserver.observe(node));
  }
  async function readKnowledge(s){
   const request=++s.request;
@@ -642,7 +723,7 @@ const RunTeamsEnvironment = (() => {
   const rows=s.expanded?s.items:s.items.slice(0,previewLimit);
   const pending=s.total===null?previewLimit:s.busy&&s.expanded?Math.min(previewLimit,s.total-rows.length):0;
   const skeleton=!s.error&&pending>0?RunTeamsSkeletons.region('overview-knowledge',pending):'';
-  let body=`<div class="work-deliverable-list" id="overview-knowledge-files">${rows.map(knowledgeRow).join('')}${skeleton}</div>`;
+  let body=`<div class="work-deliverable-list" id="overview-knowledge-files"${s.owner.reference?' role="list"':''}>${rows.map(item=>knowledgeRow(item,!!s.owner.reference)).join('')}${skeleton}</div>`;
   if(!s.error&&s.total===0)body=knowledgeEmpty();
   if(s.error)body+=RunTeamsLoadFailure.markup({
    variant:rows.length?'local':'section',title:'暂时无法读取知识库',titleKey:'assetKnowledge.readFailed',
@@ -651,10 +732,41 @@ const RunTeamsEnvironment = (() => {
   return section(esc(knowledgeText('title')),knowledgeAddAction(s),body,'overview-knowledge',
    {id:'overview-knowledge-section',footer:toggle,showChevron:false});
  }
+ function knowledgeMenu(button){
+  const s=knowledgeState(),item=s?.items.find(row=>String(row.id)===button.dataset.deliveryFile);
+  if(!s?.owner.reference||!item||!button.isConnected||s.busy)return;
+  RunTeamsWorkRecords.deliveryMenu(button,async()=>{
+   try{
+    const result=await RunTeamsSourcePipelines.request('asset-knowledge',{...s.owner,source:item.id,reveal:true},{retryOnDisconnect:false});
+    if(!result?.ok)throw Error(result?.error);
+   }catch(error){if(knowledgeState()===s)toast(error.message||RunTeamsLocale.t('pipelineWork.deliveryActionFailed'),'err');}
+  },'.asset-overview .overview-scroll',
+   ()=>trashKnowledge(s,item));
+ }
+ async function trashKnowledge(s,item){
+  if(knowledgeState()!==s||s.busy)return;
+  const visible=s.expanded?s.items:s.items.slice(0,previewLimit),index=visible.indexOf(item);
+  s.busy=true;
+  try{
+   const result=await RunTeamsSourcePipelines.request('asset-knowledge',
+    {...s.owner,source:item.id,revision:item.revision||'',trash:true},{retryOnDisconnect:false});
+   if(knowledgeState()!==s)return;
+   if(!result.ok)throw Error(knowledgeText('trashFailed'));
+   s.items=s.items.filter(row=>row.id!==item.id);s.total--;
+   toast(knowledgeText('trashed'),'ok');
+   await readKnowledge(s);
+   if(knowledgeState()===s&&document.activeElement===document.body){
+    const buttons=document.querySelectorAll('#overview-knowledge-files .work-delivery-more');
+    (buttons[Math.min(index,buttons.length-1)]||document.querySelector('.overview-knowledge .settings-section-footer-action'))?.focus({preventScroll:true});
+   }
+  }catch(error){if(knowledgeState()===s)toast(error.message||knowledgeText('trashFailed'),'err');}
+  finally{if(knowledgeState()===s){s.busy=false;render();}}
+ }
  async function exportKnowledge(source,button){
   const s=knowledgeState();if(!s||s.busy||!s.items.some(item=>item.id===source))return;
-  const feedback=button.closest('.knowledge-file-modal').querySelector('.knowledge-export-feedback');
-  feedback.hidden=true;feedback.textContent='';button.disabled=true;
+  const feedback=button?.closest('.knowledge-file-modal')?.querySelector('.knowledge-export-feedback');
+  if(feedback){feedback.hidden=true;feedback.textContent='';}
+  if(button)button.disabled=true;
   s.busy=true;s.error='';render();
   try{
    const result=await RunTeamsSourcePipelines.request('asset-knowledge',{...s.owner,source,export:true});
@@ -662,9 +774,9 @@ const RunTeamsEnvironment = (() => {
   }catch(error){
    if(knowledgeState()!==s)return;
    const message=error.code==='knowledge_name_conflict'?knowledgeText('nameConflict'):error.message;
-   if(feedback.isConnected){feedback.hidden=false;feedback.textContent=message;}
-   else s.error=message;
-  }finally{button.disabled=false;if(knowledgeState()===s){s.busy=false;render();}}
+   if(feedback?.isConnected){feedback.hidden=false;feedback.textContent=message;}
+   else toast(message,'err');
+  }finally{if(button)button.disabled=false;if(knowledgeState()===s){s.busy=false;render();}}
  }
  async function uploadKnowledge(file){
   const s=knowledgeState();if(!s||s.busy||!file)return;
@@ -764,6 +876,11 @@ const RunTeamsEnvironment = (() => {
  }
  function shell({title,avatar,description,descriptionControl='',descriptionDetails='',runtime='',examples='',pending='',environment=[],configuration='',version='',publication=null,versionFooter='',extras='',records,identityLoading=false,versionLoading=false}){
   const sel=S.sel;
+  if((sel.overviewDeliveriesRevision||0)!==deliveriesRevision){
+   sel.overviewDeliveriesRevision=deliveriesRevision;
+   sel.overviewRecords=undefined;
+   sel.overviewError=false;
+  }
   if(records){
    const revision=JSON.stringify(records.map(row=>[row.key,row.state,row.updated_at]));
    if(sel.overviewWorkRevision!==revision){
@@ -814,5 +931,5 @@ const RunTeamsEnvironment = (() => {
    examples:exampleChips(examples),versionLoading:directoryLoading,
    configuration:employeeConfiguration(panel,entry),pending:conversationQuestionDock('panel','overview'),version,publication,versionFooter});
  }
- window.RunTeamsAssetOverview={prefetchEmployeeActivity,beginEmployeeActivity,patchDrawer,active,employee,pipeline,employeeEligible,pendingPage,prepare,closed,takeManualMotion,trigger,toggle,section,toggleSection,loadingSection,labels,previewLimit,shell,exampleChips,employeeDrawer,back,backMarkup,openKnowledge,toggleKnowledge,retryKnowledge,refreshKnowledgeAfterTurn,uploadKnowledge,exportKnowledge,openDelivery,deliveryMenu,openRow,toggleActivity,openEmployeeActivity,toggleDeliveries,load};
+ window.RunTeamsAssetOverview={prefetchEmployeeActivity,beginEmployeeActivity,patchDrawer,active,employee,pipeline,employeeEligible,pendingPage,prepare,closed,takeManualMotion,trigger,toggle,section,toggleSection,loadingSection,labels,previewLimit,shell,exampleChips,employeeDrawer,back,backMarkup,openKnowledge,observeKnowledgeImages,knowledgeMenu,toggleKnowledge,retryKnowledge,refreshKnowledgeAfterTurn,uploadKnowledge,exportKnowledge,openDelivery,deliveryMenu,openRow,toggleActivity,openEmployeeActivity,toggleDeliveries,invalidateDeliveries,load};
 })();
