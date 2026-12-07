@@ -9132,6 +9132,8 @@ function channelUsageDateTime(value,locale,compact=false){
  return date.toLocaleString(locale,{month:compact?'numeric':'long',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:locale==='en'});
 }
 function channelUsageSummary(channel,state,idPrefix){
+ const usageUrl=channel.account_usage_url;
+ if(usageUrl)return `<div class="channel-usage-inline"><a class="channel-balance" href="${esc(usageUrl)}" target="_blank" rel="noopener noreferrer">${modelChannelText('localized','查看积分',{zh:'查看积分',en:'View credits'})}</a></div>`;
  const pending=S.channelUsageLoading||state.usagePending;
  const usage=state.usage,remaining=usage?.status==='ready'?channelRemainingLabel(usage.remaining_percent):'',reset=usage?.status==='ready'?usage.resets_at:null;
  const retryKey=`${idPrefix}-${channel.id}-usage`,retrying=pending&&RunTeamsLoadFailure.isPending(retryKey);

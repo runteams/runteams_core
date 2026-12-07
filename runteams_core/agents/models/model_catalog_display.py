@@ -1,5 +1,6 @@
 """Disposable model-menu snapshots. Execution always uses model_channels validation."""
 import copy
+import hashlib
 import json
 import os
 import threading
@@ -19,6 +20,16 @@ def _stamp(path):
     return cli_discovery.executable_stamp(os.path.expanduser(path))
 
 
+def _minimax_config_stamp(path):
+    # MCode rewrites its config on startup even during read-only ACP discovery.
+    # Match the configuration bytes, so the CLI's own write does not retire its probe.
+    try:
+        with open(path, 'rb') as config:
+            return hashlib.file_digest(config, 'sha256').digest()
+    except OSError:
+        return None
+
+
 def _profile(channel):
     return model_channels.config_directory(channel)
 
@@ -27,13 +38,22 @@ def _identity(channels, scope):
     files = []
     for channel in channels:
         root = _profile(channel)
-        names = ('auth.json', 'config.toml') if channel.get('provider') == 'codex' else ('.credentials.json', 'settings.json', 'settings.local.json')
+        provider = channel.get('provider')
+        names = {
+            'codex': ('auth.json', 'config.toml'),
+            'claude-code': ('.credentials.json', 'settings.json', 'settings.local.json'),
+            'minimax-code': ('auth/prod/cn/mcode-public/auth.json',),
+        }.get(provider, ())
         files.extend((root + '/' + name, _stamp(root + '/' + name)) for name in names)
+        if provider == 'minimax-code':
+            path = root + '/config.yaml'
+            files.append((path, _minimax_config_stamp(path)))
         if channel.get('provider') == 'claude-code':
             # Claude may use the macOS login keychain instead of a credentials file.
             files.extend((name, _stamp(name)) for name in ('~/.claude.json', '~/Library/Keychains/login.keychain-db'))
     environment = tuple((name, os.environ.get(name, '')) for name in
-                        ('HOME', 'PATH', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_BIN', 'CLAUDE_BIN'))
+                        ('HOME', 'PATH', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_BIN', 'CLAUDE_BIN',
+                         'MINIMAX_DATA_DIR', 'MAVIS_DATA_DIR', 'MCODE_BIN'))
     return (scope, json.dumps(channels, sort_keys=True, separators=(',', ':')), environment, tuple(files))
 
 

@@ -19,6 +19,8 @@ from runteams_core.foundation import process_tree
 from runteams_core.agents.environment import cli_compatibility, cli_discovery
 from runteams_core.agents.adapters.adapter_claude import ClaudeCodeAdapter, resolve_claude
 from runteams_core.agents.adapters.adapter_codex import CodexAdapter, resolve_codex
+from runteams_core.agents.adapters.adapter_minimax import MiniMaxCodeAdapter, account_env, resolve_minimax
+from runteams_core.agents.adapters import minimax_acp
 from runteams_core.agents.models import provider_catalog
 
 
@@ -29,6 +31,8 @@ _ADAPTERS = {
                     "model_loader": "_claude_models", "auth_probe": "_probe_claude_auth"},
     "codex": {"resolve": resolve_codex, "adapter": CodexAdapter,
               "model_loader": "_codex_models", "auth_probe": "_probe_codex_auth"},
+    "minimax-code": {"resolve": resolve_minimax, "adapter": MiniMaxCodeAdapter,
+                     "model_loader": "_minimax_models", "auth_probe": "_probe_minimax_auth"},
 }
 if set(_ADAPTERS) != set(PROVIDERS):
     raise RuntimeError("模型渠道目录与适配器注册表不一致")
@@ -69,7 +73,8 @@ def config_directory(channel, env=None):
     """Resolve the exact native profile used by every channel data reader."""
     info = provider_info(channel.get("provider"))
     env = os.environ if env is None else env
-    return _expanded(channel.get("config_dir") or env.get(info["config_env"]) or info["default_config_dir"])
+    legacy = env.get("MAVIS_DATA_DIR") if info["id"] == "minimax-code" else ""
+    return _expanded(channel.get("config_dir") or env.get(info["config_env"]) or legacy or info["default_config_dir"])
 
 
 def resolve_channel_executable(channel):
@@ -102,6 +107,8 @@ def _probe_env(channel):
     config_dir = _expanded(channel.get("config_dir") or "")
     if config_dir:
         env[provider_info(channel.get("provider"))["config_env"]] = config_dir
+    if channel.get("provider") == "minimax-code":
+        env = account_env(env)
     for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
                 "OPENAI_API_KEY", "CODEX_ACCESS_TOKEN"):
         env.pop(key, None)
@@ -533,6 +540,9 @@ def channel_usage(channel, timeout=5, *, scope=None, refresh=False):
     if not channel.get("enabled", 1):
         result.update(status="disabled", detail="渠道未连接")
         return result
+    if provider == "minimax-code":
+        result.update(status="external", window=None)
+        return result
     try:
         executable = resolve_channel_executable(channel)
         env = _probe_env(channel)
@@ -585,7 +595,7 @@ def channels_usage(channels, *, scope=None, refresh=False):
     else:
         usages = [read_usage(channel) for channel in enabled]
     # 默认渠道记录可能存在但尚未完成登录；账户菜单只展示真正已连接的 CLI。
-    return {"channels": [item for item in usages if item.get("status") not in ("not_connected", "disabled")],
+    return {"channels": [item for item in usages if item.get("status") not in ("not_connected", "disabled", "external")],
             "checked_at": time.time()}
 
 
@@ -756,8 +766,11 @@ def channel_catalog(channel, refresh=False, *, observation=None):
         models = globals()[loader_name](channel)
         if not isinstance(models, list) or any(not isinstance(item, dict) or not isinstance(item.get("value"), str) or not item["value"].strip() for item in models) or len({item["value"] for item in models}) != len(models):
             raise ValueError("Invalid official model catalog")
+        automatic = latest_flagship_model(models)
+        if channel.get("provider") == "minimax-code":
+            automatic = next((item["value"] for item in models if item.get("is_default")), automatic)
         result = {"channel_id": channel.get("id"), "provider": channel.get("provider"),
-                  "source": "cli", "status": "ready", "models": models, "automatic_model": latest_flagship_model(models), "error": ""}
+                  "source": "cli", "status": "ready", "models": models, "automatic_model": automatic, "error": ""}
         if channel.get("provider") == "claude-code":
             result["connection_verified"] = status.get("connection_verified") is True
         ttl = _MODEL_CACHE_TTL
@@ -807,7 +820,7 @@ def normalize_selection(channel, model, effort, *, catalog=None):
     effort = str(effort or "").strip().lower()
     catalog = require_catalog(channel, catalog=catalog)
     if not model:
-        model = latest_flagship_model(catalog["models"])
+        model = catalog.get("automatic_model") or latest_flagship_model(catalog["models"])
     selected = next((item for item in catalog["models"] if item["value"] == model), None)
     if not selected:
         raise ValueError("指定的模型不在当前官方模型目录中，请重新选择。")
@@ -815,7 +828,9 @@ def normalize_selection(channel, model, effort, *, catalog=None):
     if not supported:
         return model, ""
     if effort not in supported:
-        effort = "high" if "high" in supported else selected.get("default_effort") or supported[0]
+        effort = selected.get("default_effort") or supported[0]
+        if channel.get("provider") != "minimax-code" and "high" in supported:
+            effort = "high"
     return model, effort
 
 
@@ -856,6 +871,38 @@ def resolve_published_selection(channel, model, effort, *, catalog=None):
     if not selected_effort and supported:
         selected_effort = selected.get('default_effort') or supported[0]
     return selected_model, selected_effort
+
+
+def _probe_minimax_auth(exe, env):
+    try:
+        managed, _ = minimax_acp.observe(exe, env)
+    except minimax_acp.MiniMaxRPCError as error:
+        if "authentication required" not in str(error).lower():
+            raise
+        managed = False
+    return {"authenticated": managed, "status": "ready" if managed else "login_required",
+            "account": "MiniMax Code 国内账号" if managed else "",
+            "detail": "" if managed else "请在官方 CLI 中授权 MiniMax 国内账号。"}
+
+
+def _minimax_models(channel):
+    managed, roster = minimax_acp.observe(resolve_channel_executable(channel), _probe_env(channel))
+    if not managed:
+        raise ValueError("MiniMax Code 国内账号授权失效")
+    preferred = roster.get("currentModelId")
+    models = []
+    for item in roster.get("availableModels", []):
+        value = item.get("modelId", "")
+        if not value.startswith("minimax/"):
+            continue
+        metadata = (item.get("_meta") or {}).get("minimax-code/model") or {}
+        thinking = metadata.get("thinking") or {}
+        models.append({"value": value, "display_name": item.get("name") or value,
+                       "model_id": metadata.get("modelId") or value, "context_window": metadata.get("contextLimit"),
+                       "efforts": thinking.get("effortOptions") or [],
+                       "default_effort": thinking.get("defaultEffort") or "",
+                       "is_default": value == preferred})
+    return models
 
 
 def _probe_codex_auth(exe, env, *, account_summary=True):
@@ -966,7 +1013,8 @@ def login_command(channel):
     info = provider_info(provider)
     exe = (_expanded(channel.get('executable') or os.environ.get(info['binary_env']) or '')
            or cli_discovery.cached_display_executable(provider) or info['executable'])
-    config_dir = _expanded(channel.get("config_dir") or "")
+    config_dir = (_expanded(channel.get("config_dir") or "") if provider != "minimax-code"
+                  else config_directory(channel))
     prefix = ""
     if config_dir:
         key = provider_info(channel.get("provider"))["config_env"]
@@ -984,6 +1032,9 @@ def public_channel(channel, with_status=False, *, account_summary=True):
     item = dict(channel)
     info = provider_info(item.get("provider"))
     item["provider_label"] = info["label"]
+    item["setup_url"] = info["setup_url"]
+    if info.get("account_usage_url"):
+        item["account_usage_url"] = info["account_usage_url"]
     if with_status:
         cli_discovery.retry_missing(item.get("provider"))
         # An explicit check can verify a disabled CLI without connecting it.

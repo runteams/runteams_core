@@ -1,4 +1,4 @@
-"""Capability handshake for the two supported Agent CLI protocols."""
+"""Capability handshake for the supported Agent CLI protocols."""
 
 import subprocess
 
@@ -26,6 +26,12 @@ _PROFILES = {
             "--no-session-persistence", "--permission-mode", "--effort",
             "--mcp-config",
         ),
+    },
+    "minimax-code": {
+        "label": "MiniMax Code",
+        "protocol": "minimax-acp",
+        "help_args": ("acp", "--help"),
+        "required_options": ("--append-system-prompt", "Agent Client Protocol"),
     },
 }
 

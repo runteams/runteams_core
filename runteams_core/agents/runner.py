@@ -59,8 +59,13 @@ def run_agent(adapter, prompt, *, execution_profile, mode="judge", model,
         environment_context = runtime_facts({'provider': adapter.name}, model, reasoning_effort, cwd,
             work=work_context, readonly=execution_profile == EXECUTION_INTERNAL_ANALYSIS)
         prompt += '\n\n' + runtime_guidance(environment_context)
-    argv = adapter.build_argv(prompt, execution_profile=execution_profile, mode=mode, model=model,
+    invocation_options = dict(execution_profile=execution_profile, mode=mode, model=model,
                               reasoning_effort=reasoning_effort, extra_args=extra_args)
+    prepare = getattr(adapter, 'prepare_invocation', None)
+    if prepare is None:
+        argv, duplex = adapter.build_argv(prompt, **invocation_options), None
+    else:
+        argv, duplex = prepare(prompt, cwd=cwd, **invocation_options)
     env = agent_environment.execution_env(adapter.env(os.environ.copy()), cwd,
         environment_context.get('workspace_environment'))
     compatibility = cli_compatibility.check(adapter.name, argv[0], env)
@@ -68,7 +73,8 @@ def run_agent(adapter, prompt, *, execution_profile, mode="judge", model,
         raise RuntimeError(compatibility["detail"])
     if before_start is not None:
         before_start()
-    p = process_tree.start(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    p = process_tree.start(argv, stdin=subprocess.PIPE if duplex else subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          text=True, env=env, cwd=cwd, bufsize=1)
     killed = {"timeout": False, "cancelled": False}
     state_lock = threading.Lock()
@@ -184,9 +190,17 @@ def run_agent(adapter, prompt, *, execution_profile, mode="judge", model,
                 tf.close()
 
     final_text, is_error, meta = None, None, {}
+    lines = _lines()
     try:
-        final_text, is_error, meta = adapter.consume(_lines(), tracked_events)
+        final_text, is_error, meta = (duplex(p.stdin, lines, tracked_events) if duplex
+                                     else adapter.consume(lines, tracked_events))
     finally:
+        lines.close()
+        if p.stdin is not None:
+            try:
+                p.stdin.close()
+            except BrokenPipeError:
+                pass
         try:
             p.wait(timeout=30)
         except Exception:

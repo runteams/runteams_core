@@ -1056,7 +1056,7 @@ function accountSettingsStartRuntimeMonitor(){if(window.RunTeamsLocalDesktop?.se
 
 function accountSettingsChannelInstall(id,mode='install'){
  const channel=S.channels.find(row=>Number(row.id)===Number(id));if(!channel)return;
- const update=mode==='update',name=channel.provider_label||channel.name,guide=channel.provider==='codex'?'https://developers.openai.com/codex/cli/':'https://code.claude.com/docs/en/setup';
+ const update=mode==='update',name=channel.provider_label||channel.name,guide=channel.setup_url;if(!guide)return;
  const instructions=update?modelChannelText('updateHelp','按官方说明，使用原来的安装方式更新 CLI。完成后返回这里检查版本和连接。'):modelChannelText('installHelp','按官方说明安装并登录，再返回这里检查连接。');
  const link=update?modelChannelText('updateInstructions','查看更新说明'):modelChannelText('installInstructions','查看安装说明');
  const title=update?`更新 ${name} CLI`:`安装并登录 ${name}`,titleKey=update?'updateTitle':'installTitle';

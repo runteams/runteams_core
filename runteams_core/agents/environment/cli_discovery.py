@@ -23,6 +23,12 @@ from runteams_core.agents.environment import cli_compatibility
 _PROVIDERS = {
     'codex': ('codex', 'CODEX_BIN', 'Codex', ('com.openai.codex', 'com.openai.chat')),
     'claude-code': ('claude', 'CLAUDE_BIN', 'Claude Code', ('com.anthropic.claudefordesktop',)),
+    'minimax-code': ('mcode', 'MCODE_BIN', 'MiniMax Code', ()),
+}
+_VERSION_SIGNATURES = {
+    'codex': r'\bcodex(?:-cli)?\s+\d',
+    'claude-code': r'\bClaude Code\b',
+    'minimax-code': r'^\d+\.\d+\.\d+(?:[-+][\w.-]+)?\s*$',
 }
 _CACHE = {}
 _DISPLAY_PATHS = {}
@@ -235,7 +241,7 @@ def _verify(provider, path, env, deadline):
                                  installed=True, executable=path) from None
     try:
         version = run([path, '--version'], env)
-        signature = r'\bcodex(?:-cli)?\s+\d' if provider == 'codex' else r'\bClaude Code\b'
+        signature = _VERSION_SIGNATURES[provider]
         if version.returncode != 0 or not re.search(signature, version.stdout, re.I):
             raise DiscoveryError(f'{label} 运行程序启动失败，请修复安装后重新连接。', installed=True, executable=path)
         compatibility = cli_compatibility.check(provider, path, env, run=run)
@@ -329,13 +335,16 @@ def resolve(provider, explicit='', refresh=False):
             if failures:
                 raise failures[0]
             raise DiscoveryError(f'配置的 {label} 路径不可用，请检查 {override} 或移除该覆盖后重新连接。')
-        for directory in _path_parts(os.environ.get('PATH', '')) + _tool_dirs():
+        directories = _path_parts(os.environ.get('PATH', '')) + _tool_dirs()
+        if provider == 'minimax-code':
+            directories.append(os.path.expanduser('~/.minimax-code/bin'))
+        for directory in directories:
             found = attempt(shutil.which(binary, path=directory) or os.path.join(directory, binary))
             if found:
                 return found
         # Preserve fast desktop hints, then use the OS registry for moved/renamed apps.
         apps = []
-        if sys.platform == 'darwin':
+        if sys.platform == 'darwin' and identifiers:
             names = ('Codex.app', 'ChatGPT.app') if provider == 'codex' else ('Claude.app',)
             for root in ('/Applications', os.path.expanduser('~/Applications')):
                 apps.extend(os.path.join(root, name) for name in names)

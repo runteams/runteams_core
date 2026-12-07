@@ -14,6 +14,7 @@ PROVIDERS = (
         "config_env": "CLAUDE_CONFIG_DIR",
         "binary_env": "CLAUDE_BIN",
         "executable": "claude",
+        "setup_url": "https://code.claude.com/docs/en/setup",
         "login_args": ["auth", "login"],
         "brand": "claude",
         "icon": "claude-code",
@@ -45,6 +46,7 @@ PROVIDERS = (
         "config_env": "CODEX_HOME",
         "binary_env": "CODEX_BIN",
         "executable": "codex",
+        "setup_url": "https://developers.openai.com/codex/cli/",
         "login_args": ["login", "--device-auth"],
         "brand": "codex",
         "icon": "codex",
@@ -63,6 +65,29 @@ PROVIDERS = (
         "command_prefix": "$",
         "persistent_threads": True,
     },
+    {
+        "id": "minimax-code",
+        "label": "MiniMax Code",
+        "short_label": "MiniMax",
+        "channel_name": "MiniMax Code",
+        "config_env": "MINIMAX_DATA_DIR",
+        "binary_env": "MCODE_BIN",
+        "executable": "mcode",
+        "setup_url": "https://github.com/MiniMax-AI/minimax-code#quick-start",
+        "login_args": ["login", "--region", "cn"],
+        "brand": "minimax",
+        "initial": "M",
+        "default": False,
+        "ui_order": 30,
+        "default_effort": "",
+        "default_config_dir": "~/.minimax",
+        "project_skills_dir": ".agents/skills",
+        "personal_skills_extra": [],
+        "plugin_list_args": ["plugin", "list", "--json", "--available"],
+        "account_usage_url": "https://agent.minimax.cn/",
+        "command_prefix": "/",
+        "persistent_threads": False,
+    },
 )
 
 PROVIDER_MAP = {item["id"]: item for item in PROVIDERS}
@@ -70,7 +95,7 @@ DEFAULT_PROVIDER_ID = next(item["id"] for item in PROVIDERS if item.get("default
 
 # Durable product identifiers, independent of a host's SQLite primary keys.
 # Never derive these from insertion order or reuse an identifier for a provider.
-CHANNEL_IDS = {'claude-code': 1, 'codex': 2}
+CHANNEL_IDS = {'claude-code': 1, 'codex': 2, 'minimax-code': 3}
 
 
 def channel_id(provider):

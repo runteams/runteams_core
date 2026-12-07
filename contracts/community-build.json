@@ -49,6 +49,8 @@
     "runteams_core/agents/adapters/adapter_base.py",
     "runteams_core/agents/adapters/adapter_claude.py",
     "runteams_core/agents/adapters/adapter_codex.py",
+    "runteams_core/agents/adapters/adapter_minimax.py",
+    "runteams_core/agents/adapters/minimax_acp.py",
     "runteams_core/agents/agent_guidance.py",
     "runteams_core/agents/agent_interaction.py",
     "runteams_core/agents/agent_skills.py",
