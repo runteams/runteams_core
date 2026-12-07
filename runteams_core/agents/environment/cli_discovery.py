@@ -228,13 +228,14 @@ def _verify(provider, path, env, deadline):
         return None
     if not os.access(path, os.X_OK):
         raise DiscoveryError(f'{label} 运行程序无法执行，请检查文件权限后重新连接。', installed=True, executable=path)
+    command_timeout = 5 if provider == 'kimi-code' else _COMMAND_SECONDS
     def run(argv, _env, timeout=8):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise DiscoveryError(f'{label} 运行程序检测超时，请稍后重新连接。',
                                  installed=True, executable=path)
         try:
-            return _command(argv, _env, min(timeout, _COMMAND_SECONDS, remaining))
+            return _command(argv, _env, min(timeout, command_timeout, remaining))
         except subprocess.TimeoutExpired:
             raise DiscoveryError(f'{label} 运行程序检测超时，请稍后重新连接。',
                                  installed=True, executable=path) from None

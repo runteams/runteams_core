@@ -9260,7 +9260,7 @@ async function probeChannelLoginState(id,connectionOnly=false){
   if(ready){c.connecting=false;c.loginPending=false;}else if(!c.enabled)c.loginPending=false;else if(!c.loginPending)c.connecting=false;
   if(document.getElementById('channel_list')||document.getElementById('model_channel_guide_list'))renderChannels(false);
   if(ready&&(wasPending||channelUsageFor(c.id)?.code==='authentication_failed'))await refreshChannelUsage(true);
-  if(ready&&!wasReady&&(wasPending||wasConnecting||channelCatalog(c).status!=='ready')){
+  if(ready&&(channelCatalog(c).status!=='ready'||!wasReady&&(wasPending||wasConnecting))){
    const reads=[refreshModelCatalog(true,{background:S.modelCatalogReady})];
    if(wasPending||wasConnecting)reads.push(refreshEnvironmentAfterChannelChange());
    await Promise.allSettled(reads);if(!current())return false;render();if(document.getElementById('channel_list')||document.getElementById('model_channel_guide_list'))renderChannels(false);
