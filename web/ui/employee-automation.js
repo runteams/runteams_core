@@ -291,7 +291,7 @@
   </div>`:'';
   const pauseAffectsSchedule=s.pipeline&&s.hasRead&&!s.error&&!s.unavailable&&
    s.pipelineStatus!=='running'&&s.items.some(item=>item.enabled);
-  const paused=pauseAffectsSchedule?`<p class="help" data-app-i18n="scheduledAutomation.pipelinePaused">智能体团队已暂停，自动化暂时不会开始新工作。</p>`:'';
+  const paused=pauseAffectsSchedule?`<p class="help" data-app-i18n="scheduledAutomation.pipelinePaused">团队已暂停，自动化暂时不会开始新工作。</p>`:'';
   const recoveryFailure=s.recoveryFailed&&s.hasRead&&!s.unavailable?RunTeamsLoadFailure.markup({
    variant:'local',title:'无法核对上次自动化操作',titleKey:'scheduledAutomation.recoveryReadFailed',
    note:'仍可查看计划和运行记录。',noteKey:'scheduledAutomation.recoveryReadHint',retry:'RunTeamsEmployeeAutomation.retryRecovery()'
@@ -579,7 +579,7 @@
   return !!s&&!!t?.source&&(s.session===panel.id||(s.sourceId===t.source.id||s.localDraft?.id===t.source.id)&&(!s.employeeSource||s.employeeSource===t.source.path));
  }
  async function sourceSettings(){
-  const panel=S.conversationPanel;if(panel?.context?.pipeline_work){toast('请在智能体团队设置中配置对应岗位。','info',"employeeSettings.configurePipeline");return;}
+  const panel=S.conversationPanel;if(panel?.context?.pipeline_work){toast('请在团队设置中配置对应岗位。','info',"employeeSettings.configurePipeline");return;}
   const work=window.RunTeamsEmployeeConfiguration?.workTarget?.(panel),t=target();if(!t&&!work){toast('员工暂不可用。','info',"employeeSettings.missingEmployee");return;}
   if(settingsOpen(panel))return window.RunTeamsEmployeeConfiguration?.current()?RunTeamsEmployeeConfiguration.close():RunTeamsCreatorAuthor.close();
 

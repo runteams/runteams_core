@@ -163,20 +163,20 @@ async function rename(name,original){
  const s=current(),p=s&&state(s);
  const guardDraft=()=>{
   if(!p||p.saving||p.draft||p.pending||RunTeamsWorkState.getItem(storageKey(s)))
-   throw Object.assign(Error('请先在智能体团队设置中处理未保存的修改。'),{pipelineRenameKey:'renameDraft'});
+   throw Object.assign(Error('请先在团队设置中处理未保存的修改。'),{pipelineRenameKey:'renameDraft'});
  };
  guardDraft();
  const loaded=await read(s);
  if(!owned(s))return;
- if(!loaded)throw Error(p.error||'无法读取智能体团队设置。');
+ if(!loaded)throw Error(p.error||'无法读取团队设置。');
  guardDraft();
- if(p.data.asset.pipeline.name!==original)throw Object.assign(Error('智能体团队名称已在其他窗口更新，请重新编辑。'),{pipelineRenameKey:'renameConflict'});
- const asset=draft();if(!asset)throw Object.assign(Error('当前智能体团队名称不可编辑。'),{pipelineRenameKey:'renameUnavailable'});
+ if(p.data.asset.pipeline.name!==original)throw Object.assign(Error('团队名称已在其他窗口更新，请重新编辑。'),{pipelineRenameKey:'renameConflict'});
+ const asset=draft();if(!asset)throw Object.assign(Error('当前团队名称不可编辑。'),{pipelineRenameKey:'renameUnavailable'});
  asset.pipeline.name=name;
  await save();
  if(owned(s)&&p.draft){
   const [pipelineRenameKey,copy]=p.pending?
-   ['renamePending','请在智能体团队设置中核对名称。']:['renameRejected','无法更改智能体团队名称。可在智能体团队设置中继续编辑。'];
+   ['renamePending','请在团队设置中核对名称。']:['renameRejected','无法更改团队名称。可在团队设置中继续编辑。'];
   throw Object.assign(Error(copy),{pipelineRenameKey});
  }
 }
@@ -257,7 +257,7 @@ function settingsContent(s,p,asset){
  requestAnimationFrame(()=>{
   if(owned(s)&&S.sel===selection)configuration.mountGroup(entries,selection,selection.configurationSnapshot,p.loading);
  });
- const ownFields=own?configuration.groupParts(own.key,{name:'智能体团队自身',labelKey:'pipelineSettings.own'}):'';
+ const ownFields=own?configuration.groupParts(own.key,{name:'团队自身',labelKey:'pipelineSettings.own'}):'';
  const memberFields=memberEntries.map(entry=>configuration.groupParts(entry.key,{...entry.record,qualifyGroups:entries.length>1})).join('');
  const fields=ownFields+memberFields;
  return fields?`<div class="settings-section-stack">${fields}</div>`:'';
@@ -273,10 +273,10 @@ function drawer(){const s=current();if(!s)return '';const p=state(s),positionKey
  if(p.commitRefresh&&!p.saving){
   const key=p.commitRefresh==='restore'?'pipelineSettings.restoredRefreshFailed':'pipelineEditor.savedRefreshFailed';
   body+=RunTeamsLoadFailure.markup({variant:asset?'local':'section',title:RunTeamsLocale.t(key),titleKey:key,
-   retry:'RunTeamsSourcePipelinePanels.retryCommittedRefresh()',label:'重新加载智能体团队',labelKey:'pipelineSettings.retryRefresh'});
+   retry:'RunTeamsSourcePipelinePanels.retryCommittedRefresh()',label:'重新加载团队',labelKey:'pipelineSettings.retryRefresh'});
  }
  else if(/^(pipelineEditor|pipelineSettings|employeeHistory)\./.test(p.error))body+=`<p class="field-error" role="alert" data-app-i18n="${esc(p.error)}">${esc(RunTeamsLocale.t(p.error))}</p>`;
- else if(p.error)body+=RunTeamsLoadFailure.markup({variant:asset?'local':'section',title:'无法读取智能体团队设置',titleKey:'pipelineSettings.failed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineSettings.loading',error:p.error,retry:'RunTeamsSourcePipelinePanels.read()'});
+ else if(p.error)body+=RunTeamsLoadFailure.markup({variant:asset?'local':'section',title:'无法读取团队设置',titleKey:'pipelineSettings.failed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineSettings.loading',error:p.error,retry:'RunTeamsSourcePipelinePanels.read()'});
  if(p.validationError)body+=`<p class="field-error" role="alert">${esc(p.validationError)}</p>`;
  body+=settingsActions(p);
  if(!positionKey){
@@ -313,7 +313,7 @@ function drawer(){const s=current();if(!s)return '';const p=state(s),positionKey
 const settingsBusyCopy={
  restore:['employeeHistory.restoring','正在恢复版本'],
  checkRestore:['employeeHistory.checkingRestore','正在核对恢复结果'],
- refresh:['pipelineSettings.refreshing','正在刷新智能体团队']
+ refresh:['pipelineSettings.refreshing','正在刷新团队']
 };
 function settingsActions(p){
  if(p.saving){
@@ -493,7 +493,7 @@ async function addStageMenu(trigger){
    const added=existing.has(kind);
    return `<button class="draft-picker-row state-row k-${kind}${added?' added':''}" type="button" data-stage-kind="${kind}"><i class="draft-state-dot"></i><span class="draft-picker-copy"><b data-app-i18n="${key}">${label}</b></span>${marker(added)}</button>`;
   }).join('');
-  return `<form class="draft-picker-search-row"><label class="draft-picker-search rt-search-field rt-search-field--compact">${ICON('search')}<input type="search" name="stageName" required maxlength="160" aria-label="自定义状态名称" data-app-i18n-aria-label="pipelineBoard.customStage" placeholder="自定义状态名称" data-app-i18n-placeholder="pipelineBoard.customStage" autocomplete="off"></label>${createButton('submit')}</form><div class="draft-picker-list state-list"><button class="draft-picker-row state-row approval-row" type="button" data-stage-kind="approval"><i class="draft-state-dot approval"></i><span class="draft-picker-copy"><b data-app-i18n="pipelineBoard.stageApproval">人工审批</b></span>${ICON('chev')}</button>${rows}</div>`;
+  return `<form class="draft-picker-search-row"><label class="draft-picker-search rt-search-field rt-search-field--compact">${ICON('search')}<input type="search" name="stageName" required maxlength="160" aria-label="状态名称" data-app-i18n-aria-label="pipelineBoard.customStage" placeholder="状态名称" data-app-i18n-placeholder="pipelineBoard.customStage" autocomplete="off"></label>${createButton('submit')}</form><div class="draft-picker-list state-list"><button class="draft-picker-row state-row approval-row" type="button" data-stage-kind="approval"><i class="draft-state-dot approval"></i><span class="draft-picker-copy"><b data-app-i18n="pipelineBoard.stageApproval">审批</b></span>${ICON('chev')}</button>${rows}</div>`;
  }
  function placementForm(){
   const rows=connections.map((edge,index)=>`<label class="stage-placement-option"><input type="radio" name="connection" value="${index}" required data-stage-connection><span><b>${esc(edge.placement)}</b><small>${esc(edge.condition)}</small></span></label>`).join('');
@@ -504,12 +504,12 @@ async function addStageMenu(trigger){
  }
  function paint(){
   if(!active()||submittedKey)return;
-  const tabs=`<div class="draft-picker-tabs" role="tablist" aria-label="环节类型" data-app-i18n-aria-label="pipelineBoard.stageTypes"><button type="button" role="tab" data-stage-tab="roles" aria-selected="${!nodes}" class="${nodes?'':'on'}" data-app-i18n="pipelineEditor.roles">岗位</button><button type="button" role="tab" data-stage-tab="nodes" aria-selected="${nodes}" class="${nodes?'on':''}" data-app-i18n="pipelineBoard.stageNodes">流程节点</button></div>`;
+  const tabs=`<div class="draft-picker-tabs" role="tablist" aria-label="环节类型" data-app-i18n-aria-label="pipelineBoard.stageTypes"><button type="button" role="tab" data-stage-tab="roles" aria-selected="${!nodes}" class="${nodes?'':'on'}" data-app-i18n="pipelineEditor.roles">岗位</button><button type="button" role="tab" data-stage-tab="nodes" aria-selected="${nodes}" class="${nodes?'on':''}" data-app-i18n="pipelineBoard.stageNodes">审批与状态</button></div>`;
   let content;
   if(routing){
    content=placementForm();
   }else if(!ready&&failed){
-   content=RunTeamsLoadFailure.markup({variant:'section',title:'无法读取智能体团队',titleKey:'pipelineBoard.readFailed',
+   content=RunTeamsLoadFailure.markup({variant:'section',title:'无法读取团队',titleKey:'pipelineBoard.readFailed',
     key:'pipeline-add-stage',retry:'void 0',busyLabelKey:'pipelineSettings.loading'});
   }else content=nodes?(ready?nodesMarkup():RunTeamsSkeletons.region('history',3,'pipelineBoard.loading')):rolesMarkup();
   menu.innerHTML=title+(routing?'':tabs)+`<div class="draft-picker-panel">${content}</div>`;
@@ -569,7 +569,7 @@ async function addStageMenu(trigger){
    menu.querySelector('.stage-save-feedback')?.remove();
    const reason=p.validationError||stageCopy(p.error||'pipelineEditor.saveRejected','修改未生效。请检查后重试。');
    const retry=p.draft&&!p.pending&&!p.conflict?'<button class="btn sm" type="button" data-stage-save-retry data-app-i18n="employeeHistory.retry">重试</button>':'';
-   menu.insertAdjacentHTML('beforeend',`<div class="stage-save-feedback"><p role="alert">${esc(reason)}</p>${retry}<button class="btn sm" type="button" data-stage-settings data-app-i18n="pipelineSettings.title">智能体团队设置</button></div>`);
+   menu.insertAdjacentHTML('beforeend',`<div class="stage-save-feedback"><p role="alert">${esc(reason)}</p>${retry}<button class="btn sm" type="button" data-stage-settings data-app-i18n="pipelineSettings.title">团队设置</button></div>`);
    RunTeamsLocale.apply(menu.lastElementChild);
    menu.querySelector('[data-stage-save-retry],[data-stage-settings]')?.focus({preventScroll:true});return;
   }
@@ -589,7 +589,7 @@ async function addStageMenu(trigger){
   }
   if(button.dataset.stageChoice!==undefined)return chooseStage('positions',{choice:choices[Number(button.dataset.stageChoice)]});
   const kind=button.dataset.stageKind,preset=stagePresets.find(([value])=>value===kind);
-  if(kind==='approval')return chooseStage('approval',{name:stageCopy('pipelineBoard.stageApproval','人工审批')});
+  if(kind==='approval')return chooseStage('approval',{name:stageCopy('pipelineBoard.stageApproval','审批')});
   if(preset){
    const existing=p.data.asset.pipeline.states?.find(state=>state.kind===kind);
    if(!existing)return commit('states',{stateKind:kind,name:stageCopy(preset[2],preset[1])});
@@ -679,7 +679,7 @@ async function saveGroupOrder(s,order){
  }
  if(!owned(s)||s.data.ui.mode!=='creator')return false;
  if(p.conflict||p.data?.source_revision!==s.data.source_revision||p.pending||p.saving||p.commitRefresh){
-  toast('请先处理智能体团队设置中待保存的修改。','info','pipelineGroup.pendingEdit');
+  toast('请先处理团队设置中待保存的修改。','info','pipelineGroup.pendingEdit');
   return false;
  }
  const asset=draft();if(!asset)return false;
@@ -856,7 +856,7 @@ async function removePosition(s,key){
  const selection=S.sel,p=state(s);
  if(!p.data||!p.draft&&p.data.source_revision!==s.data.source_revision){
   if(!await loadSettingsData(s)){
-   if(owned(s)&&S.sel===selection)toast(stageCopy('pipelineBoard.readFailed','无法读取智能体团队。'),'err');
+   if(owned(s)&&S.sel===selection)toast(stageCopy('pipelineBoard.readFailed','无法读取团队。'),'err');
    return;
   }
  }
@@ -898,7 +898,7 @@ async function removePosition(s,key){
  if(taskCount===0)return apply();
  const messageKey=taskCount?'pipelineEditor.removeOccupiedStep':'pipelineEditor.removeStepMessage';
  const messageVars={name:pipeline[kind][index].name,count:taskCount};
- confirmModal('从智能体团队移除环节？',RunTeamsLocale.t(messageKey,messageVars),apply,true,{
+ confirmModal('从团队移除环节？',RunTeamsLocale.t(messageKey,messageVars),apply,true,{
   titleKey:'pipelineEditor.removeStepTitle',messageKey,messageVars,action:'移除环节',actionKey:'pipelineEditor.removeStep',
   cancelKey:'employeeSettings.cancel',closeKey:'employeeSettings.closeDialog'});
 }
@@ -1468,7 +1468,7 @@ function handoffMarkup(issue,definition,contract,names,sourceRunId){
   <p>${needsUser?workLabel('handoffUserAccess','请补充所需资料，或确认接收岗位可以读取。'):
    owner?workLabel('handoffEmployeeOwns','由{name}核对，暂时无需补充。',{name:owner}):
     workLabel('handoffNoUserAction','员工会先核对交接内容，暂时无需补充。')}</p>
-  ${sourceRunId?attemptLink(sourceRunId,'viewHandoffExecution','查看上一步的执行记录'):''}</section>`;
+  ${sourceRunId?attemptLink(sourceRunId,'viewHandoffExecution','查看上一步的运行记录'):''}</section>`;
 }
 function programWork(selection,runId,detached=false){
  const s=current(),w=selection?.workflow;if(!s||!selection||!detached&&selection!==S.sel||selection.id!=='work'||!w)return null;
@@ -1996,14 +1996,14 @@ function pipelineTaskSections(selection,w,definition,names,interaction,currentEx
  const diagnostic=detail=>detail?`<p class="source-work-muted">${esc(detail)}</p>`:'';
  if(configuredApproval){
   if(!attention)currentBody=`<p>${workLabel('configuredApproval','流程审批')}</p><p>${workLabel('approvalNoBrief','这一步没有提供审批说明。可先查看上一步的结果，再做决定。')}</p>`;
-  if(wait.source_run_id)currentBody+=attemptLink(wait.source_run_id,'viewHandoffExecution','查看上一步的执行记录');
+  if(wait.source_run_id)currentBody+=attemptLink(wait.source_run_id,'viewHandoffExecution','查看上一步的运行记录');
  }
  let replacement='';
  if(w.launch_error){
   replacement=`<p>${workLabel('launchFailedDetail','员工还没开始处理这一步。')}</p>`+diagnostic(w.launch_error);
  }else if(frozen.pipeline_setup_required){
   const setupMessage={
-   workspace_required:['setupWorkspaceDirectory','请填写这一步使用的工作区目录。'],
+   workspace_required:['setupWorkspaceDirectory','请填写这一步使用的工作文件夹路径。'],
    connection_required:['setupAuthorizeService','请连接这一步需要的服务账号。'],
    service_unavailable:['setupServiceUnavailable','暂时无法检查所需服务，请稍后重试。'],
   };
@@ -2018,7 +2018,7 @@ function pipelineTaskSections(selection,w,definition,names,interaction,currentEx
   replacement=workLabel(w.state==='running'?'checkingHandoff':'queuedHandoff',
    w.state==='running'?'员工正在核对交接材料。':'等待员工核对交接材料。');
  }else if(frozen.pipeline_result_correction?.handoff&&!primary&&!wait.kind&&['blocked','interrupted','needs_human'].includes(w.state)){
-  replacement=systemHint('handoffStillUnconfirmed','交接材料还没补齐。可查看原执行记录。');
+  replacement=systemHint('handoffStillUnconfirmed','交接材料还没补齐。可查看原运行记录。');
  }else if(frozen.pipeline_recovery_pending){
   replacement=diagnostic(frozen.pipeline_program_error);
  }
@@ -2098,16 +2098,16 @@ function taskView(selection){const s=current(),w=selection.workflow,readOnly=!!(
   const controlsLocked=card.locked||s.controlPending||s.controlBusy||f.error?.key==='flowReadFailed';
   const actionsLocked=f.pending||f.preparing||controlsLocked;
   let awaitingInput=false;
-  const confirmSubmission=(command,disabled=false,attributes='')=>{
+  const confirmSubmission=(command,disabled=false,attributes='',copy)=>{
    awaitingInput=true;
    return confirm(command,{
-    disabled:submissionBusy||(!pending&&disabled),
+    disabled:submissionBusy||(!pending&&disabled),copy,
     attributes:[attributes,submissionLocked?'aria-describedby="source_form_submission_status"':''].filter(Boolean).join(' '),
    });
   };
   if(teamStopped&&s.controlError&&!s.controlBusy)interaction+=host().operationError(s.controlError,{inline:true});
   if(readOnly){
-   interaction=`<p class="source-work-muted">${workLabel('recoveryReadOnly','当前只能查看任务和交付物。')}</p>`;
+   interaction=`<p class="source-work-muted">${workLabel('recoveryReadOnly','当前只能查看任务和成果。')}</p>`;
   }else if(w.execution_blocked_by_restore||submissionPhase||phase||controlsLocked||actionsLocked&&!submissionLocked||runtime.status!=='running'){
    phase=submissionPhase||phase;
   }
@@ -2128,7 +2128,9 @@ function taskView(selection){const s=current(),w=selection.workflow,readOnly=!!(
      const response=pending?.note??feedbackDraftText(f,frozen.pipeline_visit);
      interaction+=`<label class="lbl" for="source_pipeline_response">${noteLabel}</label><textarea class="input source-work-custom-answer" id="source_pipeline_response"${submissionLocked?' disabled':''} oninput="RunTeamsSourcePipelinePanels.answer(this.value)">${esc(response)}</textarea>`;
     }
-    footerAction=confirmSubmission("RunTeamsSourcePipelinePanels.flow('decide')",!selected);
+    const copy=selected?.decision==='approved'?['workflowDetail.approve','通过并继续']:
+      selected?.decision==='rejected'?['workflowDetail.sendBack','退回']:undefined;
+    footerAction=confirmSubmission("RunTeamsSourcePipelinePanels.flow('decide')",!selected,'',copy);
    }
   }else if(selection.signingSetup){
    footerAction=confirmSubmission("RunTeamsSourcePipelinePanels.resumeSigning()",!savedSigningTeam(selection));

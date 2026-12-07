@@ -12,8 +12,8 @@
  };
  const taskStatuses=Object.fromEntries([
   ['attention','待处理','{count} 项待处理'],
-  ['blocked','执行异常','{count} 项执行异常'],
-  ['running','运行中','{count} 项运行中'],
+  ['blocked','暂时无法继续','{count} 项暂时无法继续'],
+  ['running','进行中','{count} 项进行中'],
   ['ready','等待开始','{count} 项等待开始'],
  ].map(([state,label,countLabel],priority)=>[state,{state,label,countLabel,priority}]));
  const taskAliases={needs_approval:'blocked',needs_human:'blocked',failed:'blocked',interrupted:'blocked'};

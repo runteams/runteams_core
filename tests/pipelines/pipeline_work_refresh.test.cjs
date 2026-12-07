@@ -19,9 +19,9 @@ test('pipeline cards expose six icon-only states and omit the status for discard
   vm.runInContext(index.slice(index.indexOf('function coreWorkflowCardStatus('), index.indexOf('function coreWorkflowCard(')), context);
   const render = context.coreWorkflowCardStatus;
   for (const [state, label, icon] of [['ready', '等待开始', 'data-work-status-icon="ready"'],
-    ['running', '运行中', 'data-work-status-animated'], ['paused', '已暂停', 'pipeline-card-paused-dot'],
-    ['attention', '待处理', 'data-work-status-icon="needs_human"'], ['blocked', '执行异常', 'data-work-status-icon="blocked"'],
-    ['completed', '正常完成', 'data-glyph="check"']]) {
+    ['running', '进行中', 'data-work-status-animated'], ['paused', '已暂停', 'pipeline-card-paused-dot'],
+    ['attention', '待处理', 'data-work-status-icon="needs_human"'], ['blocked', '暂时无法继续', 'data-work-status-icon="blocked"'],
+    ['completed', '已完成', 'data-glyph="check"']]) {
     const html = render(state);
     assert.ok(html.includes(`aria-label="${label}"`));
     assert.ok(html.includes(icon));

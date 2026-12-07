@@ -24,8 +24,8 @@ const pageStatus={
  'conversation-new':['skeleton.newConversation','正在打开新对话'],
  conversation:['conversationDetail.loading','正在读取对话'],
  'employee-examples':['conversationDetail.loading','正在读取员工对话'],
- pipeline:['pipelineBoard.loading','正在读取智能体团队'],
- 'pipeline-new':['skeleton.newPipeline','正在打开新建智能体团队'],
+ pipeline:['pipelineBoard.loading','正在读取团队'],
+ 'pipeline-new':['skeleton.newPipeline','正在打开新建团队'],
  docs:['documentList.loading','正在读取文档'],
  'document-reader':['documentReader.opening','正在打开文档'],
  trash:['trash.loading','正在读取垃圾箱'],
@@ -136,10 +136,10 @@ function pipelineColumns(){
  return `<div class="cols" aria-hidden="true" inert>${columns}</div>`;
 }
 function pipelineBoard(){
- return `<main class="home-workspace source-pipeline-workspace pipeline-board-loading" role="status" aria-label="正在读取智能体团队" data-app-i18n-aria-label="pipelineBoard.loading" aria-busy="true"><div class="board core-pipeline-board skeleton-board">${pipelineColumns()}</div></main>`;
+ return `<main class="home-workspace source-pipeline-workspace pipeline-board-loading" role="status" aria-label="正在读取团队" data-app-i18n-aria-label="pipelineBoard.loading" aria-busy="true"><div class="board core-pipeline-board skeleton-board">${pipelineColumns()}</div></main>`;
 }
 function workspaceHeader({pipeline=false}={}){
- const label=pipeline?'正在读取智能体团队信息':'正在读取对话信息';
+ const label=pipeline?'正在读取团队信息':'正在读取对话信息';
  const title=`<span class="conversation-header-skeleton" aria-hidden="true"><span class="skeleton-block conversation-header-skeleton-title"></span></span>`;
  return `<header class="conversation-panel-header workspace-header-loading${pipeline?' employee-desk':''}" role="status" aria-label="${label}" data-app-i18n-aria-label="${pipeline?'pipelineBoard.loading':'conversationDetail.headerLoading'}" aria-busy="true">${title}</header>`;
 }

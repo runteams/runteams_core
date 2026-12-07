@@ -168,7 +168,7 @@ test('task headers and drawers share the status icon rules', () => {
   const workflow = {state: 'running', cursor_key: 'review'};
   const metadata = ui.taskStatus(workflow);
   assert.ok(metadata.includes(indicator));
-  assert.ok(metadata.includes('data-app-i18n="pipelineBoard.runtimeRunning">运行中</span>'+indicator));
+  assert.ok(metadata.includes('data-app-i18n="workRecords.state.running">进行中</span>'+indicator));
   assert.ok(!ui.taskStatus({...workflow, state: 'completed'}).includes(indicator));
   const queued = {...workflow, state: 'ready'};
   const queuedStatus = ui.taskStatus(queued);
@@ -176,10 +176,10 @@ test('task headers and drawers share the status icon rules', () => {
   assert.doesNotMatch(queuedStatus, /<button/);
   const independentQueue=ui.taskDetail(task('ready')).body;
   assert.ok(independentQueue.includes(ui.taskStatus(task('ready').workflow)));
-  assert.match(independentQueue,/执行记录[^]*data-empty-state="records"[^]*rt-empty-state-art"><svg[^]*尚无执行记录/);
+  assert.match(independentQueue,/运行记录[^]*data-empty-state="records"[^]*rt-empty-state-art"><svg[^]*尚无运行记录/);
   assert.doesNotMatch(independentQueue,/等待员工开始工作/);
   const queuedWithHistory=ui.taskDetail(task('ready',[{id:16,state:'completed',output_json:{summary:'Previous execution summary'}}])).body;
-  assert.match(queuedWithHistory,/执行记录[^]*Previous execution summary/);
+  assert.match(queuedWithHistory,/运行记录[^]*Previous execution summary/);
   assert.doesNotMatch(queuedWithHistory.split('data-app-i18n="workRecords.executions"')[0],/Previous execution summary/);
 });
 
@@ -263,13 +263,13 @@ test('pipeline detail keeps reply and confirmation beside their content', () => 
   assert.doesNotMatch(footerAction(),/openTaskRepair/);
   assert.match(draw(),/value="decision:approved"/);
   team.flowStates[42]={choice:'decision:approved',feedbackVisit:work.snapshot_json.pipeline_visit};
-  assert.match(footerAction(),/flow\('decide'\)"[^]*>确认并继续<\/span>/);
+  assert.match(footerAction(),/flow\('decide'\)"[^]*>通过并继续<\/span>/);
   assert.doesNotMatch(footerAction(),/disabled/);
   assert.match(draw(),/value="decision:approved" checked/);
   team.flowStates[42]={pending:{action:'decide',expected_visit:2,decision:'approved',note:'批准上线。'},busy:'submitting'};
   assert.match(draw(),/<fieldset[^>]*disabled[^]*value="decision:approved" checked/);
   assert.match(draw(),/<textarea[^>]*disabled[^]*>批准上线。<\/textarea>/);
-  assert.match(footerAction(),/flow\('decide'\)" disabled[^]*>确认并继续<\/span>/);
+  assert.match(footerAction(),/flow\('decide'\)" disabled[^]*>通过并继续<\/span>/);
   assert.match(draw(),/role="status"[^]*正在提交/);
   assert.doesNotMatch(footerAction(),/openTaskRepair/);
   team.flowStates[42]={choice:'decision:approved',feedbackVisit:work.snapshot_json.pipeline_visit};
@@ -551,7 +551,7 @@ test('running and waiting independent tasks expose only their actual supported a
   const selection = task('running', [{id: 1, state: 'running', output_json: {}}]);
   selection.workflow.task.payload_json.context = {project_name:'RunTeams iOS'};
   const running = ui.taskDetail(selection);
-  assert.match(running.body, /source-work-execution is-current[^]*source-work-project[^]*RunTeams iOS[^]*source-work-execution-actions[^]*controlTask\('pause'\)[^]*data-work-state="running"[^]*运行中[^]*执行记录/);
+  assert.match(running.body, /source-work-execution is-current[^]*source-work-project[^]*RunTeams iOS[^]*source-work-execution-actions[^]*controlTask\('pause'\)[^]*data-work-state="running"[^]*进行中[^]*运行记录/);
   assert.doesNotMatch(running.header, /controlTask/);
   assert.doesNotMatch(running.header + running.body, /停止任务|cancelCoreWorkflow/);
   assert.doesNotMatch(running.body, /等待员工发出首条工作进展|等待员工开始工作|continueEmployeeTask|确认并继续/);
@@ -705,7 +705,7 @@ test('running pipeline details place Pause to the left of the status badge', asy
   const running=draw();
   assert.equal((running.body.match(/controlTask\('pause'\)/g)||[]).length,1);
   assert.doesNotMatch(running.header,pause);
-  assert.match(running.body,/source-work-project[^]*source-work-execution-actions"><button[^>]*controlTask\('pause'\)[^]*<\/button><span[^>]*data-work-state="running"[^]*运行中<\/span><svg/);
+  assert.match(running.body,/source-work-project[^]*source-work-execution-actions"><button[^>]*controlTask\('pause'\)[^]*<\/button><span[^>]*data-work-state="running"[^]*进行中<\/span><svg/);
   card={locked:true};
   assert.match(draw().body,/source-work-execution-actions"><span[^>]*data-work-state="running"/);
   assert.doesNotMatch(draw().body,pause);
@@ -754,7 +754,7 @@ test('a paused task has one detail presentation for task and team pauses', () =>
     const pipeline = draw(pipelineSelection);
     assert.equal(independent.header,pipeline.header);
     assert.equal(independent.body,pipeline.body);
-    assert.match(independent.body,/这项任务已暂停。[^]*controlTask\('resume'\)[^]*执行记录/);
+    assert.match(independent.body,/这项任务已暂停。[^]*controlTask\('resume'\)[^]*运行记录/);
     assert.doesNotMatch(independent.body,/openTaskRepair/);
     team.data.runtime.status='paused';
     const frozen=pipelineSelection.workflow.snapshot_json;
@@ -768,7 +768,7 @@ test('a paused task has one detail presentation for task and team pauses', () =>
       .replace('RunTeamsSourcePipelinePanels.resumePausedTeam()',"RunTeamsWorkRecords.controlTask('resume')")
       .replace(' title="继续运行团队" data-app-i18n-title="pipelineBoard.startPipeline"',''),independent.body);
     if (runs.length) {
-      assert.match(independent.body,/执行记录[^]*Execution summary/);
+      assert.match(independent.body,/运行记录[^]*Execution summary/);
       assert.doesNotMatch(independent.body.split('data-app-i18n="workRecords.executions"')[0],/Execution summary/);
       assert.doesNotMatch(independent.body,/data-empty-state="records"/);
     } else assert.match(independent.body,/data-empty-state="records"/);

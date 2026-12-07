@@ -21,7 +21,7 @@ function error(options){
   const missing=options.pageKind==='conversation'&&(options.error?.status===404||options.error==='这段对话已不存在'||options.error?.message==='这段对话已不存在');
   return global.RunTeamsLoadFailure.markup({variant:'modal',title:missing?'这段对话已不存在':'无法读取对话',titleKey:missing?'conversationDetail.missing':'conversationDetail.loadFailed',label:'重试',labelKey:'conversationDetail.retry',busyLabelKey:'conversationDetail.loading',error:options.error,retry});
  }
- if(options.pageKind==='pipeline')return global.RunTeamsLoadFailure.markup({title:'无法读取智能体团队',titleKey:'pipelineBoard.readFailed',label:'重试',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.loading',error:options.error,retry});
+ if(options.pageKind==='pipeline')return global.RunTeamsLoadFailure.markup({title:'无法读取团队',titleKey:'pipelineBoard.readFailed',label:'重试',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.loading',error:options.error,retry});
  return global.RunTeamsLoadFailure.markup({title:'暂时无法加载此页面',titleKey:'skeleton.pageFailed',labelKey:'employeeHistory.retry',busyLabelKey:'skeleton.loading',error:options.error,retry});
 }
 // One real composer frame from first paint; only unresolved inner controls load.
@@ -112,7 +112,7 @@ function conversationPendingHeader({route,layout='',failed=false}={}){
  const saved=id&&global.RunTeamsBoot?.savedWorkspaceWindows()?.find(row=>localConversationId(row.route)===id);
  const employee=layout==='employee'||!!saved?.employeeReference;
  if(employee&&!failed)return global.RunTeamsSkeletons.workspaceHeader();
- const title=saved?.employeeName||saved?.title||(layout==='pipeline'?'智能体团队对话':failed?'对话':'');
+ const title=saved?.employeeName||saved?.title||(layout==='pipeline'?'团队对话':failed?'对话':'');
  if(!title)return global.RunTeamsSkeletons.workspaceHeader();
  const label=saved?.employeeName||saved?.title?'':layout==='pipeline'?'conversationDetail.pipelineTitle':'conversationDetail.title';
  const heading=`<span class="conversation-panel-heading"><h2 id="conversation_panel_title" class="conversation-panel-name"${label?` data-app-i18n="${label}"`: ''}>${esc(title)}</h2></span>`;
@@ -166,7 +166,7 @@ function repaintLocalConversation(id){
 }
 function pipelinePendingHeader(failed=false){
  if(!failed)return global.RunTeamsSkeletons.workspaceHeader({pipeline:true});
- return global.RunTeamsShell.pageHeader('<span class="conversation-panel-heading"><h2 class="conversation-panel-name pipeline-title" data-app-i18n="pipelineBoard.pipeline">智能体团队</h2></span>','',true);
+ return global.RunTeamsShell.pageHeader('<span class="conversation-panel-heading"><h2 class="conversation-panel-name pipeline-title" data-app-i18n="pipelineBoard.pipeline">团队</h2></span>','',true);
 }
 function captureComposer(root=global.document?.getElementById('app')){return root?.querySelector?.('.conversation-main .conversation-composer')||null;}
 function restoreComposer(previous,root=global.document?.getElementById('app')){
@@ -216,7 +216,7 @@ function page(value,options={}){
   const pending=global.RunTeamsSkeletons.pipelineBoard();
   return `<main class="pending-page pending-pipeline" data-pending-page="${kind}">${pipelinePendingHeader(!!options.error)}${body(pending)}</main>`;
  }
- case 'pipeline-new':return `<main class="pending-page pending-pipeline" data-pending-page="${kind}"><div class="vhead core-pipeline-head"><div class="pipeline-title-host">${shape('智能体团队名称',line('name'),'skeleton.pipelineName')}</div></div>${body(`<div class="board skeleton-board"><div class="cols">${Array.from({length:4},()=>`<div class="col skeleton-column column-color-gray"><div class="col-surface">${shape('岗位',line('name')+rows('任务',3,'skeleton.tasks'),'skeleton.roles')}</div></div>`).join('')}</div></div>`)}</main>`;
+ case 'pipeline-new':return `<main class="pending-page pending-pipeline" data-pending-page="${kind}"><div class="vhead core-pipeline-head"><div class="pipeline-title-host">${shape('团队名称',line('name'),'skeleton.pipelineName')}</div></div>${body(`<div class="board skeleton-board"><div class="cols">${Array.from({length:4},()=>`<div class="col skeleton-column column-color-gray"><div class="col-surface">${shape('岗位',line('name')+rows('任务',3,'skeleton.tasks'),'skeleton.roles')}</div></div>`).join('')}</div></div>`)}</main>`;
  case 'conversation-new':case 'employee-examples': {
   const employee=kind==='employee-examples';
   const purpose=global.RunTeamsRoutes?.preview(options.route||global.location.href)?.purpose;
@@ -247,7 +247,7 @@ function fail(root,options){
  const workspace=root.querySelector('[data-pending-page="conversation"],.conversation-workspace-main[data-pending-page],.pending-pipeline[data-pending-page="pipeline"]');
  if(workspace){workspace.outerHTML=page(workspace.dataset.pendingPage,options);return;}
  const regions=[...root.querySelectorAll('[data-pending-data]')];regions.forEach((region,i)=>{region.innerHTML=i?'':error(options);});root.querySelectorAll('.route-sk-region,.workspace-header-loading').forEach(region=>region.remove());}
-function title(kind){const extra=global.RunTeamsHost.pages.title(kind);if(extra!==null)return extra;return ({'conversation-new':'新对话',conversation:'对话','employee-examples':'员工',docs:'文档','document-reader':'文档',pipeline:'智能体团队','pipeline-new':'新建智能体团队',trash:'垃圾箱','employee-settings':'员工设置','run-detail':'工作记录','design-system':'设计系统'})[kind]||'工作区';}
+function title(kind){const extra=global.RunTeamsHost.pages.title(kind);if(extra!==null)return extra;return ({'conversation-new':'新对话',conversation:'对话','employee-examples':'员工',docs:'文档','document-reader':'文档',pipeline:'团队','pipeline-new':'新建团队',trash:'垃圾箱','employee-settings':'员工设置','run-detail':'工作记录','design-system':'设计系统'})[kind]||'工作区';}
 function keys(event){if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;const buttons=[...event.currentTarget.querySelectorAll('button:not([disabled]),a[role=tab]')],at=buttons.indexOf(event.target);if(at<0)return;event.preventDefault();const index=event.key==='Home'?0:event.key==='End'?buttons.length-1:(at+(event.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;buttons[index].click();buttons[index].focus({preventScroll:true});}
 function set(name,value,notify=true){values[name]=String(value||'');if(notify)change?.(name,values[name]);}
 function select(button,name,value){set(name,value);button.closest('[role="tablist"]')?.querySelectorAll('[role="tab"]').forEach(el=>{el.setAttribute('aria-selected',String(el===button));});}

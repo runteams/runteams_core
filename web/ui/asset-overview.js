@@ -271,7 +271,7 @@ const RunTeamsEnvironment = (() => {
  }
  function readEmployeeActivity(reference){
   return api(scopeUrl({employee_reference:reference}),undefined,undefined,{readCurrent:true})
-   .catch(error=>({error:error.message||'暂时无法读取执行记录'}));
+   .catch(error=>({error:error.message||'暂时无法读取运行记录'}));
  }
  function prefetchEmployeeActivity(reference,id){
   if(RunTeamsHost.session.workspace(S)||!preferred('employee')||detailLink(new URL(location.href)))return;

@@ -47,9 +47,9 @@
  }
  const text=(key,fallback,vars={})=>window.RunTeamsLocale?.t('workRecords.'+key,vars,fallback)??fallback;
  const sectionLabels={
-  deliveries:['workRecordDetail.deliverables','交付物'],
-  executions:['workRecords.executions','执行记录'],
-  earlierExecutions:['workRecords.earlierExecutions','较早的执行'],
+  deliveries:['workRecordDetail.deliverables','成果'],
+  executions:['workRecords.executions','运行记录'],
+  earlierExecutions:['workRecords.earlierExecutions','较早的运行'],
  };
  function sectionCopy(kind){
   const [key,fallback]=sectionLabels[kind];
@@ -115,7 +115,7 @@
   const motionKey=work?.id?`task-detail:${work.id}:${phase||state}`:'';
   if(phase&&state&&state!=='canceled'&&state!=='completed'&&!work.execution_blocked_by_restore)return transitionBadge(phase,motionKey);
   if(!state||state==='paused')return '';
-  const copy=state==='running'?{key:'pipelineBoard.runtimeRunning',label:'运行中'}:
+  const copy=state==='running'?{key:'workRecords.state.running',label:'进行中'}:
    state==='canceled'?{key:'pipelineWork.ended',label:'已结束'}:undefined;
   return stateMarkup(state,undefined,{copyOverride:copy,showActivity:state==='running'||state==='ready',motionKey});
  }
@@ -164,8 +164,8 @@
   const title=hint?` title="${esc(hint.label)}" data-app-i18n-title="${hint.key}"`:'';
   return `<button type="button" class="btn task-action${primary?' pri':''}" onclick="${command}"${disabled?' disabled':''}${attributes?' '+attributes:''}${title}><span class="task-action-icon" aria-hidden="true">${ICON(icon)}</span><span data-app-i18n="${key}">${esc(caption)}</span></button>`;
  }
- function taskConfirmButton(command,{disabled=false,attributes=''}={}){
-  return taskButton(command,{copy:['workflowDetail.confirm','确认并继续'],icon:'check',disabled,attributes});
+ function taskConfirmButton(command,{disabled=false,attributes='',copy=['workflowDetail.confirm','确认并继续']}={}){
+  return taskButton(command,{copy,icon:'check',disabled,attributes});
  }
  function taskRecoveryActions(primary='',{choices=false,disabled=false}={}){
   if(choices)return primary;
@@ -942,7 +942,7 @@
   const workName=shownOutcome&&run.work_name===(position||run.employee_name)?'':run.work_name;
   const recordedTitle=(title&&String(title).trim()!==shownOutcome&&title)||(!shownOutcome&&historicalOutcomeTitle(run))||
    workName||(!shownOutcome&&position);
-  return recordedTitle?{title:recordedTitle}:{title:'执行详情',titleKey:'workRecords.executionDetail'};
+  return recordedTitle?{title:recordedTitle}:{title:'运行详情',titleKey:'workRecords.executionDetail'};
  }
  function attemptsMarkup(work,attempts,start=0,end=attempts.length,kind='executions',shownOutcome=null){
   const rows=attempts.slice(start,end).map((run,index)=>{
@@ -964,7 +964,7 @@
     'RunTeamsWorkRecords.openAttempt(Number(this.dataset.attemptId))',`data-attempt-id="${Number(run.id)}" data-attempt-focus="record-${Number(run.id)}"`);
   }).join('');
   return rows?`<div class="work-record-list work-execution-list" role="list" ${sectionCopy(kind).listAttrs}>${rows}</div>`:
-   RunTeamsEmptyStates.markup('records',{title:text('noExecutions','尚无执行记录。'),titleKey:'workRecords.noExecutions'});
+   RunTeamsEmptyStates.markup('records',{title:text('noExecutions','尚无运行记录。'),titleKey:'workRecords.noExecutions'});
  }
  function earlierExecutionsMarkup(selection,id,work,attempts,limit,shownOutcome){
   const expanded=!!selection.showAllExecutions,region='work-executions-earlier-'+id;

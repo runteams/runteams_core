@@ -123,13 +123,13 @@ test('sidebar prepares one slide per state and labels all groups in order', () =
   vm.runInContext(workspace.slice(workspace.indexOf(' function sidebarAvatar('), workspace.indexOf(' async function openFromLink(')), context);
   const view = context.sidebar({active: false}).markup;
   assert.match(view, /aria-describedby="rail-pipeline-status-1ateam00 rail-pipeline-status-1ateam00-reply"/);
-  assert.match(view, /title="1 项待处理 · 2 项运行中"/);
+  assert.match(view, /title="1 项待处理 · 2 项进行中"/);
   assert.match(view, /data-work-status-icon="needs_human"/);
   assert.match(view, /data-rail-status-id="running"[^>]* hidden/);
   assert.doesNotMatch(view, /data-status-notice/);
   assert.match(context.sidebarStatus('status', {running: 1, failed: 1, interrupted: 2}), /data-work-status-icon="blocked"/);
   assert.match(context.sidebarStatus('status', {needs_human: 1}), /data-work-status-icon="blocked"/);
-  assert.match(context.sidebarStatus('status', {blocked: 1, interrupted: 2, running: 1}), /title="3 项执行异常 · 1 项运行中"/);
+  assert.match(context.sidebarStatus('status', {blocked: 1, interrupted: 2, running: 1}), /title="3 项暂时无法继续 · 1 项进行中"/);
   assert.match(context.sidebarStatus('status', {interrupted: 1, running: 1}), /data-work-status-icon="blocked"/);
   assert.match(context.sidebarStatus('status', {running: 1, ready: 1}), /data-work-status-icon="running"/);
   assert.match(context.sidebarStatus('status', {ready: 1}), /data-work-status-icon="ready"/);

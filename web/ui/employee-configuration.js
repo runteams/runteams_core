@@ -211,7 +211,7 @@ function groupParts(key,owner){
 function restore(){if(!owned(active))return;selectDetailWorkspace({type:'employee-configuration',id:active.entry.key});paint();}
 async function required(error,chatId){
  const panel=String(S.conversationPanel?.id)===String(chatId)?S.conversationPanel:String(S.chatId)===String(chatId)?{id:S.chatId,context:S.chatCfg?.context,kind:'general'}:null;
- if(panel?.context?.pipeline_work||panel?.context?.source_pipeline_workspace){toast('请在智能体团队设置中完成配置。','info','employeeSettings.configurePipeline');return true;}
+ if(panel?.context?.pipeline_work||panel?.context?.source_pipeline_workspace){toast('请在团队设置中完成配置。','info','employeeSettings.configurePipeline');return true;}
  const entry=panel&&(workTarget(panel)||RunTeamsEmployeeDirectory.forPanel(panel));if(!entry)return false;
  const token=scope(),device=deviceScope();
  if(panel===S.conversationPanel)await openConversation(entry,RunTeamsEmployeeDirectory.forPanel(panel));else await open(entry);
@@ -305,7 +305,7 @@ function settingsParts(s){
  const titleLeading=!s.entry.pipeline_own&&title?'<span class="node-detail-avatar">'+workerAvatarMarkup(identity)+'</span>':'';
  const heading=!s.data&&!s.error?
   RunTeamsSkeletons.drawerHeading({title,leading:titleLeading,description:true}):
-  detailDrawerHeading(title||copy(s.entry.pipeline_own?'pipeline':'title',s.entry.pipeline_own?'智能体团队配置':'员工设置'),employee.description||'','','',{titleKey:title?undefined:titleKey,titleLeading,descriptionMarkdown:true});
+  detailDrawerHeading(title||copy(s.entry.pipeline_own?'pipeline':'title',s.entry.pipeline_own?'团队配置':'员工设置'),employee.description||'','','',{titleKey:title?undefined:titleKey,titleLeading,descriptionMarkdown:true});
  const intro='<section class="workspace-detail-head detail-drawer-intro">'+heading+'</section>';
  mountInputs(s);
  return {intro,...formParts(s)};
@@ -313,7 +313,7 @@ function settingsParts(s){
 function drawer(){const s=current();if(!s)return '';
  const {intro,content,footer}=settingsParts(s);
  const heading={toolbar:RunTeamsEmployeeDrawerHeader.markup('configuration'),intro};
- return detailDrawerShell({className:'employee-configuration-drawer',header:heading,introClass:'detail-drawer-summary',body:content+footer,bodyClass:'employee-configuration-body settings-section-stack',attrs:'data-app-i18n-aria-label="employeeSettings.'+(s.entry.pipeline_own?'pipeline':'title')+'" aria-label="'+esc(s.entry.pipeline_own?copy('pipeline','智能体团队配置'):copy('title','员工设置'))+'"'+(s.loading?' aria-busy="true"':'')});
+ return detailDrawerShell({className:'employee-configuration-drawer',header:heading,introClass:'detail-drawer-summary',body:content+footer,bodyClass:'employee-configuration-body settings-section-stack',attrs:'data-app-i18n-aria-label="employeeSettings.'+(s.entry.pipeline_own?'pipeline':'title')+'" aria-label="'+esc(s.entry.pipeline_own?copy('pipeline','团队配置'):copy('title','员工设置'))+'"'+(s.loading?' aria-busy="true"':'')});
 }
 function embeddedSettings(){
  const s=current();if(!s||S.sel?.type!=='creator-assets')return '';

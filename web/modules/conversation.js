@@ -243,7 +243,7 @@ function agentWorkActionContext(step){
   const join=values=>{const items=[...new Set(values.filter(Boolean))];return items.length?{items:items.slice(0,2),count:items.length}:'';};
   const result={label:agentWorkStepLabel(step),target:''};
   if(native==='runteams_creator_source'){
-    const schemas={employee:target('employeeSchema','员工规范'),skill:target('skillSchema','技能规范'),pipeline:target('pipelineSchema','智能体团队规范'),project:target('projectSchema','项目规范')},references={project:target('projectStructure','项目结构'),dependencies:target('dependencies','依赖约定'),authoring:target('authoring','创作指南')};
+    const schemas={employee:target('employeeSchema','员工规范'),skill:target('skillSchema','技能规范'),pipeline:target('pipelineSchema','团队规范'),project:target('projectSchema','项目规范')},references={project:target('projectStructure','项目结构'),dependencies:target('dependencies','依赖约定'),authoring:target('authoring','创作指南')};
     if(args.action==='schema')result.target=Object.hasOwn(schemas,args.kind)?schemas[args.kind]:'';
     else if(args.action==='reference')result.target=Object.hasOwn(references,args.kind)?references[args.kind]:'';
     else if(args.action==='submit'){
@@ -251,7 +251,7 @@ function agentWorkActionContext(step){
     }else if(args.action==='import')result.target=basename(args.path);
     return result;
   }
-  const subjects={runteams_get_context:target('workContext','当前工作上下文'),runteams_get_environment:target('workEnvironment','工作环境'),runteams_get_employee:target('employeeInfo','员工资料'),runteams_get_task:target('taskInfo','任务资料'),runteams_get_pipeline:target('pipelineInfo','智能体团队资料'),runteams_list_pipelines:target('pipelineList','智能体团队目录')};
+  const subjects={runteams_get_context:target('workContext','当前工作上下文'),runteams_get_environment:target('workEnvironment','工作环境'),runteams_get_employee:target('employeeInfo','员工资料'),runteams_get_task:target('taskInfo','任务资料'),runteams_get_pipeline:target('pipelineInfo','团队资料'),runteams_list_pipelines:target('pipelineList','团队目录')};
   if(subjects[native]){result.label='查看资料';result.target=subjects[native];return result;}
   const actions=Array.isArray(meta.commandActions)?meta.commandActions:[];
   if(info.category==='read'){
@@ -946,7 +946,7 @@ function botConversationBody(m,index,surface,chatId=null){
 async function copyConversationMessage(surface,index,button){const message=_conversationMsg(surface,index),text=String(message?.text||'');if(!text)return;try{await navigator.clipboard.writeText(message.role==='bot'&&typeof RunTeamsReplyContent!=='undefined'?RunTeamsReplyContent.plainText(text):text);conversationCopied(button);}catch(error){toast('无法复制。请手动选择要复制的文字。','err','conversationDetail.copyFailed');}}
 
 /* module-function:editConversationMessage */
-function editConversationMessage(surface,index){const message=_conversationMsg(surface,index);if(!message)return;const panel=surface==="panel"?S.conversationPanel:null;if(panel?.localTurnRecovery)return toast("请先核对上一条消息。","info","conversationDetail.checkPreviousFirst");if(surface==="chat"?S.chatBusy:panel?.busy)return toast("请等助手完成当前工作后再编辑。","info","conversationDetail.editBusy");if(!message.id)return toast("这条消息尚未保存，暂时无法从这里重新开始。","info","conversationDetail.editUnsaved");confirmModal("从这条消息重新开始？","重新发送时，这条消息及后续对话会被替换。已执行的任务和智能体团队，以及文件改动都会保留。",()=>{const capabilities=(message.capabilities||[]).map(item=>({...item})),restored=conversationDraftFromMessage(message.text,capabilities,message.metadata?.folder_refs),draft=restored.text,attachments=[...(message.attachments||[]).map(item=>({...item,localId:`rewind-${surface}-${item.id}`,reuseId:item.id})),...restored.folders];clearConversationAttachments(surface);setConversationAttachments(surface,attachments);setConversationCapabilities(surface,capabilities);setConversationDraftValue(surface,draft);if(surface==="panel"){panel.messages=panel.messages.slice(0,index);panel.editRewind={messageId:message.id};}else{S.chatMsgs=S.chatMsgs.slice(0,index);S.chatRewind={messageId:message.id};}render();toast("修改消息，然后重新发送。","info","conversationDetail.editReady");requestAnimationFrame(()=>{const box=conversationInputElement(surface);if(box){setConversationInputValue(box,draft,capabilities);box.focus();restoreConversationSelection(surface,draft.length);}});},false,{
+function editConversationMessage(surface,index){const message=_conversationMsg(surface,index);if(!message)return;const panel=surface==="panel"?S.conversationPanel:null;if(panel?.localTurnRecovery)return toast("请先核对上一条消息。","info","conversationDetail.checkPreviousFirst");if(surface==="chat"?S.chatBusy:panel?.busy)return toast("请等助手完成当前工作后再编辑。","info","conversationDetail.editBusy");if(!message.id)return toast("这条消息尚未保存，暂时无法从这里重新开始。","info","conversationDetail.editUnsaved");confirmModal("从这条消息重新开始？","重新发送时，这条消息及后续对话会被替换。已执行的任务和团队，以及文件改动都会保留。",()=>{const capabilities=(message.capabilities||[]).map(item=>({...item})),restored=conversationDraftFromMessage(message.text,capabilities,message.metadata?.folder_refs),draft=restored.text,attachments=[...(message.attachments||[]).map(item=>({...item,localId:`rewind-${surface}-${item.id}`,reuseId:item.id})),...restored.folders];clearConversationAttachments(surface);setConversationAttachments(surface,attachments);setConversationCapabilities(surface,capabilities);setConversationDraftValue(surface,draft);if(surface==="panel"){panel.messages=panel.messages.slice(0,index);panel.editRewind={messageId:message.id};}else{S.chatMsgs=S.chatMsgs.slice(0,index);S.chatRewind={messageId:message.id};}render();toast("修改消息，然后重新发送。","info","conversationDetail.editReady");requestAnimationFrame(()=>{const box=conversationInputElement(surface);if(box){setConversationInputValue(box,draft,capabilities);box.focus();restoreConversationSelection(surface,draft.length);}});},false,{
   titleKey:"conversationDetail.rewindTitle",messageKey:"conversationDetail.rewindMessage",
   action:"编辑消息",actionKey:"conversationDetail.editMessage",cancelKey:"trash.cancel",closeKey:"conversationDetail.close"
 });}
@@ -2054,7 +2054,7 @@ async function sendChat(options={}){
   if((!hasUserText&&!(queued?queued.folders?.length:S.chatAttachments.length))||S.chatBusy){rerenderChatKeepingDraft();return;}
   if(!conversationRuntimeReady("chat")){conversationSyncSendState("chat");return;}
   const folderRefs=[];
-  const pending=queued?(queued.folders||[]):S.chatAttachments.slice(),files=pending.filter(x=>x.kind!=="folder_path"),pendingCapabilities=queued?[]:conversationCapabilitiesForSend("chat",rawDraft),annotatedMessage=conversationMessageFromDraft(rawDraft,pendingCapabilities,folderRefs,conversationFolderAttachments(pending)),firstPipelineRequest=S.chatMode==="pipeline-create"&&S.chatId==="new"&&hasUserText,msg=firstPipelineRequest&&!/^\s*(?:请)?(?:帮我)?创(?:建|造)(?:一个|一支)?智能体团队/.test(annotatedMessage)?`创建智能体团队：${annotatedMessage}`:annotatedMessage,attachmentTokens=files.filter(x=>x.pickToken).map(x=>x.pickToken),startedAsNew=S.chatId==="new",activityContextAtSend=typeof RunTeamsChatActivity==='undefined'?'':RunTeamsChatActivity.context(S);let accepted=false,out=null,createdSession=false,attempted=false,completed=false,configurationRequired=false;
+  const pending=queued?(queued.folders||[]):S.chatAttachments.slice(),files=pending.filter(x=>x.kind!=="folder_path"),pendingCapabilities=queued?[]:conversationCapabilitiesForSend("chat",rawDraft),annotatedMessage=conversationMessageFromDraft(rawDraft,pendingCapabilities,folderRefs,conversationFolderAttachments(pending)),firstPipelineRequest=S.chatMode==="pipeline-create"&&S.chatId==="new"&&hasUserText,msg=firstPipelineRequest&&!/^\s*(?:请)?(?:帮我)?创(?:建|造)(?:一个|一支)?团队/.test(annotatedMessage)?`新建团队：${annotatedMessage}`:annotatedMessage,attachmentTokens=files.filter(x=>x.pickToken).map(x=>x.pickToken),startedAsNew=S.chatId==="new",activityContextAtSend=typeof RunTeamsChatActivity==='undefined'?'':RunTeamsChatActivity.context(S);let accepted=false,out=null,createdSession=false,attempted=false,completed=false,configurationRequired=false;
   const sent={role:"user",ts:new Date().toISOString(),text:annotatedMessage,metadata:conversationFolderSendFields(folderRefs),state:"sending",localId:"m"+Date.now()+Math.random().toString(16).slice(2),capabilities:pendingCapabilities,attachments:files.map(x=>({id:x.localId,name:x.name,size:x.size,mime_type:x.mime_type,kind:x.kind,file_count:x.file_count,local_kind:x.local_kind,grant_id:x.grant_id,preview:x.preview}))},live=newLiveAgentMessage("chat-live-");
   S.chatMsgs.push(sent,live);if(!queued){S.chatAttachments=[];S.chatCapabilities=[];S.chatDraft="";}S.chatBusy=true;S.chatCanSteer=false;S.chatStopping=false;S.chatStopRequested=false;S.chatTurn=null;S.chatActivity="";render();requestAnimationFrame(scrollChat);let cancelled=false;
   const ownsChat=()=>S.chatMsgs.includes(sent);
@@ -2127,7 +2127,7 @@ function conversationMessageGallery(){
   const label=text=>({role:"debug",text}),now=Date.now();
   return [
     label("用户消息 普通文本"),
-    {id:"mock-user",role:"user",text:"帮我检查这个智能体团队为什么停在验收岗位，并给出可以直接执行的修复建议。"},
+    {id:"mock-user",role:"user",text:"帮我检查这个团队为什么停在验收岗位，并给出可以直接执行的修复建议。"},
     label("用户消息 附件与技能"),
     {id:"mock-user-context",role:"user",text:"结合附件里的需求说明检查实现。",attachments:[{id:"mock-file",name:"产品需求说明.md",size:18432,mime_type:"text/markdown",kind:"file"},{id:"mock-folder",name:"design-assets",size:2468000,kind:"folder",file_count:18}],capabilities:[{kind:"plugin",id:"github",label:"GitHub"}]},
     label("用户消息 正在发送"),
@@ -2135,17 +2135,17 @@ function conversationMessageGallery(){
     label("助手 等待响应"),
     {role:"bot",streaming:true,localId:`mock-thinking-${now}`,text:"",trace:{structured:false,steps:[],reasoning:"",plan:"",current:"正在思考",startedAt:now-21000,complete:false},applied:[]},
     label("助手 正在执行"),
-    {role:"bot",streaming:true,localId:`mock-running-${now}`,text:"",trace:{structured:true,steps:[{id:"mock-step-1",stepKind:"tool",label:"读取智能体团队配置",status:"completed",detail:"已检查 8 个岗位",output:""},{id:"mock-step-2",stepKind:"tool",label:"检查失败的验收条件",status:"running",detail:"正在比对任务材料和岗位要求",output:"checking card #1083\nloading validation rules"}],activity:[{type:"text",id:"mock-work-1",text:"我先确认失败发生在哪一层，再决定是否需要修改任务或岗位。"},{type:"step",id:"mock-step-1"},{type:"text",id:"mock-work-2",text:"智能体团队配置没有异常，接下来比对任务材料与验收要求。"},{type:"step",id:"mock-step-2"}],reasoning:"",plan:"",current:"检查失败的验收条件",complete:false},applied:[]},
+    {role:"bot",streaming:true,localId:`mock-running-${now}`,text:"",trace:{structured:true,steps:[{id:"mock-step-1",stepKind:"tool",label:"读取团队配置",status:"completed",detail:"已检查 8 个岗位",output:""},{id:"mock-step-2",stepKind:"tool",label:"检查失败的验收条件",status:"running",detail:"正在比对任务材料和岗位要求",output:"checking card #1083\nloading validation rules"}],activity:[{type:"text",id:"mock-work-1",text:"我先确认失败发生在哪一层，再决定是否需要修改任务或岗位。"},{type:"step",id:"mock-step-1"},{type:"text",id:"mock-work-2",text:"团队配置没有异常，接下来比对任务材料与验收要求。"},{type:"step",id:"mock-step-2"}],reasoning:"",plan:"",current:"检查失败的验收条件",complete:false},applied:[]},
     label("助手 流式回复"),
     {role:"bot",streaming:true,localId:`mock-stream-${now}`,text:"问题已经定位到验收字段缺失。我正在整理不会破坏现有流程的修复步骤",trace:{structured:false,steps:[],reasoning:"",plan:"",current:"正在生成回复",complete:false},applied:[]},
     label("助手 完成回复（点击耗时展开过程）"),
-    {id:"mock-answer",role:"bot",text:"问题来自 `bundleId` 没有随任务交接到验收岗位。现有工作区可以保留，只需补齐任务字段映射，然后从当前岗位重新运行。",trace:{structured:true,complete:true,durationSec:151,steps:[{id:"mock-done-1",stepKind:"tool",label:"读取智能体团队配置",status:"completed",detail:"已检查 8 个岗位",output:""},{id:"mock-done-2",stepKind:"tool",label:"检查任务字段",status:"completed",detail:"发现 1 个缺失字段",output:"bundleId: missing"},{id:"mock-done-3",stepKind:"file",label:"生成修复建议",status:"completed",detail:"未修改现有配置",output:""}],activity:[{type:"text",id:"mock-done-work-1",text:"我先确认失败发生在哪一层，再决定是否需要修改任务或岗位。"},{type:"step",id:"mock-done-1"},{type:"text",id:"mock-done-work-2",text:"智能体团队配置没有异常，接下来比对任务材料与验收要求。"},{type:"step",id:"mock-done-2"},{type:"text",id:"mock-done-work-3",text:"已经定位到字段交接缺失，正在整理最小修复。"},{type:"step",id:"mock-done-3"}],reasoning:"",plan:"",current:"已完成"},applied:[]},
+    {id:"mock-answer",role:"bot",text:"问题来自 `bundleId` 没有随任务交接到验收岗位。现有工作区可以保留，只需补齐任务字段映射，然后从当前岗位重新运行。",trace:{structured:true,complete:true,durationSec:151,steps:[{id:"mock-done-1",stepKind:"tool",label:"读取团队配置",status:"completed",detail:"已检查 8 个岗位",output:""},{id:"mock-done-2",stepKind:"tool",label:"检查任务字段",status:"completed",detail:"发现 1 个缺失字段",output:"bundleId: missing"},{id:"mock-done-3",stepKind:"file",label:"生成修复建议",status:"completed",detail:"未修改现有配置",output:""}],activity:[{type:"text",id:"mock-done-work-1",text:"我先确认失败发生在哪一层，再决定是否需要修改任务或岗位。"},{type:"step",id:"mock-done-1"},{type:"text",id:"mock-done-work-2",text:"团队配置没有异常，接下来比对任务材料与验收要求。"},{type:"step",id:"mock-done-2"},{type:"text",id:"mock-done-work-3",text:"已经定位到字段交接缺失，正在整理最小修复。"},{type:"step",id:"mock-done-3"}],reasoning:"",plan:"",current:"已完成"},applied:[]},
     label("助手 已停止"),
     {id:"mock-stopped",role:"bot",text:"已保留当前工作区和已经完成的检查结果。",stopped:true,trace:{structured:true,complete:true,cancelled:true,steps:[{id:"mock-stop-1",label:"读取任务材料",status:"completed",detail:"已完成",output:""},{id:"mock-stop-2",label:"重新运行验收",status:"cancelled",detail:"由你停止",output:""}],reasoning:"",plan:"",current:"已停止"},applied:[]},
     label("助手 执行失败"),
     {role:"bot",ephemeral:true,text:"本地服务没有返回结果，请确认服务仍在运行。"},
     label("助手 需要选择"),
-    {id:"mock-options",role:"bot",text:"你希望怎样处理这个阻塞？",options:[{label:"只补齐当前任务",description:"不修改智能体团队配置"},{label:"修复字段映射",description:"之后的新任务也会自动带上该字段"},{label:"先查看差异",description:"暂不应用任何修改"}]},
+    {id:"mock-options",role:"bot",text:"你希望怎样处理这个阻塞？",options:[{label:"只补齐当前任务",description:"不修改团队配置"},{label:"修复字段映射",description:"之后的新任务也会自动带上该字段"},{label:"先查看差异",description:"暂不应用任何修改"}]},
   ];
 }
 
@@ -2248,7 +2248,7 @@ function conversationPanelIsVisibleHere(panel=S.conversationPanel){return !!pane
 function conversationPanelDraftKey(panel=S.conversationPanel){if(!panel)return "";if(panel.id!=null)return `chat:${panel.id}`;const context=panel.context||{},type=context.context_type||panel.kind||"general",intent=context.intent||"general",target=RunTeamsEmployeeDirectory.referenceKey(RunTeamsEmployeeDirectory.panelReference(panel))||RunTeamsEmployeeDirectory.forPanel(panel)?.key||context.workflow_id||(context.purpose==='create-employee'?'create-employee':'default');return `new:global:${type}:${intent}:${target}`;}
 
 /* module-function:conversationModeTitle */
-function conversationModeTitle(panel=S.conversationPanel){const type=conversationContextType(panel),intent=conversationIntent(panel);if(type==="pipeline")return intent==="create"?"创建智能体团队":"调整智能体团队";if(type==="worker")return intent==="chat"||intent==="work"?`与 ${panel?.context?.worker_name||panel?.context?.label||"员工"} 对话`:intent==="repair"?"修复员工":intent==="create"?"创建员工":"调整员工";if(type==="standard")return intent==="create"?"创建工作规范":"调整工作规范";if(type==="card")return intent==="repair"?"继续任务":"调整任务";return "新对话";}
+function conversationModeTitle(panel=S.conversationPanel){const type=conversationContextType(panel),intent=conversationIntent(panel);if(type==="pipeline")return intent==="create"?"新建团队":"调整团队";if(type==="worker")return intent==="chat"||intent==="work"?`与 ${panel?.context?.worker_name||panel?.context?.label||"员工"} 对话`:intent==="repair"?"修复员工":intent==="create"?"创建员工":"调整员工";if(type==="standard")return intent==="create"?"创建工作规范":"调整工作规范";if(type==="card")return intent==="repair"?"继续任务":"调整任务";return "新对话";}
 
 /* module-function:conversationPanelTitle */
 function conversationPanelTitle(panel=S.conversationPanel){if(!panel)return "新对话";const fixed=conversationFixedContext(panel);if(fixed?.kind==="员工"&&["chat","work"].includes(conversationIntent(panel)))return fixed.label||"员工";if(panel.kind!=="general")return conversationModeTitle(panel);const chat=S.chats.find(item=>String(item.id)===String(panel.id)),title=chat&&chat.title||panel.title||"";return !(panel.messages||[]).length||!title||title==="新对话"?conversationModeTitle(panel):title;}
@@ -2260,7 +2260,7 @@ function conversationHeaderTitle(panel=S.conversationPanel){
   if(fixed?.kind==="员工"&&["chat","work"].includes(conversationIntent(panel)))return fixed.label||"员工";
   if(fixed?.label&&conversationContextType(panel)!=="general"){
     const operation=conversationModeTitle(panel);
-    if(fixed.kind==="智能体团队"&&conversationIntent(panel)==="manage")return fixed.label;
+    if(fixed.kind==="团队"&&conversationIntent(panel)==="manage")return fixed.label;
     if(operation&&operation!==fixed.label)return `${operation} ${fixed.label}`;
   }
   if(panel.kind!=="general")return conversationPanelTitle(panel);
@@ -2283,7 +2283,7 @@ function conversationSessionMenu(event){event.stopPropagation();return RunTeamsE
 /* module-function:conversationCreateAlternatives */
 function conversationCreateAlternatives(event){
   event.preventDefault();event.stopPropagation();
-  openMenu(event.currentTarget,[{head:true,label:"其他创建方式"},{label:"从空白开始",description:"直接进入智能体团队搭建",icon:"plus",fn:()=>beginCorePipelineDraft()},{divider:true},{empty:true,label:"模板与配置导入即将提供"}],{variant:"pipelineCreate"});
+  openMenu(event.currentTarget,[{head:true,label:"其他创建方式"},{label:"从空白开始",description:"直接进入团队搭建",icon:"plus",fn:()=>beginCorePipelineDraft()},{divider:true},{empty:true,label:"模板与配置导入即将提供"}],{variant:"pipelineCreate"});
 }
 
 /* module-function:conversationPanelStarterItems */
@@ -2322,21 +2322,21 @@ function conversationPanelStarterItems(panel=S.conversationPanel){
     ["检查冲突","检查这条规范是否过度约束或互相冲突","识别执行风险","search"],
   ];
   if(type==="pipeline"&&intent==="create")return [
-    ["从零搭建","从目标开始帮我搭建这个智能体团队","从目标设计流程","spark"],
-    ["迁移现有流程","把我现有的工作流程迁移到这里","把已有工作变成智能体团队","import"],
+    ["从零搭建","从目标开始帮我搭建这个团队","从目标设计流程","spark"],
+    ["迁移现有流程","把我现有的工作流程迁移到这里","把已有工作变成团队","import"],
     ["先做简单版本","先帮我搭建一个可以运行的简单版本","先搭建最小可用流程","flow"],
   ];
   if(type==="general")return [
     ["创建员工","帮我创建一名员工","定义一名能独立工作的员工","user"],
-    ["组建智能体团队","帮我组建一个智能体团队","把持续工作变成流程","flow"],
+    ["组建团队","帮我组建一个团队","把持续工作变成流程","flow"],
     ["开始一项工作","我想开始一项工作","直接研究、分析、创作或执行","spark"],
-    ["优化现有智能体团队","检查并优化现有智能体团队","调整员工分工和流转","edit"],
+    ["优化现有团队","检查并优化现有团队","调整员工分工和流转","edit"],
   ];
   
   return [
-    ["检查问题","检查这个智能体团队为什么没有顺利推进","找出流程中的问题","search"],
-    ["调整流程","帮我调整这个智能体团队的工作流程","优化员工和流转","flow"],
-    ["创建任务","在这个智能体团队里创建一项任务","把新工作放进智能体团队","plus"],
+    ["检查问题","检查这个团队为什么没有顺利推进","找出流程中的问题","search"],
+    ["调整流程","帮我调整这个团队的工作流程","优化员工和流转","flow"],
+    ["创建任务","在这个团队里创建一项任务","把新工作放进团队","plus"],
   ];
 }
 
@@ -2944,8 +2944,8 @@ function conversationHomeItems(panel=S.conversationPanel){
  ];
  return [
  ['employee','创建员工','创建一名员工，帮我完成以下工作：','定义职责和工作方式，让 AI 负责一类工作。','users'],
- ['pipeline','创建智能体团队','创建一个智能体团队，处理以下工作：','安排员工岗位，让成员独立工作或相互交接。','flow'],
- ['resource','查找资源','查找适合以下工作的员工、技能或智能体团队：','根据你的需求，查找合适的员工、技能或智能体团队。','search-rail'],
+ ['pipeline','新建团队','创建一个团队，处理以下工作：','安排员工岗位，让成员独立工作或相互交接。','flow'],
+ ['resource','查找资源','查找适合以下工作的员工、技能或团队：','根据你的需求，查找合适的员工、技能或团队。','search-rail'],
 ];}
 function conversationHomeAvailable(panel){return !!panel&&!panel.messages?.length&&!panel.work?.length&&!panel.busy&&!panel.context?.source_pipeline_workspace&&!conversationEmployeeGuidance(panel)&&(conversationContextType(panel)==='general'||conversationEmployeeCreation(panel));}
 function conversationHomeInsertChoice(key){

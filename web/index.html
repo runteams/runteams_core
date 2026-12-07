@@ -295,10 +295,10 @@ window.RunTeamsBoot=(()=>{
   }
   function railSkeleton(navTab="team"){
     const botRows=(count)=>Array.from({length:count},()=>'<div class="bot-list-row boot-bot-row" data-skeleton-row inert><span class="boot-bot-avatar">'+line("sk-bot-avatar")+'</span><span class="bot-list-copy skeleton-card-copy"><span class="bot-list-head">'+line("sk-name")+line("sk-bot-time")+'</span>'+line("sk-copy wide")+'</span></div>').join("");
-    const kind=kindFromLocation(),selected=kind==='conversation-new'?'新对话':['docs','document-reader'].includes(kind)?'文档':kind==='pipeline-new'?'智能体团队':kind==='trash'?'垃圾箱':'';
+    const kind=kindFromLocation(),selected=kind==='conversation-new'?'新对话':['docs','document-reader'].includes(kind)?'文档':kind==='pipeline-new'?'团队':kind==='trash'?'垃圾箱':'';
     const escapeLinkAttribute=value=>value.replace(/[&<>"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[char]));
     const link=(label,href,icon,labelKey)=>'<a class="rail-primary-action'+(label===selected?' on':'')+'" aria-current="'+(label===selected?'page':'false')+'" href="'+escapeLinkAttribute(href)+'"><svg class="i" aria-hidden="true"><use href="#i-'+icon+'"></use></svg><span'+(labelKey?' data-app-i18n="'+escapeLinkAttribute(labelKey)+'"':'')+'>'+label+'</span></a>';
-    const teamBody='<div class="rail-actions">'+link('新对话','/chats/new','message-circle-plus','shell.newChat')+'</div><div class="railmid-shell"><div class="railmid boot-rail-mid"><div class="rail-nav-primary">'+link('文档','/documents','doc','shell.documents')+RunTeamsHost.shell.navigation('boot').map(item=>link(item.label,item.href,item.icon,item.labelKey)).join('')+'<nav class="rail-trash-navigation" aria-label="垃圾箱" data-app-i18n-aria-label="trash.title">'+link('垃圾箱','/trash','trash','trash.title')+'</nav>'+link('智能体团队','/pipelines/new','flow','shell.pipelines')+'</div><section class="rail-section pipeline-sec boot-rail-section" aria-label="智能体团队与会话" data-app-i18n-aria-label="shell.pipelineConversations" aria-busy="true"></section></div></div>';
+    const teamBody='<div class="rail-actions">'+link('新对话','/chats/new','message-circle-plus','shell.newChat')+'</div><div class="railmid-shell"><div class="railmid boot-rail-mid"><div class="rail-nav-primary">'+link('文档','/documents','doc','shell.documents')+RunTeamsHost.shell.navigation('boot').map(item=>link(item.label,item.href,item.icon,item.labelKey)).join('')+'<nav class="rail-trash-navigation" aria-label="垃圾箱" data-app-i18n-aria-label="trash.title">'+link('垃圾箱','/trash','trash','trash.title')+'</nav>'+link('团队','/pipelines/new','flow','shell.pipelines')+'</div><section class="rail-section pipeline-sec boot-rail-section" aria-label="团队与会话" data-app-i18n-aria-label="shell.pipelineConversations" aria-busy="true"></section></div></div>';
     const botsBody='<div class="bot-list-shell boot-bot-list-shell"><div class="bot-list" role="status" aria-label="正在读取员工列表" data-app-i18n-aria-label="shell.employeesLoading" aria-busy="true"><div aria-hidden="true">'+botRows(6)+'</div></div></div>';
     const body=navTab==="bots"?botsBody:teamBody;
     const icon=name=>'<svg class="i" aria-hidden="true"><use href="#i-'+name+'"></use></svg>';
@@ -331,7 +331,7 @@ window.RunTeamsBoot=(()=>{
   function windowDisplay(key){const supplied=RunTeamsHost.shell.windowDisplay(key);if(supplied)return supplied;
     if(key.startsWith('worker:'))return {title:'员工对话',icon:'user'};
 
-    if(key.startsWith('pipeline:'))return key==='pipeline:draft'?{title:'新建智能体团队',icon:'flow'}:{title:'智能体团队',titleKey:'pipelineBoard.pipeline',icon:'flow'};
+    if(key.startsWith('pipeline:'))return key==='pipeline:draft'?{title:'新建团队',icon:'flow'}:{title:'团队',titleKey:'pipelineBoard.pipeline',icon:'flow'};
     if(key.startsWith('document:'))return {title:'文档',titleKey:'documentReader.tabFallback',icon:'doc'};
     if(key==='docs:list')return {title:'文档',titleKey:'documentList.title',icon:'doc'};
     if(key.startsWith('chat:'))return {title:key.startsWith('chat:new')?'新对话':'对话',icon:'square-pen'};
@@ -391,7 +391,7 @@ function designSystemMain(){
   return `<main class="design-system-page">
     <header class="design-system-head"><div><span class="design-system-kicker" data-app-i18n="designSystem.internal">内部界面参考</span><h1 data-app-i18n="designSystem.title">RunTeams 设计系统</h1><p data-app-i18n="designSystem.description">所有产品控件必须从这里继承颜色、边框、层级和交互状态。</p></div><div class="seg2 design-theme-switch"><button data-design-theme="light" aria-pressed="${theme==="light"}" class="${theme==="light"?'on':''}" onclick="setDesignSystemTheme('light')" data-app-i18n="designSystem.light">浅色</button><button data-design-theme="dark" aria-pressed="${theme==="dark"}" class="${theme==="dark"?'on':''}" onclick="setDesignSystemTheme('dark')" data-app-i18n="designSystem.dark">深色</button><button data-design-theme="system" aria-pressed="${theme==="system"}" class="${theme==="system"?'on':''}" onclick="setDesignSystemTheme('system')" data-app-i18n="designSystem.system">跟随系统</button></div></header>
     <section class="design-system-section"><div class="design-system-section-head"><h2 data-app-i18n="designSystem.buttons">按钮</h2><p data-app-i18n="designSystem.buttonHierarchy">层级由背景表达，不使用深色描边制造强调。</p></div><div class="design-system-grid"><article class="design-system-card"><h3 data-app-i18n="designSystem.levels">常规层级</h3><div class="design-control-row"><button class="btn" data-app-i18n="designSystem.defaultAction">普通操作</button><button class="btn soft" data-app-i18n="designSystem.subtleAction">柔和操作</button><button class="btn pri" data-app-i18n="designSystem.primaryAction">主要操作</button><button class="btn ghost" data-app-i18n="designSystem.textAction">纯文本操作</button><button class="btn danger" data-app-i18n="designSystem.destructiveAction">危险操作</button></div></article><article class="design-system-card"><h3 data-app-i18n="designSystem.sizes">尺寸与状态</h3><div class="design-control-row"><button class="btn sm" data-app-i18n="designSystem.small">小按钮</button><button class="btn" data-app-i18n="designSystem.regular">标准按钮</button><button class="btn lg" data-app-i18n="designSystem.large">大按钮</button><button class="btn soft">${RunTeamsStaticPages.icon("pause")}<span data-app-i18n="designSystem.pause">暂停</span></button><button class="btn" disabled data-app-i18n="designSystem.disabled">不可用</button></div></article></div></section>
-    <section class="design-system-section"><div class="design-system-section-head"><h2 data-app-i18n="designSystem.fields">输入与选择</h2><p data-app-i18n="designSystem.fieldStyle">默认边框保持低对比，只通过柔和背景和焦点环反馈。</p></div><div class="design-system-grid"><article class="design-system-card"><div class="field"><label for="design-role-example" data-app-i18n="designSystem.role">岗位名称</label><input id="design-role-example" class="inp" data-design-example="designSystem.analyst" value="${esc(RunTeamsLocale.t('designSystem.analyst'))}"><span class="hint" data-app-i18n="designSystem.roleHint">用于智能体团队岗位和运行记录。</span></div><div class="field"><label for="design-instructions-example" data-app-i18n="designSystem.instructions">工作说明</label><textarea id="design-instructions-example" class="ta compact" data-design-example="designSystem.exampleInstructions">${esc(RunTeamsLocale.t('designSystem.exampleInstructions'))}</textarea></div></article><article class="design-system-card"><div class="field"><label data-app-i18n="designSystem.channel">模型渠道</label><button class="csel"><span class="cv">Claude Opus</span>${RunTeamsStaticPages.icon("chev")}</button></div><div class="chips"><button class="chip on" data-app-i18n="designSystem.thinking">思考中</button><button class="chip" data-app-i18n="designSystem.highEffort">思考高</button><button class="chip add">${RunTeamsStaticPages.icon("plus")}<span data-app-i18n="designSystem.capability">添加能力</span></button></div><div class="seg2"><button class="on" data-app-i18n="designSystem.installed">已安装</button><button data-app-i18n="designSystem.discover">发现</button><button data-app-i18n="designSystem.custom">自定义</button></div></article></div></section>
+    <section class="design-system-section"><div class="design-system-section-head"><h2 data-app-i18n="designSystem.fields">输入与选择</h2><p data-app-i18n="designSystem.fieldStyle">默认边框保持低对比，只通过柔和背景和焦点环反馈。</p></div><div class="design-system-grid"><article class="design-system-card"><div class="field"><label for="design-role-example" data-app-i18n="designSystem.role">岗位名称</label><input id="design-role-example" class="inp" data-design-example="designSystem.analyst" value="${esc(RunTeamsLocale.t('designSystem.analyst'))}"><span class="hint" data-app-i18n="designSystem.roleHint">用于团队岗位和运行记录。</span></div><div class="field"><label for="design-instructions-example" data-app-i18n="designSystem.instructions">工作说明</label><textarea id="design-instructions-example" class="ta compact" data-design-example="designSystem.exampleInstructions">${esc(RunTeamsLocale.t('designSystem.exampleInstructions'))}</textarea></div></article><article class="design-system-card"><div class="field"><label data-app-i18n="designSystem.channel">模型渠道</label><button class="csel"><span class="cv">Claude Opus</span>${RunTeamsStaticPages.icon("chev")}</button></div><div class="chips"><button class="chip on" data-app-i18n="designSystem.thinking">思考中</button><button class="chip" data-app-i18n="designSystem.highEffort">思考高</button><button class="chip add">${RunTeamsStaticPages.icon("plus")}<span data-app-i18n="designSystem.capability">添加能力</span></button></div><div class="seg2"><button class="on" data-app-i18n="designSystem.installed">已安装</button><button data-app-i18n="designSystem.discover">发现</button><button data-app-i18n="designSystem.custom">自定义</button></div></article></div></section>
 <section class="design-system-section"><div class="design-system-section-head"><h2 data-app-i18n="designSystem.lists">列表与反馈</h2><p data-app-i18n="designSystem.listStyle">列表依靠背景变化表达交互，边框只用于容器分组。</p></div><div class="design-system-grid"><article class="design-system-card design-list"><button><span class="design-list-icon">${RunTeamsStaticPages.icon("users")}</span><span><b data-app-i18n="designSystem.analyst">需求分析师</b><small data-app-i18n="designSystem.exampleState">Claude Opus 思考中</small></span><em class="ui-status ready"><i></i><span data-app-i18n="designSystem.ready">可用</span></em></button><button><span class="design-list-icon">${RunTeamsStaticPages.icon("package")}</span><span><b data-app-i18n="designSystem.skill">文档技能</b><small data-app-i18n="designSystem.skillHint">为岗位提供文档创建能力</small></span><em class="ui-status warning"><i></i><span data-app-i18n="designSystem.pending">待确认</span></em></button></article><article class="design-system-card"><div class="design-feedback ready">${RunTeamsStaticPages.icon("check")}<span data-app-i18n="designSystem.dependencies">运行依赖已经满足</span></div><div class="design-feedback warning">${RunTeamsStaticPages.icon("info")}<span data-app-i18n="designSystem.connectTool">需要连接本地工具</span></div><div class="design-feedback blocked">${RunTeamsStaticPages.icon("stop")}<span data-app-i18n="designSystem.connectAgent">请先连接 Claude Code 或 Codex</span></div></article></div></section>
   </main>`;
 }
@@ -410,7 +410,7 @@ RunTeamsBoot.render();
 
 <script>
 const RAIL_INITIAL_SIZE=5;
-const RAIL_SECTIONS_KEY="sidebar_sections_v6";   // v6:团队导航扁平化，智能体团队列表独立展开
+const RAIL_SECTIONS_KEY="sidebar_sections_v6";   // v6:团队导航扁平化，团队列表独立展开
 const RAIL_EXPANDED_PIPELINES_KEY="runteams_sidebar_expanded_pipelines_v1";
 const ENVIRONMENT_SNAPSHOT_KEY="runteams_environment_snapshot_v1";
 const CHAT_MODEL_PREFS_KEY="runteams_chat_model_prefs_v1";
@@ -607,7 +607,7 @@ async function openSidebarWork(id,options={}){
       const chatId=Number(workflow.snapshot_json?.source?.chat_id)||0;
       if(chatId)await openRailConversationSession(chatId,{forceWorkspace:true});
       if(!current())return;
-    }else throw Error('任务所属的员工或智能体团队暂不可用');
+    }else throw Error('任务所属的员工或团队暂不可用');
     const url=appRouteLocation();url.searchParams.set('workflow',String(id));setAppUrl(url.pathname+url.search+url.hash,true);
     replaceCoreWorkflowLocal(workflow);await openCoreWorkflow(Number(id));
   }catch(error){if(current())toast(error.message||'任务暂时无法打开，请稍后重试','err',error.detailKey);}
@@ -657,7 +657,7 @@ function workspaceRouteFromLocation(){
   const botMatch=url.pathname.match(/^\/bots\/(\d+)$/);
   if(botMatch)return publicAppRoute(botRoute(Number(botMatch[1]),url.searchParams.get("chat")||"new"));
   // 助手窗口的 chat/intent/view 是窗口身份的一部分。删除它们会让不同员工
-  // 对话在冷启动或快照缺失时都退回同一个智能体团队，恢复时就会串到别的窗口。
+  // 对话在冷启动或快照缺失时都退回同一个团队，恢复时就会串到别的窗口。
   const preserveAssistantRoute=S.railMode==="assistant"||url.searchParams.has("chat");
   if(!preserveAssistantRoute)["chat","intent","view"].forEach(key=>url.searchParams.delete(key));
   const route=parseAppRoute(),allowed=route.kind==="docs"?["document","item","folder","revision"]:route.kind==="design-system"?["theme"]:RunTeamsHost.shell.routeQuery(route);
@@ -735,7 +735,7 @@ function workspaceWindowTitle(key,existing){
     const name=(workspace?.routeEntry?.page_id===id?workspace.data?.name:'')||
       RunTeamsSourcePipelines.items().find(row=>row.page_id===id)?.name||
       (existing?.titleKey?'':existing?.title);
-    return name?{title:name,titleKey:''}:{title:'智能体团队',titleKey:'pipelineBoard.pipeline'};
+    return name?{title:name,titleKey:''}:{title:'团队',titleKey:'pipelineBoard.pipeline'};
   }
   if(!key.startsWith("document:"))return workspaceFallbackWindowTitle(key,existing);
   const id=key.slice(9),reader=S.docReader;
@@ -1214,7 +1214,7 @@ function appRouteInput(value){try{return RunTeamsRoutes.toInternal(value);}catch
 function publicAppRoute(value){return RunTeamsRoutes.toPublic(value);}
 function safeRoutePart(value){try{return decodeURIComponent(value);}catch(e){return value;}}
 function parseRailRoute(query){
-  // 左侧导航状态由当前应用状态管理，不再写入智能体团队路由查询参数。
+  // 左侧导航状态由当前应用状态管理，不再写入团队路由查询参数。
   let value=String(query.get("chat")||"").trim();
   let resolved=null;try{if(RunTeamsRoutes.ready)resolved=appRouteLocation();}catch(error){}
   if(resolved&&/^(?:[a-z][a-z0-9]{7}|[0-9][a-z][a-z0-9]{6})$/.test(value))value=resolved.searchParams.get("chat")||"";
@@ -1534,10 +1534,10 @@ function railSearchConversationStatusHtml(){
 }
 function railSearchPipelineStatusHtml(){
   const state=RunTeamsSourcePipelines.catalogState();
-  if(state.loading)return '<div class="rail-command-empty" role="status" data-app-i18n="globalSearch.pipelinesLoading">正在读取智能体团队目录</div>';
+  if(state.loading)return '<div class="rail-command-empty" role="status" data-app-i18n="globalSearch.pipelinesLoading">正在读取团队目录</div>';
   if(state.failed)return RunTeamsLoadFailure.markup({
-    variant:'local',compact:true,title:'暂时无法读取完整的智能体团队目录',titleKey:'globalSearch.pipelinesFailed',
-    label:'重新读取智能体团队',labelKey:'globalSearch.retryPipelines',busyLabelKey:'globalSearch.pipelinesLoading',retry:'RunTeamsSourcePipelines.refreshCatalog()',focusFallback:'#rail_search_input'
+    variant:'local',compact:true,title:'暂时无法读取完整的团队目录',titleKey:'globalSearch.pipelinesFailed',
+    label:'重新读取团队',labelKey:'globalSearch.retryPipelines',busyLabelKey:'globalSearch.pipelinesLoading',retry:'RunTeamsSourcePipelines.refreshCatalog()',focusFallback:'#rail_search_input'
   });
   return '';
 }
@@ -1576,9 +1576,9 @@ function railSearchResultsHtml(){
     item.title?esc(item.title):railSearchText('globalSearch.untitledChat','未命名对话'),`railSearchChoose('chat',${Number(item.id)})`,'globalSearch.chat','对话',railChatPinned(item.id))).join('');
   const docs=state?(state.query.trim().normalize("NFKC").toLowerCase()===query?state.rows:[]):(S.documents||[]).filter(item=>query&&String(item.name||"").normalize("NFKC").toLowerCase().includes(query)).slice(0,8);
   const docRows=docs.map(item=>row('file',item.name?esc(item.name):railSearchText('globalSearch.untitledDocument','未命名文档'),`railSearchChoose('document',${Number(item.id)})`,'globalSearch.document','文档')).join('');
-  const pipelineRows=RunTeamsSourcePipelines.items().filter(item=>railSearchMatches(item,query)).slice(0,query?10:6).map(item=>row('flow',esc(item.name),`closeRailSearch();RunTeamsSourcePipelines.openFromLink('${esc(RunTeamsSourcePipelines.pageRoute(item.reference))}')`,'globalSearch.pipeline','智能体团队')).join('');
+  const pipelineRows=RunTeamsSourcePipelines.items().filter(item=>railSearchMatches(item,query)).slice(0,query?10:6).map(item=>row('flow',esc(item.name),`closeRailSearch();RunTeamsSourcePipelines.openFromLink('${esc(RunTeamsSourcePipelines.pageRoute(item.reference))}')`,'globalSearch.pipeline','团队')).join('');
   const group=(id,key,title,rows)=>rows?`<section class="rail-command-section" role="group" aria-labelledby="rail_search_${id}"><h3 id="rail_search_${id}" data-app-i18n="${key}">${title}</h3>${rows}</section>`:'';
-  const groups=group('pipelines','shell.pipelines','智能体团队',pipelineRows)+group('chats','globalSearch.chats','对话',chatRows)+group('documents','shell.documents','文档',docRows);
+  const groups=group('pipelines','shell.pipelines','团队',pipelineRows)+group('chats','globalSearch.chats','对话',chatRows)+group('documents','shell.documents','文档',docRows);
   const status=RunTeamsHost.session.workspace(S)
     ?'<div class="rail-command-empty" role="status" data-app-i18n="globalSearch.workspace">切换到个人工作区，即可搜索这台设备上的内容。</div>'
     :(query?railSearchPipelineStatusHtml()+railSearchConversationStatusHtml()+railSearchDocumentStatusHtml():'')||(!groups?railSearchEmptyHtml(query):'');
@@ -1631,7 +1631,7 @@ function openRailSearch(trigger){
   S.railSearchOpen=true;S.railQuery="";S.railSearchIndex=0;
   const host=document.createElement("div");host.id="railSearchHost";host._returnFocus=trigger||(document.activeElement===document.body?document.querySelector(".rail-top-search"):document.activeElement);
   RunTeamsWorkspaceTheme.themeOverlay(host,host._returnFocus||undefined);
-  host.innerHTML=`<div class="rail-command-scrim" onclick="if(event.target===this)closeRailSearch(true)"><section class="rail-command" role="dialog" aria-modal="true" aria-label="搜索对话、智能体团队和文档" data-app-i18n-aria-label="shell.searchLabel"><div class="rail-command-search"><label class="rt-search-field rt-search-field--command">${ICON("search")}<input id="rail_search_input" role="combobox" aria-controls="rail_search_options" aria-autocomplete="list" aria-expanded="false" autocomplete="off" spellcheck="false" placeholder="搜索关键词" data-app-i18n-placeholder="shell.searchPlaceholder" aria-label="搜索对话、智能体团队和文档" data-app-i18n-aria-label="shell.searchLabel" onkeydown="railSearchKeydown(event)"></label><kbd>Esc</kbd></div><div class="rail-command-results" id="rail_search_results"></div><footer><button type="button" aria-keyshortcuts="${newChatShortcut.aria}" onclick="railSearchNewChat()">${ICON("square-pen")}<span data-app-i18n="shell.newChat">新对话</span><kbd>${newChatShortcut.label}</kbd></button><small data-app-i18n="globalSearch.keyboard">↑↓ 选择 ↵ 打开</small></footer></section></div>`;
+  host.innerHTML=`<div class="rail-command-scrim" onclick="if(event.target===this)closeRailSearch(true)"><section class="rail-command" role="dialog" aria-modal="true" aria-label="搜索对话、团队和文档" data-app-i18n-aria-label="shell.searchLabel"><div class="rail-command-search"><label class="rt-search-field rt-search-field--command">${ICON("search")}<input id="rail_search_input" role="combobox" aria-controls="rail_search_options" aria-autocomplete="list" aria-expanded="false" autocomplete="off" spellcheck="false" placeholder="搜索关键词" data-app-i18n-placeholder="shell.searchPlaceholder" aria-label="搜索对话、团队和文档" data-app-i18n-aria-label="shell.searchLabel" onkeydown="railSearchKeydown(event)"></label><kbd>Esc</kbd></div><div class="rail-command-results" id="rail_search_results"></div><footer><button type="button" aria-keyshortcuts="${newChatShortcut.aria}" onclick="railSearchNewChat()">${ICON("square-pen")}<span data-app-i18n="shell.newChat">新对话</span><kbd>${newChatShortcut.label}</kbd></button><small data-app-i18n="globalSearch.keyboard">↑↓ 选择 ↵ 打开</small></footer></section></div>`;
   host.addEventListener('keydown',event=>{
     if(searchKeyComposing(event))return;
     if(event.key==='Escape'){event.preventDefault();closeRailSearch(true);return;}
@@ -2168,7 +2168,7 @@ function railChatStatus(ch){
   if(ch?.kind!=="general"&&ch?.status==="ready")return `<span class="rail-chat-status attention" role="img" aria-label="改动待确认" title="改动待确认" data-app-i18n-aria-label="shell.chatStatus.ready" data-app-i18n-title="shell.chatStatus.ready"></span>`;
   return "";
 }
-// ---- 智能体团队体检(纯前端·即时·随每次改动更新):确定性结构规则,不靠 AI ----
+// ---- 团队体检(纯前端·即时·随每次改动更新):确定性结构规则,不靠 AI ----
 
 // ---- 合并的运行控件:未运行态用体检染色(红阻断/琥珀建议 badge/中性干净),运行中/暂停用自己的状态 ----
 function activeWorkspaceIs(key){return String(S.activeWorkspaceKey||"")===String(key||workspaceCurrentKey());}
@@ -2289,7 +2289,7 @@ async function refreshTrash(options={}){
       if(result.complete===false)issues.push(result.notice||'本机工作垃圾箱暂时无法完整读取');
     }else issues.push(device.reason?.message||result?.error||'本机工作垃圾箱暂时无法读取');
     if(pipelinesLoaded)source.pipelineItems=pipelineItems;
-    else issues.push(pipelines.reason?.message||'本机智能体团队垃圾箱暂时无法读取');
+    else issues.push(pipelines.reason?.message||'本机团队垃圾箱暂时无法读取');
     const scopedItems=(items,loaded)=>(items||[]).map(item=>({...item,storage_scope:'device',stale:!loaded}));
     source.items=[...scopedItems(source.workItems,deviceLoaded),...scopedItems(source.pipelineItems,pipelinesLoaded)]
       .sort((a,b)=>String(b.trashed_at).localeCompare(String(a.trashed_at)));
@@ -2343,8 +2343,8 @@ function trashMain(){
   const items=S.trashItems||[],binding=trashBinding();
   const attrs=(key,vars)=>` data-app-i18n="trash.${key}"${vars?` data-app-i18n-vars="${esc(JSON.stringify(vars))}"`:''}`;
   const types={
-    pipeline:['flow','智能体团队'],position:['board','岗位'],employee:['users','员工'],
-    task:['clipboard-check','智能体团队任务'],document:['file','文档'],knowledge:['file','知识库资料'],automation:['clock','自动化']
+    pipeline:['flow','团队'],position:['board','岗位'],employee:['users','员工'],
+    task:['clipboard-check','团队任务'],document:['file','文档'],knowledge:['file','知识库资料'],automation:['clock','自动化']
   };
   const rows=items.map(item=>{
     const kind=item.kind||item.type||'automation',scope=item.storage_scope==='device'?'device':'platform';
@@ -2413,8 +2413,8 @@ function confirmTrashAction(title,message,onConfirm,titleKey,messageKey,vars,ret
     cancelKey:'trash.cancel',closeKey:'trash.closeDialog',focusCancel:true,returnFocus,action:'永久删除',actionKey:'trash.delete'
   });
 }
-/* 文档：智能体团队和对话产出的产物只在这里被阅读。归属仍在不可变的运行链上，
-   智能体团队和员工只作为筛选切面出现。 */
+/* 文档：团队和对话产出的产物只在这里被阅读。归属仍在不可变的运行链上，
+   团队和员工只作为筛选切面出现。 */
 const DOC_IMAGE_SUFFIXES=[".png",".jpg",".jpeg",".gif",".webp"];
 const DOC_MARKDOWN_SUFFIXES=[".md",".markdown"];
 const DOC_TABLE_SUFFIXES=[".csv",".tsv"];
@@ -4225,7 +4225,7 @@ function contextResultsDrawer(){
   const content=selected?contextResultDetailMarkup(selected,selection):results.length?`<div class="work-record-list" role="list" aria-label="${listTitle}" data-app-i18n-aria-label="${listTitleKey}">${results.map(contextResultDeliveryMarkup).join('')}</div>`:RunTeamsEmptyStates.markup('records',{titleKey:'workRecords.empty'});
   const refreshing=selection.status==='loading'&&!!selection.data?`<p class="${selected?'sr-only':'work-record-report-loading'}" role="status" data-app-i18n="workRecords.refreshing">正在更新工作记录</p>`:'';
   const body=pending?RunTeamsSkeletons.region(execution?'detail':'work-records',undefined,'workRecords.loading'):refreshing+failure+(failed&&!results.length?'':content);
-  const back=execution?'<button class="run-back" type="button" data-attempt-focus="back-'+Number(selection.attemptContext.runId)+'" title="返回执行记录" aria-label="返回执行记录" data-app-i18n-title="workRecords.backToExecutions" data-app-i18n-aria-label="workRecords.backToExecutions" onclick="RunTeamsWorkRecords.returnFromAttempt()">'+ICON('back')+'</button>':selection.overviewReturn?.overviewOrigin?.key?RunTeamsAssetOverview.backMarkup(selection):selected?'<button class="run-back" type="button" title="返回工作记录" aria-label="返回工作记录" data-app-i18n-title="workRecords.backToList" data-app-i18n-aria-label="workRecords.backToList" onclick="returnToResultList()">'+ICON('back')+'</button>':RunTeamsWorkRecords.workbenchReturn(selection)?'<button class="run-back" type="button" title="返回工作台" aria-label="返回工作台" data-app-i18n-title="workRecords.backToWorkbench" data-app-i18n-aria-label="workRecords.backToWorkbench" onclick="RunTeamsWorkRecords.returnToWorkbench()">'+ICON('back')+'</button>':selection.returnTo?.type==='core-workflow'?'<button class="run-back" type="button" title="返回任务" aria-label="返回任务" data-app-i18n-title="workRecords.backToTask" data-app-i18n-aria-label="workRecords.backToTask" onclick="returnToContextResultTask()">'+ICON('back')+'</button>':'';
+  const back=execution?'<button class="run-back" type="button" data-attempt-focus="back-'+Number(selection.attemptContext.runId)+'" title="返回运行记录" aria-label="返回运行记录" data-app-i18n-title="workRecords.backToExecutions" data-app-i18n-aria-label="workRecords.backToExecutions" onclick="RunTeamsWorkRecords.returnFromAttempt()">'+ICON('back')+'</button>':selection.overviewReturn?.overviewOrigin?.key?RunTeamsAssetOverview.backMarkup(selection):selected?'<button class="run-back" type="button" title="返回工作记录" aria-label="返回工作记录" data-app-i18n-title="workRecords.backToList" data-app-i18n-aria-label="workRecords.backToList" onclick="returnToResultList()">'+ICON('back')+'</button>':RunTeamsWorkRecords.workbenchReturn(selection)?'<button class="run-back" type="button" title="返回工作台" aria-label="返回工作台" data-app-i18n-title="workRecords.backToWorkbench" data-app-i18n-aria-label="workRecords.backToWorkbench" onclick="RunTeamsWorkRecords.returnToWorkbench()">'+ICON('back')+'</button>':selection.returnTo?.type==='core-workflow'?'<button class="run-back" type="button" title="返回任务" aria-label="返回任务" data-app-i18n-title="workRecords.backToTask" data-app-i18n-aria-label="workRecords.backToTask" onclick="returnToContextResultTask()">'+ICON('back')+'</button>':'';
   const time=RunTeamsWorkRecords.timeMarkup(selected?.updated_at||selected?.created_at,true);
   const state=selected?RunTeamsWorkRecords.stateMarkup(selected.state,selected.returnTo):'';
   const role=execution&&selected?.executionRole?`<span class="work-record-execution-role">${esc(selected.executionRole)}</span>`:'';
@@ -5351,7 +5351,7 @@ function providerBrandIcon(provider,label=""){const definition=providerDefinitio
 /* module:skills:openInstalledPluginResources */
 
 
-// ---- 团队：可复用成员的统一名册（一处维护、编入任意智能体团队） ----
+// ---- 团队：可复用成员的统一名册（一处维护、编入任意团队） ----
 function workerAvatarSrc(avatar,worker){return RunTeamsEmployeeAvatars.src(avatar,worker);}
 function workerAvatarLoadFailed(image){const avatar=image?.parentElement;if(!avatar?.classList.contains('av'))return;avatar.classList.remove('has-image');avatar.classList.add('is-default');image.outerHTML=ICON(avatar.classList.contains('pipeline-avatar')?'flow':'user');}
 function workerAvatarMarkup(worker,{id="",editor=false}={}){const avatar=String(worker?.avatar||DEFAULT_EMPLOYEE_AVATAR),src=workerAvatarSrc(avatar,worker),live=id==='conversation_worker_avatar'?RunTeamsEmployeeAvatars.liveMarkup(avatar,worker):'',tag=editor?"button":"span",attrs=editor?` type="button" onclick="openWorkerAvatarPicker(event)" aria-label="更换头像" data-app-i18n-aria-label="employeeSettings.avatarChange" aria-haspopup="dialog" aria-expanded="false"`:"";return `<${tag}${id?` id="${id}"`:""} class="av ${src?'has-image':'is-default'}${editor?' worker-avatar-button':''}" data-avatar="${esc(avatar)}"${attrs}>${live||(src?`<img src="${esc(src)}" alt="" onerror="workerAvatarLoadFailed(this)">`:ICON("user"))}</${tag}>`;}
@@ -5444,7 +5444,7 @@ async function openWorkerAvatarPicker(event,assetTarget){
   if(!anchor.isConnected||!workerAvatarTargetCurrent(target)){if(_workerAvatarTarget===target)closeWorkerAvatarPicker();return;}
   const identity=target.identity(),current=String(identity?.avatar||(assetTarget?'':DEFAULT_EMPLOYEE_AVATAR)),panel=doc.createElement('div');
   panel.id='workerAvatarPicker';panel.className=pipeline?'worker-avatar-picker pipeline-avatar-picker':'worker-avatar-picker';panel.setAttribute('role','dialog');
-  panel.setAttribute('aria-label',pipeline?'选择智能体团队图标':'选择员工头像');
+  panel.setAttribute('aria-label',pipeline?'选择团队图标':'选择员工头像');
   panel.dataset.appI18nAriaLabel=pipeline?'pipelineBoard.iconPicker':'employeeSettings.avatarPicker';
   panel.innerHTML=`<div class="worker-avatar-grid">${presets.map((item,index)=>{
     const selected=pipeline?(current?[item.avatar,item.asset_avatar].includes(current):identity?.avatar_src===item.src):RunTeamsEmployeeAvatars.matches(item,current,identity);
@@ -5580,7 +5580,7 @@ function deskEmployees(){return inboxEmployees();}
 
 
 
-const CORE_WORKFLOW_STATES=Object.freeze({ready:"等待开始",running:"正在工作",paused:"已暂停",needs_approval:"等待审批",completed:"已完成",blocked:"已阻塞",needs_human:"待人工处理",failed:"运行失败",canceled:"已停止",interrupted:"已中断",superseded:"历史结果"});
+const CORE_WORKFLOW_STATES=Object.freeze({ready:"等待开始",running:"进行中",paused:"已暂停",needs_approval:"等待审批",completed:"已完成",blocked:"暂时无法继续",needs_human:"待处理",failed:"运行失败",canceled:"已停止",interrupted:"已中断",superseded:"历史结果"});
 function coreWorkflowStateLabel(state){if(state==='recorded')return '已汇报';return CORE_WORKFLOW_STATES[state]||String(state||"待处理");}
 function coreWorkflowStateClass(state){if(state==="completed")return "done";if(["running","ready"].includes(state))return "active";if(["blocked","needs_human","needs_approval"].includes(state))return "attention";if(state==="failed")return "error";return "neutral";}
 
@@ -5621,14 +5621,16 @@ function corePositionEmployee(position){return RunTeamsEmployeeDirectory.assets(
 
 function coreWorkflowCurrentRuns(workflow){let floor=0;(workflow.events||[]).forEach(event=>{if(event.type!=="workflow.task_recompiled")return;floor=Math.max(floor,Number(event.data_json?.after_employee_run_id)||0);});return (workflow.employee_runs||[]).filter(run=>Number(run.id)>floor);}
 
-function coreWorkflowCardStatus(listState,phase,id){
-  const labels={ready:['workRecords.state.ready','等待开始','ready'],running:['pipelineBoard.runtimeRunning','运行中','running'],
-    attention:['sidebarAttention.title','待处理','needs_human'],blocked:['pipelineBoard.cardException','执行异常','blocked'],
-    paused:['workRecords.state.paused','已暂停'],completed:['pipelineBoard.cardCompleted','正常完成']};
+function coreWorkflowCardStatus(listState,phase,id,workflowState){
+  const labels={ready:['workRecords.state.ready','等待开始','ready'],running:['workRecords.state.running','进行中','running'],
+    attention:['sidebarAttention.title','待处理','needs_human'],blocked:['pipelineBoard.cardException','暂时无法继续','blocked'],
+    paused:['workRecords.state.paused','已暂停'],completed:['pipelineBoard.cardCompleted','已完成']};
   if(!Object.hasOwn(labels,listState))return '';
   const resuming=phase==='resuming';
   const state=resuming?'running':listState;
-  const [key,label,icon]=resuming?['workflowDetail.resumingTask','正在恢复工作','running']:labels[state];
+  const namedStatus=workflowState==='failed'||workflowState==='interrupted'||workflowState==='needs_approval';
+  const [key,label,icon]=resuming?['workflowDetail.resumingTask','正在恢复工作','running']:
+    namedStatus?['workRecords.state.'+workflowState,coreWorkflowStateLabel(workflowState),labels[state][2]]:labels[state];
   const mark=state==='paused'?'<span class="pipeline-card-paused-dot" aria-hidden="true"></span>':
     state==='completed'?ICON('check'):window.RunTeamsWorkStatus.icon(icon,{animated:state==='running',key:id?`board:${id}`:''});
   const status=esc(RunTeamsLocale.t(key,{},label));
@@ -5640,7 +5642,7 @@ function coreWorkflowCard(workflow,phase){
  const authoredTitle=liveTask.title||frozenTask.title,title=authoredTitle||`任务 #${workflow.task_id}`;
  const objective=String(payload.objective||"").trim(),fact=objective===title?"":objective;
  const summary=fact?`<div class="ex">${esc(fact)}</div>`:"";
- const titleOnly=!summary,running=workflow.state==="running",attention=["blocked","needs_human","needs_approval","failed"].includes(workflow.state),selected=(S.sel?.type==="core-workflow"&&Number(S.sel.id)===Number(workflow.id))||(S.sel?.type==="core-employee-run"&&Number(S.sel.workflowId)===Number(workflow.id))||(S.sel?.type==="source-pipeline"&&S.sel.id==="work"&&!!RunTeamsSourcePipelines.current()&&Number(S.sel.workflowId)===Number(workflow.id)),seenKey=`core-workflow-${Number(workflow.id)}`,isnew=!_seenCards.has(seenKey);_seenCards.add(seenKey);const status=coreWorkflowCardStatus(workflow.list_state,phase,workflow.id);return `<div class="card core-workflow-card ${titleOnly?'title-only':''} ${isnew?'isnew':''} ${running?'run':''} ${attention?'attention':''} ${selected?'sel':''}" role="button" tabindex="0" data-workflow-id="${Number(workflow.id)}" onclick="coreWorkflowCardClick(event,${Number(workflow.id)})" oncontextmenu="if(RunTeamsSourcePipelines.current())RunTeamsSourcePipelines.cardMenu(event,${Number(workflow.id)})" onkeydown="RunTeamsSourcePipelines.cardKeydown(event,${Number(workflow.id)});if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();this.click()}"><div class="card-head">${cardTitleHtml(title,!authoredTitle&&workflow.pipeline_reference?{key:"pipelineBoard.taskNumber",vars:{id:String(workflow.task_id)}}:undefined)}${status}</div>${summary}${RunTeamsSourcePipelines.cardFeedback(workflow)}</div>`;
+ const titleOnly=!summary,running=workflow.state==="running",attention=["blocked","needs_human","needs_approval","failed"].includes(workflow.state),selected=(S.sel?.type==="core-workflow"&&Number(S.sel.id)===Number(workflow.id))||(S.sel?.type==="core-employee-run"&&Number(S.sel.workflowId)===Number(workflow.id))||(S.sel?.type==="source-pipeline"&&S.sel.id==="work"&&!!RunTeamsSourcePipelines.current()&&Number(S.sel.workflowId)===Number(workflow.id)),seenKey=`core-workflow-${Number(workflow.id)}`,isnew=!_seenCards.has(seenKey);_seenCards.add(seenKey);const status=coreWorkflowCardStatus(workflow.list_state,phase,workflow.id,workflow.state);return `<div class="card core-workflow-card ${titleOnly?'title-only':''} ${isnew?'isnew':''} ${running?'run':''} ${attention?'attention':''} ${selected?'sel':''}" role="button" tabindex="0" data-workflow-id="${Number(workflow.id)}" onclick="coreWorkflowCardClick(event,${Number(workflow.id)})" oncontextmenu="if(RunTeamsSourcePipelines.current())RunTeamsSourcePipelines.cardMenu(event,${Number(workflow.id)})" onkeydown="RunTeamsSourcePipelines.cardKeydown(event,${Number(workflow.id)});if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();this.click()}"><div class="card-head">${cardTitleHtml(title,!authoredTitle&&workflow.pipeline_reference?{key:"pipelineBoard.taskNumber",vars:{id:String(workflow.task_id)}}:undefined)}${status}</div>${summary}${RunTeamsSourcePipelines.cardFeedback(workflow)}</div>`;
 }
 function coreWorkflowCardClick(event,id){if(RunTeamsSourcePipelines.current())return RunTeamsSourcePipelines.openWork(id);if(Date.now()<_suppressCoreWorkflowClickUntil){event.preventDefault();event.stopPropagation();return;}openCoreWorkflow(id);}
 
@@ -5756,7 +5758,7 @@ function openCoreWorkflowTaskEditor(id){
   const context=direct?definition.positions?.[0]?.name:snapshot.pipeline_name;
   const trigger=document.activeElement;
   const host=openDialog({className:'task-draft-modal core-task-edit-modal',title:'编辑任务',titleKey:'workflowDetail.editTask',
-    subtitle:context||(direct?'员工任务':'智能体团队任务'),subtitleKey:context?null:(direct?'taskEdit.employeeTask':'taskEdit.pipelineTask'),
+    subtitle:context||(direct?'员工任务':'团队任务'),subtitleKey:context?null:(direct?'taskEdit.employeeTask':'taskEdit.pipelineTask'),
     closeLabelKey:'employeeSettings.closeDialog',attrs:'role="dialog" aria-modal="true" aria-label="编辑任务" data-app-i18n-aria-label="workflowDetail.editTask"',
     bodyClass:'mb draft-modal-body',body:`<section class="task-compose-fields">
       <label class="field"><span data-app-i18n="taskEdit.name">任务名称</span>
@@ -5889,7 +5891,7 @@ const COLUMN_COLOR_OPTIONS=[{value:"",label:"默认"},{value:"gray",label:"灰�
 
 
 
-/* 岗位详情只展示这一岗实际使用的技能；改技能走员工对话，不在智能体团队面板里编辑。 */
+/* 岗位详情只展示这一岗实际使用的技能；改技能走员工对话，不在团队面板里编辑。 */
 
 
 
@@ -6844,7 +6846,7 @@ async function syncConversationWork(force=false){
 
 // 分歧就复制:得到一个独立员工(同样的说明/理解/参数、不绑定任何工位),改它不影响原员工。
 
-// ---- Chat 模块:侧栏会话列表 + 主区对话。助手=产品最高层的对话式编排(跨所有智能体团队) ----
+// ---- Chat 模块:侧栏会话列表 + 主区对话。助手=产品最高层的对话式编排(跨所有团队) ----
 
 function activateCreatedChat(){if(S.chatId==="new"||S.chatId==null)return;if(!S.chats.some(ch=>String(ch.id)===String(S.chatId)))S.chats.unshift({id:S.chatId,title:"新对话",title_source:"pending",kind:"general"});if(new URL(RunTeamsRoutes.unmount(location.href),location.origin).pathname==="/chats/new")setAppUrl(routeWithRailState(`/chat/${encodeURIComponent(S.chatId)}`,S.chatId),true);render();requestAnimationFrame(scrollChat);}
 function newAgentTrace(){return {steps:[],activity:[],reasoning:"",plan:"",current:"",startedAt:Date.now(),complete:false};}
@@ -7304,7 +7306,7 @@ function deleteChatSession(cid){
 }
 /* module:conversation:sendChat */
 
-// ---- 统一侧栏对话：智能体团队编排与员工/任务/能力设计只切换会话策略，共用状态、UI、发送和恢复 ----
+// ---- 统一侧栏对话：团队编排与员工/任务/能力设计只切换会话策略，共用状态、UI、发送和恢复 ----
 const CONVERSATION_CONTEXT_TYPES=new Set(["general","pipeline","worker","standard","card"]);
 function normalizedConversationContext(session={}){
   const context={...(session.context||{})},kind=session.kind||"general",scopePipelineId=session.scope_pipeline_id||context.pipeline_id||null;
@@ -7338,8 +7340,8 @@ const CONVERSATION_DEBUG_PREVIEWS=[
   {key:"worker-create",label:"创建员工",group:"员工",type:"worker",intent:"create",icon:"user"},
   {key:"worker-edit",label:"调整员工",group:"员工",type:"worker",intent:"edit",icon:"edit"},
   {key:"worker-repair",label:"修复员工",group:"员工",type:"worker",intent:"repair",icon:"shield"},
-  {key:"pipeline-create",label:"创建智能体团队",group:"智能体团队",type:"pipeline",intent:"create",icon:"flow"},
-  {key:"pipeline-manage",label:"调整智能体团队",group:"智能体团队",type:"pipeline",intent:"manage",icon:"flow"},
+  {key:"pipeline-create",label:"创建团队",group:"团队",type:"pipeline",intent:"create",icon:"flow"},
+  {key:"pipeline-manage",label:"调整团队",group:"团队",type:"pipeline",intent:"manage",icon:"flow"},
   {key:"card-edit",label:"调整任务",group:"任务",type:"card",intent:"edit",icon:"doc"},
   {key:"card-repair",label:"继续任务",group:"任务",type:"card",intent:"repair",icon:"shield"},
 ];
@@ -7507,7 +7509,7 @@ function fixedContextDisplay(type,kind,name,fallback,icon){
 function conversationAmbientContext(panel=S.conversationPanel){
   if(!panel||conversationFixedContext(panel)||(conversationContext(panel).ambient_disabled))return null;
   const page=currentPageContext();if(!page||!page.surface||page.surface==="chat")return null;
-  const types={pipeline:["智能体团队","flow"],workflow:["任务","clipboard-check"],worker:["员工","user-guide"],activity:["动态","history"],settings:["设置","settings"],team:["团队","users"],automations:["自动化","clock"],extensions:["可执行技能","plug"],"design-system":["设计系统","sliders"]},meta=types[page.surface]||["页面","panel-right-open"];
+  const types={pipeline:["团队","flow"],workflow:["任务","clipboard-check"],worker:["员工","user-guide"],activity:["动态","history"],settings:["设置","settings"],team:["团队","users"],automations:["自动化","clock"],extensions:["可执行技能","plug"],"design-system":["设计系统","sliders"]},meta=types[page.surface]||["页面","panel-right-open"];
   return {kind:meta[0],label:page.label||meta[0],icon:meta[1],page};
 }
 function conversationViewContext(panel=S.conversationPanel){
@@ -7566,7 +7568,7 @@ function conversationPanelHeader(panel=S.conversationPanel,controls=""){
 }
 function currentPageContext(){
   if(S.sel?.type==="core-workflow"){const workflow=S.sel.workflow||{},task=workflow.snapshot_json?.task||{};return {surface:"workflow",label:task.title||workflow.task?.title||`任务 #${S.sel.id}`,workflow_id:Number(S.sel.id)};}
-  if(S.surface==='source-pipeline'){const current=RunTeamsSourcePipelines.current();return {surface:"pipeline",label:current?.data?.pipeline?.name||"智能体团队",source_pipeline_reference:current?.reference||null};}
+  if(S.surface==='source-pipeline'){const current=RunTeamsSourcePipelines.current();return {surface:"pipeline",label:current?.data?.pipeline?.name||"团队",source_pipeline_reference:current?.reference||null};}
   if(S.surface==="design-system")return {surface:"design-system",label:"设计系统"};
   const chat=S.chats.find(item=>String(item.id)===String(S.chatId));return {surface:"chat",label:chat&&chat.title||"对话",chat_id:Number.isFinite(Number(S.chatId))?Number(S.chatId):null};
 }
@@ -7741,7 +7743,7 @@ function railConversation(options={}){
   const scrollArea=`<div class="conversation-scroll-shell"${options.pipelineDock?.messagesCollapsed?' inert':''}><div class="rail-assistant-scroll" id="conversation_scroll" data-conversation-chat="${esc(String(panel.id??panel.newDraftKey??''))}" role="log" aria-label="对话消息" data-app-i18n-aria-label="conversation.messageLog" aria-live="polite" aria-relevant="additions" aria-busy="${panel.busy?"true":"false"}" onscroll="syncConversationScrollState(this)"><div class="conversation-messages ${isEmpty?"is-empty":""} ${debugPreview?"is-debug-interactive is-debug-gallery":""}">${msgs}${emptyState}${thinking}</div></div><button type="button" class="conversation-jump-latest" hidden title="回到最新消息" aria-label="回到最新消息" data-app-i18n-title="conversation.jumpLatest" data-app-i18n-aria-label="conversation.jumpLatest" aria-controls="conversation_scroll" onclick="scrollConversationPanel({smooth:true})">${ICON("download")}<span data-app-i18n="conversation.latest">回到最新</span></button></div>`;
   if(options.pipelineDock){
     const shortcuts=showStart?RunTeamsSourcePipelines.quickQuestionChips(options.pipelineDock):'';
-    return `<section class="rail-assistant conversation-main" aria-label="智能体团队对话" data-app-i18n-aria-label="pipelineBoard.chat">${isEmpty?'':scrollArea}<div class="rail-assistant-input">${pending}${shortcuts}${composer}</div></section>`;
+    return `<section class="rail-assistant conversation-main" aria-label="团队对话" data-app-i18n-aria-label="pipelineBoard.chat">${isEmpty?'':scrollArea}<div class="rail-assistant-input">${pending}${shortcuts}${composer}</div></section>`;
   }
   if(!debugPreview)return `<section class="rail-assistant ${hasOptionsPrompt?"has-options-prompt":""}" aria-labelledby="conversation_panel_title">${header}${scrollArea}<div class="rail-assistant-input">${pending}${composer}</div></section>`;
   return `<section class="rail-assistant is-debug-preview" aria-labelledby="conversation_panel_title">${header}${debugBar}${scrollArea}<div class="rail-assistant-input" inert aria-disabled="true">${composer}</div></section>`;
@@ -7762,7 +7764,7 @@ async function sendConversationPanel(options={}){
   if(conversationEmployeeAssetMissing(options.panel||S.conversationPanel))return toast("请先恢复这名员工，再交办新工作。","err","employeeChat.restoreWork");
   if(!conversationRuntimeReady('panel',options.panel||S.conversationPanel)){if(!options.panel||options.panel===S.conversationPanel)conversationSyncSendState('panel');return;}
   const folderRefs=[];
-  const panel=options.panel||S.conversationPanel,queued=options.queued,box=S.conversationPanel===panel?document.getElementById("conversation_box"):null;if(!panel||panel.busy||panel.localTurnRecovery)return;const rawDraft=String(queued?queued.text:box?conversationInputValue(box):panel.input||"").trim(),hasUserText=!!rawDraft.replace(CAPABILITY_MARKER_RE,"").trim(),creatingPipeline=panel.id==null&&conversationIs(panel,"pipeline","create"),pending=queued?(queued.folders||[]):(panel.attachments||[]).slice(),files=pending.filter(x=>x.kind!=="folder_path"),pendingCapabilities=queued?[]:conversationCapabilitiesForSend("panel",rawDraft),annotatedMessage=conversationMessageFromDraft(rawDraft,pendingCapabilities,folderRefs,conversationFolderAttachments(pending)),message=creatingPipeline&&hasUserText&&!/^\s*(?:请)?(?:帮我)?创(?:建|造)(?:一个|一支)?智能体团队/.test(annotatedMessage)?`创建智能体团队：${annotatedMessage}`:annotatedMessage,tokens=files.filter(x=>x.pickToken).map(x=>x.pickToken),pageContextAtSend=creatingPipeline?{surface:"pipeline-create",label:"创建智能体团队"}:conversationViewContext(panel),businessGenerationAtSend=_workspaceBusinessGeneration,windowKeyAtSend=S.activeWorkspaceKey;if(!hasUserText&&!pending.length)return;
+  const panel=options.panel||S.conversationPanel,queued=options.queued,box=S.conversationPanel===panel?document.getElementById("conversation_box"):null;if(!panel||panel.busy||panel.localTurnRecovery)return;const rawDraft=String(queued?queued.text:box?conversationInputValue(box):panel.input||"").trim(),hasUserText=!!rawDraft.replace(CAPABILITY_MARKER_RE,"").trim(),creatingPipeline=panel.id==null&&conversationIs(panel,"pipeline","create"),pending=queued?(queued.folders||[]):(panel.attachments||[]).slice(),files=pending.filter(x=>x.kind!=="folder_path"),pendingCapabilities=queued?[]:conversationCapabilitiesForSend("panel",rawDraft),annotatedMessage=conversationMessageFromDraft(rawDraft,pendingCapabilities,folderRefs,conversationFolderAttachments(pending)),message=creatingPipeline&&hasUserText&&!/^\s*(?:请)?(?:帮我)?创(?:建|造)(?:一个|一支)?团队/.test(annotatedMessage)?`创建团队：${annotatedMessage}`:annotatedMessage,tokens=files.filter(x=>x.pickToken).map(x=>x.pickToken),pageContextAtSend=creatingPipeline?{surface:"pipeline-create",label:"创建团队"}:conversationViewContext(panel),businessGenerationAtSend=_workspaceBusinessGeneration,windowKeyAtSend=S.activeWorkspaceKey;if(!hasUserText&&!pending.length)return;
   if(conversationEmployeeGuidance(panel)?.unconfirmed)return;
   if(!queued&&!validateConversationExampleMaterials(panel))return;
   const exampleBindings=queued?{}:conversationExampleBindings(panel),exampleAtSend=queued?null:panel.example_materials,
@@ -8112,7 +8114,7 @@ function employeeWorkListResources(work,side,options={}){
   items=items.filter(item=>{const key=`${item.type}:${item.name||""}`;if(seen.has(key))return false;seen.add(key);return true;});
   if(!items.length){
     const doc=work.output.find(field=>field.group==="deliverable");
-    items=side==="input"?[{type:"text",name:"工作对象"}]:doc?[{type:resourceHandoffTypeFromName(doc.note||doc.key)||"markdown",name:employeeWorkFileHint(`${doc.note||""} ${doc.key||""}`)||doc.label||"交付物"}]:[{type:"text",name:"在对话里直接回复"}];
+    items=side==="input"?[{type:"text",name:"工作对象"}]:doc?[{type:resourceHandoffTypeFromName(doc.note||doc.key)||"markdown",name:employeeWorkFileHint(`${doc.note||""} ${doc.key||""}`)||doc.label||"成果"}]:[{type:"text",name:"在对话里直接回复"}];
   }
   return options.all?items:items.slice(0,3);
 }
@@ -8363,7 +8365,7 @@ async function retryBotList(){if(botListStartupError())return boot();const pendi
 function railListSkeleton(kind="team"){
   const line=className=>`<span class="skeleton-block ${className}"></span>`;
   const rows=kind==="bots"?Array.from({length:6},()=>`<div class="bot-list-row boot-bot-row" data-skeleton-row inert><span class="boot-bot-avatar">${line("sk-bot-avatar")}</span><span class="bot-list-copy skeleton-card-copy"><span class="bot-list-head">${line("sk-name")}${line("sk-bot-time")}</span>${line("sk-copy wide")}</span></div>`).join(""):Array.from({length:4},()=>`<div class="rail-primary-action boot-rail-row boot-rail-list-row" data-skeleton-row inert>${line("sk-rail-copy")}</div>`).join("");
-  return `<div class="rail-list-skeleton" role="status" aria-label="${kind==="bots"?"正在载入员工列表":"正在载入智能体团队与会话"}" data-app-i18n-aria-label="shell.${kind==="bots"?"employeesLoading":"pipelineConversationsLoading"}" aria-busy="true"><div inert aria-hidden="true">${rows}</div></div>`;
+  return `<div class="rail-list-skeleton" role="status" aria-label="${kind==="bots"?"正在载入员工列表":"正在载入团队与会话"}" data-app-i18n-aria-label="shell.${kind==="bots"?"employeesLoading":"pipelineConversationsLoading"}" aria-busy="true"><div inert aria-hidden="true">${rows}</div></div>`;
 }
 function botListRowsMarkup(){
   const pinned=RunTeamsEmployeeDirectory.pinnedKeys();
@@ -8441,10 +8443,10 @@ function rail(){
   const primaryNavigation=`<div class="rail-nav-primary">${[
     ["文档",ICON(workspaceIconForKey("docs:list")),"openDocs()","docs","rail-docs"],
     ...RunTeamsHost.shell.navigation(railSelectedSurface).map(item=>[item.label,item.markup,item.action,item.surface,item.className,item.selected,item.labelKey,item.disclosure])
-  ].map(([label,icon,action,surface,className,selected,labelKey,disclosure])=>RunTeamsShell.navigationItem({label,labelKey:labelKey??(surface==="docs"?"shell.documents":undefined),icon,action,selected:selected??railSelectedSurface===surface,className,disclosure})).join("")}${RunTeamsHost.shell.secondaryNavigation?.(railSelectedSurface)||""}${RunTeamsShell.trashEntry({surface:railSelectedSurface,icon:ICON})}<div class="rail-pipelines-navigation${pipelineActive?" is-active":""}">${RunTeamsShell.navigationItem({label:"智能体团队",labelKey:"shell.pipelines",icon:ICON("flow"),action:"toggleRailPipelines()",selected:pipelineSectionSelected,className:"rail-pipelines",disclosure:{expanded:pipelinesExpanded,controls:"rail-section-pipelines"}})}<button class="rail-pipeline-add" type="button" title="新建智能体团队" aria-label="新建智能体团队" data-app-i18n-aria-label="shell.newPipeline" data-app-i18n-title="shell.newPipeline" onclick="RunTeamsSourcePipelines.newPipeline()">${ICON("plus")}</button></div></div>`;
+  ].map(([label,icon,action,surface,className,selected,labelKey,disclosure])=>RunTeamsShell.navigationItem({label,labelKey:labelKey??(surface==="docs"?"shell.documents":undefined),icon,action,selected:selected??railSelectedSurface===surface,className,disclosure})).join("")}${RunTeamsHost.shell.secondaryNavigation?.(railSelectedSurface)||""}${RunTeamsShell.trashEntry({surface:railSelectedSurface,icon:ICON})}<div class="rail-pipelines-navigation${pipelineActive?" is-active":""}">${RunTeamsShell.navigationItem({label:"团队",labelKey:"shell.pipelines",icon:ICON("flow"),action:"toggleRailPipelines()",selected:pipelineSectionSelected,className:"rail-pipelines",disclosure:{expanded:pipelinesExpanded,controls:"rail-section-pipelines"}})}<button class="rail-pipeline-add" type="button" title="新建团队" aria-label="新建团队" data-app-i18n-aria-label="shell.newPipeline" data-app-i18n-title="shell.newPipeline" onclick="RunTeamsSourcePipelines.newPipeline()">${ICON("plus")}</button></div></div>`;
   const navigationBody=`<div class="railmid-shell"><div class="railmid" onscroll="syncRailScrollState(this)">
       ${primaryNavigation}
-      <section class="rail-section pipeline-sec" aria-label="智能体团队" data-app-i18n-aria-label="shell.pipelines"><div id="rail-section-pipelines" class="rail-pipeline-tree"${pipelinesExpanded?"":" hidden"}>${railPipelineFailure(pipelineTree.failure)}${pipelineTree.markup}</div></section>
+      <section class="rail-section pipeline-sec" aria-label="团队" data-app-i18n-aria-label="shell.pipelines"><div id="rail-section-pipelines" class="rail-pipeline-tree"${pipelinesExpanded?"":" hidden"}>${railPipelineFailure(pipelineTree.failure)}${pipelineTree.markup}</div></section>
       <div class="rail-personal-sections">${RunTeamsHost.shell.shortcuts()}${RunTeamsSidebar.markup()}${railRecentMarkup()}</div>
     </div></div>`;
   const accountFooter=RunTeamsShell.accountEntry({icon:ICON});
@@ -8460,7 +8462,7 @@ function rail(){
     <div class="rail-content-viewport"><div class="rail-content-track">${navigationPane}</div></div>
   </aside>`;
 }
-// 全局动态流:一条 = 某员工在某智能体团队的某工位对某卡的一次运行结果。点一条跳到那张卡。
+// 全局动态流:一条 = 某员工在某团队的某工位对某卡的一次运行结果。点一条跳到那张卡。
 function syncRailMarquee(label){
   if(!label)return 0;const track=label.querySelector(".rail-marquee-text")||label;
   const available=Math.floor(label.clientWidth);if(available<=0){label.classList.remove("has-overflow","is-overflowing");return 0;}
@@ -8522,7 +8524,7 @@ const _boardOutOpen=new Set();   // 记住哪些工位的处理结果被展开(�
 
 const SYSTEM_TERMINAL_OUTCOMES=new Set(["需人工","阻塞"]);
 
-const EXECUTION_STATUS_LABELS=Object.freeze({queued:"正在准备",running:"正在工作",pausing:"正在暂停",paused:"已暂停",upgrading:"正在应用岗位更新",cancelling:"正在停止",succeeded:"已完成",done:"已完成",failed:"运行失败",cancelled:"已停止",interrupted:"意外中断",rate_limited:"等待额度恢复",transient:"等待网络恢复",rejected:"验收未通过",needs_input:"等待你的回复",blocked:"需要处理",protocol_error:"结果提交失败",waiting:"等待你确认"});
+const EXECUTION_STATUS_LABELS=Object.freeze({queued:"正在准备",running:"进行中",pausing:"正在暂停",paused:"已暂停",upgrading:"正在应用岗位更新",cancelling:"正在停止",succeeded:"已完成",done:"已完成",failed:"运行失败",cancelled:"已停止",interrupted:"意外中断",rate_limited:"等待额度恢复",transient:"等待网络恢复",rejected:"验收未通过",needs_input:"等待你的回复",blocked:"需要处理",protocol_error:"结果提交失败",waiting:"等待你确认"});
 
 const _seenCards=new Set();   // 只让「首次出现」的卡入场,整页重渲染时已见过的卡不再重播动画
 function cardTitleHtml(title,copy){
@@ -8878,8 +8880,8 @@ function restoreRightWorkspacePosition(position){
 // 字段类型目录 → 交互 widget(用户可填)。type 由产品封闭定义,LLM 只从中选。
 
 
-// ---- 卡片参数 schema 编辑器(智能体团队级)----
-// ==== 智能体团队设置：管理这个智能体团队自身的任务字段 ====
+// ---- 卡片参数 schema 编辑器(团队级)----
+// ==== 团队设置：管理这个团队自身的任务字段 ====
 
 
 
@@ -8925,17 +8927,17 @@ function pipelineReleaseSemanticVersion(release){const explicit=String(release?.
 
 
 
-// ---- 工作规范(智能体团队级):与员工共享右侧抽屉,挂到整个智能体团队后由所有岗位继承 ----
+// ---- 工作规范(团队级):与员工共享右侧抽屉,挂到整个团队后由所有岗位继承 ----
 
 // 岗位交付/验收已下沉到员工 program.delivery;判断某岗是否设了验收 = 看它绑的员工快照的 delivery。
 
-// 刷新智能体团队但不改变当前选中:抽屉开着就原样刷新,看板/无选中则保持不弹抽屉。
+// 刷新团队但不改变当前选中:抽屉开着就原样刷新,看板/无选中则保持不弹抽屉。
 // 用于「就地改去向」这类既能在画布抽屉、也能在看板列上触发的出口操作。
 
 // 验收未通过的退回目标:属岗位流转,和 outcome 同类,就地存到节点。
 
-// 自动同步:打开智能体团队时(以及绑员工/存草稿后)静默把每个工位所绑员工「声明的处理结果」
-// 补齐成出口行,用户只需设去向,不再手动「读取」。每个智能体团队每次会话只跑一次(绑员工/存草稿会重置)。
+// 自动同步:打开团队时(以及绑员工/存草稿后)静默把每个工位所绑员工「声明的处理结果」
+// 补齐成出口行,用户只需设去向,不再手动「读取」。每个团队每次会话只跑一次(绑员工/存草稿会重置)。
 
 // ---- 人工确认项：在状态详情中直接查看、编辑和排序 ----
 
@@ -9370,7 +9372,7 @@ function draftRuntimeConfig(){
 // —— 合并「模型供应商 + 模型」为一个分组下拉(复用对话页 channelId::model) ——
 function workerModelItems(channelId,model){const items=[];S.channels.filter(modelChannelAvailable).forEach(c=>{const current=String(c.id)===String(channelId),models=modelItems(c,current?model:effectiveModelValue(c,"")).filter(item=>item.value);if(!models.length)return;items.push({head:true,label:c.provider_label||c.name,provider:c.provider});models.forEach(m=>items.push({value:String(c.id)+"::"+m.value,label:m.label}));});return items;}
 function workerRouteValue(channelId,model){return channelId!=null?String(channelId)+"::"+(model||""):"";}
-// 智能体团队顺序是侧栏显示偏好，不写入核心业务表。
+// 团队顺序是侧栏显示偏好，不写入核心业务表。
 
 
 
