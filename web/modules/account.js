@@ -1104,8 +1104,9 @@ function accountChannelMenu(event,id){
   if(needsSummary)void readAccountSummary();
  }
  async function readAccountSummary(){
-  const probe=channel.probe,sequence=channel.changeSequence;
-  const stillOpen=()=>current()&&menu.isConnected&&channel.probe===probe&&channel.changeSequence===sequence;
+  const profile=()=>JSON.stringify([channel.provider,channel.executable,channel.config_dir,channel.changeSequence]);
+  const initialProfile=profile();
+  const stillOpen=()=>current()&&menu.isConnected&&profile()===initialProfile&&accountChannelConnected(channel);
   try{
    const result=await modelChannelData().probe(id);
    if(!stillOpen())return;
