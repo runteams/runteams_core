@@ -260,7 +260,7 @@ function settingsContent(s,p,asset){
  const ownFields=own?configuration.groupParts(own.key,{name:'智能体团队自身',labelKey:'pipelineSettings.own'}):'';
  const memberFields=memberEntries.map(entry=>configuration.groupParts(entry.key,{...entry.record,qualifyGroups:entries.length>1})).join('');
  const fields=ownFields+memberFields;
- return fields?`<div class="source-pipeline-own-settings settings-section-stack">${fields}</div>`:'';
+ return fields?`<div class="settings-section-stack">${fields}</div>`:'';
 }
 function drawer(){const s=current();if(!s)return '';const p=state(s),positionKey=S.sel?.id==='position'?S.sel.positionKey:null,asset=p.draft||p.data?.asset,locked=s.data.ui.mode!=='creator'||!!p.pending||p.saving||p.commitRefresh;
  const settingsLoading=(p.loading||!positionKey)&&!p.data&&!asset&&!p.error;
@@ -311,9 +311,9 @@ function drawer(){const s=current();if(!s)return '';const p=state(s),positionKey
   attrs:`data-pipeline-editor-owner="${esc(host().key(s.reference))}" aria-label="岗位详情" data-app-i18n-aria-label="pipelineSettings.position"`});
 }
 const settingsBusyCopy={
- restore:['employeeHistory.restoring','正在恢复版本…'],
- checkRestore:['employeeHistory.checkingRestore','正在核对恢复结果…'],
- refresh:['pipelineSettings.refreshing','正在刷新智能体团队…']
+ restore:['employeeHistory.restoring','正在恢复版本'],
+ checkRestore:['employeeHistory.checkingRestore','正在核对恢复结果'],
+ refresh:['pipelineSettings.refreshing','正在刷新智能体团队']
 };
 function settingsActions(p){
  if(p.saving){
@@ -2053,15 +2053,23 @@ function pipelineTaskSections(selection,w,definition,names,interaction,currentEx
  const history=RunTeamsWorkRecords.taskHistory(runs,primary&&!replacement&&descriptionRun===currentExecution?currentExecution:null);
  return {progress,history,shownOutcome,settings:configurationNeeded?'':configuration};
 }
-function taskView(selection){const s=current(),w=selection.workflow,readOnly=!!(s.recovering||s.errorKey);let sections,interaction='',footerAction='',hasChoices=false,labelChoicesWithSummary=false,titleAction=null,inputId='source_pipeline_response';
+function stoppedWithTeam(work,retired){
+ return !retired&&work?.state==='paused'&&!work.snapshot_json?.task_pause&&!work.snapshot_json?.pipeline_card_pause;
+}
+function taskControlPhase(s,selection){
+ const w=selection.workflow;
  const runtime=s.data?.runtime,retiredPause=retiredTeamPause(w,runtime);
- const teamStopped=!retiredPause&&w?.state==='paused'&&!w.snapshot_json?.task_pause&&!w.snapshot_json?.pipeline_card_pause;
+ const teamStopped=stoppedWithTeam(w,retiredPause);
  const activeOrTeamStopped=teamStopped||['running','ready'].includes(w?.state);
  const teamPausing=activeOrTeamStopped&&(s.data?.runtime?.status==='pausing'||s.controlBusy==='submitting'&&s.controlPending?.action==='pause');
  const resumedState=teamStopped&&runtime?.status==='running'
   ?runtime.workflows?.find(row=>Number(row.id)===Number(w.id))?.state:undefined;
  const teamStarting=teamStopped&&(s.controlBusy&&s.controlPending?.action==='start'||['ready','running'].includes(resumedState));
- let phase=RunTeamsWorkRecords.taskPhase(selection,w)||(teamPausing?'pausing':teamStarting?'resuming':'');
+ return RunTeamsWorkRecords.taskPhase(selection,w)||(teamPausing?'pausing':teamStarting?'resuming':'');
+}
+function taskView(selection){const s=current(),w=selection.workflow,readOnly=!!(s.recovering||s.errorKey);let sections,interaction='',footerAction='',hasChoices=false,labelChoicesWithSummary=false,titleAction=null,inputId='source_pipeline_response';
+ const runtime=s.data?.runtime,retiredPause=retiredTeamPause(w,runtime),teamStopped=stoppedWithTeam(w,retiredPause);
+ let phase=taskControlPhase(s,selection);
  const card=s.data?.workflows?.find(row=>Number(row.id)===Number(selection.workflowId));
  const title=w?.task?.title||card?.title||selection.recordTitle;
  const project=w?.task?.payload_json?.context?.project_name??card?.project_name;
@@ -2209,8 +2217,8 @@ function taskView(selection){const s=current(),w=selection.workflow,readOnly=!!(
   const canProceed=!!footerAction;
   const needsRecovery=RunTeamsWorkRecords.taskRepairNeeded(w,readOnly||pausedTaskProblem(selection));
   if(submissionLocked&&footerAction){
-   const notice=f.busy==='checking'?['checkingFeedback','正在核对提交结果…']:
-    submissionBusy?['submittingFeedback','正在提交…']:['feedbackUnconfirmed','提交结果尚未确认。继续时会先核对这次提交。'];
+   const notice=f.busy==='checking'?['checkingFeedback','正在核对提交结果']:
+    submissionBusy?['submittingFeedback','正在提交']:['feedbackUnconfirmed','提交结果尚未确认。继续时会先核对这次提交。'];
    interaction+=`<p class="source-work-muted" id="source_form_submission_status" role="status">${workLabel(...notice)}</p>`;
   }
   if(needsRecovery&&!resumeTeam&&!phase&&(submissionLocked&&canProceed||!f.busy&&!f.preparing)){
@@ -2235,5 +2243,5 @@ function toggleStandard(button){
  if(RunTeamsAssetOverview.pipeline()&&!state(current()).settingsEdit)RunTeamsEmployeeDrawerHeader.toggleSection(button,S.sel.standardSections);
 }
 function overviewVersion(){const s=current();if(!s||!RunTeamsAssetOverview.pipeline())return;const action=window.RunTeamsHost?.pipeline?.overviewAction?.(s);if(action&&!action.disabled&&!action.passive)action.onPress();}
-window.RunTeamsSourcePipelinePanels={loadSettingsData,editStandard,toggleStandard,overviewVersion,taskReportDelivery,mountSigningConfiguration,resumeSigning,taskConfigurationDraft,confirmTaskConfiguration,leaveTaskConfiguration,saveTaskConfiguration,addStageMenu,columns,columnClick,columnAvatar,columnMenu,position,retryPositionRuntime,setRoute,routeMenu,togglePositionSection,toggleRouteConditions,programContext,workspaceDirectory,retryTaskApplications,configureOwn,configureChat,settings,startSettingsEdit,updateSettingsEdit,finishSettingsEdit,rename,read,drawer,changed,save,receipt,retryCommittedRefresh,cancel,configurationRequest,holdDrawer,taskView,resumePausedTeam,pausedTaskProblem,flow,flowPhase,recoverPendingTaskActions,answer,inputDraft};
+window.RunTeamsSourcePipelinePanels={loadSettingsData,editStandard,toggleStandard,overviewVersion,taskReportDelivery,mountSigningConfiguration,resumeSigning,taskConfigurationDraft,confirmTaskConfiguration,leaveTaskConfiguration,saveTaskConfiguration,addStageMenu,columns,columnClick,columnAvatar,columnMenu,position,retryPositionRuntime,setRoute,routeMenu,togglePositionSection,toggleRouteConditions,programContext,workspaceDirectory,retryTaskApplications,configureOwn,configureChat,settings,startSettingsEdit,updateSettingsEdit,finishSettingsEdit,rename,read,drawer,changed,save,receipt,retryCommittedRefresh,cancel,configurationRequest,holdDrawer,taskView,taskControlPhase,resumePausedTeam,pausedTaskProblem,flow,flowPhase,recoverPendingTaskActions,answer,inputDraft};
 })();

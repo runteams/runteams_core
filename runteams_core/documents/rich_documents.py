@@ -153,14 +153,14 @@ def narrative(value):
 
 
 def write(core, *, name, document, document_id=None, base_revision=0, document_key=None, author='human', data_view=None, note='',
-          task_report=None, connection=None, attachments=None, force_new=False):
+          task_report=None, connection=None, prepared_attachments=None, force_new=False):
     title = str(name or '').strip()
     if not title or len(title)>200: raise ContractError('请填写文档名称，最多200个字。')
     if type(base_revision) is not int or base_revision < 0: raise ContractError('请先读取当前文档再保存。')
     document = validate(document)
     from runteams_core.documents.document_service import _normalize_agent_document_key, _normalize_document_data_view
     data_view=_normalize_document_data_view(data_view)
-    if (task_report is not None or attachments) and (connection is None or author != 'system' or task_report is None):
+    if (task_report is not None or prepared_attachments) and (connection is None or author != 'system' or task_report is None):
         raise ContractError('任务汇报只能由任务记录生成。')
     lock = core.repository.definition_lock() if connection is None else nullcontext()
     transaction = core.repository.connect() if connection is None else nullcontext(connection)
@@ -183,24 +183,9 @@ def write(core, *, name, document, document_id=None, base_revision=0, document_k
         revision = int(meta.get('revision') or 1) if current else 0
         from runteams_core.documents import rich_document_assets
         root = int(meta.get('revision_of') or current['id']) if current else None
-        reserved = None
-        if attachments and root is None:
-            reserved = c.execute(
-                'INSERT INTO artifacts(name,ref,meta_json,created_at) VALUES(?,?,?,?)',
-                (title, '', json.dumps({'content_model': MODEL, 'purpose': 'document'}), utc_now())).lastrowid
-            root = int(reserved)
-        if attachments:
-            def rebind(blocks):
-                for block in blocks:
-                    props = block.get('props', {})
-                    identifier = props.get('assetId')
-                    if identifier in attachments:
-                        saved = rich_document_assets.store(core, root, attachments[identifier])
-                        props.update(assetId=saved['id'], name=saved['name'], mime=saved['type'])
-                    rebind(block.get('children', []))
-            rebind(document['blocks'])
         body = encode(document).encode()
-        asset_refs=rich_document_assets.references(core,document,root)
+        asset_refs = (prepared_attachments.references(core, document, root) if prepared_attachments is not None
+                      else rich_document_assets.references(core, document, root))
         digest = hashlib.sha256(body).hexdigest()
         # A lost response can be retried without adding a revision.
         identical = (current and digest == meta.get('sha256') and title == current['name']
@@ -224,13 +209,9 @@ def write(core, *, name, document, document_id=None, base_revision=0, document_k
         if task_report is not None:
             updated.update(source=TASK_REPORT_SOURCE, pipeline_task_report=task_report)
         root = int(meta.get('revision_of') or current['id']) if current else None
-        if reserved:
-            row_id = reserved
-            c.execute('UPDATE artifacts SET ref=? WHERE id=?', (str(destination), row_id))
-        else:
-            if root: updated['revision_of'] = root
-            row_id = c.execute('INSERT INTO artifacts(employee_run_id,name,ref,meta_json,created_at) VALUES(?,?,?,?,?)',
-                (current['employee_run_id'] if current else None,title,str(destination),json.dumps(updated,ensure_ascii=False),utc_now())).lastrowid
+        if root: updated['revision_of'] = root
+        row_id = c.execute('INSERT INTO artifacts(employee_run_id,name,ref,meta_json,created_at) VALUES(?,?,?,?,?)',
+            (current['employee_run_id'] if current else None,title,str(destination),json.dumps(updated,ensure_ascii=False),utc_now())).lastrowid
         root = root or int(row_id)
         updated['revision_of'] = root
         c.execute('UPDATE artifacts SET meta_json=? WHERE id=?',(json.dumps(updated,ensure_ascii=False),row_id))

@@ -644,7 +644,7 @@
 .conversation-messages .agent-work-group-body[data-scrollable="true"]{-webkit-mask-image:linear-gradient(to bottom,transparent,#000 var(--agent-fade-top),#000 calc(100% - var(--agent-fade-bottom)),transparent);mask-image:linear-gradient(to bottom,transparent,#000 var(--agent-fade-top),#000 calc(100% - var(--agent-fade-bottom)),transparent)}
 .conversation-messages .agent-work-group-body:focus-visible{outline:1px solid var(--border-control);outline-offset:2px;border-radius:3px}
 .conversation-messages .agent-work-step{flex:0 0 auto;min-width:0;max-width:100%;min-height:20px;display:flex;align-items:center;gap:8px;margin:0;padding:0;font-size:var(--conversation-meta-size,var(--msg-meta-size));font-weight:400;line-height:20px;color:var(--msg-text-muted)}
-.conversation-messages .conversation-contract-action .agent-work-label{white-space:normal;overflow-wrap:anywhere}
+.conversation-messages .agent-work-output{flex:0 0 auto;min-width:0;margin:0 4px 4px 23px;padding:6px 8px;border:1px solid var(--line2);border-radius:6px;color:var(--msg-text-muted);font-size:var(--conversation-meta-size,var(--msg-meta-size));line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 .conversation-messages .agent-work-target{color:var(--text-faint);font-weight:400}
 .conversation-messages.is-debug-interactive .agent-work-group>summary{pointer-events:auto}
 /* module-rule:346 */

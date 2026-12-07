@@ -333,7 +333,7 @@ test('pipeline detail keeps reply and confirmation beside their content', () => 
   team.flowStates[42]={pending:{action:'retry',expected_visit:2,response:'已补齐真机。'},busy:'submitting'};
   assert.match(footerAction(),/openTaskRepair\(\)" disabled[^]*flow\('retry',false\)" disabled data-stage-recovery/);
   assert.match(draw(),/id="source_pipeline_response" maxlength="4000" disabled[^>]*>已补齐真机。<\/textarea>/);
-  assert.match(draw(),/正在提交…/);
+  assert.match(draw(),/>正在提交<\/span>/);
   Object.assign(team.flowStates[42],{busy:false,unknown:true});
   assert.match(footerAction(),/flow\('retry',false\)" data-stage-recovery aria-describedby="source_form_submission_status"/);
   assert.match(draw(),/提交结果尚未确认/);
@@ -962,6 +962,50 @@ test('an outdated independent task read cannot replace a newer selection', async
   await pending;
   assert.equal(context.S.sel, next);
   assert.equal(selection.workflow.state, 'running');
+});
+
+test('task images request only thumbnails and a slow first image does not block the second', async () => {
+  const {context, ui} = fixture();
+  const selection = task('completed');
+  const identifier = 'a'.repeat(64);
+  selection.workflow.task_delivery = {files: [
+    {id: 'attachment:12:' + identifier, document_id: 12, asset_id: identifier, name: 'report.png'},
+    {id: 21, name: 'artifact.webp'},
+  ]};
+  const rows = selection.workflow.task_delivery.files.map(file => {
+    const img = {hidden: true, parentElement: {classList: {add() {}}}};
+    return {img, isConnected: true, dataset: {deliveryFile: String(file.id), deliveryMedia: 'image'},
+      querySelector: key => key === 'img' ? img : null};
+  });
+  let notify;
+  const requests = new Map();
+  class Observer {
+    constructor(callback) { notify = () => callback(rows.map(target => ({target, isIntersecting: true})), this); }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  context.window.IntersectionObserver = context.IntersectionObserver = Observer;
+  context.document.querySelector = () => ({querySelectorAll: () => rows});
+  Object.assign(context, {
+    requestAnimationFrame: run => run(), resultEvidenceScope: () => 'scope', resultEvidenceIcon: () => 'image',
+    resultEvidencePreviewKind: () => 'image', deviceWorkPath: path => path.replace('/api/core/', '/api/device/work/'),
+    api: path => new Promise(resolve => requests.set(path, resolve)),
+  });
+  context.S.sel = selection;
+  ui.taskDetail(selection);
+  notify();
+  const paths = ['/api/device/work/documents/12/assets/' + identifier + '/thumbnail', '/api/device/work/artifacts/21/thumbnail'];
+  assert.deepEqual([...requests.keys()], paths);
+
+  const result = {width: 600, height: 300, thumbnail: 'data:image/webp;base64,AAAA'};
+  requests.get(paths[1])(result);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(rows[0].img.hidden, true);
+  assert.equal(rows[1].img.src, result.thumbnail);
+  requests.get(paths[0])(result);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(rows[0].img.src, result.thumbnail);
 });
 
 test('reopening a report reuses its saved version and loads a newer one when available', async () => {

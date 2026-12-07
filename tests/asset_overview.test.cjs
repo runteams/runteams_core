@@ -447,7 +447,7 @@ test('pipeline activity uses the matching work record and keeps new board tasks 
   assert.doesNotMatch(render(),/Waiting for the editor to sign in/);
 });
 
-test('pipeline overview uses collapsible sections with full-row deliveries and list footers', () => {
+test('asset overviews share collapsible sections and the knowledge file row', async () => {
   const rows = [1,2,3].map(id => ({
     key:'workflow-'+id,state:'completed',title:'Work '+id,summary:'Summary '+id,
     delivery_document:{id,name:'Report '+id},
@@ -510,12 +510,28 @@ test('pipeline overview uses collapsible sections with full-row deliveries and l
     assert.match(render(),/<!--overview:deliveries-->[\s\S]+<!--overview:activity-->[\s\S]+<!--overview:automation-->[\s\S]+<!--overview:knowledge-->[\s\S]+<!--overview:configuration-->/);
     const knowledge=section('knowledge');
     assert.doesNotMatch(knowledge,/settings-section-footer-action/);
-    if(type==='source-pipeline'){
-      assert.match(knowledge,/data-knowledge-image[^]*<img alt="" hidden>[^]*Source 1\.png[^]*<span>PNG<\/span> <span>312 B<\/span>/);
-      assert.match(knowledge,/work-delivery-more[^>]*onclick="RunTeamsAssetOverview\.knowledgeMenu/);
-      assert.match(knowledge,/data-icon="file-table"[^]*Source 2\.xlsx[^]*<span>XLSX<\/span> <span>80 B<\/span>/);
-      assert.doesNotMatch(knowledge,/work-deliverable-action/);
-    }
+    assert.match(knowledge,/data-knowledge-image[^]*<img alt="" hidden>[^]*Source 1\.png[^]*<span>PNG<\/span> <span>312 B<\/span>/);
+    assert.match(knowledge,/work-delivery-more[^>]*onclick="RunTeamsAssetOverview\.knowledgeMenu/);
+    assert.match(knowledge,/data-icon="file-table"[^]*Source 2\.xlsx[^]*<span>XLSX<\/span> <span>80 B<\/span>/);
+    assert.doesNotMatch(knowledge,/work-deliverable-action/);
+    const calls=[];
+    context.RunTeamsSourcePipelines.request=async(action,data)=>{
+      calls.push([action,JSON.parse(JSON.stringify(data))]);
+      return {ok:true,thumbnail:'data:image/webp;base64,AAAA'};
+    };
+    let menu;
+    context.openMenu=(_button,items)=>{menu=items;};
+    overview.knowledgeMenu({isConnected:true,dataset:{deliveryFile:'1'}});
+    assert.deepEqual(menu.map(option=>option.labelKey).join(','),'pipelineWork.deliveryReveal,documentList.trash');
+    await menu[0].fn();
+    const image={hidden:true,parentElement:{classList:{add(){}}}};
+    const target={isConnected:true,dataset:{source:'1'},querySelector:()=>image};
+    overview.observeKnowledgeImages({querySelectorAll:()=>[target]});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(image.src,'data:image/webp;base64,AAAA');
+    image.onload();
+    assert.equal(image.hidden,false);
+    assert.deepEqual(calls,[['asset-knowledge',{...owner,source:1,reveal:true}],['asset-knowledge',{...owner,source:1,thumbnail:true}]]);
     selection.knowledge.items.push({id:3,name:'Source 3'});
     selection.knowledge.total=3;
     assert.match(section('knowledge'),/Source 2[\s\S]*settings-section-footer-action[^>]*aria-controls="overview-knowledge-files"[^>]*>.*查看全部/);

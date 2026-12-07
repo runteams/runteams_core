@@ -1,13 +1,17 @@
 """One system-owned report per task, projected from accepted work facts."""
 import json
+import logging
 import re
+import sqlite3
 
-from runteams_core.documents import rich_documents
+from runteams_core.documents import rich_document_assets, rich_documents
 from runteams_core.foundation.contracts import ContractError, digest
 from runteams_core.pipelines import pipeline_references
 
 
 FINAL_DELIVERY_EVENT = 'workflow.delivery_pinned'
+DELIVERY_PENDING_EVENT = 'workflow.delivery_projection_pending'
+_log = logging.getLogger(__name__)
 DELIVERY_TEXT_EVENT = 'workflow.delivery_text_revised'
 REPORT_DELETED_EVENT = 'workflow.delivery_report_deleted'
 
@@ -106,7 +110,7 @@ def add_followup(document, update, frozen):
     return document
 
 
-def sync(core, connection, identifier, *, reference=None, expected_root=None, check_only=False):
+def _plan(core, connection, identifier, *, reference=None, expected_root=None):
     row = _workflow(connection, identifier)
     frozen = json.loads(row['snapshot_json']) if row else {}
     stored = (frozen.get('pipeline_work') or {}).get('reference')
@@ -124,7 +128,7 @@ def sync(core, connection, identifier, *, reference=None, expected_root=None, ch
     title = str(row['title'] or _label(frozen, '任务'))
     marker = {'task_id': row['task_id'], 'workflow_id': identifier, 'state': row['state']}
     if current and row['trashed_at']:
-        return current
+        return {'current': current, 'trashed': True}
     from runteams_core.pipelines.scheduled_followup import latest
     update = latest(connection, identifier)
     from runteams_core.pipelines import pipeline_task_delivery
@@ -152,18 +156,43 @@ def sync(core, connection, identifier, *, reference=None, expected_root=None, ch
             **({'review_run': review_run} if review_run is not None else {}),
             'accepted': accepted, 'policy': policy,
             'state': row['state'], 'position': row['cursor_key'], 'followup': (update or {}).get('revision')})
+    unchanged = False
     if current and 'delivery_lineage' in marker:
         meta = connection.execute('SELECT meta_json FROM artifacts WHERE id=?', (current['id'],)).fetchone()
-        if json.loads(meta[0])['pipeline_task_report'] == marker and current['name'] == title[:200]:
-            return current
-    if check_only:
-        return None
+        unchanged = json.loads(meta[0])['pipeline_task_report'] == marker and current['name'] == title[:200]
+    pending = row['state'] == 'completed' and delivery_pending(connection, identifier)
+    return {'row': row, 'frozen': frozen, 'title': title[:200], 'marker': marker, 'root': root_id,
+            'current': current, 'update': update, 'policy': policy, 'review_run': review_run,
+            'rewrite': rewrite, 'unchanged': unchanged, 'pending': pending}
+
+
+def _source_guard(connection, identifier, plan):
+    from runteams_core.pipelines import pipeline_task_delivery as delivery
+
+    outputs = delivery._accepted_outputs(connection, identifier, plan['frozen'])
+    reviewed = delivery._review_output(connection, identifier, plan['review_run'])
+    ids = {ref[key] for _, ref in delivery._report_refs(outputs) + delivery._report_refs(reviewed)
+           for key in ('artifact_id', 'id')}
+    artifacts = connection.execute(
+        "SELECT id,ref,meta_json,trashed_at FROM artifacts WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id",
+        (json.dumps(sorted(ids)),)).fetchall()
+    current = plan['current']
+    row = plan['row']
+    return digest([row['id'], row['snapshot_json'], row['cursor_key'], row['trashed_at'], plan['title'],
+                   plan['marker'], current['id'] if current else None, plan['pending'], plan['rewrite'],
+                   outputs, reviewed, [list(artifact) for artifact in artifacts]])
+
+
+def _compose(core, connection, identifier, plan, rewrite):
+    from runteams_core.pipelines import pipeline_task_delivery
+
+    row, frozen, policy = plan['row'], plan['frozen'], plan['policy']
     if policy:
         document, attachments = pipeline_task_delivery.compose(core, connection, identifier, frozen, policy)
     else:
         document = _body(row, frozen)
         document, attachments = pipeline_task_delivery.compose_current(
-            core, connection, identifier, frozen, document, review_run=review_run,
+            core, connection, identifier, frozen, document, review_run=plan['review_run'],
             review_label=_label(frozen, '待核对'))
     if rewrite is not None:
         # The user replaces the narrative; attachment identities still come from accepted work.
@@ -175,10 +204,24 @@ def sync(core, connection, identifier, *, reference=None, expected_root=None, ch
         document = {'schema': rich_documents.SCHEMA, 'sources': {}, 'blocks': [
             {'id': 'delivery-text', 'type': 'markdown', 'props': {'text': rewrite}, 'children': []},
             *media(document['blocks'])]}
-    add_followup(document, update, frozen)
-    return rich_documents.write(core, name=title[:200], document=document, attachments=attachments,
-        document_id=root_id, document_key=f"pipeline-task-report-{row['task_id']}",
-        base_revision=current['revision'] if current else 0, author='system', task_report=marker, connection=connection)
+    add_followup(document, plan['update'], frozen)
+    return document, attachments
+
+
+def _write(core, connection, plan, document, *, marker=None, prepared_attachments=None):
+    current = plan['current']
+    return rich_documents.write(core, name=plan['title'], document=document,
+        document_id=plan['root'], document_key=f"pipeline-task-report-{plan['row']['task_id']}",
+        base_revision=current['revision'] if current else 0, author='system',
+        task_report=marker if marker is not None else plan['marker'], connection=connection,
+        prepared_attachments=prepared_attachments)
+
+
+def create_initial_report(core, connection, identifier):
+    """Create the task's stable document before any employee output exists."""
+    plan = _plan(core, connection, identifier)
+    if plan and not plan['current']:
+        _write(core, connection, plan, _body(plan['row'], plan['frozen']))
 
 
 def open_report(core, reference, identifier):
@@ -193,29 +236,10 @@ def revise_text(core, reference, identifier, base_revision, text):
     if type(base_revision) is not int or base_revision < 1 or not isinstance(text, str) or not 1 <= len(text.strip()) <= 20000:
         raise ContractError('请提供当前交付文档版本和有效的成果正文。')
     text = text.strip()
-    with core.repository.definition_lock(), core.repository.connect() as connection:
-        row = _workflow(connection, identifier)
-        frozen = json.loads(row['snapshot_json']) if row else {}
-        if (frozen.get('pipeline_work') or {}).get('reference') != pipeline_references.checked_reference(reference):
-            raise PermissionError('交付文档不属于这个团队。')
-        if row['state'] != 'completed' or row['trashed_at'] or not frozen.get('pipeline_lineage'):
-            raise ContractError('只能修订已完成并已验收的任务交付正文。')
-        report = sync(core, connection, identifier, reference=reference)
-        if report is None:
-            raise ContractError('任务报告已移除。')
-        root = report['document_root_id']
-        change = {'lineage': digest(frozen['pipeline_lineage']), 'text': text, 'base_revision': base_revision}
-        stream = 'workflow_run:' + str(identifier)
-        latest = connection.execute('SELECT data_json FROM events WHERE stream=? AND type=? ORDER BY id DESC LIMIT 1',
-                                    (stream, DELIVERY_TEXT_EVENT)).fetchone()
-        if latest and json.loads(latest[0]) == change:
-            return {'document_id': root, 'revision': report['revision']}
-        if base_revision != report['revision']:
-            raise ContractError('交付文档已更新，请重新读取后再保存。')
-        core.repository.event(stream, DELIVERY_TEXT_EVENT, change, connection=connection)
-        report = sync(core, connection, identifier, reference=reference)
-        _pin(core, connection, identifier, report)
-        return {'document_id': root, 'revision': report['revision']}
+    report = _read_or_sync(core, identifier, reference=reference, edit=(base_revision, text))
+    if report is None:
+        raise ContractError('任务报告已移除。')
+    return {'document_id': report['document_root_id'], 'revision': report['revision']}
 
 
 def _pin(core, connection, identifier, report):
@@ -227,33 +251,92 @@ def _pin(core, connection, identifier, report):
 
 
 def save_completion(core, connection, identifier):
-    # A missing delivery file must not discard a successfully accepted result.
-    connection.execute('SAVEPOINT final_task_report')
+    # Make the receipt durable before deriving or copying any report content.
+    core.repository.event('workflow_run:' + str(identifier), DELIVERY_PENDING_EVENT,
+                          {'workflow_id': identifier}, connection=connection)
+    connection.after_commit(('pipeline-task-report', identifier), lambda: complete_pending(core, identifier))
+
+
+def delivery_pending(connection, identifier):
+    last = connection.execute('SELECT type FROM events WHERE stream=? AND type IN (?,?) ORDER BY id DESC LIMIT 1',
+                              ('workflow_run:' + str(identifier), DELIVERY_PENDING_EVENT, FINAL_DELIVERY_EVENT)).fetchone()
+    return last is not None and last[0] == DELIVERY_PENDING_EVENT
+
+
+def complete_pending(core, identifier):
     try:
-        report = sync(core, connection, identifier)
-        if report is not None:
-            _pin(core, connection, identifier, report)
-    except (ContractError, OSError):
-        connection.execute('ROLLBACK TO final_task_report')
-        core.repository.event('workflow_run:' + str(identifier), 'workflow.report_unavailable',
-                              {'workflow_id': identifier}, connection=connection)
-    finally:
-        connection.execute('RELEASE final_task_report')
+        with core.repository.read_snapshot() as connection:
+            row = _workflow(connection, identifier)
+            if row is None or row['state'] != 'completed' or row['trashed_at'] or not delivery_pending(connection, identifier):
+                return
+        _read_or_sync(core, identifier)
+    except (ContractError, OSError, sqlite3.Error, PermissionError):
+        # The accepted result is already committed. Opening the report can resume projection.
+        _log.warning('Could not project the completed task report for workflow %s', identifier, exc_info=True)
 
 
 def refresh_document(core, marker, root):
     return _read_or_sync(core, marker['workflow_id'], expected_root=root)
 
 
-def _read_or_sync(core, identifier, **options):
-    with core.repository.read_snapshot() as connection:
-        if options.get('expected_root') is not None and not _workflow(connection, identifier):
-            return None
-        report = sync(core, connection, identifier, check_only=True, **options)
-        if report is not None:
-            return report
-    # A concurrent worker can change the report after the read. Recompute under the lock.
-    with core.repository.definition_lock(), core.repository.connect() as connection:
-        if options.get('expected_root') is not None and not _workflow(connection, identifier):
-            return None
-        return sync(core, connection, identifier, **options)
+def _edit_change(connection, identifier, plan, edit):
+    if edit is None:
+        return None
+    if plan['row']['state'] != 'completed' or plan.get('trashed') or not plan['frozen'].get('pipeline_lineage'):
+        raise ContractError('只能修订已完成并已验收的任务交付正文。')
+    base_revision, text = edit
+    change = {'lineage': digest(plan['frozen']['pipeline_lineage']), 'text': text, 'base_revision': base_revision}
+    stream = 'workflow_run:' + str(identifier)
+    latest = connection.execute('SELECT data_json FROM events WHERE stream=? AND type=? ORDER BY id DESC LIMIT 1',
+                                (stream, DELIVERY_TEXT_EVENT)).fetchone()
+    if latest and json.loads(latest[0]) == change:
+        return None
+    if plan['current'] is None or base_revision != plan['current']['revision']:
+        raise ContractError('交付文档已更新，请重新读取后再保存。')
+    return change
+
+
+def _read_or_sync(core, identifier, *, edit=None, **options):
+    # Serialize projections for this report only. Other work can commit while
+    # this report reads, validates, copies and syncs its attachment files.
+    with core.repository.storage.confirmation_lock(('pipeline-task-report', identifier)):
+        for _ in range(4):
+            with core.repository.read_snapshot() as connection:
+                if options.get('expected_root') is not None and not _workflow(connection, identifier):
+                    return None
+                plan = _plan(core, connection, identifier, **options)
+                if plan is None:
+                    return None
+                if plan.get('trashed'):
+                    if edit is not None:
+                        raise ContractError('只能修订已完成并已验收的任务交付正文。')
+                    return plan['current']
+                change = _edit_change(connection, identifier, plan, edit)
+                if plan['unchanged'] and not plan['pending'] and change is None:
+                    return plan['current']
+                guard = _source_guard(connection, identifier, plan)
+                project = not plan['unchanged'] or change is not None
+                if project:
+                    document, attachments = _compose(core, connection, identifier, plan,
+                                                     change['text'] if change else plan['rewrite'])
+            reserve_root = project and attachments and not plan['root']
+            prepared = (rich_document_assets.prepare_task_attachments(core, plan['root'], document, attachments)
+                        if project and attachments and not reserve_root else None)
+            with core.repository.definition_lock(), core.repository.connect() as connection:
+                current = _plan(core, connection, identifier, **options)
+                if not current or current.get('trashed') or _source_guard(connection, identifier, current) != guard:
+                    continue
+                if reserve_root:
+                    marker = {key: value for key, value in plan['marker'].items() if key != 'delivery_lineage'}
+                    _write(core, connection, plan, _body(plan['row'], plan['frozen']), marker=marker)
+                    continue
+                marker = plan['marker']
+                if change:
+                    core.repository.event('workflow_run:' + str(identifier), DELIVERY_TEXT_EVENT, change, connection=connection)
+                    marker = _plan(core, connection, identifier, **options)['marker']
+                report = (_write(core, connection, plan, document, marker=marker, prepared_attachments=prepared)
+                          if project else plan['current'])
+                if plan['pending'] or change:
+                    _pin(core, connection, identifier, report)
+                return report
+    raise ContractError('任务报告已变化，请重新打开。')

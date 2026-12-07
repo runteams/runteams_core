@@ -9,6 +9,7 @@ from runteams_core.foundation.contracts import ContractError
 
 DELIVERY_TRASH = re.compile(r'/api/device/work/workflows/([1-9][0-9]*)/delivery-attachments/trash')
 REVEAL = re.compile(r'/api/device/work/(?:artifacts/([1-9][0-9]*)|documents/([1-9][0-9]*)/assets/([a-f0-9]{64}))/reveal')
+THUMBNAIL = re.compile(r'/api/(?:core|device/work)/(?:artifacts/([1-9][0-9]*)|documents/([1-9][0-9]*)/assets/([a-f0-9]{64}))/thumbnail')
 
 
 @dataclass
@@ -22,7 +23,7 @@ class DocumentResponse:
 def handles(path):
     from runteams_core.pipelines.chat_delivery_export import PATH as delivery_export_path
 
-    return bool(REVEAL.fullmatch(path) or DELIVERY_TRASH.fullmatch(path) or delivery_export_path.fullmatch(path)) or path in ('/api/device/work/trash', '/api/device/work/document-folders', '/api/device/work/documents/export') or bool(re.fullmatch(
+    return bool(REVEAL.fullmatch(path) or THUMBNAIL.fullmatch(path) or DELIVERY_TRASH.fullmatch(path) or delivery_export_path.fullmatch(path)) or path in ('/api/device/work/trash', '/api/device/work/document-folders', '/api/device/work/documents/export') or bool(re.fullmatch(
         r'/api/(?:core|device/work)/(?:documents(?:/[1-9][0-9]*(?:/(?:download|assets(?:/[a-f0-9]{64})?|templates(?:/[a-f0-9]{64})?))?)?|artifacts/[1-9][0-9]*/(?:revisions|content|revert|trash|restore|delete))', path))
 
 
@@ -59,6 +60,8 @@ def _preview_content(core, identifier):
 
 def dispatch(core, method, path, data):
     from runteams_core.documents import rich_documents, rich_document_assets as assets
+    if THUMBNAIL.fullmatch(path):
+        return thumbnail(core, method, path, data)
     core._actor()
     match = REVEAL.fullmatch(path)
     if match:
@@ -191,6 +194,18 @@ def dispatch(core, method, path, data):
     links = core.document_page_ids(result, identifier) if method == 'GET' else core.page_ids()
     return DocumentResponse({**result,'storage_scope':'device','device_page_ids':links},
                             201 if method=='POST' and not identifier else 200)
+
+
+def thumbnail(core, method, path, data):
+    from runteams_core.work import delivery_thumbnails
+
+    match = THUMBNAIL.fullmatch(path)
+    if not match or method != 'GET' or data:
+        raise ContractError('交付物缩略图请求无效。')
+    artifact_id, document_id, asset_id = match.groups()
+    result = (delivery_thumbnails.artifact(core, int(artifact_id)) if artifact_id else
+              delivery_thumbnails.attachment(core, int(document_id), asset_id))
+    return DocumentResponse(result or {'error': 'unavailable'}, 200 if result else 404)
 
 
 def _reveal_delivery(core, artifact_id, document_id, asset_id):

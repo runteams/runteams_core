@@ -421,7 +421,14 @@ const RunTeamsEnvironment = (() => {
   const item=deliveryItems().get(key);
   if(!item)return;
   const selection=S.sel;
-  if(item.file.external)return externalOverviewDelivery(item,item.file.available?'open':'locate');
+  if(item.file.external){
+   const reference=knowledgeState()?.owner.reference;
+   if(reference&&RunTeamsWorkRecords.canPreviewExternalDelivery(item.file)){
+    const preview=RunTeamsWorkRecords.externalDeliveryPreview(item.file,reference,item.workflow);
+    return openResultEvidenceFile(preview.id,[preview],{trigger:button,isCurrent:()=>S.sel===selection});
+   }
+   return externalOverviewDelivery(item,item.file.available?'open':'locate');
+  }
   if(item.document){
    if(!item.file.taskReport)return openDocumentReaderById(item.id);
    const isCurrent=()=>S.sel===selection;
@@ -477,21 +484,18 @@ const RunTeamsEnvironment = (() => {
   if(sel.knowledge?.key!==key)sel.knowledge={key,owner,total:null,items:[],request:0,error:''};
   return sel.knowledge;
  }
- function knowledgeRow(item,pipelineKnowledge){
+ function knowledgeRow(item){
   const name=item.name.split('/').pop();
-  if(pipelineKnowledge){
-   const rows=RunTeamsWorkRecords,source=String(item.id);
-   const thumbnail=/\.(png|jpe?g|webp|gif)$/i.test(name);
-   const metadata=rows.taskFileMetadata(item);
-   if(item.size===0)metadata.push(formatFileSize(0));
-   return rows.deliveryFileRowMarkup({name,key:'knowledge-'+source,icon:resultEvidenceIcon(item),
-    style:thumbnail?'media':'document',thumbnail,
-    attributes:`data-source="${esc(JSON.stringify(item.id))}"${thumbnail?' data-knowledge-image':''}`,
-    action:'RunTeamsAssetOverview.openKnowledge(JSON.parse(this.dataset.source))',
-    metadata:`<small>${rows.taskFileMetadataMarkup(metadata)}</small>`,
-    more:rows.deliveryMoreMarkup(source,name,'RunTeamsAssetOverview.knowledgeMenu(this)')});
-  }
-  return `<button type="button" class="work-deliverable" data-source="${esc(JSON.stringify(item.id))}" onclick="RunTeamsAssetOverview.openKnowledge(JSON.parse(this.dataset.source))"><span class="work-deliverable-icon" aria-hidden="true">${ICON('doc')}</span><b class="work-deliverable-title" title="${esc(item.name)}">${esc(name)}</b><span class="work-deliverable-action">${esc(knowledgeText('open'))}</span></button>`;
+  const rows=RunTeamsWorkRecords,source=String(item.id);
+  const thumbnail=/\.(png|jpe?g|webp|gif)$/i.test(name);
+  const metadata=rows.taskFileMetadata(item);
+  if(item.size===0)metadata.push(formatFileSize(0));
+  return rows.deliveryFileRowMarkup({name,key:'knowledge-'+source,icon:resultEvidenceIcon(item),
+   style:thumbnail?'media':'document',thumbnail,
+   attributes:`data-source="${esc(JSON.stringify(item.id))}"${thumbnail?' data-knowledge-image':''}`,
+   action:'RunTeamsAssetOverview.openKnowledge(JSON.parse(this.dataset.source))',
+   metadata:`<small>${rows.taskFileMetadataMarkup(metadata)}</small>`,
+   more:rows.deliveryMoreMarkup(source,name,'RunTeamsAssetOverview.knowledgeMenu(this)')});
  }
  const observedKnowledgeImages=new WeakSet();
  let knowledgeImageObserver;
@@ -500,7 +504,7 @@ const RunTeamsEnvironment = (() => {
   const nodes=drawer?.querySelectorAll('[data-knowledge-image]');
   if(!nodes?.length)return;
   const s=knowledgeState();
-  if(!s?.owner.reference)return;
+  if(!s)return;
   const items=new Map(s.items.map(item=>[item.id,item]));
   const cache=s.thumbnails??=new Map();
   function load(target){
@@ -723,7 +727,7 @@ const RunTeamsEnvironment = (() => {
   const rows=s.expanded?s.items:s.items.slice(0,previewLimit);
   const pending=s.total===null?previewLimit:s.busy&&s.expanded?Math.min(previewLimit,s.total-rows.length):0;
   const skeleton=!s.error&&pending>0?RunTeamsSkeletons.region('overview-knowledge',pending):'';
-  let body=`<div class="work-deliverable-list" id="overview-knowledge-files"${s.owner.reference?' role="list"':''}>${rows.map(item=>knowledgeRow(item,!!s.owner.reference)).join('')}${skeleton}</div>`;
+  let body=`<div class="work-deliverable-list" id="overview-knowledge-files" role="list">${rows.map(knowledgeRow).join('')}${skeleton}</div>`;
   if(!s.error&&s.total===0)body=knowledgeEmpty();
   if(s.error)body+=RunTeamsLoadFailure.markup({
    variant:rows.length?'local':'section',title:'暂时无法读取知识库',titleKey:'assetKnowledge.readFailed',
@@ -734,7 +738,7 @@ const RunTeamsEnvironment = (() => {
  }
  function knowledgeMenu(button){
   const s=knowledgeState(),item=s?.items.find(row=>String(row.id)===button.dataset.deliveryFile);
-  if(!s?.owner.reference||!item||!button.isConnected||s.busy)return;
+  if(!item||!button.isConnected||s.busy)return;
   RunTeamsWorkRecords.deliveryMenu(button,async()=>{
    try{
     const result=await RunTeamsSourcePipelines.request('asset-knowledge',{...s.owner,source:item.id,reveal:true},{retryOnDisconnect:false});

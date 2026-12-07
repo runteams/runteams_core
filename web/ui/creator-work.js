@@ -567,8 +567,8 @@
     const starting=p?.resuming==='dispatch_ready';
     const ready=starting||(p?.recovered&&p.phase==='dispatch_ready');
     const [status,label]=r?.refresh
-      ?(busy?['conversationRefreshing','正在读取对话…']:['conversationRefreshFailed','上一条消息的处理已结束。请重新读取对话，查看最新消息。'])
-      :starting?['startingMessage','正在开始处理上一条消息…']:busy?['checkingMessage','正在核对上一条消息…']:p?(ready?['messageSaved','上一条消息已保存，尚未开始处理。']:p.phase==='dispatch_unknown'?['processingUnconfirmed','尚未确认上一条消息是否已处理。']:['sendingUnconfirmed','尚未确认上一条消息是否已发送。']):['messageCheckFailed','无法核对上一条消息。'];
+      ?(busy?['conversationRefreshing','正在读取对话']:['conversationRefreshFailed','上一条消息的处理已结束。请重新读取对话，查看最新消息。'])
+      :starting?['startingMessage','正在开始处理上一条消息']:busy?['checkingMessage','正在核对上一条消息']:p?(ready?['messageSaved','上一条消息已保存，尚未开始处理。']:p.phase==='dispatch_unknown'?['processingUnconfirmed','尚未确认上一条消息是否已处理。']:['sendingUnconfirmed','尚未确认上一条消息是否已发送。']):['messageCheckFailed','无法核对上一条消息。'];
     const [action,actionLabel]=r?.refresh?['reloadConversation','重新读取对话']:ready?['resumeMessage','继续处理原消息']:['checkMessage','核对状态'];
     return `<div class="creator-send-pending" role="status"><span data-app-i18n="employeeWork.${status}">${label}</span><button type="button" class="btn ghost sm" onclick="RunTeamsCreatorWork.retryFromButton(this)" ${busy?'disabled aria-busy="true"':''} data-app-i18n="employeeWork.${action}">${actionLabel}</button></div>`;
   }

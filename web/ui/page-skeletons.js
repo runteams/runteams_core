@@ -19,37 +19,37 @@ const library=()=>`${heading()}<div class="route-sk-tabs">${repeat(2,line('tab')
 const detail=()=>`${heading(true)}<div class="route-sk-identity route-sk-detail-identity">${line('large-avatar')}${copy()}${line('action')}</div>${tabs()}<div class="route-sk-detail-columns"><div>${repeat(3,paragraph())}</div><div class="route-sk-card">${copy()}${line('field')}${line('field')}</div></div>`;
 const frame=(kind,body,classes='')=>`<div class="route-sk-page route-sk-page-${kind} ${classes}"><div class="route-sk-content">${body}</div></div>`;
 const pageStatus={
- 'employee-settings':['employeeSettings.loading','正在读取员工设置…'],
- 'run-detail':['skeleton.workRecord','正在读取工作记录…'],
- 'conversation-new':['skeleton.newConversation','正在打开新对话…'],
- conversation:['conversationDetail.loading','正在读取对话…'],
- 'employee-examples':['conversationDetail.loading','正在读取员工对话…'],
- pipeline:['pipelineBoard.loading','正在读取智能体团队…'],
- 'pipeline-new':['skeleton.newPipeline','正在打开新建智能体团队…'],
- docs:['documentList.loading','正在读取文档…'],
- 'document-reader':['documentReader.opening','正在打开文档…'],
- trash:['trash.loading','正在读取垃圾箱…'],
- 'design-system':['skeleton.designSystem','正在读取设计系统…'],
- workspace:['skeleton.workspace','正在打开工作区…']
+ 'employee-settings':['employeeSettings.loading','正在读取员工设置'],
+ 'run-detail':['skeleton.workRecord','正在读取工作记录'],
+ 'conversation-new':['skeleton.newConversation','正在打开新对话'],
+ conversation:['conversationDetail.loading','正在读取对话'],
+ 'employee-examples':['conversationDetail.loading','正在读取员工对话'],
+ pipeline:['pipelineBoard.loading','正在读取智能体团队'],
+ 'pipeline-new':['skeleton.newPipeline','正在打开新建智能体团队'],
+ docs:['documentList.loading','正在读取文档'],
+ 'document-reader':['documentReader.opening','正在打开文档'],
+ trash:['trash.loading','正在读取垃圾箱'],
+ 'design-system':['skeleton.designSystem','正在读取设计系统'],
+ workspace:['skeleton.workspace','正在打开工作区']
 };
 const regionStatus={
  'overview-deliveries':pageStatus.docs,
- 'overview-knowledge':['assetKnowledge.loading','正在读取资料…'],
- 'overview-activity':['workRecords.loading','正在读取工作记录…'],
- 'overview-automation':['automationList.loading','正在读取自动化…'],
- reviews:['skeleton.reviews','正在读取评价…'],
- versions:['employeeHistory.loading','正在读取历史版本…'],
+ 'overview-knowledge':['assetKnowledge.loading','正在读取资料'],
+ 'overview-activity':['workRecords.loading','正在读取工作记录'],
+ 'overview-automation':['automationList.loading','正在读取自动化'],
+ reviews:['skeleton.reviews','正在读取评价'],
+ versions:['employeeHistory.loading','正在读取历史版本'],
  documents:pageStatus.docs,trash:pageStatus.trash,
- 'skill-summary':['skeleton.skillSummary','正在读取工作说明…'],
- 'skill-file':['employeeResource.loadingFile','正在读取文件…'],
+ 'skill-summary':['skeleton.skillSummary','正在读取工作说明'],
+ 'skill-file':['employeeResource.loadingFile','正在读取文件'],
  'conversation-messages':pageStatus.conversation,
- parameters:['taskEdit.loadingInputs','正在加载任务输入…'],
- history:['employeeHistory.loading','正在读取历史版本…'],
- 'source-list':['skeleton.list','正在读取列表…'],
- skills:['skeleton.skills','正在读取技能…']
+ parameters:['taskEdit.loadingInputs','正在加载任务输入'],
+ history:['employeeHistory.loading','正在读取历史版本'],
+ 'source-list':['skeleton.list','正在读取列表'],
+ skills:['skeleton.skills','正在读取技能']
 };
 const escapeAttr=value=>String(value).replace(/[&<>"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[char]));
-function statusAttrs(key='skeleton.loading',fallback='正在加载…'){
+function statusAttrs(key='skeleton.loading',fallback='正在加载'){
  const label=global.RunTeamsLocale?.t(key,{},fallback)??fallback;
  return `role="status" aria-label="${escapeAttr(label)}" data-app-i18n-aria-label="${escapeAttr(key)}" aria-busy="true"`;
 }

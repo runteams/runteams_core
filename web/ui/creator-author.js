@@ -319,11 +319,11 @@ function recoveryMarkup(s){
   const disabled=busy(s)?'disabled':'';
   let body;
   if(item.state==='running'){
-   body='<p role="status" data-app-i18n="employeeResource.agentEditing">Agent 正在修改源码…</p>';
+   body='<p role="status" data-app-i18n="employeeResource.agentEditing">Agent 正在修改源码</p>';
   }else{
    const open=`<button class="btn sm" onclick="RunTeamsCreatorAuthor.openRecoveryChat(${id})" ${disabled} data-app-i18n="employeeResource.openRecoveryChat">打开原对话</button>`;
    if(item.error){
-    body=`<p data-app-i18n="employeeResource.repairRequired">请在原对话修正源码后再恢复。未提交的文件仍保留在工作目录中。</p><details><summary data-app-i18n="employeeHistory.errorDetails">查看错误详情</summary><p>${esc(item.error)}</p></details>${open}`;
+    body=`<p data-app-i18n="employeeResource.repairRequired">请在原对话修正源码后再恢复。未提交的文件仍保留在工作目录中。</p><p class="rt-error-detail" translate="no">${esc(item.error)}</p>${open}`;
    }else{
     const changes=(item.changes||[]).map(change=>`<li>${historyFileChangeMarkup(change.kind==='deleted'?'removed':change.kind==='added'?'added':'modified',change.path)}</li>`).join('');
     body=`<p data-app-i18n="employeeResource.recoverDetails">恢复会创建新修订。当前版本会保留。</p><ul>${changes||'<li data-app-i18n="employeeResource.noDifferences">文件没有变化。</li>'}</ul><button class="btn sm" onclick="RunTeamsCreatorAuthor.recoverAuthoring(${id})" ${disabled} data-app-i18n="employeeResource.recoverEdits">恢复这些修改</button> ${open}`;
@@ -343,7 +343,7 @@ function resourceReceiptMarkup(s){
  const restore=s.pending.action==='restore';
  const checked=s.receiptChecked===s.pending;
  const status=s.checkingReceipt?(restore?'checkingRestore':'checkingSave'):restore?(s.saving?'restoring':'restoreUnconfirmed'):(s.saving?'saving':'saveUnconfirmed');
- const statusText=s.checkingReceipt?(restore?'正在核对恢复结果…':'正在核对保存结果…'):restore?(s.saving?'正在恢复版本…':'尚未确认是否恢复。请先核对结果。'):(s.saving?'正在保存资源…':'尚未确认是否保存。原内容仍保留。');
+ const statusText=s.checkingReceipt?(restore?'正在核对恢复结果':'正在核对保存结果'):restore?(s.saving?'正在恢复版本':'尚未确认是否恢复。请先核对结果。'):(s.saving?'正在保存资源':'尚未确认是否保存。原内容仍保留。');
  const check=restore?'checkRestore':'checkSave',retry=restore?'retryRestore':'retrySave';
  return `<p role="status" tabindex="-1" data-source-receipt-status data-app-i18n="employeeHistory.${checked?'receiptMissing':status}">${checked?'尚未找到原操作结果。可以用原请求重试。':statusText}</p><button class="btn sm" data-source-receipt-check onclick="RunTeamsCreatorAuthor.receipt()" ${s.saving?'disabled aria-busy="true"':''} data-app-i18n="employeeHistory.${check}">${restore?'核对恢复结果':'核对保存结果'}</button>${checked?`<button class="btn sm" data-source-receipt-retry onclick="RunTeamsCreatorAuthor.retryLocalSave()" ${s.saving?'disabled':''} data-app-i18n="employeeHistory.${retry}">${restore?'重试恢复':'重试保存'}</button>`:''}`;
 }
@@ -424,8 +424,8 @@ function buildCopy(key,fallback){
 }
 function buildSummary(s){
  const job=s.build?.latest,stale=job&&(job.current===false||job.revision!==s.revision);
- const label=s.buildRequest?buildCopy("buildUnconfirmed","尚未确认构建结果。"):!job?buildCopy("notBuilt","尚未构建。"):job.state==='running'?buildCopy("building","正在构建已保存的源码…"):job.stale_reason==='toolchain_unavailable'?buildCopy("toolsUnavailable","构建工具暂不可用。源码和之前的构建结果仍保留。"):job.stale_reason==='toolchain_changed'?buildCopy("toolsChanged","构建工具已更新。请重新构建。"):stale?buildCopy("sourceChanged","源码已更新。请重新构建。"):job.state==='succeeded'?buildCopy("buildReady","运行资源已准备好。"):job.state==='cancelled'?buildCopy("buildCancelled","构建已取消。源码和上次成功的构建结果仍保留。"):job.state==='interrupted'?buildCopy("buildInterrupted","上次构建已中断。你可以重新构建。"):buildCopy("buildFailed","构建未完成。请检查源码后重试。");
- return `<section class="creator-build-status" aria-label="构建作品" data-app-i18n-aria-label="employeeResource.buildProject"><p role="status">${label}</p>${job?.state==='running'?'<button class="btn sm" onclick="RunTeamsCreatorAuthor.cancelBuild()" data-app-i18n="employeeResource.cancelBuild">取消构建</button>':''}${job?.diagnostic?`<details><summary>${stale?buildCopy("previousIssue","上次构建的问题"):buildCopy("viewIssue","查看构建问题")}</summary><pre>${esc(job.diagnostic)}</pre></details>`:''}${s.buildError?`<p role="alert">${esc(s.buildError)}</p>`:''}${s.buildError||s.buildRequest?'<button class="btn sm" onclick="RunTeamsCreatorAuthor.readBuild()" data-app-i18n="employeeResource.checkBuild">核对构建结果</button>':''}${job&&!['succeeded','cancelled'].includes(job.state)&&s.build?.valid?`<p class="creator-asset-note">${s.build.valid.current&&s.build.valid.revision===s.revision?buildCopy("previousCurrent","此源码上次成功的构建结果仍保留。"):String(s.build.valid.stale_reason||'').startsWith('toolchain_')?buildCopy("previousTools","上次的构建结果仍保留。请重新构建以获取最新结果。"):buildCopy("previousSource","上次成功的构建结果仍保留，对应的是之前的源码。")}</p>`:''}</section>`;
+ const label=s.buildRequest?buildCopy("buildUnconfirmed","尚未确认构建结果。"):!job?buildCopy("notBuilt","尚未构建。"):job.state==='running'?buildCopy("building","正在构建已保存的源码"):job.stale_reason==='toolchain_unavailable'?buildCopy("toolsUnavailable","构建工具暂不可用。源码和之前的构建结果仍保留。"):job.stale_reason==='toolchain_changed'?buildCopy("toolsChanged","构建工具已更新。请重新构建。"):stale?buildCopy("sourceChanged","源码已更新。请重新构建。"):job.state==='succeeded'?buildCopy("buildReady","运行资源已准备好。"):job.state==='cancelled'?buildCopy("buildCancelled","构建已取消。源码和上次成功的构建结果仍保留。"):job.state==='interrupted'?buildCopy("buildInterrupted","上次构建已中断。你可以重新构建。"):buildCopy("buildFailed","构建未完成。请检查源码后重试。");
+ return `<section class="creator-build-status" aria-label="构建作品" data-app-i18n-aria-label="employeeResource.buildProject"><p role="status">${label}</p>${job?.state==='running'?'<button class="btn sm" onclick="RunTeamsCreatorAuthor.cancelBuild()" data-app-i18n="employeeResource.cancelBuild">取消构建</button>':''}${job?.diagnostic?`<div><p>${stale?buildCopy("previousIssue","上次构建的问题"):buildCopy("viewIssue","构建问题")}</p><pre class="rt-error-detail rt-error-detail--log" translate="no">${esc(job.diagnostic)}</pre></div>`:''}${s.buildError?`<p role="alert">${esc(s.buildError)}</p>`:''}${s.buildError||s.buildRequest?'<button class="btn sm" onclick="RunTeamsCreatorAuthor.readBuild()" data-app-i18n="employeeResource.checkBuild">核对构建结果</button>':''}${job&&!['succeeded','cancelled'].includes(job.state)&&s.build?.valid?`<p class="creator-asset-note">${s.build.valid.current&&s.build.valid.revision===s.revision?buildCopy("previousCurrent","此源码上次成功的构建结果仍保留。"):String(s.build.valid.stale_reason||'').startsWith('toolchain_')?buildCopy("previousTools","上次的构建结果仍保留。请重新构建以获取最新结果。"):buildCopy("previousSource","上次成功的构建结果仍保留，对应的是之前的源码。")}</p>`:''}</section>`;
 }
 function releasePreview(){
  if(mountedPreview)window.RunTeamsResourceViewer?.unmount?.(mountedPreview.host);

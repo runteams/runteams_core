@@ -861,6 +861,7 @@ class LocalRuntime:
                                                    automation_invoke=host_call(self.schedule_host),
                                                    wake_pipeline_work=lambda identifier: self.schedule_employee_work([{'workflow_id': identifier}]),
                                                    pipeline_active_ids=lambda: tuple(self.employee_jobs),
+                                                   ordinary_chat=ordinary_chat,
                                                    **({'source_directory': source_directory} if authoring else {}))
                         if turn['cancel'].is_set():raise Cancelled(system_text('stopped', policy))
                         from runteams_core.conversations.local_conversation_tools import apply_completed

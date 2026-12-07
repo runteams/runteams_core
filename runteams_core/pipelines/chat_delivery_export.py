@@ -66,8 +66,10 @@ def _task(row):
 def _plan(connection, row, frozen):
     task = _task(row)
     if frozen.get('pipeline_work'):
-        from runteams_core.pipelines.pipeline_task_report import FINAL_DELIVERY_EVENT
+        from runteams_core.pipelines.pipeline_task_report import FINAL_DELIVERY_EVENT, delivery_pending
 
+        if row['state'] == 'completed' and delivery_pending(connection, row['id']):
+            return {**task, 'kind': 'team', 'reports': []}
         receipt = connection.execute('SELECT data_json FROM events WHERE stream=? AND type=? ORDER BY id DESC LIMIT 1',
                                      ('workflow_run:' + str(row['id']), FINAL_DELIVERY_EVENT)).fetchone()
         reports = [{'pin': json.loads(receipt['data_json'])}] if receipt else []
@@ -203,11 +205,22 @@ def _execute(core, turn, args):
     if set(args) != {'operation', 'workflow_ids'}:
         raise ContractError('请先明确要导出的原工单编号。')
     identifiers = sorted(args['workflow_ids'])
-    with core.repository.definition_lock(), core.repository.connect() as connection:
-        owned = list(_owned(connection, turn.kind, turn.reference, identifiers=identifiers))
-        if len(owned) != len(identifiers):
+
+    def owned(connection):
+        rows = list(_owned(connection, turn.kind, turn.reference, identifiers=identifiers))
+        if len(rows) != len(identifiers):
             raise PermissionError('部分工单不属于当前资产，或已不可用。')
-        plans = [_plan(connection, row, frozen) for row, frozen in owned]
+        return rows
+
+    if turn.kind == 'pipeline':
+        from runteams_core.pipelines.pipeline_task_report import complete_pending, delivery_pending
+        with core.repository.read_snapshot() as connection:
+            pending = [row['id'] for row, _ in owned(connection)
+                       if row['state'] == 'completed' and delivery_pending(connection, row['id'])]
+        for identifier in pending:
+            complete_pending(core, identifier)
+    with core.repository.read_snapshot() as connection:
+        plans = [_plan(connection, row, frozen) for row, frozen in owned(connection)]
         receipt = core.repository.storage.canonical_data({
             'chat_id': turn.chat_id, 'epoch': turn.epoch, 'kind': turn.kind,
             'reference': turn.reference, 'plans': plans,
@@ -216,6 +229,10 @@ def _execute(core, turn, args):
         receipt['archive_sha256'] = sha256(raw).hexdigest()
         token = digest(receipt)
         stream = 'submitted-delivery-export:' + token
+    with core.repository.definition_lock(), core.repository.connect() as connection:
+        refreshed = [_plan(connection, row, frozen) for row, frozen in owned(connection)]
+        if core.repository.storage.canonical_data(refreshed) != receipt['plans']:
+            raise ContractError('待导出的交付版本已变化，请重新打包。')
         chat_setup._current_message(turn)
         if not connection.execute('SELECT 1 FROM events WHERE stream=? AND type=?', (stream, _EVENT)).fetchone():
             core.repository.event(stream, _EVENT, receipt, connection=connection)
@@ -232,7 +249,7 @@ def download(core, chat_id, token):
         raise PermissionError('请从原员工或团队对话下载。')
     kind, reference = binding
     epoch = device_data.epoch(chat_id)
-    with core.repository.definition_lock(), core.repository.read_snapshot() as connection:
+    with core.repository.read_snapshot() as connection:
         row = connection.execute('SELECT data_json FROM events WHERE stream=? AND type=?',
                                  ('submitted-delivery-export:' + token, _EVENT)).fetchone()
         receipt = json.loads(row[0]) if row else None

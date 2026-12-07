@@ -84,7 +84,7 @@ final class CommunityApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKN
         loading = NSView(frame:content.bounds); loading.autoresizingMask = [.width,.height]
         loading.wantsLayer = true; loading.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         let spinner = NSProgressIndicator(); spinner.style = .spinning; spinner.startAnimation(nil)
-        let text = NSTextField(labelWithString:localized("正在打开本机资料库…","Opening the local library…")); text.font = .systemFont(ofSize:13); text.textColor = .secondaryLabelColor
+        let text = NSTextField(labelWithString:localized("正在打开本机资料库","Opening the local library")); text.font = .systemFont(ofSize:13); text.textColor = .secondaryLabelColor
         let stack = NSStackView(views:[spinner,text]); stack.orientation = .vertical; stack.spacing = 12; stack.translatesAutoresizingMaskIntoConstraints = false
         loading.addSubview(stack); content.addSubview(loading)
         NSLayoutConstraint.activate([stack.centerXAnchor.constraint(equalTo:loading.centerXAnchor), stack.centerYAnchor.constraint(equalTo:loading.centerYAnchor)])

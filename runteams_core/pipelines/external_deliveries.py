@@ -16,6 +16,8 @@ KEY = re.compile(r'[a-z][a-z0-9_-]{0,79}')
 LINKED = 'workflow.external_delivery_linked'
 REMOVED = 'workflow.external_delivery_removed'
 LEGACY_VIDEO = {'bilibili': 'B 站正式成片', 'douyin': '抖音正式成片'}
+PREVIEW_SUFFIXES = {'.html', '.htm', '.csv', '.tsv'}
+PREVIEW_LIMIT = 2 * 1024 * 1024
 
 
 def requirements(frozen):
@@ -83,10 +85,25 @@ def _record(root, parts, *, video=False):
             'identity': _identity(info), 'sha256': sha}
 
 
+def _previewable(record):
+    return Path(record['name']).suffix.lower() in PREVIEW_SUFFIXES
+
+
+def _matches(record, stream, info):
+    if record['identity'] == _identity(info):
+        return True
+    # A metadata-only change does not invalidate a small, byte-identical document.
+    if not _previewable(record) or info.st_size != record['identity'][2] or info.st_size > PREVIEW_LIMIT:
+        return False
+    value = stream.read(PREVIEW_LIMIT + 1)
+    stream.seek(0)
+    return _identity(os.fstat(stream.fileno())) == _identity(info) and hashlib.sha256(value).hexdigest() == record['sha256']
+
+
 def _available(record):
     try:
-        with _file(record['root'], record['parts']) as (_, info):
-            return record['identity'] == _identity(info)
+        with _file(record['root'], record['parts']) as (stream, info):
+            return _matches(record, stream, info)
     except ContractError:
         return False
 
@@ -141,7 +158,7 @@ def open_registered(connection, workflow, frozen, key):
     if not record:
         raise ContractError('交付文件未登记。')
     with _file(record['root'], record['parts']) as (stream, info):
-        if _identity(info) != record['identity']:
+        if not _matches(record, stream, info):
             raise ContractError('原文件已移动或变化，请重新定位。')
         yield stream, record
 
@@ -219,7 +236,7 @@ def command(core, data):
     reference = pipeline_references.checked_reference(data['reference'])
     workflow, key, action = (data[k] for k in ('workflow_id', 'delivery_key', 'action'))
     if (type(workflow) is not int or not 0 < workflow < 2**53 or not isinstance(key, str) or not KEY.fullmatch(key)
-            or action not in ('open', 'download', 'reveal', 'locate', 'trash')):
+            or action not in ('preview', 'open', 'download', 'reveal', 'locate', 'trash')):
         raise ContractError('交付文件操作无效。')
     with core.repository.read_snapshot() as connection:
         row, frozen = _read_work(connection, workflow, reference)
@@ -227,6 +244,19 @@ def command(core, data):
         spec = requirements(frozen).get(key)
         if not current and not (action == 'locate' and spec and row['state'] in ('completed', 'blocked', 'paused')):
             raise ContractError('交付文件未登记。')
+
+    if action == 'preview':
+        if not _previewable(current):
+            raise ContractError('此格式暂不支持预览。')
+        if current['identity'][2] > PREVIEW_LIMIT:
+            return {'ok': True, 'too_large': True}
+        with _file(current['root'], current['parts']) as (stream, info):
+            if info.st_size != current['identity'][2]:
+                raise ContractError('原文件已移动或变化，请重新定位。')
+            value = stream.read(PREVIEW_LIMIT + 1)
+            if hashlib.sha256(value).hexdigest() != current['sha256']:
+                raise ContractError('原文件已移动或变化，请重新定位。')
+        return {'ok': True, 'text': value.decode('utf-8-sig', errors='replace')}
 
     if action in ('open', 'download', 'reveal'):
         directory = choose_location('folder', '选择保存交付文件的位置') if action == 'download' else None
@@ -237,7 +267,7 @@ def command(core, data):
             if _visible_links(connection, workflow, frozen).get(key) != current:
                 raise ContractError('交付文件已更新，请重新打开任务卡。')
             with _file(current['root'], current['parts']) as (stream, info):
-                if _identity(info) != current['identity']:
+                if not _matches(current, stream, info):
                     raise ContractError('原文件已移动或变化，请重新定位。')
                 path = str(Path(current['root']).joinpath(*current['parts']))
                 if action == 'download':

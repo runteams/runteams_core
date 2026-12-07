@@ -121,7 +121,7 @@ def _blocks(core, document, root, section, key, attachments, sources):
         props = copy.deepcopy(block.get('props', {}))
         block_id = f'delivery-{key}-{index}'
         if block['type'] == 'image' and props.get('assetId'):
-            image = rich_document_assets.read(core, root, props['assetId'])
+            image = rich_document_assets.read_for_projection(core, root, props['assetId'])
             if image['type'] not in {'image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'}:
                 raise ContractError('成果文件中的图片格式无法打开。')
             attachments[image['id']] = {field: image[field] for field in ('name', 'type', 'data')}
@@ -129,13 +129,13 @@ def _blocks(core, document, root, section, key, attachments, sources):
         elif section.get('images_only'):
             continue
         elif block['type'] == 'file' and props.get('mime') == 'audio/mpeg' and props.get('assetId'):
-            file = rich_document_assets.read(core, root, props['assetId'])
+            file = rich_document_assets.read_for_projection(core, root, props['assetId'])
             if file['type'] != 'audio/mpeg':
                 raise ContractError('交付物中的配音附件格式不一致。')
             attachments[file['id']] = {field: file[field] for field in ('name', 'type', 'data')}
             parts.append({'id': block_id, 'type': 'file', 'props': props, 'children': []})
         elif block['type'] == 'video' and props.get('mime') == 'video/mp4' and props.get('assetId'):
-            file = rich_document_assets.read(core, root, props['assetId'])
+            file = rich_document_assets.read_for_projection(core, root, props['assetId'])
             if file['type'] != 'video/mp4':
                 raise ContractError('交付物中的视频附件格式不一致。')
             attachments[file['id']] = {field: file[field] for field in ('name', 'type', 'data')}
@@ -232,7 +232,7 @@ def compose_current(core, connection, identifier, frozen, document, *, review_ru
             previous['props']['text'] += '\n\n' + link
             continue
         for asset_id in media:
-            file = rich_document_assets.read(core, ref['id'], asset_id)
+            file = rich_document_assets.read_for_projection(core, ref['id'], asset_id)
             attachments[asset_id] = {key: file[key] for key in ('name', 'type', 'data')}
         document = candidate
     if not accepted and not pending:

@@ -542,7 +542,7 @@
    const task=f.owner.pipeline?{start_column_key:f.position,parameters:readCoreTaskParameters(field('inputs'))}:employeeTask||{use_original:field('original').checked};
    const value={name,objective,enabled:f.enabled,...scheduleValue(),...task};
    if(f.owner.pipeline&&!f.inputContract)throw localError('scheduledAutomation.checkInputs','请先检查起始岗位的任务信息。');
-   f.saving=true;errorText('');freezeForm(f,true,value.use_original===false?['正在润色任务说明…','scheduledAutomation.polishing']:f.item?['正在保存…','automationEditor.saving']:['正在创建…','scheduledAutomation.creating']);
+   f.saving=true;errorText('');freezeForm(f,true,value.use_original===false?['正在润色任务说明','scheduledAutomation.polishing']:f.item?['正在保存','automationEditor.saving']:['正在创建','scheduledAutomation.creating']);
    if(await command('save',f.item,value)){if(formCurrent(f)){form=null;closeModal();}}
    else if(formCurrent(f))errorText(pending(f.owner)?localError('scheduledAutomation.saveUnconfirmed','无法确认是否已保存。关闭此窗口，在自动化中核对上次操作。'):commandFailure(f.owner.commandError,'save'));
   }catch(e){if(formCurrent(f))errorText(e);}

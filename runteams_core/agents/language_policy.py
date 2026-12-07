@@ -23,12 +23,23 @@ def save(value):
     return policy
 
 
-def guidance(policy):
+def guidance(policy, *, ordinary_chat=False):
     language = 'English' if snapshot(policy)['communication_language'] == 'en' else 'Simplified Chinese'
-    return ('# Communication language policy\n'
+    conversation = (
+        'Follow any explicit user request for the reply language. Otherwise, reply in the language the user is '
+        'using to converse. Use their current message first, and when it is ambiguous, use earlier user messages '
+        'to determine the conversation language. Ignore quoted material and code when inferring it. '
+        f'If the conversation language is unclear, use {language}. '
+        if ordinary_chat else
         f'Unless the user explicitly requests another communication language for this turn, use {language} for conversation, progress, explanations, report summaries, approval questions and notifications. '
+    )
+    output_language = (
+        'The language of a prompt alone does not specify the output language of a deliverable. '
+        if ordinary_chat else 'A prompt being written in a language is not itself an explicit output-language requirement. '
+    )
+    return ('# Communication language policy\n' + conversation +
         'For deliverable content, follow an explicit task language requirement first, then an explicit asset language requirement, otherwise use the communication language. '
-        'A prompt being written in a language is not itself an explicit output-language requirement. '
+        + output_language +
         'Preserve the original meaning and constraints of employee prompts and skills; never rewrite their source. '
         'Keep code, identifiers, schema keys, enum values, quoted source text and required verbatim content unchanged. '
         'This language policy does not change permissions, task scope, output schemas or approval requirements.')

@@ -31,6 +31,34 @@
   }
   return selected;
  }
+ function rotatingTasks(tasks){
+  const groups=Object.values(taskStatuses).map(()=>[]),seen=new Set();
+  for(const task of tasks){
+   const status=taskStatus(task.task_indicator_state??task.state);
+   if(!status)continue;
+   const identifier=task.statusId??task.workflowId??task.id;
+   if(identifier!=null){
+    const key=String(identifier);
+    if(seen.has(key))continue;
+    seen.add(key);
+   }
+   groups[status.priority].push(task);
+  }
+  // Cycle through the different states before showing more tasks in any one state.
+  const ordered=[];
+  const depth=Math.max(...groups.map(group=>group.length));
+  for(let index=0;index<depth;index++){
+   for(const group of groups)if(group[index])ordered.push(group[index]);
+  }
+  return ordered;
+ }
+ function sidebarSlides(owner,items){
+  return items.map(({id,state,text,label,labelKey,labelVars},index)=>{
+   const name=labelKey?` data-app-i18n-aria-label="${esc(labelKey)}" data-app-i18n-title="${esc(labelKey)}" data-app-i18n-vars="${esc(JSON.stringify(labelVars||{}))}"`:'';
+   const description=text===undefined?'':` data-rail-status-text="${esc(text)}"`;
+   return `<span class="rail-task-slide" data-rail-status-id="${esc(id)}"${description}${label?` role="img" title="${esc(label)}" aria-label="${esc(label)}"${name}`:' aria-hidden="true"'}${index?' hidden':''}>${icon(state,{key:`${owner}:${id}`})}</span>`;
+  }).join('');
+ }
  const dots=[3,8,13].flatMap(y=>[3,8,13].map(x=>`<circle cx="${x}" cy="${y}" r="1.65"/>`)).join('');
 
  function icon(state,{animated=false,key=''}={}){
@@ -104,5 +132,5 @@
   };
  }
 
- window.RunTeamsWorkStatus=Object.freeze({icon,capture,mountMotion,taskStatus,selectTasks});
+ window.RunTeamsWorkStatus=Object.freeze({icon,capture,mountMotion,taskStatus,selectTasks,rotatingTasks,sidebarSlides});
 })();

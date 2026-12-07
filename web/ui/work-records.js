@@ -3,6 +3,8 @@
  'use strict';
  const saved=new Map(),openingOrigins=new WeakMap(),deliveryMediaCache=new WeakMap();
  let deliveryMediaObserver,deliveryMediaQueue=Promise.resolve();
+ const imageReads=[];
+ let activeImageReads=0;
  function readResults(data){
   if(data?.error)throw Error(data.error);
   if(!Array.isArray(data?.results)||data.results.some(row=>typeof row?.key!=='string'||!row.key))throw Error('Invalid work history response');
@@ -92,7 +94,7 @@
   return `<div class="detail-drawer-identity-details source-work-objective">${prose(objective)}</div>`;
  }
  function taskProgressMarkup(work,{content='',project=work.task?.payload_json?.context?.project_name,actions='',status=''}){
-  const projectMarkup=project?`<span class="source-work-project"><span aria-hidden="true">${ICON('folder')}</span><span>${esc(project)}</span></span>`:'';
+  const projectMarkup=project?`<span class="source-work-project" title="${esc(project)}"><span aria-hidden="true">${ICON('folder')}</span><span>${esc(project)}</span></span>`:'';
   const controls=actions+status;
   const footer=projectMarkup||controls?`<div class="source-work-execution-footer">
   ${projectMarkup}
@@ -124,6 +126,11 @@
   if(work?.state==='ready'&&(work.snapshot_json?.task_resume_pending||work.snapshot_json?.employee_followup?.action==='continue_work'))return 'resuming';
   return '';
  }
+ function taskProgressText(label,run,focus,{key=''}={}){
+  const id=Number(run?.id),locale=key?` data-app-i18n="${key}"`:'';
+  if(!Number.isSafeInteger(id)||id<=0)return `<p${locale}>${esc(label)}</p>`;
+  return `<p><button type="button" class="source-work-progress-link" data-attempt-focus="${focus}-${id}" onclick="RunTeamsWorkRecords.openAttempt(${id})"${locale}>${esc(label)}</button></p>`;
+ }
  function taskNotice(work,{phase='',contextualPause=false,noNextStep=false}={}){
   const state=taskDetailState(work);
   const copy=work.execution_blocked_by_restore?['pipelineWork.restoredWork','任务已从备份恢复。可查看恢复前的执行记录和结果。']:
@@ -132,8 +139,11 @@
   if(!copy)return '';
   const [key,fallback]=copy;
   const label=window.RunTeamsLocale?.t(key,{},fallback)??fallback;
+  const runId=Number(work.snapshot_json?.employee_run_id);
+  const run=key==='workflowDetail.taskPaused'&&runId>0?work.employee_runs?.find(
+   run=>Number(run.id)===runId&&run.position_key===work.cursor_key):null;
   const nextStepKey='pipelineWork.continueUnavailable',nextStep='这项任务当前无法继续。';
-  return `<p data-app-i18n="${key}">${esc(label)}</p>`+
+  return taskProgressText(label,run,'notice',{key})+
    (key==='workflowDetail.taskPaused'&&noNextStep?`<p data-app-i18n="${nextStepKey}">${esc(window.RunTeamsLocale?.t(nextStepKey,{},nextStep)??nextStep)}</p>`:'');
  }
  function transitionBadge(phase,motionKey){
@@ -372,10 +382,12 @@
   if(file.external){
    const key=esc(file.key),id=esc(file.id),metadata=file.available?`<small>${taskFileMetadataMarkup(taskFileMetadata(file))}</small>`:
     '<small data-app-i18n="pipelineWork.deliveryMissing">文件不可用，重新定位</small>';
+   const preview=canPreviewExternalDelivery(file);
    const download=file.available?`<button type="button" class="work-delivery-more" data-external-key="${key}" aria-label="下载" data-app-i18n-aria-label="documentReader.download" onclick="RunTeamsWorkRecords.externalTaskAction(this,'download')">${ICON('download')}</button>`:'';
    const more=deliveryMoreMarkup(file.id,file.name,'RunTeamsWorkRecords.taskFileMenu(this)');
    return deliveryFileRowMarkup({name:file.name,key:'delivery-'+id,icon:resultEvidenceIcon(file),style:'external',metadata,
-    attributes:`data-external-key="${key}"`,action:`RunTeamsWorkRecords.externalTaskAction(this,'${file.available?'open':'locate'}')`,
+    attributes:preview?`data-delivery-file="${id}" aria-haspopup="dialog"`:`data-external-key="${key}"`,
+    action:preview?'RunTeamsWorkRecords.openTaskFile(this)':`RunTeamsWorkRecords.externalTaskAction(this,'${file.available?'open':'locate'}')`,
     more:`<div class="work-delivery-actions">${download}${more}</div>`});
   }
   return fileDeliveryRowMarkup(file,{task:true,key:'delivery-'+file.id,action:'RunTeamsWorkRecords.openTaskFile(this)',
@@ -384,6 +396,7 @@
  function overviewDeliveryRowMarkup(file,key){
   if(isTaskDocument(file))return taskDocumentRowMarkup(file,key);
   if(file.external)return deliveryFileRowMarkup({name:file.name,key,icon:resultEvidenceIcon(file),style:'external',
+   attributes:canPreviewExternalDelivery(file)?'aria-haspopup="dialog"':'',
    action:'RunTeamsAssetOverview.openDelivery(this.dataset.resultKey,this)',
    metadata:file.available?`<small>${taskFileMetadataMarkup(taskFileMetadata(file))}</small>`:
     '<small data-app-i18n="pipelineWork.deliveryMissing">文件不可用，重新定位</small>',
@@ -404,15 +417,14 @@
   }catch{return '';}
  }
  async function readTaskFileMedia(file,kind){
+  if(kind==='image'){
+   const path=file.asset_id?`/api/device/work/documents/${Number(file.document_id)}/assets/${encodeURIComponent(file.asset_id)}/thumbnail`:
+    deviceWorkPath(`/api/core/artifacts/${Number(file.id)}/thumbnail`);
+   const details=await api(path,'GET');
+   return /^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(details?.thumbnail)?details:null;
+  }
   const url=file.asset_id?(await readResultEvidenceAttachment(file)).data:
    deviceWorkPath(`/api/core/artifacts/${Number(file.id)}/content`);
-  if(kind==='image'){
-   const image=new Image();
-   image.src=url;
-   await image.decode();
-   const {naturalWidth:width,naturalHeight:height}=image;
-   return {width,height,thumbnail:drawTaskFileThumbnail(image,width,height)};
-  }
   const media=document.createElement(kind);
   let timeout;
   try{
@@ -431,6 +443,22 @@
    media.load();
   }
  }
+ function pumpImageReads(){
+  while(activeImageReads<3&&imageReads.length){
+   const next=imageReads.shift();
+   activeImageReads++;
+   void next().finally(()=>{activeImageReads--;pumpImageReads();});
+  }
+ }
+ function queueTaskFileMedia(kind,read){
+  if(kind==='image')return new Promise(resolve=>{
+   imageReads.push(async()=>resolve(await read().catch(()=>null)));
+   pumpImageReads();
+  });
+  const load=deliveryMediaQueue.then(read).catch(()=>null);
+  deliveryMediaQueue=load;
+  return load;
+ }
  function observeTaskFileMedia(drawer,selection){
   deliveryMediaObserver?.disconnect();
   const rows=drawer?.querySelectorAll('[data-delivery-media]');
@@ -448,9 +476,12 @@
     if(!file)continue;
     if(!cache.files.has(key)){
      const kind=target.dataset.deliveryMedia;
-     const load=deliveryMediaQueue.then(()=>current()?readTaskFileMedia(file,kind):null).catch(()=>null);
+     const read=async()=>current()?readTaskFileMedia(file,kind):null;
+     const load=queueTaskFileMedia(kind,read).then(details=>{
+      if(!details)cache.files.delete(key);
+      return details;
+     });
      cache.files.set(key,load);
-     deliveryMediaQueue=load;
     }
     cache.files.get(key).then(details=>{
      if(!details||!target.isConnected||!current()||target.dataset.deliveryFile!==key)return;
@@ -475,7 +506,20 @@
  }
  function openTaskFile(button){
   const entry=taskFileSelection(button);
-  if(entry)openResultEvidenceFile(entry.file.id,entry.files,{trigger:button,isCurrent:entry.isCurrent});
+  if(!entry)return;
+  const workspace=entry.files.some(file=>file.external)?RunTeamsSourcePipelines.taskWorkspace():null;
+  const files=entry.files.filter(file=>!file.external||workspace&&canPreviewExternalDelivery(file)).map(file=>file.external?
+   externalDeliveryPreview(file,workspace.reference,Number(S.sel.workflow.id)):file);
+  openResultEvidenceFile(entry.file.id,files,{trigger:button,isCurrent:entry.isCurrent});
+ }
+ function canPreviewExternalDelivery(file){
+  return file.available&&['table','html'].includes(resultEvidencePreviewKind(file));
+ }
+ function externalDeliveryPreview(file,reference,workflowId){
+  const request=action=>RunTeamsSourcePipelines.request('external-delivery',{
+   reference,workflow_id:workflowId,delivery_key:file.key,action,
+  },{retryOnDisconnect:false});
+  return {...file,readExternalPreview:()=>request('preview'),downloadExternal:()=>request('download')};
  }
  function taskFileMenu(button){
   const entry=taskFileSelection(button);
@@ -1005,7 +1049,7 @@
    }
    if(!lines.length&&run.state==='running')return `<p class="source-work-muted" data-app-i18n="workRecords.liveAwaitingProgress">${esc(text('liveAwaitingProgress','等待员工发出首条工作进展。'))}</p>`;
   }
-  return lines.map(line=>`<p>${esc(line)}</p>`).join('');
+  return lines.map((line,index)=>taskProgressText(line,compact?run:null,`activity-${index}`)).join('');
  }
  function taskActivityMarkup(run,{pipelineId}={}){
   const content=liveActivityMarkup(run,true);
@@ -1269,7 +1313,7 @@
   const body=state?.doc?(typeof RunTeamsRichDocuments!=='undefined'&&RunTeamsRichDocuments.supported(state.doc)?RunTeamsRichDocuments.reportMarkup(state.doc,result.report_document.id):renderMarkdown(state.doc.content,{imageUrls:state.doc.native?.image_urls})):result.summary?`<section><h3 data-app-i18n="workRecordDetail.reportSummary">工作摘要</h3><p>${esc(result.summary)}</p></section>`:'';
   const retry='RunTeamsWorkRecords.loadReport(S.sel,true)';
   const [busyLabelKey,busyLabel]=state?.doc?
-   ['workRecordDetail.reportRefreshing','正在更新汇报…']:['workRecordDetail.reportLoading','正在读取汇报…'];
+   ['workRecordDetail.reportRefreshing','正在更新汇报']:['workRecordDetail.reportLoading','正在读取汇报'];
   let notice='';
   if(state?.status==='error'){
    const title=state.doc?'无法读取最新汇报':'无法读取汇报';
@@ -1294,7 +1338,7 @@
  function originTaskPending(selection,key){return openingOrigins.get(selection)?.has(key)===true;}
  function showOriginTaskProgress(button,pending){
   button.dataset.appI18n=pending?'workRecordDetail.openingTask':'workRecordDetail.openTask';
-  button.textContent=pending?'正在打开原任务…':'前往原任务';
+  button.textContent=pending?'正在打开原任务':'前往原任务';
   button.setAttribute('aria-disabled',String(pending));
   button.setAttribute('aria-busy',String(pending));
   window.RunTeamsLocale?.apply(button);
@@ -1344,7 +1388,7 @@
  },true);
  window.setInterval?.(()=>refreshVisibleTask(),2000);
  window.addEventListener('focus',()=>refreshVisibleTask(true));
- window.RunTeamsWorkRecords=Object.freeze({controlTask,taskPhase,taskDetailState,taskNotice,taskStatus,taskNeedsRecovery,taskRepairNeeded,taskExecutionDescription,taskExecutionOutcome,taskHistory,taskButton,taskConfirmButton,taskRecoveryActions,openTaskRepair,sectionCopy,taskSection,toggleTaskSection,taskControlMarkup,taskDetail,taskActivityMarkup,refreshEmployeeTask,continueEmployeeTask,employeeTaskRecord,openEmployeeTask,readResults,listTime,timeMarkup,stateMarkup,prose,failureReasonMarkup,systemFailureText,rowMarkup,deliveryFileRowMarkup,deliveryMoreMarkup,taskFileMetadata,taskFileMetadataMarkup,overviewDeliveryRowMarkup,deliveryMenu,revealDelivery,externalTaskAction,trashDelivery,refreshTaskDeliveries,taskRowMarkup,taskResults,activityPreviews,taskDeliveries,taskDeliveriesMarkup,openTaskFile,taskFileMenu,attemptsMarkup,executionPosition,overviewExecutionRole,executionSummary,currentExecutionOutsideHistory,hasFailureReason,missingFailureReason,executionSectionMarkup,toggleExecutionSection,toggleEarlierExecutions,runtimeMarkup,focusAttemptControl,openAttempt,openAttemptFromDescription,retryAttempt,refreshOpenAttempt,attemptSection,toggleAttemptSection,returnFromAttempt,returnToTasks,openCurrentTask,scopeForPanel,activeForPanel,workbenchReturn,openFromWorkbench,returnToWorkbench,toggle,refreshForPanel,capture,position,restore,loadReport,reportMarkup,reportActionMarkup,openReport,openOrigin,originTaskPending,returnFromOrigin,liveActivityMarkup});
+ window.RunTeamsWorkRecords=Object.freeze({controlTask,taskPhase,taskDetailState,taskNotice,taskStatus,taskNeedsRecovery,taskRepairNeeded,taskExecutionDescription,taskExecutionOutcome,taskHistory,taskButton,taskConfirmButton,taskRecoveryActions,openTaskRepair,sectionCopy,taskSection,toggleTaskSection,taskControlMarkup,taskDetail,taskActivityMarkup,refreshEmployeeTask,continueEmployeeTask,employeeTaskRecord,openEmployeeTask,readResults,listTime,timeMarkup,stateMarkup,prose,failureReasonMarkup,systemFailureText,rowMarkup,deliveryFileRowMarkup,deliveryMoreMarkup,taskFileMetadata,taskFileMetadataMarkup,overviewDeliveryRowMarkup,deliveryMenu,revealDelivery,canPreviewExternalDelivery,externalDeliveryPreview,externalTaskAction,trashDelivery,refreshTaskDeliveries,taskRowMarkup,taskResults,activityPreviews,taskDeliveries,taskDeliveriesMarkup,openTaskFile,taskFileMenu,attemptsMarkup,executionPosition,overviewExecutionRole,executionSummary,currentExecutionOutsideHistory,hasFailureReason,missingFailureReason,executionSectionMarkup,toggleExecutionSection,toggleEarlierExecutions,runtimeMarkup,focusAttemptControl,openAttempt,openAttemptFromDescription,retryAttempt,refreshOpenAttempt,attemptSection,toggleAttemptSection,returnFromAttempt,returnToTasks,openCurrentTask,scopeForPanel,activeForPanel,workbenchReturn,openFromWorkbench,returnToWorkbench,toggle,refreshForPanel,capture,position,restore,loadReport,reportMarkup,reportActionMarkup,openReport,openOrigin,originTaskPending,returnFromOrigin,liveActivityMarkup});
  window.addEventListener('runteams:business-scope-will-change',()=>saved.clear());
  window.addEventListener('runteams:languagechange',()=>{
   for(const time of document.querySelectorAll('time[data-work-record-time]')){

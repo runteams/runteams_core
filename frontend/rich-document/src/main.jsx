@@ -13,7 +13,7 @@ import {en,zh} from '@blocknote/core/locales';
 import {EditorLanguage,useCopy,useEditorError} from './editor-locale.js';
 import {createReactBlockSpec,useCreateBlockNote} from '@blocknote/react';
 import {BlockNoteView} from '@blocknote/shadcn';
-import {Streamdown,defaultUrlTransform} from 'streamdown';
+import {Streamdown,defaultUrlTransform,parseMarkdownIntoBlocks} from 'streamdown';
 import {useReactTable,getCoreRowModel,getSortedRowModel,getFilteredRowModel,flexRender} from '@tanstack/react-table';
 import {readModel,fromRows} from './data-model.js';
 import {tableLayout,webLink} from './data-layout.js';
@@ -27,6 +27,33 @@ const Context=createContext(null),SCHEMA='runteams.rich-document/1';
 const send=(type,value={})=>window.parent.postMessage({channel:'runteams-rich-document/1',token:window.location.hash.slice(1),type,...value},window.location.origin);
 const transformURL=value=>/^runteams:\/\/document\/[1-9][0-9]*(?:#[a-zA-Z0-9._:-]+)?$/.test(value)?value:defaultUrlTransform(value);
 function Markdown({text,imageUrls}){return <Streamdown mode="static" urlTransform={transformURL} components={{img:({node,...props})=><img {...props} src={imageUrls?.[props.src]||props.src} referrerPolicy="no-referrer"/>}}>{text}</Streamdown>;}
+const markdownImage=/<img\b|!\[[^\]]*\](?:\(|\[)/i;
+function markdownImageTable(text){
+ if(/^(?: {4}|\t)/.test(text))return false;
+ const [header,separator,...rows]=text.trim().split(/\r?\n/);
+ if(!header.includes('|')||!separator?.trim().replace(/^\||\|$/g,'').split('|').every(cell=>/^:?-+:?$/.test(cell.trim())))return false;
+ return rows.some(row=>row.includes('|')&&markdownImage.test(row));
+}
+function normalizeMarkdownBlocks(editor,block){
+ const {text}=block.props;
+ if(!markdownImage.test(text))return editor.tryParseMarkdownToBlocks(text);
+ // BlockNote table cells discard image nodes. Preserve just those tables in the shared Markdown renderer.
+ if(/^ {0,3}\[[^\]\n]+\]:/m.test(text)&&text.split(/\r?\n[ \t]*\r?\n/).some(markdownImageTable)){
+  return [{type:'markdown',props:block.props}];
+ }
+ const chunks=parseMarkdownIntoBlocks(text);
+ if(!chunks.some(markdownImageTable))return editor.tryParseMarkdownToBlocks(text);
+ const parsed=[];
+ let surrounding='';
+ for(const chunk of chunks){
+  if(!markdownImageTable(chunk)){surrounding+=chunk;continue;}
+  if(surrounding.trim())parsed.push(...editor.tryParseMarkdownToBlocks(surrounding));
+  surrounding='';
+  parsed.push({type:'markdown',props:{text:chunk.trimEnd()}});
+ }
+ if(surrounding.trim())parsed.push(...editor.tryParseMarkdownToBlocks(surrounding));
+ return parsed;
+}
 function FieldValue({value}){
  if(typeof value==='string'&&/^https?:\/\//.test(value)){try{const url=new URL(value);return <a href={url.href} title={value} target="_blank" rel="noopener noreferrer">{url.hostname} ↗</a>;}catch{}}
  return <span>{primitive(value)}</span>;
@@ -129,7 +156,7 @@ function RichEditor({doc,record,embedded,theme,onReady}){
  },[editor,editing]);
  const normalized=useRef(false);
  // Normalize once before mounting the view, equally for readers and editors.
- if(!normalized.current){normalized.current=true;const reserved=new Set();walkBlocks(editor.document,b=>reserved.add(b.id));for(const block of [...editor.document])if(block.type==='markdown'){try{const parsed=editor.tryParseMarkdownToBlocks(block.props.text);if(parsed.length){const identify=(items,path=[])=>items.forEach((item,index)=>{const position=[...path,index];if(!path.length&&!index)item.id=block.id;else{let id=block.id+':text:'+position.join('-');while(reserved.has(id))id+='-n';item.id=id;reserved.add(id);}if(item.children?.length)identify(item.children,position);});identify(parsed);editor.replaceBlocks([block.id],parsed);}}catch{/* Retain unsupported content verbatim. */}}}
+ if(!normalized.current){normalized.current=true;const reserved=new Set();walkBlocks(editor.document,b=>reserved.add(b.id));for(const block of [...editor.document])if(block.type==='markdown'){try{const parsed=normalizeMarkdownBlocks(editor,block);if(parsed.length){const identify=(items,path=[])=>items.forEach((item,index)=>{const position=[...path,index];if(!path.length&&!index)item.id=block.id;else{let id=block.id+':text:'+position.join('-');while(reserved.has(id))id+='-n';item.id=id;reserved.add(id);}if(item.children?.length)identify(item.children,position);});identify(parsed);editor.replaceBlocks([block.id],parsed);}}catch{/* Retain unsupported content verbatim. */}}}
  const [title,setTitle]=useState(doc.name),[state,setState]=useState('saved'),[error,setError]=useState(''),[insertOpen,setInsertOpen]=useState(false);
  const titleRef=useRef(doc.name),saver=useRef(null),sourcesRef=useRef(record.sources),active=useRef(true);
  const composing=useRef(null);
@@ -210,7 +237,7 @@ function RichEditor({doc,record,embedded,theme,onReady}){
   error==='尚未确认保存结果，请重试确认。'?copy('尚未确认是否保存。请重试保存。','Saving hasn’t been confirmed. Try saving again.'):
   copy('无法保存更改。请重试保存，或导出当前内容。','Couldn’t save your changes. Try saving again or export this copy.');
  const insert=type=>{const selected=editor.getTextCursorPosition().block;const props=['dataTable','barChart'].includes(type)?{title:'',dataKey:crypto.randomUUID(),data:JSON.stringify({columns:[{id:'name',name:copy('名称','Name'),type:'text'},{id:'value',name:copy('数值','Value'),type:'number'}],rows:[{name:'',value:null}]}),...(type==='barChart'?{x:'name',y:'value'}:{})}:undefined;editor.insertBlocks([{type,...(props?{props}:{content:[]})}],selected.id,'after');setInsertOpen(false);};
- return <Context.Provider value={{sources,editing}}><div className={embedded?'embedded':'document-app'}>{!embedded&&!doc.header_in_host&&<header className="toolbar"><button onClick={()=>navigate('back')} aria-label={copy("返回文档列表","Back to Documents")}><ArrowLeft size={16}/>{copy("文档","Documents")}</button><div className="toolbar-right">{editing&&<><span className="save-state" role="status">{state==='saving'?copy('正在保存…','Saving…'):state==='pending'?copy('等待保存','Waiting to Save'):state==='error'?copy('未保存','Unsaved'):copy('已保存','Saved')}</span><button aria-label={copy("撤销","Undo")} title={copy("撤销","Undo")} onClick={()=>editor.undo()}><Undo2 size={15}/></button><button aria-label={copy("重做","Redo")} title={copy("重做","Redo")} onClick={()=>editor.redo()}><Redo2 size={15}/></button><div className="insert"><button onClick={()=>setInsertOpen(!insertOpen)} aria-label={copy("插入内容","Insert Content")} aria-expanded={insertOpen}><Plus size={15}/><ChevronDown size={12}/></button>{insertOpen&&<div className="insert-menu">{[['paragraph',copy('文字段落','Paragraph')],['heading',copy('标题','Heading')],['bulletListItem',copy('项目列表','Bulleted List')],['table',copy('普通表格','Table')],['dataTable',copy('数据表格','Data Table')],['barChart',copy('图表','Chart')]].map(([t,label])=><button key={t} onMouseDown={e=>e.preventDefault()} onClick={()=>insert(t)}>{label}</button>)}</div>}</div></>}<button onClick={exportDocument} aria-label={copy("导出文档","Export Document")} title={copy("导出文档","Export Document")}><Download size={15}/></button><button onClick={()=>navigate('versions')} aria-label={copy("历史版本","Version History")} title={copy("历史版本","Version History")}><History size={15}/></button></div></header>}{error&&<div className="save-error" role="alert">{saveErrorCopy}<button onClick={()=>saver.current.retry()}>{copy('重试保存','Retry Save')}</button><button onClick={exportDocument}>{copy('导出当前内容','Export This Copy')}</button></div>}<>{(exportError||featureError)&&<div role="alert" className="rt-feature-error"><span>{exportError?exportErrorCopy:featureError==='linked-block-missing'?copy('找不到链接对应的内容，可能已被删除。','Couldn’t find the linked block. It may have been deleted.'):errorCopy(featureError)}</span><button aria-label={copy('关闭操作提示','Dismiss Message')} onClick={()=>{setExportError('');setFeatureError('');}}>×</button></div>}</><main className="paper">{editing?<AutoText className="title-input" aria-label={copy('文档名称','Document Name')} maxLength={200} value={title} onChange={e=>{titleRef.current=e.target.value;setTitle(e.target.value);changed();}}/>:<h1>{title}</h1>}<BlockNoteView editor={editor} editable={editing} theme={theme} onChange={changed} sideMenu={false} formattingToolbar={false} slashMenu={false}>{editing&&<CompactEditorMenus/>}</BlockNoteView></main>{editing&&tool&&<EditorTools key={tool.kind+tool.id} editor={editor} tool={tool} onClose={()=>setTool(null)}/>}</div></Context.Provider>;
+ return <Context.Provider value={{sources,editing}}><div className={embedded?'embedded':'document-app'}>{!embedded&&!doc.header_in_host&&<header className="toolbar"><button onClick={()=>navigate('back')} aria-label={copy("返回文档列表","Back to Documents")}><ArrowLeft size={16}/>{copy("文档","Documents")}</button><div className="toolbar-right">{editing&&<><span className="save-state" role="status">{state==='saving'?copy('正在保存','Saving'):state==='pending'?copy('等待保存','Waiting to Save'):state==='error'?copy('未保存','Unsaved'):copy('已保存','Saved')}</span><button aria-label={copy("撤销","Undo")} title={copy("撤销","Undo")} onClick={()=>editor.undo()}><Undo2 size={15}/></button><button aria-label={copy("重做","Redo")} title={copy("重做","Redo")} onClick={()=>editor.redo()}><Redo2 size={15}/></button><div className="insert"><button onClick={()=>setInsertOpen(!insertOpen)} aria-label={copy("插入内容","Insert Content")} aria-expanded={insertOpen}><Plus size={15}/><ChevronDown size={12}/></button>{insertOpen&&<div className="insert-menu">{[['paragraph',copy('文字段落','Paragraph')],['heading',copy('标题','Heading')],['bulletListItem',copy('项目列表','Bulleted List')],['table',copy('普通表格','Table')],['dataTable',copy('数据表格','Data Table')],['barChart',copy('图表','Chart')]].map(([t,label])=><button key={t} onMouseDown={e=>e.preventDefault()} onClick={()=>insert(t)}>{label}</button>)}</div>}</div></>}<button onClick={exportDocument} aria-label={copy("导出文档","Export Document")} title={copy("导出文档","Export Document")}><Download size={15}/></button><button onClick={()=>navigate('versions')} aria-label={copy("历史版本","Version History")} title={copy("历史版本","Version History")}><History size={15}/></button></div></header>}{error&&<div className="save-error" role="alert">{saveErrorCopy}<button onClick={()=>saver.current.retry()}>{copy('重试保存','Retry Save')}</button><button onClick={exportDocument}>{copy('导出当前内容','Export This Copy')}</button></div>}<>{(exportError||featureError)&&<div role="alert" className="rt-feature-error"><span>{exportError?exportErrorCopy:featureError==='linked-block-missing'?copy('找不到链接对应的内容，可能已被删除。','Couldn’t find the linked block. It may have been deleted.'):errorCopy(featureError)}</span><button aria-label={copy('关闭操作提示','Dismiss Message')} onClick={()=>{setExportError('');setFeatureError('');}}>×</button></div>}</><main className="paper">{editing?<AutoText className="title-input" aria-label={copy('文档名称','Document Name')} maxLength={200} value={title} onChange={e=>{titleRef.current=e.target.value;setTitle(e.target.value);changed();}}/>:<h1>{title}</h1>}<BlockNoteView editor={editor} editable={editing} theme={theme} onChange={changed} sideMenu={false} formattingToolbar={false} slashMenu={false}>{editing&&<CompactEditorMenus/>}</BlockNoteView></main>{editing&&tool&&<EditorTools key={tool.kind+tool.id} editor={editor} tool={tool} onClose={()=>setTool(null)}/>}</div></Context.Provider>;
 }
 function FilePreview({doc,embedded}){
  const copy=useCopy();

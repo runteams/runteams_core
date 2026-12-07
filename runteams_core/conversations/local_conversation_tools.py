@@ -25,7 +25,7 @@ def claude_tools(context, names=NAMES):
 def run(channel, chat, message, attachments, workspace, activity, cancel, store, library_id, capabilities=None, *,
         employee_host=None, configuration=None, signing_assistance=None, wake_pipeline_work=None,
         user_message_id=None, automation_invoke=None, pipeline_active_ids=None, setup_only=False,
-        source_directory=None):
+        source_directory=None, ordinary_chat=False):
     from runteams_core.agents import agent_guidance
     from runteams_core.conversations import chat_attachments
     from runteams_core.agents.adapters.adapter_base import EXECUTION_USER_AGENT
@@ -168,7 +168,7 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
     from runteams_core.agents.language_policy import snapshot, guidance
     policy = snapshot(getattr(cancel, 'language_policy', None) or chat.get('context', {}).get('language_policy'))
     context['language_policy'] = policy
-    instructions += '\n\n' + guidance(policy)
+    instructions += '\n\n' + guidance(policy, ordinary_chat=ordinary_chat)
     user_message = message + ('\n\n' + content if content else '')
     if channel['provider'] == 'codex':
         from runteams_core.agents import codex_threads

@@ -277,7 +277,7 @@
  let creation=null;
  function createMenuItem(folder){
   const pending=creation?.account===workspaceAccountCacheToken()?creation:null;
-  const [labelKey,label]=pending?.busy?['documentList.creating','正在创建文档…']:
+  const [labelKey,label]=pending?.busy?['documentList.creating','正在创建文档']:
     pending?.payload?['documentList.retryCreate','核对并打开文档']:['documentList.new','新建文档'];
   return {labelKey,label,icon:'plus',disabled:!!pending?.busy,fn:()=>create(folder)};
  }
@@ -390,7 +390,7 @@ function documentReaderBackMarkup(doc){
 }
 
 function documentReaderSkeletonMarkup(title=false,file=false,labelKey=file?'workRecordDetail.loading':'documentReader.opening'){
-  const label=window.RunTeamsLocale?.t(labelKey,{},file?'正在读取文件…':'正在打开文档')??'正在加载…';
+  const label=window.RunTeamsLocale?.t(labelKey,{},file?'正在读取文件':'正在打开文档')??'正在加载';
   return `<div class="doc-reader-skeleton" role="status" aria-label="${esc(label)}" data-app-i18n-aria-label="${labelKey}" aria-busy="true">${title?'<span class="skeleton-block doc-skeleton-title" aria-hidden="true"></span>':""}<div class="doc-skeleton-section" aria-hidden="true"><span class="skeleton-block"></span><span class="skeleton-block"></span><span class="skeleton-block short"></span></div><div class="doc-skeleton-section" aria-hidden="true"><span class="skeleton-block heading"></span><span class="skeleton-block"></span><span class="skeleton-block"></span><span class="skeleton-block short"></span></div><div class="doc-skeleton-section" aria-hidden="true"><span class="skeleton-block"></span><span class="skeleton-block short"></span></div></div>`;
 }
 

@@ -256,7 +256,7 @@ function ResourcePane({ loadFile, initialLoaded }) {
         {loadError && errorFile.current === activeFile ? (
           <ReadFailure title="文件暂时无法加载" titleKey="employeeResource.fileUnavailable" error={loadError} busy={loading} onRetry={retryFile} />
         ) : loading ? (
-          <div className="rt-resource-loading" role="status"><span aria-hidden="true"></span><b data-app-i18n="employeeResource.loadingFile">正在读取文件…</b></div>
+          <div className="rt-resource-loading" role="status"><span aria-hidden="true"></span><b data-app-i18n="employeeResource.loadingFile">正在读取文件</b></div>
         ) : unavailable ? (
           <div className="rt-resource-empty">
             {unavailable.kind === "large" ? <span data-app-i18n="settingsTools.largeResource">文件过大，无法预览。</span> : <span data-app-i18n="settingsTools.binaryResource">无法预览二进制文件。</span>}
