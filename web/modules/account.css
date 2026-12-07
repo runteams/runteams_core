@@ -535,11 +535,12 @@
 /* The same channel rows can sit in a settings group or directly in a dialog. */
 :is(.account-settings-page,.model-channel-guide) .channel-list.channel-list-plain{padding:0;border:0;border-radius:0;background:none;container-type:inline-size}
 .channel-list.channel-list-plain .channel-card::before,.channel-list.channel-list-plain .channel-card::after{content:none}
-:is(.account-settings-page,.model-channel-guide) .channel-card{position:relative;display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;min-height:56px;gap:10px;padding:0;margin:0;border:0;border-radius:0;background:none;box-shadow:none}
+:is(.account-settings-page,.model-channel-guide) .channel-card{position:relative;display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;min-height:56px;gap:8px;padding:0;margin:0;border:0;border-radius:0;background:none;box-shadow:none}
 :is(.account-settings-page,.model-channel-guide) .channel-card.linked:is(:hover,:focus-within){background:none}
 :is(.account-settings-page,.model-channel-guide) .channel-card+.channel-card:before{left:0;right:0;background:var(--border-default)}
-:is(.account-settings-page,.model-channel-guide) .channel-logo{align-self:center;margin:0;width:16px;height:16px;min-width:16px;display:grid;place-items:center;border:0;padding:0;background:none}
+:is(.account-settings-page,.model-channel-guide) .channel-logo{align-self:center;margin:0;width:24px;height:24px;min-width:24px;display:grid;place-items:center;border:0;padding:0;background:none}
 :is(.account-settings-page,.model-channel-guide) .channel-logo :is(img,svg){width:16px;height:16px;max-height:16px;object-fit:contain}
+:is(.account-settings-page,.model-channel-guide) .channel-logo.minimax img{width:24px;height:24px;max-height:24px}
 :is(.account-settings-page,.model-channel-guide) .channel-main{min-width:0;min-height:0;align-self:center;display:block}
 :is(.account-settings-page,.model-channel-guide) .channel-name{min-width:0;display:flex;flex-wrap:nowrap;align-items:baseline;gap:8px;font-size:calc(14px * var(--interface-font-scale));line-height:20px;font-weight:500}
 :is(.account-settings-page,.model-channel-guide) .channel-name-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit}
@@ -571,7 +572,7 @@
 .modal:is(.channel-instructions-dialog,.channel-login-dialog){width:min(520px,calc(100vw - 32px))}
 @media(max-width:600px){
  .account-settings-page{grid-template-columns:min(var(--rail-width),34vw) minmax(0,1fr)}
- :is(.account-settings-page,.model-channel-guide) .channel-card{grid-template-columns:16px minmax(0,1fr) auto;gap:8px;min-height:64px}
+ :is(.account-settings-page,.model-channel-guide) .channel-card{min-height:64px}
  :is(.account-settings-page,.model-channel-guide) .channel-name{flex-direction:column;align-items:flex-start;gap:0}
  :is(.account-settings-page,.model-channel-guide) .channel-actions{gap:6px}
  :is(.account-settings-page,.model-channel-guide) .channel-more.btn{flex:0 0 32px}

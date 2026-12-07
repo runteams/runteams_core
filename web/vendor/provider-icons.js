@@ -5,7 +5,8 @@ const CLAUDE_PROVIDER_PATH="M229.0688 665.4464l183.1424-102.7072 3.1232-8.9088-3
 global.RunTeamsProviderIcons=Object.freeze({
   codex:Object.freeze({label:"Codex",viewBox:"0 0 1024 1024",path:CODEX_PROVIDER_PATH,fill:"currentColor",transform:"translate(51.2 51.2) scale(.9)"}),
   "claude-code":Object.freeze({label:"Claude",viewBox:"0 0 1024 1024",path:CLAUDE_PROVIDER_PATH,fill:"#D97757"}),
-  // Official MiniMax Code favicon from https://agent.minimax.cn/assets/logo/favicon_v2.png?v=7
+  // MiniMax Code's official desktop download icon (agent.minimax.cn/about).
+  // https://cdn.hailuoai.com/mavis-chat/download-preview/brand/dac3aa5b02ae/preview-agent-logo.png
   "minimax-code":Object.freeze({label:"MiniMax Code",src:"/provider-icons/minimax-code.png"})
 });
 })(window);

@@ -9141,8 +9141,9 @@ function channelUsageSummary(channel,state,idPrefix){
  const usageUrl=channel.account_usage_url;
  if(usageUrl){
   const balance=state.usage?.status==='ready'?state.usage.remaining_credits:null;
-  const text=typeof balance==='string'
-   ?modelChannelText('creditsRemaining',`剩余 ${balance} 积分`,{credits:balance})
+  const credits=typeof balance==='string'?balance.split('.')[0]:'';
+  const text=credits
+   ?modelChannelText('creditsRemaining',`剩余 ${credits} 积分`,{credits})
    :modelChannelText('viewCredits','查看积分');
   return `<div class="channel-usage-inline"><a class="channel-balance" href="${esc(usageUrl)}" target="_blank" rel="noopener noreferrer">${text}</a></div>`;
  }
