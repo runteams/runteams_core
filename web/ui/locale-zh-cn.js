@@ -2861,6 +2861,8 @@ globalThis.RUNTEAMS_LOCALES = {
   "modelChannel.settings": "模型渠道",
   "modelChannel.accountReading": "正在读取账户…",
   "modelChannel.accountUnavailable": "暂时无法读取账户",
+  "modelChannel.minimaxDomestic": "国内账号",
+  "modelChannel.minimaxNoPlan": "未订阅 Token Plan",
   "modelChannel.accounts": "渠道账户",
   "modelChannel.defaults": "新对话默认设置",
   "modelChannel.listLoading": "正在读取渠道状态…",

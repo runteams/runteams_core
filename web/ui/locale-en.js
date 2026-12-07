@@ -2831,6 +2831,8 @@ globalThis.RUNTEAMS_LOCALES.en = {
   "modelChannel.settings": "Model Channels",
   "modelChannel.accountReading": "Reading account…",
   "modelChannel.accountUnavailable": "Account details unavailable",
+  "modelChannel.minimaxDomestic": "Mainland China account",
+  "modelChannel.minimaxNoPlan": "No Token Plan subscription",
   "modelChannel.accounts": "Channel Accounts",
   "modelChannel.defaults": "Defaults for New Conversations",
   "modelChannel.listLoading": "Loading channel status…",

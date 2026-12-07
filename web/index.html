@@ -5281,7 +5281,13 @@ function providerFromText(text){const value=String(text||"").toLowerCase();const
 function providerCommand(provider,key,replacements={}){const item=providerDefinition(provider),template=String(item&&item[key]||"");return Object.entries(replacements).reduce((value,[name,replacement])=>value.replaceAll(`{${name}}`,replacement),template);}
 
 
-function providerBrandIcon(provider,label=""){const definition=providerDefinition(provider),key=String(definition&&definition.icon||provider||"").toLowerCase(),icon=(window.RunTeamsProviderIcons||{})[key];if(!icon)return "";const accessibility=label?` role="img" aria-label="${esc(label)}"`:' aria-hidden="true"',transform=icon.transform?` transform="${icon.transform}"`:"";return `<svg class="provider-brand-icon" viewBox="${icon.viewBox}"${accessibility}><path d="${icon.path}" fill="${icon.fill}"${transform}></path></svg>`;}
+function providerBrandIcon(provider,label=""){
+ const definition=providerDefinition(provider),key=String(definition&&definition.icon||provider||"").toLowerCase(),icon=(window.RunTeamsProviderIcons||{})[key];
+ if(!icon)return "";
+ if(icon.src)return `<img class="provider-brand-icon" src="${esc(icon.src)}" alt="${esc(label)}">`;
+ const accessibility=label?` role="img" aria-label="${esc(label)}"`:' aria-hidden="true"',transform=icon.transform?` transform="${icon.transform}"`:"";
+ return `<svg class="provider-brand-icon" viewBox="${icon.viewBox}"${accessibility}><path d="${icon.path}" fill="${icon.fill}"${transform}></path></svg>`;
+}
 
 
 /* module:skills:extensionResourceFileResult */
@@ -9259,7 +9265,7 @@ async function probeChannelLoginState(id,connectionOnly=false){
 function refreshPendingChannelLogins(){(S.channels||[]).filter(c=>c.loginPending).forEach(c=>probeChannelLoginState(c.id));}
 function refreshOpenChannelStatuses(){
  return Promise.allSettled((S.channels||[]).filter(c=>c.enabled).map(c=>
-  probeChannelLoginState(c.id,c.provider==='codex'&&!c.loginPending&&!c.connecting)));
+  probeChannelLoginState(c.id,['codex','minimax-code'].includes(c.provider)&&!c.loginPending&&!c.connecting)));
 }
 async function pollChannelLogin(id){
   const c=S.channels.find(x=>x.id===id);if(!c)return;

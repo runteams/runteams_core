@@ -1079,7 +1079,16 @@ if(typeof window!=='undefined')window.addEventListener?.('focus',()=>{if(S.setti
 function accountChannelConnected(channel){return modelChannelAvailable(channel);}
 
 /* module-function:accountChannelIdentity */
-function accountChannelIdentity(channel){const parts=String(channel?.probe?.account||'').split(/\s*[·\u2002]\s*/).map(value=>value.trim()).filter(Boolean);return {email:parts[0]||'',plan:parts.slice(1).join(' ')};}
+function accountChannelIdentity(channel){
+ const account=channel?.probe?.account_identity;
+ if(channel?.provider==='minimax-code'&&account){
+  const region=RunTeamsLocale.t('modelChannel.minimaxDomestic',{},'国内账号');
+  const plan=account.no_plan?RunTeamsLocale.t('modelChannel.minimaxNoPlan',{},'未订阅 Token Plan'):account.plan;
+  return {email:account.name||agentChannelLabel(channel),plan:[region,plan].filter(Boolean).join(' · ')};
+ }
+ const parts=String(channel?.probe?.account||'').split(/\s*[·\u2002]\s*/).map(value=>value.trim()).filter(Boolean);
+ return {email:parts[0]||'',plan:parts.slice(1).join(' ')};
+}
 
 /* module-function:accountChannelMenu */
 function accountChannelMenu(event,id){

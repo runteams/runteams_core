@@ -1171,7 +1171,10 @@ def inventory(channel, refresh=False, workspace_root="", status_only=False, *, m
         elif not tools_only:
             return json.loads(json.dumps(cached[1]))
 
-    probe = model_channels.probe(channel, account_summary=False) if menu_only or tools_only else model_channels.probe(channel)
+    if menu_only or tools_only or channel.get("provider") == "minimax-code":
+        probe = model_channels.probe(channel, account_summary=False)
+    else:
+        probe = model_channels.probe(channel)
     base["status"] = probe.get("status") or "error"
     base["runtime"] = {
         "installed": bool(probe.get("installed")), "authenticated": bool(probe.get("authenticated")),
@@ -1182,6 +1185,8 @@ def inventory(channel, refresh=False, workspace_root="", status_only=False, *, m
         # 登录成功时 CLI 的 detail 可能包含组织 ID 等原始认证元数据；能力清单不需要回传。
         "detail": "" if probe.get("installed") and probe.get("authenticated") else (probe.get("detail") or ""),
     }
+    if probe.get("account_summary_pending"):
+        base["runtime"]["account_summary_pending"] = True
     if status_only or not model_channels.is_connected(channel, probe):
         base["read_states"] = dict.fromkeys(base["read_states"], "skipped")
         return base

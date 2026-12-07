@@ -873,16 +873,27 @@ def resolve_published_selection(channel, model, effort, *, catalog=None):
     return selected_model, selected_effort
 
 
-def _probe_minimax_auth(exe, env):
+def _probe_minimax_auth(exe, env, *, account_summary=False):
     try:
         managed, _ = minimax_acp.observe(exe, env)
     except minimax_acp.MiniMaxRPCError as error:
         if "authentication required" not in str(error).lower():
             raise
         managed = False
-    return {"authenticated": managed, "status": "ready" if managed else "login_required",
-            "account": "MiniMax Code 国内账号" if managed else "",
-            "detail": "" if managed else "请在官方 CLI 中授权 MiniMax 国内账号。"}
+    result = {"authenticated": managed, "status": "ready" if managed else "login_required",
+              "account": "MiniMax Code 国内账号" if managed else "",
+              "detail": "" if managed else "请在官方 CLI 中授权 MiniMax 国内账号。"}
+    if managed and os.name == "posix":
+        if account_summary:
+            try:
+                identity = minimax_acp.read_account_identity(exe, env)
+            except (OSError, subprocess.TimeoutExpired):
+                identity = {}
+            if identity:
+                result["account_identity"] = identity
+        else:
+            result["account_summary_pending"] = True
+    return result
 
 
 def _minimax_models(channel):
@@ -982,7 +993,7 @@ def probe(channel, *, account_summary=True, installation_only=False):
         auth_probe = runtime.get("auth_probe")
         if not auth_probe:
             raise RuntimeError("暂不支持此模型渠道：{}".format(channel.get("provider") or "unknown"))
-        if channel.get('provider') == 'codex':
+        if channel.get('provider') in ('codex', 'minimax-code'):
             out.update(globals()[auth_probe](exe, env, account_summary=account_summary))
         else:
             out.update(globals()[auth_probe](exe, env))

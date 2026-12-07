@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from runteams_core.agents.adapters.adapter_base import EXECUTION_USER_AGENT
 from runteams_core.agents.adapters.adapter_minimax import MiniMaxCodeAdapter
+from runteams_core.agents.adapters.minimax_acp import _status_identity
 from runteams_core.agents.models import model_catalog_display, model_channels
 
 
@@ -22,6 +23,30 @@ def update(text):
 
 
 class MiniMaxCodeTest(unittest.TestCase):
+    def test_tui_identity_uses_the_completed_status_panel(self):
+        screen = (
+            "  │ ▌ MCode status · v0.8.4 ○ Loading account… │\r\r\n"
+            "  │ Account: Loading… │\r\r\n"
+            "  │ Current configuration · /usage for details │\r\r\n"
+            "  │ ▌ MCode status · v0.8.4 ● Ready │\r\r\n"
+            "  │ Account: Test · Display Name │\r\r\n"
+            "  │ Quota: No Token Plan subscription │\r\r\n"
+        )
+        self.assertEqual(_status_identity(screen), {})
+        self.assertEqual(_status_identity(screen + "  │ Current configuration · /usage for details │"),
+                         {"name": "Test · Display Name", "plan": "", "no_plan": True})
+
+    def test_tui_identity_masks_contact_details(self):
+        def panel(account):
+            return (
+                f"  │ ▌ MCode status · v0.8.4 ● Ready │\n  │ Account: {account} │\n"
+                "  │ Plan: Plus │\n  │ Current configuration · /usage for details │"
+            )
+
+        self.assertEqual(_status_identity(panel("example@example.test")),
+                         {"name": "e***@example.test", "plan": "Plus", "no_plan": False})
+        self.assertEqual(_status_identity(panel("+86 138 0013 8000"))["name"], "***8000")
+
     def test_cli_config_rewrite_does_not_expire_its_own_catalog(self):
         with tempfile.TemporaryDirectory() as folder:
             channel = {"id": 3, "provider": "minimax-code", "config_dir": folder}
