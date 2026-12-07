@@ -185,23 +185,28 @@ function popMenu(anchor, items, variant, opts){
   if(opts.multi)m.addEventListener("click",e=>e.stopPropagation());
   _popAnchor=anchor;setMenuTriggerActive(anchor,true);
   const positionAnchor=opts.positionAnchor||anchor,r=opts.at?{left:opts.at.x,right:opts.at.x,top:opts.at.y,bottom:opts.at.y}:positionAnchor.getBoundingClientRect();
-  const gap=variant==='channelAccount'?4:6, margin=8, full=variant==='settingsSelect'?Math.min(280,m.offsetHeight):m.offsetHeight;
-  const spaceBelow=window.innerHeight-r.bottom-gap-margin, spaceAbove=r.top-gap-margin;
-  let top, maxH;
-  if(opts.placement==="above"){maxH=Math.max(96,spaceAbove);top=Math.max(margin,r.top-Math.min(full,maxH)-gap);}
-  else if(full<=spaceBelow){ top=r.bottom+gap; maxH=spaceBelow; }       // 下方放得下
-  else if(full<=spaceAbove){ top=r.top-full-gap; maxH=spaceAbove; }     // 上方放得下
-  else if(spaceBelow>=spaceAbove){ top=r.bottom+gap; maxH=spaceBelow; } // 都放不下→选空间大的一侧,内部滚动
-  else { top=margin; maxH=spaceAbove; }
-  m.style.top=top+"px";
-  m.style.maxHeight=Math.max(96,Math.min(full,maxH))+"px"; m.style.overflowY="auto";   // 保留组件自身限高,避免定位后变高覆盖锚点
+  const gap=variant==='channelAccount'?4:6, margin=8;
   // 右对齐：菜单右边缘贴按钮右边缘；变换原点同时挪到右上角，出现动画才不会把右边缘拉走
   if(opts.align==="right")m.classList.add("menu-align-right");
   const positionLeft=()=>{
     const wanted=opts.align==="right"?r.right-m.offsetWidth:r.left;
     m.style.left=Math.max(margin,Math.min(wanted,window.innerWidth-m.offsetWidth-margin))+"px";
   };
-  positionLeft();
+  const position=()=>{
+    m.style.maxHeight="";
+    const full=variant==='settingsSelect'?Math.min(280,m.offsetHeight):m.offsetHeight;
+    const spaceBelow=window.innerHeight-r.bottom-gap-margin, spaceAbove=r.top-gap-margin;
+    let top, maxH;
+    if(opts.placement==="above"){maxH=Math.max(96,spaceAbove);top=Math.max(margin,r.top-Math.min(full,maxH)-gap);}
+    else if(full<=spaceBelow||full>spaceAbove&&spaceBelow>=spaceAbove){top=r.bottom+gap;maxH=spaceBelow;}
+    else{top=Math.max(margin,r.top-full-gap);maxH=spaceAbove;}
+    m.style.top=top+"px";
+    m.style.maxHeight=Math.max(96,Math.min(full,maxH))+"px";
+    m.style.overflowY="auto";
+    positionLeft();
+  };
+  if(variant==='channelAccount')m._positionMenu=position;
+  position();
   if(variant==='workspaceTabContext'){
     window.addEventListener('runteams:languagechange',positionLeft);
     window.addEventListener('resize',positionLeft);

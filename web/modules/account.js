@@ -1115,6 +1115,7 @@ function accountChannelMenu(event,id){
    menu.dataset.identity=JSON.stringify([accountChannelConnected(channel),updated]);
    if(!accountChannelConnected(channel)){closePop();renderChannels(false);return;}
    menu.querySelector('.channel-menu-account').outerHTML=menuItemsMarkup([{account:true,label:updated.email,plan:updated.plan}]);
+   menu._positionMenu?.();
    renderChannels(false);
   }catch{
    if(stillOpen())menu.querySelector('.channel-menu-email').textContent=RunTeamsLocale.t('modelChannel.accountUnavailable',{},'暂时无法读取账户');
