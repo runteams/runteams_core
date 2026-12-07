@@ -7,6 +7,8 @@ global.RunTeamsProviderIcons=Object.freeze({
   "claude-code":Object.freeze({label:"Claude",viewBox:"0 0 1024 1024",path:CLAUDE_PROVIDER_PATH,fill:"#D97757"}),
   // MiniMax Code's official desktop download icon (agent.minimax.cn/about).
   // https://cdn.hailuoai.com/mavis-chat/download-preview/brand/dac3aa5b02ae/preview-agent-logo.png
-  "minimax-code":Object.freeze({label:"MiniMax Code",src:"/provider-icons/minimax-code.png"})
+  "minimax-code":Object.freeze({label:"MiniMax Code",src:"/provider-icons/minimax-code.png"}),
+  // Moonshot AI's official Kimi Code VS Code icon.
+  "kimi-code":Object.freeze({label:"Kimi Code",src:"/provider-icons/kimi-code.png"})
 });
 })(window);

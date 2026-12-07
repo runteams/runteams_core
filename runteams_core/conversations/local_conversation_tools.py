@@ -191,7 +191,7 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
             adapter.configure_requirements({'inherit_native': True,
                 'plugins': [item['id'] if item['kind'] == 'plugin' else item.get('plugin_id') or 'selected-skill' for item in selected if item['kind'] in ('plugin','skill')],
                 'mcp_servers': [item['id'] for item in selected if item['kind'] == 'mcp']})
-        if channel['provider'] == 'minimax-code':
+        if channel['provider'] in ('minimax-code', 'kimi-code'):
             args.extend(value for path in images for value in ('--image', path))
         result = run_agent(adapter, instructions + '\n# Current message\n' + user_message,
             execution_profile=EXECUTION_USER_AGENT, model=chat['model'],

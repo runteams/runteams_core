@@ -59,7 +59,8 @@
           "enum": [
             "codex",
             "claude-code",
-            "minimax-code"
+            "minimax-code",
+            "kimi-code"
           ]
         }
       },
@@ -1287,7 +1288,8 @@
           "enum": [
             "codex",
             "claude-code",
-            "minimax-code"
+            "minimax-code",
+            "kimi-code"
           ]
         },
         "model": {

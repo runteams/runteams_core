@@ -24,11 +24,13 @@ _PROVIDERS = {
     'codex': ('codex', 'CODEX_BIN', 'Codex', ('com.openai.codex', 'com.openai.chat')),
     'claude-code': ('claude', 'CLAUDE_BIN', 'Claude Code', ('com.anthropic.claudefordesktop',)),
     'minimax-code': ('mcode', 'MCODE_BIN', 'MiniMax Code', ()),
+    'kimi-code': ('kimi', 'KIMI_BIN', 'Kimi Code', ()),
 }
 _VERSION_SIGNATURES = {
     'codex': r'\bcodex(?:-cli)?\s+\d',
     'claude-code': r'\bClaude Code\b',
     'minimax-code': r'^\d+\.\d+\.\d+(?:[-+][\w.-]+)?\s*$',
+    'kimi-code': r'^\d+\.\d+\.\d+(?:[-+][\w.-]+)?\s*$',
 }
 _CACHE = {}
 _DISPLAY_PATHS = {}
@@ -338,6 +340,8 @@ def resolve(provider, explicit='', refresh=False):
         directories = _path_parts(os.environ.get('PATH', '')) + _tool_dirs()
         if provider == 'minimax-code':
             directories.append(os.path.expanduser('~/.minimax-code/bin'))
+        if provider == 'kimi-code':
+            directories.append(os.path.expanduser('~/.kimi-code/bin'))
         for directory in directories:
             found = attempt(shutil.which(binary, path=directory) or os.path.join(directory, binary))
             if found:

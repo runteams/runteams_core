@@ -20,7 +20,8 @@ from runteams_core.agents.environment import cli_compatibility, cli_discovery
 from runteams_core.agents.adapters.adapter_claude import ClaudeCodeAdapter, resolve_claude
 from runteams_core.agents.adapters.adapter_codex import CodexAdapter, resolve_codex
 from runteams_core.agents.adapters.adapter_minimax import MiniMaxCodeAdapter, account_env, resolve_minimax
-from runteams_core.agents.adapters import minimax_acp
+from runteams_core.agents.adapters import adapter_kimi, minimax_acp
+from runteams_core.agents.adapters.acp import ACPError
 from runteams_core.agents.models import minimax_credits, provider_catalog
 
 
@@ -33,6 +34,8 @@ _ADAPTERS = {
               "model_loader": "_codex_models", "auth_probe": "_probe_codex_auth"},
     "minimax-code": {"resolve": resolve_minimax, "adapter": MiniMaxCodeAdapter,
                      "model_loader": "_minimax_models", "auth_probe": "_probe_minimax_auth"},
+    "kimi-code": {"resolve": adapter_kimi.resolve_kimi, "adapter": adapter_kimi.KimiCodeAdapter,
+                  "model_loader": "_kimi_models", "auth_probe": "_probe_kimi_auth"},
 }
 if set(_ADAPTERS) != set(PROVIDERS):
     raise RuntimeError("模型渠道目录与适配器注册表不一致")
@@ -109,6 +112,8 @@ def _probe_env(channel):
         env[provider_info(channel.get("provider"))["config_env"]] = config_dir
     if channel.get("provider") == "minimax-code":
         env = account_env(env)
+    if channel.get("provider") == "kimi-code":
+        env = adapter_kimi.account_env(env)
     for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
                 "OPENAI_API_KEY", "CODEX_ACCESS_TOKEN"):
         env.pop(key, None)
@@ -546,6 +551,9 @@ def channel_usage(channel, timeout=5, *, scope=None, refresh=False):
         if balance is not None:
             result["remaining_credits"] = balance
         return result
+    if provider == "kimi-code":
+        result.update(status="external", window=None)
+        return result
     try:
         executable = resolve_channel_executable(channel)
         env = _probe_env(channel)
@@ -770,7 +778,7 @@ def channel_catalog(channel, refresh=False, *, observation=None):
         if not isinstance(models, list) or any(not isinstance(item, dict) or not isinstance(item.get("value"), str) or not item["value"].strip() for item in models) or len({item["value"] for item in models}) != len(models):
             raise ValueError("Invalid official model catalog")
         automatic = latest_flagship_model(models)
-        if channel.get("provider") == "minimax-code":
+        if channel.get("provider") in ("minimax-code", "kimi-code"):
             automatic = next((item["value"] for item in models if item.get("is_default")), automatic)
         result = {"channel_id": channel.get("id"), "provider": channel.get("provider"),
                   "source": "cli", "status": "ready", "models": models, "automatic_model": automatic, "error": ""}
@@ -832,7 +840,7 @@ def normalize_selection(channel, model, effort, *, catalog=None):
         return model, ""
     if effort not in supported:
         effort = selected.get("default_effort") or supported[0]
-        if channel.get("provider") != "minimax-code" and "high" in supported:
+        if channel.get("provider") not in ("minimax-code", "kimi-code") and "high" in supported:
             effort = "high"
     return model, effort
 
@@ -863,6 +871,8 @@ def resolve_published_selection(channel, model, effort, *, catalog=None):
     catalog = require_catalog(channel, catalog=catalog)
     models = catalog['models']
     selected_model = str(model or channel.get('default_model') or '').strip()
+    if not selected_model and channel.get("provider") == "kimi-code":
+        selected_model = catalog.get("automatic_model") or ""
     if not selected_model:
         selected_model = latest_flagship_model(models)
     selected = next((item for item in models if item['value'] == selected_model), None)
@@ -879,7 +889,7 @@ def resolve_published_selection(channel, model, effort, *, catalog=None):
 def _probe_minimax_auth(exe, env, *, account_summary=False):
     try:
         managed, _ = minimax_acp.observe(exe, env)
-    except minimax_acp.MiniMaxRPCError as error:
+    except ACPError as error:
         if "authentication required" not in str(error).lower():
             raise
         managed = False
@@ -917,6 +927,20 @@ def _minimax_models(channel):
                        "default_effort": thinking.get("defaultEffort") or "",
                        "is_default": value == preferred})
     return models
+
+
+def _probe_kimi_auth(exe, env):
+    try:
+        adapter_kimi.authenticate(exe, env)
+    except ACPError as error:
+        if error.code != -32000:
+            raise
+        return {"authenticated": False, "status": "login_required", "detail": adapter_kimi.LOGIN_REQUIRED}
+    return {"authenticated": True, "status": "ready", "account": "Kimi 国内账号"}
+
+
+def _kimi_models(channel):
+    return adapter_kimi.model_catalog(resolve_channel_executable(channel), _probe_env(channel))
 
 
 def _probe_codex_auth(exe, env, *, account_summary=True):

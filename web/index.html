@@ -6846,7 +6846,7 @@ const _liveAgentRenderPending=new Set();
 /* module:conversation:_sendConversationText */
 /* module:conversation:_conversationMsg */
 
-const EFFORT_LABELS={minimal:"最少",low:"低",medium:"中",high:"高",xhigh:"超高",max:"最大",ultra:"超强"};
+const EFFORT_LABELS={off:"关闭",on:"开启",minimal:"最少",low:"低",medium:"中",high:"高",xhigh:"超高",max:"最大",ultra:"超强"};
 function refreshModelCatalogInBackground(catalog){
   if(!catalog?.revalidating)return;
   const before=JSON.stringify(S.modelCatalog),context=workspaceAccountCacheToken();
@@ -6880,6 +6880,7 @@ function effortItems(c,model,current,compact){
 }
 function defaultEffort(c,model){
   const item=catalogModel(c,model),values=(item&&item.efforts)||[];if(!values.length)return "";
+  if(c?.provider==='kimi-code'&&values.includes(item.default_effort))return item.default_effort;
   if(values.includes("high"))return "high";
   return values[Math.floor(values.length/2)];
 }
@@ -9144,7 +9145,7 @@ function channelUsageSummary(channel,state,idPrefix){
   const credits=typeof balance==='string'?balance.split('.')[0]:'';
   const text=credits
    ?modelChannelText('creditsRemaining',`剩余 ${credits} 积分`,{credits})
-   :modelChannelText('viewCredits','查看积分');
+   :channel.provider==='kimi-code'?modelChannelText('viewQuota','查看额度'):modelChannelText('viewCredits','查看积分');
   return `<div class="channel-usage-inline"><a class="channel-balance" href="${esc(usageUrl)}" target="_blank" rel="noopener noreferrer">${text}</a></div>`;
  }
  const pending=S.channelUsageLoading||state.usagePending;

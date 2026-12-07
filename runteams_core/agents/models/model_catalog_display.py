@@ -43,6 +43,7 @@ def _identity(channels, scope):
             'codex': ('auth.json', 'config.toml'),
             'claude-code': ('.credentials.json', 'settings.json', 'settings.local.json'),
             'minimax-code': ('auth/prod/cn/mcode-public/auth.json',),
+            'kimi-code': ('credentials/kimi-code.json', 'config.toml'),
         }.get(provider, ())
         files.extend((root + '/' + name, _stamp(root + '/' + name)) for name in names)
         if provider == 'minimax-code':
@@ -53,7 +54,7 @@ def _identity(channels, scope):
             files.extend((name, _stamp(name)) for name in ('~/.claude.json', '~/Library/Keychains/login.keychain-db'))
     environment = tuple((name, os.environ.get(name, '')) for name in
                         ('HOME', 'PATH', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_BIN', 'CLAUDE_BIN',
-                         'MINIMAX_DATA_DIR', 'MAVIS_DATA_DIR', 'MCODE_BIN'))
+                         'MINIMAX_DATA_DIR', 'MAVIS_DATA_DIR', 'MCODE_BIN', 'KIMI_CODE_HOME', 'KIMI_BIN'))
     return (scope, json.dumps(channels, sort_keys=True, separators=(',', ':')), environment, tuple(files))
 
 

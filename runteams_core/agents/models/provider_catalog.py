@@ -88,6 +88,28 @@ PROVIDERS = (
         "command_prefix": "/",
         "persistent_threads": False,
     },
+    {
+        "id": "kimi-code",
+        "label": "Kimi Code",
+        "short_label": "Kimi",
+        "channel_name": "Kimi Code",
+        "config_env": "KIMI_CODE_HOME",
+        "binary_env": "KIMI_BIN",
+        "executable": "kimi",
+        "setup_url": "https://www.kimi.com/code/docs/kimi-code-cli/guides/getting-started",
+        "login_args": ["login", "--region", "mainland-cn"],
+        "brand": "kimi",
+        "initial": "K",
+        "default": False,
+        "ui_order": 40,
+        "default_effort": "",
+        "default_config_dir": "~/.kimi-code",
+        "project_skills_dir": ".kimi-code/skills",
+        "personal_skills_extra": ["~/.agents/skills"],
+        "account_usage_url": "https://www.kimi.com/code/console",
+        "command_prefix": "/",
+        "persistent_threads": False,
+    },
 )
 
 PROVIDER_MAP = {item["id"]: item for item in PROVIDERS}
@@ -95,7 +117,7 @@ DEFAULT_PROVIDER_ID = next(item["id"] for item in PROVIDERS if item.get("default
 
 # Durable product identifiers, independent of a host's SQLite primary keys.
 # Never derive these from insertion order or reuse an identifier for a provider.
-CHANNEL_IDS = {'claude-code': 1, 'codex': 2, 'minimax-code': 3}
+CHANNEL_IDS = {'claude-code': 1, 'codex': 2, 'minimax-code': 3, 'kimi-code': 4}
 
 
 def channel_id(provider):

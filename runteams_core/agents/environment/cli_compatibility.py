@@ -33,6 +33,12 @@ _PROFILES = {
         "help_args": ("acp", "--help"),
         "required_options": ("--append-system-prompt", "Agent Client Protocol"),
     },
+    "kimi-code": {
+        "label": "Kimi Code",
+        "protocol": "kimi-acp",
+        "help_args": ("acp", "--help"),
+        "required_options": ("Agent Client Protocol", "--region", "mainland-cn"),
+    },
 }
 
 
