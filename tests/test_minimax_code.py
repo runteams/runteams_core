@@ -3,13 +3,14 @@ from io import StringIO
 import json
 from pathlib import Path
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
 from runteams_core.agents.adapters.adapter_base import EXECUTION_USER_AGENT
 from runteams_core.agents.adapters.adapter_minimax import MiniMaxCodeAdapter
 from runteams_core.agents.adapters.minimax_acp import _status_identity
-from runteams_core.agents.models import model_catalog_display, model_channels
+from runteams_core.agents.models import minimax_credits, model_catalog_display, model_channels
 
 
 def response(request_id, **result):
@@ -23,6 +24,35 @@ def update(text):
 
 
 class MiniMaxCodeTest(unittest.TestCase):
+    def test_credit_read_uses_current_cn_login_and_keeps_a_real_zero(self):
+        with tempfile.TemporaryDirectory() as profile, patch.object(minimax_credits, "HTTPSConnection") as connect:
+            auth = Path(profile) / "auth/prod/cn/mcode-public"
+            auth.mkdir(parents=True)
+            state = {"status": "authenticated", "region": "cn", "buildEnv": "prod", "storeKind": "file",
+                     "clientId": "client", "audience": "audience", "generation": 3,
+                     "expiresAtMs": int(time.time() * 1000) + 60000}
+            state_file = auth / "auth-state.json"
+            state_file.write_text(json.dumps(state))
+            current = {**state, "accessToken": "current-token"}
+            old = {**current, "accessToken": "old-token", "generation": 2}
+            (auth / "auth.json").write_text(json.dumps({"records": {"old": old, "active": current}}))
+            connection = connect.return_value
+            response = connection.getresponse.return_value
+            response.status = 200
+            response.read.return_value = json.dumps({"base_resp": {"status_code": 0}, "data": {
+                "op_credit_summary": {"total_remaining_amount": "0"}
+            }}).encode()
+            self.assertEqual(minimax_credits.available_credits(profile, 5), "0")
+            connect.assert_called_once_with("agent.minimax.cn", timeout=5)
+            method, endpoint, body, headers = connection.request.call_args.args
+            self.assertEqual((method, endpoint, body), ("POST", "/matrix/api/v1/commerce/get_membership_info", b"{}"))
+            self.assertEqual(headers["Authorization"], "Bearer current-token")
+            def rotate(_size):
+                state_file.write_text(json.dumps({**state, "generation": 4}))
+                return response.read.return_value
+            response.read.side_effect = rotate
+            self.assertIsNone(minimax_credits.available_credits(profile, 5))
+
     def test_tui_identity_uses_the_completed_status_panel(self):
         screen = (
             "  │ ▌ MCode status · v0.8.4 ○ Loading account… │\r\r\n"

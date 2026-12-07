@@ -21,7 +21,7 @@ from runteams_core.agents.adapters.adapter_claude import ClaudeCodeAdapter, reso
 from runteams_core.agents.adapters.adapter_codex import CodexAdapter, resolve_codex
 from runteams_core.agents.adapters.adapter_minimax import MiniMaxCodeAdapter, account_env, resolve_minimax
 from runteams_core.agents.adapters import minimax_acp
-from runteams_core.agents.models import provider_catalog
+from runteams_core.agents.models import minimax_credits, provider_catalog
 
 
 PROVIDERS = provider_catalog.PROVIDER_MAP
@@ -541,7 +541,10 @@ def channel_usage(channel, timeout=5, *, scope=None, refresh=False):
         result.update(status="disabled", detail="渠道未连接")
         return result
     if provider == "minimax-code":
-        result.update(status="external", window=None)
+        balance = minimax_credits.available_credits(config_directory(channel), timeout)
+        result.update(status="ready" if balance is not None else "external", window=None)
+        if balance is not None:
+            result["remaining_credits"] = balance
         return result
     try:
         executable = resolve_channel_executable(channel)

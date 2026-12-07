@@ -2830,6 +2830,8 @@ globalThis.RUNTEAMS_LOCALES.en = {
   "modelChannel.close": "Close",
   "modelChannel.settings": "Model Channels",
   "modelChannel.accountReading": "Reading account…",
+  "modelChannel.creditsRemaining": "{credits} credits remaining",
+  "modelChannel.viewCredits": "View credits",
   "modelChannel.accountUnavailable": "Account details unavailable",
   "modelChannel.minimaxDomestic": "Mainland China account",
   "modelChannel.minimaxNoPlan": "No Token Plan subscription",

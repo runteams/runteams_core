@@ -2860,6 +2860,8 @@ globalThis.RUNTEAMS_LOCALES = {
   "modelChannel.close": "关闭",
   "modelChannel.settings": "模型渠道",
   "modelChannel.accountReading": "正在读取账户…",
+  "modelChannel.creditsRemaining": "剩余 {credits} 积分",
+  "modelChannel.viewCredits": "查看积分",
   "modelChannel.accountUnavailable": "暂时无法读取账户",
   "modelChannel.minimaxDomestic": "国内账号",
   "modelChannel.minimaxNoPlan": "未订阅 Token Plan",

@@ -1097,7 +1097,7 @@ function accountChannelMenu(event,id){
  const connected=accountChannelConnected(channel),identity=accountChannelIdentity(channel),context=settingsContext(),current=()=>context===settingsContext()&&S.channels.includes(channel);
  const needsSummary=connected&&channel.probe?.account_summary_pending;
  const items=[];
- if(connected){if(needsSummary||identity.email||identity.plan){items.push({head:true,account:true,label:needsSummary?RunTeamsLocale.t('modelChannel.accountReading',{},'正在读取账户…'):identity.email,plan:identity.plan},{divider:true});}items.push({label:'断开连接',labelKey:'modelChannel.disconnect',icon:'unlink',danger:true,fn:()=>{if(current()&&channel.enabled)removeChannel(id);}});}
+ if(connected){if(needsSummary||identity.email||identity.plan){items.push({head:true,account:true,loading:needsSummary,label:identity.email,plan:identity.plan},{divider:true});}items.push({label:'断开连接',labelKey:'modelChannel.disconnect',icon:'unlink',danger:true,fn:()=>{if(current()&&channel.enabled)removeChannel(id);}});}
  items.push({label:'更新 CLI',labelKey:'modelChannel.update',icon:'refresh',fn:()=>{if(current())accountSettingsChannelInstall(id,'update');}});
  openMenu(anchor,items,{variant:'channelAccount',align:'right'});
  const menu=document.getElementById('popmenu');if(menu?.classList.contains('channel-account-menu')){menu.dataset.channelId=String(channel.id);menu.dataset.identity=JSON.stringify([connected,identity]);const name=agentChannelLabel(channel);menu.setAttribute('aria-label',`“${name}”的更多操作`);menu.dataset.appI18nAriaLabel='modelChannel.more';menu.dataset.appI18nVars=JSON.stringify({name});(event.type==='keydown'?menu.querySelector('a[data-i]'):menu)?.focus({preventScroll:true});
@@ -1119,7 +1119,10 @@ function accountChannelMenu(event,id){
    menu._positionMenu?.();
    renderChannels(false);
   }catch{
-   if(stillOpen())menu.querySelector('.channel-menu-email').textContent=RunTeamsLocale.t('modelChannel.accountUnavailable',{},'暂时无法读取账户');
+   if(stillOpen()){
+    menu.querySelector('.channel-menu-account').outerHTML=menuItemsMarkup([{account:true,label:RunTeamsLocale.t('modelChannel.accountUnavailable',{},'暂时无法读取账户')}]);
+    menu._positionMenu?.();
+   }
   }
  }
 }

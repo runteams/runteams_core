@@ -68,6 +68,7 @@
     "runteams_core/agents/environment/work_environment.py",
     "runteams_core/agents/language_policy.py",
     "runteams_core/agents/models/__init__.py",
+    "runteams_core/agents/models/minimax_credits.py",
     "runteams_core/agents/models/model_catalog_display.py",
     "runteams_core/agents/models/model_channels.py",
     "runteams_core/agents/models/plugin_brands.py",

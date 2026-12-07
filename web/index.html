@@ -9139,7 +9139,13 @@ function channelUsageDateTime(value,locale,compact=false){
 }
 function channelUsageSummary(channel,state,idPrefix){
  const usageUrl=channel.account_usage_url;
- if(usageUrl)return `<div class="channel-usage-inline"><a class="channel-balance" href="${esc(usageUrl)}" target="_blank" rel="noopener noreferrer">${modelChannelText('localized','查看积分',{zh:'查看积分',en:'View credits'})}</a></div>`;
+ if(usageUrl){
+  const balance=state.usage?.status==='ready'?state.usage.remaining_credits:null;
+  const text=typeof balance==='string'
+   ?modelChannelText('creditsRemaining',`剩余 ${balance} 积分`,{credits:balance})
+   :modelChannelText('viewCredits','查看积分');
+  return `<div class="channel-usage-inline"><a class="channel-balance" href="${esc(usageUrl)}" target="_blank" rel="noopener noreferrer">${text}</a></div>`;
+ }
  const pending=S.channelUsageLoading||state.usagePending;
  const usage=state.usage,remaining=usage?.status==='ready'?channelRemainingLabel(usage.remaining_percent):'',reset=usage?.status==='ready'?usage.resets_at:null;
  const retryKey=`${idPrefix}-${channel.id}-usage`,retrying=pending&&RunTeamsLoadFailure.isPending(retryKey);
