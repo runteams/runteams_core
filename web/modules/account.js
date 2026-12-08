@@ -778,7 +778,8 @@ async function accountToolsBrowseFolder(button){
   const picked=await api('/api/environment/local/pick','POST',{});
   if(context!==settingsContext()||picked.cancelled)return;
   if(picked.error||!picked.token||!picked.channels?.length||!['plugin','skill'].includes(picked.kind)){
-   toast('请选择技能或插件的根文件夹，确认对应渠道已连接。','err','settingsTools.folderInvalid');
+   const detailKey=window.RunTeamsLocale?.errorKey?.(picked.error);
+   toast(detailKey?picked.error:'请选择技能或插件的根文件夹，确认对应渠道已连接。','err',detailKey||'settingsTools.folderInvalid');
    return;
   }
   const detail={key:'local-import',context,token:(S.settingsExtensionDialogSequence||0)+1,picked};S.settingsExtensionDialogSequence=detail.token;S.settingsExtensionDetail=detail;
@@ -814,7 +815,14 @@ async function accountToolsImportFolder(token){
   const unknown=error.code==='mutation_outcome_unknown';
   setStatus(unknown?'importUnknown':'importFailed',unknown?'导入尚未确认。请关闭弹窗，重新加载列表。':'未能完成导入。请关闭弹窗并重新读取清单后再试。');
   const diagnostics=document.getElementById('toolsImportError');
-  if(error.message&&diagnostics&&error.message!==status.textContent){diagnostics.textContent=error.message;diagnostics.hidden=false;}
+  if(error.message&&diagnostics){
+   const locale=window.RunTeamsLocale,key=locale?.errorKey?.(error.message);
+   const message=key?locale.t(key,{},error.message):error.message;
+   diagnostics.hidden=message===status.textContent;
+   diagnostics.textContent=message;
+   if(key){diagnostics.dataset.appI18n=key;diagnostics.removeAttribute('translate');}
+   else{delete diagnostics.dataset.appI18n;diagnostics.setAttribute('translate','no');}
+  }
   button.textContent='已提交';button.setAttribute('data-app-i18n','settingsTools.submitted');
  }
 }
