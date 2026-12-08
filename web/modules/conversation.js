@@ -629,7 +629,7 @@ function conversationDockCard(message,index,surface,request){
   };
   const groupRole=q=>q.multiSelect||immediate?'group':'radiogroup';
   const rows=optionRows(q,page);
-  const errorMarkup=state.error?`<p class="agent-question-error" role="alert"${state.error.key?` data-app-i18n="conversationQuestion.${state.error.key}"`:""}>${esc(state.error.text)}</p>`:"";
+  const errorMarkup=state.error?`<p class="agent-question-error" role="alert"${state.error.key?` data-app-i18n="conversationQuestion.${state.error.key}"`:""}>${esc(state.error.key?state.error.text:window.RunTeamsLocale?.errorText?.(state.error.text)??state.error.text)}</p>`:"";
   if(overview){
     const groups=request.questions.map((question,i)=>{
       const options=optionRows(question,i);
@@ -864,7 +864,7 @@ function conversationMessageFailure(message,index,surface,chatId=null){
   const text=notice?.text||(message.ephemeral?message.text:'');
   if(!text)return '';
   const noticeKey=conversationSystemNoticeKey(message);
-  const key=noticeKey||message.errorLocaleKey;
+  const key=noticeKey||message.errorLocaleKey||(message.role!=='user'&&(kind==='error'||message.ephemeral)?window.RunTeamsLocale?.errorKey?.(text):'');
   const vars=key==='conversationDetail.codexRunFailed'?conversationWorkInputErrorVars():null;
   const label=key?RunTeamsLocale.t(key,vars||{},text):text;
   return `<div class="conversation-system-error" role="status" aria-label="系统提示" data-app-i18n-aria-label="conversationDetail.systemNotice">${ICON('info')}<span${key?` data-app-i18n="${esc(key)}"`:""}${vars?` data-app-i18n-vars="${esc(JSON.stringify(vars))}"`:""}>${esc(label)}</span></div>`;
