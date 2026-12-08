@@ -1,8 +1,11 @@
+import os
 from pathlib import Path
+from subprocess import CompletedProcess
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from runteams_core.agents.environment import cli_compatibility, cli_discovery
 from runteams_core.agents.models import model_channels
 from runteams_core.storage import local_database, product_store
 
@@ -34,3 +37,23 @@ class ModelChannelCompatibilityTests(unittest.TestCase):
                          ('gemini-4-neon', ''))
         self.assertEqual(model_channels.resolve_published_selection(channel, '', '', catalog=catalog),
                          ('gemini-4-neon', ''))
+
+    def test_channel_probe_reuses_verified_version_and_protocol(self):
+        provider = 'antigravity'
+        with TemporaryDirectory() as folder:
+            binary = Path(folder) / 'agy'
+            binary.touch(mode=0o700)
+            def command(argv, env, timeout):
+                output = ('1.5.25' if argv[-1] == '--version'
+                          else ' '.join(cli_compatibility.required_options(provider)))
+                return CompletedProcess(argv, 0, output, '')
+
+            with patch.dict(os.environ, {'AGY_BIN': str(binary)}), \
+                 patch.object(cli_discovery, '_command', side_effect=command) as run, \
+                 patch.object(model_channels, '_probe_antigravity_auth', return_value={
+                     'status': 'ready', 'authenticated': True, 'connection_verified': True}), \
+                 patch.object(model_channels, '_run', side_effect=AssertionError('duplicate version or help')):
+                result = model_channels.probe({'provider': provider})
+            self.assertEqual(result['status'], 'ready')
+            self.assertEqual(result['version'], '1.5.25')
+            self.assertEqual(run.call_count, 2)

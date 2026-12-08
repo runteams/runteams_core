@@ -1070,11 +1070,16 @@ def probe(channel, *, account_summary=True, installation_only=False):
         out["installed"] = True
         out["executable"] = exe
         env = _probe_env(channel)
-        ver = _run([exe, "--version"], env, timeout=5)
-        out["version"] = ((ver.stdout or ver.stderr or "").strip().splitlines() or [""])[0]
-        runtime = _ADAPTERS.get(channel.get("provider")) or {}
-        compatibility = cli_compatibility.check(
-            channel.get("provider"), exe, env, run=_run)
+        provider = channel.get("provider")
+        installation = cli_discovery.checked_installation(provider, exe, env)
+        if installation:
+            out["version"] = installation["version"]
+            compatibility = installation["compatibility"]
+        else:
+            ver = _run([exe, "--version"], env, timeout=5)
+            out["version"] = ((ver.stdout or ver.stderr or "").strip().splitlines() or [""])[0]
+            compatibility = cli_compatibility.check(provider, exe, env, run=_run)
+        runtime = _ADAPTERS.get(provider) or {}
         out["compatible"] = bool(compatibility["compatible"])
         out["protocol"] = compatibility["protocol"]
         if installation_only:
