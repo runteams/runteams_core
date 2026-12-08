@@ -6,7 +6,7 @@ import stat
 from pathlib import Path
 import uuid
 
-from runteams_core.foundation.regular_files import storage_path
+from runteams_core.foundation.regular_files import is_link, open_readonly, storage_path
 
 
 def _stamp(info):
@@ -18,13 +18,18 @@ class _MarkerChanged(ValueError):
 
 
 def _read_marker(path, stamp, limit):
-    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_BINARY', 0)
-    with os.fdopen(os.open(path, flags), 'rb') as stream:
+    with os.fdopen(open_readonly(path), 'rb') as stream:
         info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or _stamp(info) != stamp:
+        opened = _stamp(info)
+        # Windows path and handle stats can report different meanings for
+        # ctime. Compare it only between snapshots taken through the same API.
+        windows = os.name == 'nt'
+        if opened[:-1] != stamp[:-1] or (not windows and opened[-1] != stamp[-1]):
             raise _MarkerChanged('本机身份文件已改变。')
         data = stream.read(limit + 1)
-        if len(data) != info.st_size or _stamp(os.fstat(stream.fileno())) != stamp:
+        if len(data) != info.st_size or _stamp(os.fstat(stream.fileno())) != opened:
+            raise _MarkerChanged('本机身份文件已改变。')
+        if windows and _stamp(path.lstat()) != stamp:
             raise _MarkerChanged('本机身份文件已改变。')
         return data
 
@@ -34,9 +39,10 @@ _cached_marker = lru_cache(maxsize=64)(_read_marker)
 
 def read_identity_bytes(path, limit):
     """Read a small identity record, observing replacements and in-place changes."""
+    path = storage_path(path)
     for attempt in range(2):
         info = path.lstat()
-        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+        if is_link(info) or not stat.S_ISREG(info.st_mode) or info.st_size > limit:
             raise ValueError('本机身份文件无效。')
         # Windows ctime can be creation time. Bypass reuse on coarse timestamps too.
         reusable = os.name == 'posix' and info.st_ctime_ns % 1_000_000_000 != 0

@@ -3,16 +3,30 @@ from pathlib import Path
 import json
 import os
 import tempfile
+import time
 import unittest
 import uuid
 
-from runteams_core.foundation.durable_files import publish_json
+from runteams_core.foundation.durable_files import publish_json, read_identity_bytes
 from runteams_core.foundation.regular_files import storage_path
 from runteams_core.foundation.identity import device_namespace, library_identity
 from runteams_core.storage.local_library import LocalLibrary
 
 
 class LibraryFirstOpenTests(unittest.TestCase):
+    def test_identity_marker_remains_readable_after_write(self):
+        with tempfile.TemporaryDirectory() as folder:
+            marker = Path(folder) / 'identity.json'
+            body = b'{"identity": "fixture"}'
+            with marker.open('wb') as stream:
+                if os.name == 'nt':
+                    # Separate the NTFS timestamps for creation and last change.
+                    time.sleep(.05)
+                stream.write(body)
+
+            self.assertEqual(read_identity_bytes(marker, 8192), body)
+            self.assertEqual(read_identity_bytes(marker, 8192), body)
+
     def test_replace_json_in_deep_restore_directory(self):
         with tempfile.TemporaryDirectory(dir=storage_path(tempfile.gettempdir())) as folder:
             root = Path(tempfile.gettempdir()) / Path(folder).name
