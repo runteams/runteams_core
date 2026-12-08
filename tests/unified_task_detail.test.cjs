@@ -169,7 +169,7 @@ test('task headers and drawers share the status icon rules', () => {
   const workflow = {state: 'running', cursor_key: 'review'};
   const metadata = ui.taskStatus(workflow);
   assert.ok(metadata.includes(indicator));
-  assert.ok(metadata.includes('data-app-i18n="pipelineBoard.runtimeRunning">运行中</span>'+indicator));
+  assert.ok(metadata.includes('data-app-i18n="workRecords.state.running">进行中</span>'+indicator));
   assert.ok(!ui.taskStatus({...workflow, state: 'completed'}).includes(indicator));
   const queued = {...workflow, state: 'ready'};
   const queuedStatus = ui.taskStatus(queued);
@@ -177,10 +177,10 @@ test('task headers and drawers share the status icon rules', () => {
   assert.doesNotMatch(queuedStatus, /<button/);
   const independentQueue=ui.taskDetail(task('ready')).body;
   assert.ok(independentQueue.includes(ui.taskStatus(task('ready').workflow)));
-  assert.match(independentQueue,/执行记录[^]*data-empty-state="records"[^]*rt-empty-state-art"><svg[^]*尚无执行记录/);
+  assert.match(independentQueue,/运行记录[^]*data-empty-state="records"[^]*rt-empty-state-art"><svg[^]*尚无运行记录/);
   assert.doesNotMatch(independentQueue,/等待员工开始工作/);
   const queuedWithHistory=ui.taskDetail(task('ready',[{id:16,state:'completed',output_json:{summary:'Previous execution summary'}}])).body;
-  assert.match(queuedWithHistory,/执行记录[^]*Previous execution summary/);
+  assert.match(queuedWithHistory,/运行记录[^]*Previous execution summary/);
   assert.doesNotMatch(queuedWithHistory.split('data-app-i18n="workRecords.executions"')[0],/Previous execution summary/);
 });
 
@@ -264,13 +264,13 @@ test('pipeline detail keeps reply and confirmation beside their content', () => 
   assert.doesNotMatch(footerAction(),/openTaskRepair/);
   assert.match(draw(),/value="decision:approved"/);
   team.flowStates[42]={choice:'decision:approved',feedbackVisit:work.snapshot_json.pipeline_visit};
-  assert.match(footerAction(),/flow\('decide'\)"[^]*>确认并继续<\/span>/);
+  assert.match(footerAction(),/flow\('decide'\)"[^]*>通过并继续<\/span>/);
   assert.doesNotMatch(footerAction(),/disabled/);
   assert.match(draw(),/value="decision:approved" checked/);
   team.flowStates[42]={pending:{action:'decide',expected_visit:2,decision:'approved',note:'批准上线。'},busy:'submitting'};
   assert.match(draw(),/<fieldset[^>]*disabled[^]*value="decision:approved" checked/);
   assert.match(draw(),/<textarea[^>]*disabled[^]*>批准上线。<\/textarea>/);
-  assert.match(footerAction(),/flow\('decide'\)" disabled[^]*>确认并继续<\/span>/);
+  assert.match(footerAction(),/flow\('decide'\)" disabled[^]*>通过并继续<\/span>/);
   assert.match(draw(),/role="status"[^]*正在提交/);
   assert.doesNotMatch(footerAction(),/openTaskRepair/);
   team.flowStates[42]={choice:'decision:approved',feedbackVisit:work.snapshot_json.pipeline_visit};
@@ -334,7 +334,7 @@ test('pipeline detail keeps reply and confirmation beside their content', () => 
   team.flowStates[42]={pending:{action:'retry',expected_visit:2,response:'已补齐真机。'},busy:'submitting'};
   assert.match(footerAction(),/openTaskRepair\(\)" disabled[^]*flow\('retry',false\)" disabled data-stage-recovery/);
   assert.match(draw(),/id="source_pipeline_response" maxlength="4000" disabled[^>]*>已补齐真机。<\/textarea>/);
-  assert.match(draw(),/正在提交…/);
+  assert.match(draw(),/>正在提交<\/span>/);
   Object.assign(team.flowStates[42],{busy:false,unknown:true});
   assert.match(footerAction(),/flow\('retry',false\)" data-stage-recovery aria-describedby="source_form_submission_status"/);
   assert.match(draw(),/提交结果尚未确认/);
@@ -552,7 +552,7 @@ test('running and waiting independent tasks expose only their actual supported a
   const selection = task('running', [{id: 1, state: 'running', output_json: {}}]);
   selection.workflow.task.payload_json.context = {project_name:'RunTeams iOS'};
   const running = ui.taskDetail(selection);
-  assert.match(running.body, /source-work-execution is-current[^]*source-work-project[^]*RunTeams iOS[^]*source-work-execution-actions[^]*controlTask\('pause'\)[^]*data-work-state="running"[^]*运行中[^]*执行记录/);
+  assert.match(running.body, /source-work-execution is-current[^]*source-work-project[^]*RunTeams iOS[^]*source-work-execution-actions[^]*controlTask\('pause'\)[^]*data-work-state="running"[^]*进行中[^]*运行记录/);
   assert.doesNotMatch(running.header, /controlTask/);
   assert.doesNotMatch(running.header + running.body, /停止任务|cancelCoreWorkflow/);
   assert.doesNotMatch(running.body, /等待员工发出首条工作进展|等待员工开始工作|continueEmployeeTask|确认并继续/);
@@ -706,7 +706,7 @@ test('running pipeline details place Pause to the left of the status badge', asy
   const running=draw();
   assert.equal((running.body.match(/controlTask\('pause'\)/g)||[]).length,1);
   assert.doesNotMatch(running.header,pause);
-  assert.match(running.body,/source-work-project[^]*source-work-execution-actions"><button[^>]*controlTask\('pause'\)[^]*<\/button><span[^>]*data-work-state="running"[^]*运行中<\/span><svg/);
+  assert.match(running.body,/source-work-project[^]*source-work-execution-actions"><button[^>]*controlTask\('pause'\)[^]*<\/button><span[^>]*data-work-state="running"[^]*进行中<\/span><svg/);
   card={locked:true};
   assert.match(draw().body,/source-work-execution-actions"><span[^>]*data-work-state="running"/);
   assert.doesNotMatch(draw().body,pause);
@@ -755,7 +755,7 @@ test('a paused task has one detail presentation for task and team pauses', () =>
     const pipeline = draw(pipelineSelection);
     assert.equal(independent.header,pipeline.header);
     assert.equal(independent.body,pipeline.body);
-    assert.match(independent.body,/这项任务已暂停。[^]*controlTask\('resume'\)[^]*执行记录/);
+    assert.match(independent.body,/这项任务已暂停。[^]*controlTask\('resume'\)[^]*运行记录/);
     assert.doesNotMatch(independent.body,/openTaskRepair/);
     team.data.runtime.status='paused';
     const frozen=pipelineSelection.workflow.snapshot_json;
@@ -769,7 +769,7 @@ test('a paused task has one detail presentation for task and team pauses', () =>
       .replace('RunTeamsSourcePipelinePanels.resumePausedTeam()',"RunTeamsWorkRecords.controlTask('resume')")
       .replace(' title="继续运行团队" data-app-i18n-title="pipelineBoard.startPipeline"',''),independent.body);
     if (runs.length) {
-      assert.match(independent.body,/执行记录[^]*Execution summary/);
+      assert.match(independent.body,/运行记录[^]*Execution summary/);
       assert.doesNotMatch(independent.body.split('data-app-i18n="workRecords.executions"')[0],/Execution summary/);
       assert.doesNotMatch(independent.body,/data-empty-state="records"/);
     } else assert.match(independent.body,/data-empty-state="records"/);
@@ -963,6 +963,50 @@ test('an outdated independent task read cannot replace a newer selection', async
   await pending;
   assert.equal(context.S.sel, next);
   assert.equal(selection.workflow.state, 'running');
+});
+
+test('task images request only thumbnails and a slow first image does not block the second', async () => {
+  const {context, ui} = fixture();
+  const selection = task('completed');
+  const identifier = 'a'.repeat(64);
+  selection.workflow.task_delivery = {files: [
+    {id: 'attachment:12:' + identifier, document_id: 12, asset_id: identifier, name: 'report.png'},
+    {id: 21, name: 'artifact.webp'},
+  ]};
+  const rows = selection.workflow.task_delivery.files.map(file => {
+    const img = {hidden: true, parentElement: {classList: {add() {}}}};
+    return {img, isConnected: true, dataset: {deliveryFile: String(file.id), deliveryMedia: 'image'},
+      querySelector: key => key === 'img' ? img : null};
+  });
+  let notify;
+  const requests = new Map();
+  class Observer {
+    constructor(callback) { notify = () => callback(rows.map(target => ({target, isIntersecting: true})), this); }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  context.window.IntersectionObserver = context.IntersectionObserver = Observer;
+  context.document.querySelector = () => ({querySelectorAll: () => rows});
+  Object.assign(context, {
+    requestAnimationFrame: run => run(), resultEvidenceScope: () => 'scope', resultEvidenceIcon: () => 'image',
+    resultEvidencePreviewKind: () => 'image', deviceWorkPath: path => path.replace('/api/core/', '/api/device/work/'),
+    api: path => new Promise(resolve => requests.set(path, resolve)),
+  });
+  context.S.sel = selection;
+  ui.taskDetail(selection);
+  notify();
+  const paths = ['/api/device/work/documents/12/assets/' + identifier + '/thumbnail', '/api/device/work/artifacts/21/thumbnail'];
+  assert.deepEqual([...requests.keys()], paths);
+
+  const result = {width: 600, height: 300, thumbnail: 'data:image/webp;base64,AAAA'};
+  requests.get(paths[1])(result);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(rows[0].img.hidden, true);
+  assert.equal(rows[1].img.src, result.thumbnail);
+  requests.get(paths[0])(result);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(rows[0].img.src, result.thumbnail);
 });
 
 test('reopening a report reuses its saved version and loads a newer one when available', async () => {

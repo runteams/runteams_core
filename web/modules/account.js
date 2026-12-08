@@ -68,10 +68,10 @@ function accountLanguageControl(){return csel('accountLanguage',accountLanguageI
    return;
   }
   try{localStorage.setItem('runteams_language_preference',value);}catch(error){updateCsel('accountLanguage',accountLanguageItems(),previous);toast('无法保存语言选项，请重试','err',"language.saveFailed");}
-},{menuVariant:'settingsSelect',menuAlign:'right'}).replace('data-menu-trigger="field"','data-menu-trigger="field" data-app-i18n-aria-label="language.title" aria-label="语言" aria-describedby="accountLanguageHint" onkeydown="accountLanguageKey(event)"').replace('onclick="cselOpen(', 'onclick="accountLanguageOpen(');}
+},{menuVariant:'settingsSelect',menuAlign:'right'}).replace('data-menu-trigger="field"','data-menu-trigger="field" data-app-i18n-aria-label="language.interface" aria-label="界面语言" aria-describedby="accountLanguageHint" onkeydown="accountLanguageKey(event)"').replace('onclick="cselOpen(', 'onclick="accountLanguageOpen(');}
 
 /* module-function:accountLanguageOpen */
-function accountLanguageOpen(event,id){cselOpen(event,id);const menu=document.getElementById('popmenu');if(!menu||_popAnchor!==event.currentTarget)return;menu.setAttribute('role','menu');menu.setAttribute('aria-label',globalThis.RunTeamsLocale?.t('language.title',{},'语言')??'语言');menu.querySelectorAll('a[data-i]').forEach(link=>{link.setAttribute('role','menuitemradio');link.setAttribute('aria-checked',String(link.classList.contains('selected')));});}
+function accountLanguageOpen(event,id){cselOpen(event,id);const menu=document.getElementById('popmenu');if(!menu||_popAnchor!==event.currentTarget)return;menu.setAttribute('role','menu');menu.setAttribute('aria-label',globalThis.RunTeamsLocale?.t('language.interface',{},'界面语言')??'界面语言');menu.querySelectorAll('a[data-i]').forEach(link=>{link.setAttribute('role','menuitemradio');link.setAttribute('aria-checked',String(link.classList.contains('selected')));});}
 
 /* module-function:accountLanguageKey */
 function accountLanguageKey(event){if(event.isComposing)return;const open=_popAnchor===event.currentTarget&&document.getElementById('popmenu');if(open&&event.key==='Escape'){event.preventDefault();event.stopPropagation();closePop();event.currentTarget.focus();}else if(open&&event.key==='Tab'){closePop();}else if(!open&&(event.key==='ArrowDown'||event.key==='ArrowUp')){event.preventDefault();accountLanguageOpen(event,'accountLanguage');}}
@@ -106,13 +106,13 @@ function generalSettingsPanel(){
  const text=(key,fallback)=>globalThis.RunTeamsLocale?.t(key,{},fallback)??fallback;
  const modifiedEnter=/Mac|iPhone|iPad/.test(globalThis.navigator?.platform||'')?text('general.metaEnter','⌘Enter 发送'):text('general.ctrlEnter','Ctrl+Enter 发送');
  const label=(key,fallback)=>`<span data-app-i18n="${key}">${esc(text(key,fallback))}</span>`;
- return `${settingsPageHead(text('general.title','通用'))}${accountSettingsNotice()}${accountNativeSettingsNotice()}${accountGeneralDisplayNotice()}${accountSettingsGroup(label('language.title','语言'),accountSettingsRow(label('language.interface','界面语言'),accountLanguageControl(),label('language.deviceOnly','界面语言仅保存在此设备。'),'accountLanguageHint'))}${accountSettingsGroup(label('general.interaction','输入与交互'),accountSettingsRow(label('general.send_mode','发送方式'),accountSettingsSelect('send_mode',[{value:'enter',label:text('general.enter','Enter 发送')},{value:'meta-enter',label:modifiedEnter}],prefs.send_mode,!ready))+accountSettingsRow(label('general.allow_supplement','运行中允许补充要求'),accountSettingsSwitch('allow_supplement',prefs.allow_supplement,!ready),label('general.supplementHint','关闭后，新消息加入队列，当前回复结束后依次发送。')))}${accountSettingsGroup(label('general.runtime','启动与运行'),accountSettingsRow(label('general.launch_at_login','登录电脑时启动'),accountSettingsSwitch('launch_at_login',native?.launch_at_login,nativeDisabled),accountNativeSettingsBridge()?'':label('general.desktopOnly','在桌面应用中设置。'))+accountSettingsRow(label('general.restore_windows','启动时恢复上次打开的标签页'),accountSettingsSwitch('restore_windows',display.restore_windows,!!S.appearanceDisplayReadFailed||!!S.appearanceSaveFailures?.restore_windows?.readOnly),label('general.deviceOnly','仅在这台电脑保存'))+accountSettingsRow(label('general.prevent_sleep','任务运行时防止自动休眠'),accountSettingsSwitch('prevent_sleep',native?.prevent_sleep,nativeDisabled),accountNativeSettingsBridge()?'':label('general.desktopOnly','在桌面应用中设置。'))+accountSettingsRow(label('general.close_action','关闭窗口后'),accountSettingsSelect('close_action',[{value:'background',label:text('general.background','继续后台运行')},{value:'quit',label:text('general.quit','退出应用')}],native?.close_action||'quit',nativeDisabled),label('general.quitHint','退出应用或电脑休眠后，本机停止执行。')))}${globalThis.RunTeamsBackups?.markup()||''}${globalThis.RunTeamsLibraryContinuation?.markup()||''}`;
+ return `${settingsPageHead(text('general.title','通用'))}${accountSettingsNotice()}${accountNativeSettingsNotice()}${accountGeneralDisplayNotice()}${accountSettingsGroup(label('language.title','语言'),accountSettingsRow(label('language.interface','界面语言'),accountLanguageControl(),label('language.deviceOnly','本机保存界面语言，新任务默认用此语言沟通。'),'accountLanguageHint'))}${accountSettingsGroup(label('general.interaction','输入与交互'),accountSettingsRow(label('general.send_mode','发送方式'),accountSettingsSelect('send_mode',[{value:'enter',label:text('general.enter','Enter 发送')},{value:'meta-enter',label:modifiedEnter}],prefs.send_mode,!ready))+accountSettingsRow(label('general.allow_supplement','运行中允许补充要求'),accountSettingsSwitch('allow_supplement',prefs.allow_supplement,!ready),label('general.supplementHint','关闭后，新消息会等当前回复结束，再依次发送。')))}${accountSettingsGroup(label('general.runtime','启动与运行'),accountSettingsRow(label('general.launch_at_login','登录电脑时启动'),accountSettingsSwitch('launch_at_login',native?.launch_at_login,nativeDisabled),accountNativeSettingsBridge()?'':label('general.desktopOnly','在桌面应用中设置。'))+accountSettingsRow(label('general.restore_windows','启动时恢复上次打开的标签页'),accountSettingsSwitch('restore_windows',display.restore_windows,!!S.appearanceDisplayReadFailed||!!S.appearanceSaveFailures?.restore_windows?.readOnly),label('general.deviceOnly','仅在这台电脑保存'))+accountSettingsRow(label('general.prevent_sleep','任务运行时防止自动休眠'),accountSettingsSwitch('prevent_sleep',native?.prevent_sleep,nativeDisabled),accountNativeSettingsBridge()?'':label('general.desktopOnly','在桌面应用中设置。'))+accountSettingsRow(label('general.close_action','关闭窗口后'),accountSettingsSelect('close_action',[{value:'background',label:text('general.background','继续后台运行')},{value:'quit',label:text('general.quit','退出应用')}],native?.close_action||'quit',nativeDisabled),label('general.quitHint','退出应用或电脑休眠后，本机停止执行。')))}${globalThis.RunTeamsBackups?.markup()||''}${globalThis.RunTeamsLibraryContinuation?.markup()||''}`;
 }
 
 /* module-function:accountGeneralDisplayNotice */
 function accountGeneralDisplayNotice(){
  const failed=S.appearanceDisplayReadFailed,failure=S.appearanceSaveFailures?.restore_windows;if(!failed&&!failure)return '';
- const [key,message]=failure?.readOnly?['restoreSaveUnknown','暂时无法确认标签页恢复设置是否已保存。请重新读取以核对。']:
+ const [key,message]=failure?.readOnly?['restoreSaveUnknown','标签页设置保存待确认。请重新加载。']:
   failed?['restoreReadFailed','无法读取标签页恢复设置。请重新读取后再修改。']:['restoreSaveFailed','未能保存标签页恢复设置。'];
  const reread=failed||failure?.readOnly;
  return `<div class="settings-inline-error" role="alert"><span data-app-i18n="general.${key}">${message}</span><button class="btn" data-app-i18n="general.${reread?'reread':'retry'}" onclick="accountGeneralRetryDisplay()">${reread?'重新读取':'重试'}</button></div>`;
@@ -170,7 +170,7 @@ function settingsChannelContents(loading=false,idPrefix="settingsChannel"){
   titleKey:cached?'modelChannel.listStale':'modelChannel.listFailed',
   label:'重新读取',labelKey:'modelChannel.reload',retry:'accountRefreshChannels(this)'}):'';
  if(cards)return cards+(refreshing?'':failure);
- if(refreshing||S.environmentLoading)return '<div class="settings-preferences-loading" role="status" data-app-i18n="modelChannel.listLoading">正在读取渠道状态…</div>';
+ if(refreshing||S.environmentLoading)return '<div class="settings-preferences-loading" role="status" data-app-i18n="modelChannel.listLoading">正在读取渠道状态</div>';
  return failure||'<div class="empty" data-app-i18n="modelChannel.listEmpty">暂无可用的模型渠道</div>';
 }
 function channelListMarkup(id='channel_list',{appearance='grouped'}={}){return `<div class="settings-channels channel-list${appearance==='plain'?' channel-list-plain':''}" id="${esc(id)}" tabindex="-1" role="group" aria-label="渠道账户" data-app-i18n-aria-label="modelChannel.accounts">${settingsChannelContents(false,id==='channel_list'?'settingsChannel':'guideChannel')}</div>`;}
@@ -326,7 +326,7 @@ function accountObserveHostLoading(panel){
   }
   if(status.dataset.appI18n!==key){
    status.dataset.appI18n=key;
-   status.textContent=RunTeamsLocale.t(key,{},deviceMessage?.textContent||'正在读取组织信息…');
+   status.textContent=RunTeamsLocale.t(key,{},deviceMessage?.textContent||'正在读取组织信息');
   }
   if(deviceMessage){
    const original=deviceMessage.closest('.settings-footnote')||deviceMessage;
@@ -358,7 +358,7 @@ function accountSettingsFieldSkeleton(key,kind){
   information:'notifications.informationLoading',failure:'notifications.failureLoading',
   completion:'notifications.completionLoading',sound:'notifications.soundLoading'})[key];
  if(!pending)return '';
- if(key==='send_mode'||key==='allow_supplement')return `<span class="sr-only" role="status" data-app-i18n="${labelKey}">正在读取${label}…</span><span class="skeleton-block settings-control-skeleton settings-control-skeleton-${kind}" data-settings-skeleton inert aria-hidden="true"></span>`;
+ if(key==='send_mode'||key==='allow_supplement')return `<span class="sr-only" role="status" data-app-i18n="${labelKey}">正在读取${label}</span><span class="skeleton-block settings-control-skeleton settings-control-skeleton-${kind}" data-settings-skeleton inert aria-hidden="true"></span>`;
  return accountSettingsControlSkeleton(kind,label,labelKey);
 }
 function accountSettingsRow(label,control='',detail='',detailId=''){return `<div class="settings-row"><div class="settings-row-copy"><b>${label}</b>${detail?`<small${detailId?` id="${detailId}"`:''}>${detail}</small>`:''}</div>${control?`<div class="settings-row-control">${control}</div>`:''}</div>`;}
@@ -386,10 +386,10 @@ function accountSettingsNotice(){
  if(!S.localLibrary&&!RunTeamsHost.session.ready(S))return RunTeamsHost.settings.notice()||'';
  if(channels){
   if(S.settingsPreferencesState==='error')return RunTeamsLoadFailure.markup({variant:'section',
-   title:'暂时无法读取新对话默认设置。请重新加载后再修改。',titleKey:'modelChannel.defaultsReadFailed',
+   title:'无法读取对话默认设置。请重新加载。',titleKey:'modelChannel.defaultsReadFailed',
    labelKey:'modelChannel.reload',retry:'accountSettingsReadPreferences(true)'});
   if(S.settingsPreferenceError){
-   const message=S.settingsPreferenceRetry?.readOnly?modelChannelText('defaultsSaveUnknown','暂时无法确认是否已保存。请重新加载，核对当前设置。'):modelChannelText('defaultsSaveFailed','未能保存。仍使用上次确认的设置，请重新加载后再修改。');
+   const message=S.settingsPreferenceRetry?.readOnly?modelChannelText('defaultsSaveUnknown','保存尚未确认。请重新加载设置核对。'):modelChannelText('defaultsSaveFailed','保存失败。仍使用上次设置，请重新加载后再修改。');
    return `<div class="settings-inline-error" role="alert">${message}<button class="btn" data-app-i18n="modelChannel.reload" onclick="accountSettingsRetrySave(true)">重新读取</button></div>`;
   }
   return '';
@@ -401,7 +401,7 @@ function accountSettingsNotice(){
    labelKey:'general.reload',retry:'accountGeneralReload(this)'});
   if(S.settingsPreferenceError){
    const unknown=!!S.settingsPreferenceRetry?.readOnly;
-   return `<div class="settings-inline-error" role="alert"><span data-app-i18n="general.${unknown?'accountSaveUnknown':'accountSaveFailed'}">${unknown?'账户设置保存结果待确认。请重新加载，核对设置是否已更新。':'设置未能保存，仍使用上次确认的值。'}</span><button class="btn" data-app-i18n="general.${unknown?'reload':'retry'}" ${unknown?'data-general-account-reload onclick="accountGeneralReload(this,true)"':'onclick="accountSettingsRetrySave()"'}>${unknown?'重新加载':'重试'}</button></div>`;
+   return `<div class="settings-inline-error" role="alert"><span data-app-i18n="general.${unknown?'accountSaveUnknown':'accountSaveFailed'}">${unknown?'保存尚未确认。请重新加载账户设置。':'设置未能保存，仍使用上次确认的值。'}</span><button class="btn" data-app-i18n="general.${unknown?'reload':'retry'}" ${unknown?'data-general-account-reload onclick="accountGeneralReload(this,true)"':'onclick="accountSettingsRetrySave()"'}>${unknown?'重新加载':'重试'}</button></div>`;
   }
   return '';
  }
@@ -566,7 +566,7 @@ function accountNotificationSettings(){
  const openSettings=`<button type="button" class="btn" data-notification-settings data-app-i18n="notifications.openSettings" onclick="accountSettingsOpenNotificationSystem()">打开系统设置</button>`;
  const windows=window.RunTeamsLocalDesktop?.settings;
  const windowsButton=(enabled)=>`<button type="button" class="btn" data-notification-permission onclick="accountSettingsNotificationPermission(${enabled})" ${S.notificationPermissionPending?'disabled aria-busy="true"':''}>${enabled?label('allow','允许通知'):label('disable','关闭通知')}</button>`;
- let error='',reload=false,loadingKey='systemLoading',loadingText='正在读取系统通知权限…';
+ let error='',reload=false,loadingKey='systemLoading',loadingText='正在读取系统通知权限';
  if(S.notificationPermissionError){
   const key=permissionUnknown?'permissionUnknown':S.notificationPermissionRetry==='settings'?'openSettingsFailed':native?'deliveryFailed':'browserPermissionHint';
   error=label(key,S.notificationPermissionError);reload=permissionUnknown||key==='deliveryFailed';
@@ -577,7 +577,7 @@ function accountNotificationSettings(){
   error=failure==='read'?label('alertsReadFailed','无法读取工作提醒。'):
    failure==='delivery'?label('alertsSendFailed','无法发送工作提醒。'):
    label('deliveryFailed','暂时无法显示工作提醒。');
-  reload=true;loadingKey='alertsChecking';loadingText='正在检查工作提醒…';
+  reload=true;loadingKey='alertsChecking';loadingText='正在检查工作提醒';
  }
  const systemTitle=label('system','系统通知');
  let system='';
@@ -593,7 +593,7 @@ function accountNotificationSettings(){
   else if(permission==='granted')system=accountSettingsGroup(systemTitle,accountSettingsRow(label('granted','系统通知已允许'),native?openSettings:''));
   else if(permission==='denied')system=accountSettingsGroup(systemTitle,accountSettingsRow(label('denied','系统通知未获允许'),native?openSettings:'',native?label('systemPermissionHint','请在系统设置中允许 RunTeams 发送通知。'):label('browserPermissionHint','请在浏览器的网站设置中允许通知。')));
   else {
-   const request=S.notificationPermissionPending?label('requesting','正在请求通知权限…'):label('allow','允许通知');
+   const request=S.notificationPermissionPending?label('requesting','正在请求通知权限'):label('allow','允许通知');
    const button=`<button type="button" class="btn" data-notification-permission onclick="accountSettingsNotificationPermission()" aria-busy="${!!S.notificationPermissionPending}" ${S.notificationPermissionPending||permissionUnknown?'disabled':''}>${request}</button>`;
    system=accountSettingsGroup(systemTitle,accountSettingsRow(label('allowDesktop','允许桌面通知'),button+(native&&S.notificationPermissionError?openSettings:''),label('allowHint','允许 RunTeams 显示工作提醒。')));
   }
@@ -664,7 +664,7 @@ function accountModelDefaults(){
  const modelLabel=modelChannelText('defaultModel','默认模型'),reasoningLabel=modelChannelText('defaultReasoning','默认思考强度');
  if(!S.modelCatalogReady&&(S.modelCatalogLoading||!S.modelCatalogError)){
   const skeleton=(key,label)=>`<span class="skeleton-block channel-default-skeleton" role="status" aria-label="${label}"${modelChannelAttrs(key,null,'-aria-label')} aria-busy="true"></span>`;
-  return accountSettingsRow(modelLabel,skeleton('defaultModelLoading','正在读取默认模型…'))+accountSettingsRow(reasoningLabel,skeleton('defaultReasoningLoading','正在读取默认思考强度…'));
+  return accountSettingsRow(modelLabel,skeleton('defaultModelLoading','正在读取默认模型'))+accountSettingsRow(reasoningLabel,skeleton('defaultReasoningLoading','正在读取默认思考强度'));
  }
  const prefs=accountSettingsPrefs(),channels=(S.channels||[]).filter(modelChannelAvailable);
  const items=channels.flatMap(channel=>(channelCatalog(channel).models||[]).map(model=>({value:String(channel.id)+'::'+model.value,label:model.display_name||model.value})));
@@ -712,7 +712,7 @@ function accountToolsStatus(){
 }
 function accountToolsNotice(){
  const {loading,error,failed}=accountToolsStatus(),env=S.settingsExtensions;
- if(loading)return env&&!(accountToolsKey()==='mcp_servers'&&accountToolsMcpDeferred(env))?`<div class="settings-tools-notice" role="status">${toolsCopy('inventoryRefreshing','正在刷新工具清单…')}</div>`:'';
+ if(loading)return env&&!(accountToolsKey()==='mcp_servers'&&accountToolsMcpDeferred(env))?`<div class="settings-tools-notice" role="status">${toolsCopy('inventoryRefreshing','正在刷新工具清单')}</div>`:'';
  if(error||failed){
   const [key,copy]=error?(env?.[accountToolsKey()]?.length?['inventoryStale','清单未更新，仍显示上次读取的内容。']:['inventoryFailed','暂时无法读取工具清单。']):['inventoryPartial','部分来源暂时无法读取。请重新读取后再管理。'];
   return RunTeamsLoadFailure.markup({variant:env?.[accountToolsKey()]?.length?'local':'section',
@@ -735,7 +735,7 @@ function accountToolsIcon(item,key){
 function accountToolsSkeleton(key){
  const bone=kind=>`<span class="skeleton-block tools-skeleton-${kind}"></span>`,actions=(key==='skills'?bone('scope'):'')+(key==='mcp_servers'?bone('gear'):'')+(key==='available_plugins'?'':bone('switch'))+(key==='mcp_servers'?'':bone('arrow'));
  const rows=Array.from({length:4},()=>key==='mcp_servers'?`<div class="tools-mcp-row"><div class="tools-mcp-name">${bone('title')}${bone('logo')}</div><div class="settings-tool-actions">${actions}</div></div>`:`<div class="settings-tool-row ${key==='skills'?'settings-skill-row':''}"><div class="settings-tool-identity">${bone('icon')}<span class="settings-tool-copy">${bone('title')}${bone('description')}</span></div><div class="settings-tool-actions">${actions}</div></div>`).join('');
- return `<span class="sr-only" role="status"${toolsAttrs('loading')}>正在读取工具清单…</span><div data-settings-skeleton data-skeleton-list aria-hidden="true" inert>${key==='mcp_servers'?`<section class="tools-section"><h3>${bone('title')}</h3><div class="tools-row-group">${rows}</div></section>`:rows}</div>`;
+ return `<span class="sr-only" role="status"${toolsAttrs('loading')}>正在读取工具清单</span><div data-settings-skeleton data-skeleton-list aria-hidden="true" inert>${key==='mcp_servers'?`<section class="tools-section"><h3>${bone('title')}</h3><div class="tools-row-group">${rows}</div></section>`:rows}</div>`;
 }
 function accountToolsList(){
  const view=accountToolsView(),key=accountToolsKey(),env=S.settingsExtensions,{loading,error,failed}=accountToolsStatus();
@@ -778,14 +778,15 @@ async function accountToolsBrowseFolder(button){
   const picked=await api('/api/environment/local/pick','POST',{});
   if(context!==settingsContext()||picked.cancelled)return;
   if(picked.error||!picked.token||!picked.channels?.length||!['plugin','skill'].includes(picked.kind)){
-   toast('无法导入此文件夹。请选择技能或插件的根文件夹，再确认对应渠道已连接。','err','settingsTools.folderInvalid');
+   const detailKey=window.RunTeamsLocale?.errorKey?.(picked.error);
+   toast(detailKey?picked.error:'请选择技能或插件的根文件夹，确认对应渠道已连接。','err',detailKey||'settingsTools.folderInvalid');
    return;
   }
   const detail={key:'local-import',context,token:(S.settingsExtensionDialogSequence||0)+1,picked};S.settingsExtensionDialogSequence=detail.token;S.settingsExtensionDetail=detail;
   const skill=picked.kind==='skill',title=skill?'导入技能':'导入插件',titleKey=skill?'importSkill':'importPlugin';
   const targets=picked.channels.map(row=>`<option value="${esc(row.id)}">${esc(row.name)}</option>`).join('');
   const host=openChildDialog({manageFocus:true,className:'settings-extension-dialog',title,titleKey:'settingsTools.'+titleKey,closeLabelKey:'settingsTools.close',attrs:`role="dialog" aria-modal="true" aria-label="${title}"${toolsAttrs(titleKey,null,'-aria-label')} data-settings-extension-dialog="${detail.token}" onkeydown="accountSettingsExtensionKeydown(event)"`,
-   body:`<p>${esc(picked.name)}</p><label class="tools-import-target">${toolsCopy('importTo','导入到')}<span class="tools-import-control"><select id="toolsImportChannel">${targets}</select>${ICON('chev')}</span></label><p id="toolsImportStatus" role="status" tabindex="-1"></p><details id="toolsImportError" hidden><summary>${toolsCopy('details','详情')}</summary><p></p></details>`,
+   body:`<p>${esc(picked.name)}</p><label class="tools-import-target">${toolsCopy('importTo','导入到')}<span class="tools-import-control"><select id="toolsImportChannel">${targets}</select>${ICON('chev')}</span></label><p id="toolsImportStatus" role="status" tabindex="-1"></p><p id="toolsImportError" class="rt-error-detail" translate="no" hidden></p>`,
    footer:`<button class="btn"${toolsAttrs('cancel')} onclick="closeChildDialog()">取消</button><button id="toolsImportConfirm" class="btn pri"${toolsAttrs('import')} onclick="accountToolsImportFolder(${detail.token})">导入</button>`});
   if(host&&focused&&button?.isConnected)host._returnFocus=button;
  }catch(error){if(context===settingsContext())toast('无法打开文件夹。请重试。','err','settingsTools.folderOpenFailed');}
@@ -797,7 +798,7 @@ async function accountToolsImportFolder(token){
  const channel=document.getElementById('toolsImportChannel'),button=document.getElementById('toolsImportConfirm'),status=document.getElementById('toolsImportStatus');
  const setStatus=(key,text)=>{status.textContent=text;status.setAttribute('data-app-i18n','settingsTools.'+key);globalThis.RunTeamsLocale?.apply(status);};
  const focused=document.activeElement===button;
- button.disabled=true;channel.disabled=true;setStatus('importing','正在导入…');
+ button.disabled=true;channel.disabled=true;setStatus('importing','正在导入');
  if(focused)status.focus({preventScroll:true});
  try{
   const result=await api('/api/environment/local/import','POST',{token:detail.picked.token,channel_id:channel.value});
@@ -812,14 +813,21 @@ async function accountToolsImportFolder(token){
  }catch(error){
   if(!accountSettingsExtensionDialogCurrent(token))return;
   const unknown=error.code==='mutation_outcome_unknown';
-  setStatus(unknown?'importUnknown':'importFailed',unknown?'暂时无法确认导入结果。请关闭弹窗并重新读取清单。':'未能完成导入。请关闭弹窗并重新读取清单后再试。');
+  setStatus(unknown?'importUnknown':'importFailed',unknown?'导入尚未确认。请关闭弹窗，重新加载列表。':'未能完成导入。请关闭弹窗并重新读取清单后再试。');
   const diagnostics=document.getElementById('toolsImportError');
-  if(error.message&&diagnostics){diagnostics.querySelector('p').textContent=error.message;diagnostics.hidden=false;}
+  if(error.message&&diagnostics){
+   const locale=window.RunTeamsLocale,key=locale?.errorKey?.(error.message);
+   const message=key?locale.t(key,{},error.message):error.message;
+   diagnostics.hidden=message===status.textContent;
+   diagnostics.textContent=message;
+   if(key){diagnostics.dataset.appI18n=key;diagnostics.removeAttribute('translate');}
+   else{delete diagnostics.dataset.appI18n;diagnostics.setAttribute('translate','no');}
+  }
   button.textContent='已提交';button.setAttribute('data-app-i18n','settingsTools.submitted');
  }
 }
 function accountToolsAddMenu(anchor){
- openMenu(anchor,[{label:'浏览插件目录',labelKey:'settingsTools.browseCatalog',fn:()=>accountToolsCatalog(true)},{label:'添加 MCP',labelKey:'settingsTools.addMcp',fn:()=>accountMcpTestOpen(true)},{label:'添加渠道 MCP',labelKey:'settingsTools.addChannelMcp',fn:()=>accountToolsAddGuide('mcp')},{label:'添加技能',labelKey:'settingsTools.addSkill',fn:()=>accountToolsAddGuide('skills')},{divider:true},{label:'重新读取',labelKey:'settingsTools.reload',fn:()=>accountReadSettingsExtensions(true)}],{variant:'settingsSelect',align:'right'});
+ openMenu(anchor,[{label:'浏览插件目录',labelKey:'settingsTools.browseCatalog',fn:()=>accountToolsCatalog(true)},{label:'添加 MCP 服务器',labelKey:'settingsTools.addMcp',fn:()=>accountMcpTestOpen(true)},{label:'添加渠道 MCP',labelKey:'settingsTools.addChannelMcp',fn:()=>accountToolsAddGuide('mcp')},{label:'添加技能',labelKey:'settingsTools.addSkill',fn:()=>accountToolsAddGuide('skills')},{divider:true},{label:'重新读取',labelKey:'settingsTools.reload',fn:()=>accountReadSettingsExtensions(true)}],{variant:'settingsSelect',align:'right'});
  const menu=document.getElementById('popmenu');
  menu?.querySelectorAll('[role="menuitemradio"]').forEach(item=>{item.setAttribute('role','menuitem');item.removeAttribute('aria-checked');});
 }
@@ -828,7 +836,7 @@ function accountToolsAddGuide(kind){
  const sources=(S.settingsExtensions?.channels||[]).filter(row=>row.ready&&['codex','claude-code'].includes(row.provider));
  if(kind==='mcp')detail.commands=sources.map(row=>({label:row.name||providerDefinition(row.provider)?.label||row.provider,command:accountExtensionCommand(row.runtime?.executable||(row.provider==='codex'?'codex':'claude'),'mcp add --help')}));
  const skill=kind==='skills',title=skill?'添加技能':'添加 MCP 连接',titleKey=skill?'addSkill':'addMcp';
- const body=skill?`<p>${toolsCopy('addSkillHint','将技能放入来源 Agent 的技能目录，然后重新读取。')}</p><p>${toolsCopy('addSkillDiscovery','Agent 会自动发现原生技能。插件附带的技能可通过插件目录添加。')}</p>`:`<p>${toolsCopy('addMcpHint','在对应 Agent 中添加 MCP 连接，然后重新读取。')}</p>`;
+ const body=skill?`<p>${toolsCopy('addSkillHint','将技能放进对应 Agent 的技能目录，再重新加载。')}</p><p>${toolsCopy('addSkillDiscovery','Agent 会自动发现原生技能。插件技能可从插件目录添加。')}</p>`:`<p>${toolsCopy('addMcpHint','在对应 Agent 中添加 MCP 服务器，再重新加载。')}</p>`;
  const commands=detail.commands.map((command,index)=>`<p>${esc(command.label)} <button class="btn"${toolsAttrs('copyCommand')} onclick="accountCopySettingsExtensionCommand(${detail.token},${index})">复制命令</button></p><code class="install-command">${esc(command.command)}</code>`).join('');
  const hint=sources.length?'':`<p>${toolsCopy('connectFirst','请先连接模型渠道。')}</p>`;
  openChildDialog({manageFocus:true,className:'settings-extension-dialog',title,titleKey:'settingsTools.'+titleKey,closeLabelKey:'settingsTools.close',attrs:`role="dialog" aria-modal="true" aria-label="${title}"${toolsAttrs(titleKey,null,'-aria-label')} data-settings-extension-dialog="${detail.token}" onkeydown="accountSettingsExtensionKeydown(event)"`,body:body+commands+hint+'<p id="settingsExtensionCopyStatus" role="status"></p>',footer:`<button class="btn"${toolsAttrs('reload')} onclick="closeChildDialog();accountReadSettingsExtensions(true)">重新读取</button><button class="btn"${toolsAttrs('done')} onclick="closeChildDialog()">完成</button>`});
@@ -888,7 +896,7 @@ function accountToolsDetailPage(detail){
 }
 function accountToolsManageCurrent(){const page=accountToolsView().detail;if(!page)return;const detail={...page,context:settingsContext(),token:(S.settingsExtensionDialogSequence||0)+1};S.settingsExtensionDialogSequence=detail.token;S.settingsExtensionDetail=detail;accountPaintSettingsExtensionDetail(detail);}
 function accountToolsMarkdownSkeleton(){
- return `<span class="sr-only" role="status" data-app-i18n="settingsTools.loadingSkill">正在读取技能正文…</span><div class="tools-markdown-skeleton" data-settings-skeleton aria-hidden="true" inert>${Array.from({length:6},()=>'<span class="skeleton-block"></span>').join('')}</div>`;
+ return `<span class="sr-only" role="status" data-app-i18n="settingsTools.loadingSkill">正在读取技能正文</span><div class="tools-markdown-skeleton" data-settings-skeleton aria-hidden="true" inert>${Array.from({length:6},()=>'<span class="skeleton-block"></span>').join('')}</div>`;
 }
 function accountToolsSkillDialog(detail){
  const item=S.settingsExtensions?.skills?.find(row=>accountSettingsExtensionIdentity(row)===detail.identity);if(!item)return;
@@ -919,7 +927,7 @@ async function accountToolsCopyMarkdown(token){
  if(typeof detail?.markdown!=='string')return;
  let key='markdownCopied',text='Markdown 已复制';
  try{await navigator.clipboard.writeText(detail.markdown);}
- catch{key='markdownCopyFailed';text='无法复制 Markdown。请手动选择正文并复制。';}
+ catch{key='markdownCopyFailed';text='复制失败。请选中正文后手动复制。';}
  if(accountSettingsExtensionDialogCurrent(token)!==detail)return;
  const status=document.getElementById('settingsExtensionCopyStatus');if(!status)return;
  status.textContent=text;status.setAttribute('data-app-i18n','settingsTools.'+key);
@@ -997,7 +1005,7 @@ function accountPaintSettingsExtensionDetail(detail){
  const host=openChildDialog({manageFocus:true,className:'settings-extension-dialog',title,titleKey:name?undefined:'settingsTools.toolDetails',closeLabelKey:'settingsTools.close',
   attrs:`role="dialog" aria-modal="true" aria-label="${esc(title)}"${name?'':toolsAttrs('toolDetails',null,'-aria-label')} onkeydown="accountSettingsExtensionKeydown(event)" data-settings-extension-dialog="${detail.token}"`,
   body:content+'<p id="settingsExtensionCopyStatus" class="settings-footnote" role="status"></p>',
-  footer:`${RunTeamsHost.settings.toolResources&&detail.resource?.has_resources&&!stale?`<button class="btn"${toolsAttrs('openResources')} onclick="accountSettingsExtensionResources(${detail.token})">打开资源</button>`:''}<button class="btn"${toolsAttrs(loading?'loading':'reload')} onclick="accountRecheckSettingsExtension(${detail.token})" ${loading?'disabled aria-busy="true"':''}>${loading?'正在读取…':'重新读取'}</button><button class="btn"${toolsAttrs('close')} onclick="closeChildDialog()">关闭</button>`});
+  footer:`${RunTeamsHost.settings.toolResources&&detail.resource?.has_resources&&!stale?`<button class="btn"${toolsAttrs('openResources')} onclick="accountSettingsExtensionResources(${detail.token})">打开资源</button>`:''}<button class="btn"${toolsAttrs(loading?'loading':'reload')} onclick="accountRecheckSettingsExtension(${detail.token})" ${loading?'disabled aria-busy="true"':''}>${loading?'正在读取':'重新读取'}</button><button class="btn"${toolsAttrs('close')} onclick="closeChildDialog()">关闭</button>`});
  if(host){const anchor=document.querySelector('.tools-detail-actions button')||document.querySelector('.settings-sidebar [data-settings-tab="tools"]');if(anchor)host._returnFocus=anchor;}
 }
 function accountSettingsExtensionKeydown(event){if(event.key==='Escape'&&!event.isComposing){event.preventDefault();event.stopPropagation();if(document.getElementById('popmenu'))closePop();else closeChildDialog();}}
@@ -1057,7 +1065,7 @@ function accountSettingsChannelInstall(id,mode='install'){
  const channel=S.channels.find(row=>Number(row.id)===Number(id));if(!channel)return;
  const provider=providerDefinition(channel.provider),update=mode==='update',name=channel.provider_label||channel.name;
  const guide=channel.setup_url||provider?.setup_url,command=!update&&provider?.install_command&&!/Windows/i.test(navigator.userAgent)?provider.install_command:'';
- const instructions=update?modelChannelText('updateHelp','按官方说明，使用原来的安装方式更新 CLI。完成后返回这里检查版本和连接。'):modelChannelText('installHelp','按官方说明安装并登录，再返回这里检查连接。');
+ const instructions=update?modelChannelText('updateHelp','按官方说明用原方式更新 CLI，再回来检查版本和连接。'):modelChannelText('installHelp','按官方说明安装并登录，再返回这里检查连接。');
  const link=update?modelChannelText('updateInstructions','查看更新说明'):modelChannelText('installInstructions','查看安装说明');
  const title=update?`更新 ${name} CLI`:`安装并登录 ${name}`,titleKey=update?'updateTitle':'installTitle';
  openChildDialog({manageFocus:true,className:'channel-instructions-dialog',title,titleKey:'modelChannel.'+titleKey,titleVars:{name},closeLabelKey:'modelChannel.close',attrs:`role="dialog" aria-modal="true" aria-label="${esc(title)}"${modelChannelAttrs(titleKey,{name},'-aria-label')}`,body:`<p>${instructions}</p>${command?`<div class="channel-login-command"><code>${esc(command)}</code><button type="button" class="btn" data-app-i18n="modelChannel.copyCommand" onclick="accountCopyChannelInstallCommand(${Number(id)})">复制命令</button></div>`:''}${guide?`<a class="btn" href="${esc(guide)}" target="_blank" rel="noopener noreferrer">${link}</a>`:''}`,footer:`<button class="btn" data-app-i18n="modelChannel.close" onclick="closeChildDialog()">关闭</button><button class="btn" data-app-i18n="modelChannel.checkAgain" onclick="closeChildDialog();checkChannelLogin(${Number(id)})">重新检测</button>`});
@@ -1074,7 +1082,7 @@ function accountRefreshModelDefaults(){const region=document.querySelector('#set
 
 function accountChannelDiagnostic(label,detail,id,kind='status'){
  if(!detail)return `<span>${esc(label)}</span>`;
- return `<details class="channel-diagnostic" data-channel-detail="${esc(String(id)+'-'+kind)}"><summary>${esc(label)}${ICON('chev')}</summary><p>${esc(detail)}</p></details>`;
+ return `<div class="channel-diagnostic" data-channel-detail="${esc(String(id)+'-'+kind)}"><b>${esc(label)}</b><p class="rt-error-detail" translate="no">${esc(detail)}</p></div>`;
 }
 
 
@@ -1150,7 +1158,7 @@ async function accountConnectChannel(id){
 function accountChannelLoginHelp(id){
  const channel=S.channels.find(row=>Number(row.id)===Number(id));if(!channel?.loginPending)return;
  const name=agentChannelLabel(channel);
- openChildDialog({manageFocus:true,className:'channel-login-dialog',title:'登录 '+name,titleKey:'modelChannel.signInTitle',titleVars:{name},closeLabelKey:'modelChannel.close',attrs:`role="dialog" aria-modal="true" aria-label="${esc('登录 '+name)}"${modelChannelAttrs('signInTitle',{name},'-aria-label')} data-channel-login="${Number(id)}"`,body:`<p data-app-i18n="modelChannel.signInHelp">在终端登录。返回 RunTeams 后会自动检测。</p><div class="channel-login-command"><code>${esc(channel.login_command||'')}</code><button type="button" class="btn" data-app-i18n="modelChannel.copyCommand" onclick="copyChannelLoginCommand(${Number(id)})">复制命令</button></div>`,footer:`<button class="btn" data-app-i18n="modelChannel.close" onclick="closeChildDialog()">关闭</button><button class="btn" data-app-i18n="modelChannel.checkAgain" onclick="closeChildDialog();checkChannelLogin(${Number(id)})">重新检测</button>`});
+ openChildDialog({manageFocus:true,className:'channel-login-dialog',title:'登录 '+name,titleKey:'modelChannel.signInTitle',titleVars:{name},closeLabelKey:'modelChannel.close',attrs:`role="dialog" aria-modal="true" aria-label="${esc('登录 '+name)}"${modelChannelAttrs('signInTitle',{name},'-aria-label')} data-channel-login="${Number(id)}"`,body:`<p data-app-i18n="modelChannel.signInHelp">在终端登录，返回 RunTeams 后自动检测。</p><div class="channel-login-command"><code>${esc(channel.login_command||'')}</code><button type="button" class="btn" data-app-i18n="modelChannel.copyCommand" onclick="copyChannelLoginCommand(${Number(id)})">复制命令</button></div>`,footer:`<button class="btn" data-app-i18n="modelChannel.close" onclick="closeChildDialog()">关闭</button><button class="btn" data-app-i18n="modelChannel.checkAgain" onclick="closeChildDialog();checkChannelLogin(${Number(id)})">重新检测</button>`});
 }
 
 /* module-function:accountChannelReconcile */
@@ -1173,7 +1181,7 @@ function accountChannelReconcile(current,next){
 function accountAboutVersionGroup(update=''){
  const version=S.appInfo?.version,unavailable=!version&&S.settingsAppInfoReadOnce&&!S.settingsAppInfoRead;
  const detail=version?aboutCopy('version',`版本 ${version}`,{version}):
-  unavailable?aboutCopy('versionUnavailable','暂时无法读取版本'):aboutCopy('versionReading','正在读取版本…');
+  unavailable?aboutCopy('versionUnavailable','暂时无法读取版本'):aboutCopy('versionReading','正在读取版本');
  const status=`<span id="settingsAboutVersionStatus" role="status" tabindex="-1">${detail}</span>`;
  const retry=unavailable?`<div class="settings-row"><button type="button" class="btn" id="settingsAboutVersionRetry" onclick="accountSettingsRetryAppInfo(this)">${aboutCopy('retryVersion','重新读取版本')}</button></div>`:'';
  return accountSettingsGroup(aboutCopy('versionGroup','应用版本'),accountSettingsRow('RunTeams.ai',update,status)+retry);
@@ -1209,7 +1217,7 @@ function accountMcpTestPage(){
  return `<div class="settings-tools" data-mcp-tests="true"><div class="tools-breadcrumb"><button type="button" class="settings-tools-back" onclick="accountMcpTestBack()">MCP</button>${ICON('chev')}${toolsCopy('mcpTests','连接与测试')}</div><div class="settings-tools-heading">${settingsPageHead(toolsCopy('mcpTests','连接与测试'))}<button type="button" class="btn pri" onclick="accountMcpTestEdit()">${toolsCopy('mcpAddCustom','添加自定义连接')}</button></div><div id="settingsMcpConnections">${accountMcpTestRows(accountToolsView().mcpTests)}</div></div>`;
 }
 function accountMcpTestRows(state){
- if(state.loading)return `<p role="status" class="settings-footnote">${toolsCopy('loading','正在读取工具清单…')}</p>`;
+ if(state.loading)return `<p role="status" class="settings-footnote">${toolsCopy('loading','正在读取工具清单')}</p>`;
  if(state.error)return RunTeamsLoadFailure.markup({variant:'section',title:'暂时无法读取连接',
   titleKey:'settingsTools.mcpConnectionsReadFailed',labelKey:'settingsTools.reload',
   retry:'accountMcpTestLoad(accountToolsView().mcpTests)'});
@@ -1221,7 +1229,7 @@ function accountMcpTestRows(state){
  }).join('');
 }
 function accountMcpTestDetails(row,index){
- if(row.loading)return `<p class="settings-footnote" role="status">${toolsCopy('mcpReading','正在读取工具…')}</p>`;
+ if(row.loading)return `<p class="settings-footnote" role="status">${toolsCopy('mcpReading','正在读取工具')}</p>`;
  if(row.error)return RunTeamsLoadFailure.markup({variant:'section',title:'暂时无法读取工具',
   titleKey:'settingsTools.mcpToolsReadFailed',labelKey:'settingsTools.reload',retry:`accountMcpTestInspect(${index})`});
  if(!row.tools?.length)return `<p class="settings-footnote">${toolsCopy('mcpNoTools','此连接没有开放工具。')}</p>`;
@@ -1292,7 +1300,7 @@ async function accountMcpTestRun(event,index,i){
  let args;
  try{args=JSON.parse(form.elements.arguments.value);if(!args||Array.isArray(args)||typeof args!=='object')throw Error();}
  catch{host.innerHTML=toolsCopy('mcpInvalidJson','请输入有效的 JSON 对象。');globalThis.RunTeamsLocale?.apply(host);return;}
- button.disabled=true;host.innerHTML=toolsCopy('mcpTesting','正在测试…');globalThis.RunTeamsLocale?.apply(host);
+ button.disabled=true;host.innerHTML=toolsCopy('mcpTesting','正在测试');globalThis.RunTeamsLocale?.apply(host);
  const started=performance.now();
  try{
   const {result}=await accountMcpTestRequest({action:'test',id:row.id,tool:tool.name,arguments:args});
@@ -1378,19 +1386,19 @@ function accountComposioListFailure(error,key,title,retry,retained){
  return accountComposioReadFailure(key,title,changed?composioReload:retry,retained,changed?'API Key 已变化。请重新读取连接。':'');
 }
 function accountComposioContent(state){
- if(state.loading)return `<p class="settings-footnote" role="status">${toolsCopy('composioLoading','正在读取 Composio…')}</p>`;
+ if(state.loading)return `<p class="settings-footnote" role="status">${toolsCopy('composioLoading','正在读取 Composio')}</p>`;
  if(state.statusError)return `${settingsPageHead('Composio')}${accountComposioReadFailure('composioStatusFailed','无法读取 Composio 连接',composioReload)}`;
  if(state.detail)return accountComposioDetail(state);
- const setup=`<form class="settings-mcp-connection-form" onsubmit="accountComposioSave(event)"><label>Composio API Key<input name="key" type="password" required autocomplete="off" maxlength="8192" placeholder="${state.configured?'••••••••':'API Key'}"></label><p class="settings-footnote">${toolsCopy('composioKeyHint','Key 保存在本机凭据库，应用授权和工具执行由 Composio 云端处理。')}</p><div class="settings-composio-actions"><a class="btn" href="https://dashboard.composio.dev/" target="_blank" rel="noopener noreferrer">${toolsCopy('composioGetKey','获取 API Key')}</a><button class="btn pri" type="submit">${toolsCopy('composioSaveKey','验证并保存')}</button>${state.configured?`<button class="btn" type="button" onclick="accountComposioEdit(false)">${toolsCopy('composioCancel','取消')}</button>`:''}</div><p role="status" data-composio-key-status class="settings-footnote"></p></form>`;
+ const setup=`<form class="settings-mcp-connection-form" onsubmit="accountComposioSave(event)"><label>Composio API Key<input name="key" type="password" required autocomplete="off" maxlength="8192" placeholder="${state.configured?'••••••••':'API Key'}"></label><p class="settings-footnote">${toolsCopy('composioKeyHint','密钥存于本机。应用授权和工具调用由 Composio 云端处理。')}</p><div class="settings-composio-actions"><a class="btn" href="https://dashboard.composio.dev/" target="_blank" rel="noopener noreferrer">${toolsCopy('composioGetKey','获取 API Key')}</a><button class="btn pri" type="submit">${toolsCopy('composioSaveKey','验证并保存')}</button>${state.configured?`<button class="btn" type="button" onclick="accountComposioEdit(false)">${toolsCopy('composioCancel','取消')}</button>`:''}</div><p role="status" data-composio-key-status class="settings-footnote"></p></form>`;
  return `<div class="settings-tools-heading">${settingsPageHead('Composio')}${state.configured?`<button class="btn" onclick="accountComposioEdit(true)">${toolsCopy('composioChangeKey','更换 API Key')}</button>`:''}</div>
  ${!state.configured||state.editKey?setup:''}
  ${state.error?`<p class="settings-tools-notice" role="alert">${esc(state.error)} <button class="btn" onclick="accountComposioInitialize(accountToolsView().mcpTests.composio)">${toolsCopy('reload','重新读取')}</button></p>`:''}
- ${state.configured&&!state.editKey?`<p class="settings-footnote">${toolsCopy('composioCatalogHint','目录来自 Composio。选择应用后可连接账号，并逐项测试功能。')}</p><form class="settings-composio-search" onsubmit="accountComposioSearch(event)"><input name="search" type="search" aria-label="${esc(toolsText('composioSearchApps','搜索应用'))}" placeholder="Gmail、Slack、Instagram、TikTok…" value="${esc(state.search)}"><button class="btn" type="submit">${toolsCopy('composioSearch','搜索')}</button></form><div class="settings-composio-actions settings-composio-quick">${['gmail','slack','instagram','tiktok'].map(name=>`<button class="btn" onclick="accountComposioQuick('${name}')">${esc(name==='gmail'?'Gmail':name==='slack'?'Slack':name==='instagram'?'Instagram':'TikTok')}</button>`).join('')}</div><div id="settingsComposioCatalog">${accountComposioCatalog(state)}</div><button class="btn settings-composio-disconnect" onclick="accountComposioRemove(this)">${toolsCopy('composioRemoveKey','移除本机 API Key')}</button>`:''}`;
+ ${state.configured&&!state.editKey?`<p class="settings-footnote">${toolsCopy('composioCatalogHint','目录来自 Composio。选择应用后可连接账号，并逐项测试功能。')}</p><form class="settings-composio-search" onsubmit="accountComposioSearch(event)"><input name="search" type="search" aria-label="${esc(toolsText('composioSearchApps','搜索应用'))}" placeholder="Gmail、Slack、Instagram、TikTok" value="${esc(state.search)}"><button class="btn" type="submit">${toolsCopy('composioSearch','搜索')}</button></form><div class="settings-composio-actions settings-composio-quick">${['gmail','slack','instagram','tiktok'].map(name=>`<button class="btn" onclick="accountComposioQuick('${name}')">${esc(name==='gmail'?'Gmail':name==='slack'?'Slack':name==='instagram'?'Instagram':'TikTok')}</button>`).join('')}</div><div id="settingsComposioCatalog">${accountComposioCatalog(state)}</div><button class="btn settings-composio-disconnect" onclick="accountComposioRemove(this)">${toolsCopy('composioRemoveKey','移除本机 API Key')}</button>`:''}`;
 }
 function accountComposioCatalog(state){
  const count=state.total==null?'':`<p class="settings-footnote">${toolsCopy('composioCount','已显示 {shown} / {total} 个应用',{shown:state.items.length,total:state.total})}</p>`;
  return `${count}${state.items.map((item,index)=>`<section class="settings-mcp-connection"><div class="settings-tool-row"><div class="settings-tool-identity"><span class="settings-tool-icon" aria-hidden="true">${esc(item.name.slice(0,1))}</span><div class="settings-tool-copy"><h3 class="settings-tool-name">${esc(item.name)}</h3><p class="settings-tool-description">${esc(item.description)}</p><span class="settings-footnote">${item.tools_count==null?'':toolsCopy('composioToolCount','{count} 个功能',{count:item.tools_count})} · ${item.no_auth?toolsCopy('composioNoAuth','无需应用账号'):item.managed_auth?toolsCopy('composioManaged','支持托管授权'):toolsCopy('composioOwnAuth','需要应用凭据或自有授权配置')}</span></div></div><button class="btn" onclick="accountComposioSelect(${index})">${toolsCopy('composioViewTools','查看功能')}</button></div></section>`).join('')}
- ${state.busy?`<p class="settings-footnote" role="status">${toolsCopy('composioLoading','正在读取 Composio…')}</p>`:state.listError?accountComposioListFailure(state.listError,'composioCatalogFailed','无法读取应用目录',`accountComposioCatalogLoad(${composioState},${state.listError.more})`,!!state.items.length):!state.items.length?`<p class="settings-footnote">${toolsCopy('composioEmpty','没有找到应用，请换个关键词。')}</p>`:''}
+ ${state.busy?`<p class="settings-footnote" role="status">${toolsCopy('composioLoading','正在读取 Composio')}</p>`:state.listError?accountComposioListFailure(state.listError,'composioCatalogFailed','无法读取应用目录',`accountComposioCatalogLoad(${composioState},${state.listError.more})`,!!state.items.length):!state.items.length?`<p class="settings-footnote">${toolsCopy('composioEmpty','没有找到应用，请换个关键词。')}</p>`:''}
  ${state.cursor&&!state.busy&&!state.listError?`<button class="btn" onclick="accountComposioCatalogLoad(accountToolsView().mcpTests.composio,true)">${toolsCopy('composioMore','加载更多')}</button>`:''}`;
 }
 async function accountComposioInitialize(state){
@@ -1409,7 +1417,7 @@ function accountComposioEdit(edit){const state=accountToolsView().mcpTests.compo
 async function accountComposioSave(event){
  event.preventDefault();const form=event.currentTarget,button=form.querySelector('[type=submit]'),status=form.querySelector('[data-composio-key-status]');
  const state=accountToolsView().mcpTests.composio;if(button.disabled)return;
- button.disabled=true;status.innerHTML=toolsCopy('composioValidating','正在验证 API Key…');globalThis.RunTeamsLocale?.apply(status);
+ button.disabled=true;status.innerHTML=toolsCopy('composioValidating','正在验证 API Key');globalThis.RunTeamsLocale?.apply(status);
  try{const result=await accountComposioRequest(state,'save',{token:form.elements.key.value.trim()});
   form.elements.key.value='';if(!accountComposioCurrent(state))return;
   Object.assign(state,result,{editKey:false,error:'',items:[],cursor:''});accountComposioPaint(state);await accountComposioCatalogLoad(state);
@@ -1444,12 +1452,12 @@ function accountComposioDetail(state){
 }
 function accountComposioAccountRows(item){
  return `<div class="settings-composio-accounts"><div class="settings-composio-actions"><button type="button" class="btn" onclick="accountComposioConnect(this)">${toolsCopy('composioConnect','连接账号')}</button>${item.accountsError&&!item.accountsLoading?'':`<button type="button" class="btn" onclick="accountComposioAccounts(accountToolsView().mcpTests.composio)"${item.accountsLoading?' disabled':''}>${toolsCopy('composioRefresh','刷新授权状态')}</button>`}</div>
- ${item.accountsLoading?`<p class="settings-footnote" role="status">${toolsCopy('composioAccountsLoading','正在读取账号…')}</p>`:item.accountsError?accountComposioListFailure(item.accountsError,'composioAccountsFailed','无法读取应用账号',`accountComposioAccounts(${composioState})`,false):item.accounts.length?`<label>${toolsCopy('composioAccount','测试账号')}<select onchange="accountToolsView().mcpTests.composio.detail.account=this.value"><option value="">${toolsCopy('composioChooseAccount','请选择账号')}</option>${item.accounts.map(row=>`<option value="${esc(row.id)}"${row.status!=='ACTIVE'||row.disabled?' disabled':''}${row.id===item.account?' selected':''}>${esc(row.name)} · ${esc(row.status)}</option>`).join('')}</select></label>`:`<p class="settings-footnote">${item.no_auth?toolsCopy('composioNoAuth','无需应用账号'):toolsCopy('composioNotConnected','尚未连接账号。无需认证的功能可直接测试。')}</p>`}
+ ${item.accountsLoading?`<p class="settings-footnote" role="status">${toolsCopy('composioAccountsLoading','正在读取账号')}</p>`:item.accountsError?accountComposioListFailure(item.accountsError,'composioAccountsFailed','无法读取应用账号',`accountComposioAccounts(${composioState})`,false):item.accounts.length?`<label>${toolsCopy('composioAccount','测试账号')}<select onchange="accountToolsView().mcpTests.composio.detail.account=this.value"><option value="">${toolsCopy('composioChooseAccount','请选择账号')}</option>${item.accounts.map(row=>`<option value="${esc(row.id)}"${row.status!=='ACTIVE'||row.disabled?' disabled':''}${row.id===item.account?' selected':''}>${esc(row.name)} · ${esc(row.status)}</option>`).join('')}</select></label>`:`<p class="settings-footnote">${item.no_auth?toolsCopy('composioNoAuth','无需应用账号'):toolsCopy('composioNotConnected','尚未连接账号。无需认证的功能可直接测试。')}</p>`}
  <div data-composio-connect-result role="status">${item.connectError?esc(item.connectError):item.authUrl?`<a class="btn pri" href="${esc(item.authUrl)}" target="_blank" rel="noopener noreferrer">${toolsCopy('composioAuthorize','前往授权')}</a><p class="settings-footnote">${toolsCopy('composioReturn','完成后回到这里，点击刷新授权状态。')}</p>`:''}</div></div>`;
 }
 function accountComposioToolRows(item){
  return `${item.tools.map((row,index)=>`<div class="settings-mcp-tool" data-composio-tool="${esc(row.name)}"><div class="settings-mcp-tool-heading"><div><strong>${esc(row.title)}</strong><p>${esc(row.description)}</p><span class="settings-footnote">${row.no_auth?toolsCopy('composioNoAuth','无需应用账号'):toolsCopy('composioNeedsAccount','需要已授权账号')}</span></div><button type="button" class="btn" aria-expanded="false" aria-controls="composioArgs_${index}" onclick="accountComposioArguments(this,${index})">${toolsCopy('mcpTest','测试')}</button></div><div class="settings-mcp-arguments" id="composioArgs_${index}" hidden></div></div>`).join('')}
- ${item.busy?`<p class="settings-footnote" role="status">${toolsCopy('mcpReading','正在读取工具…')}</p>`:item.toolsError?accountComposioListFailure(item.toolsError,'composioToolsFailed','无法读取应用功能',`accountComposioLoadTools(${composioState},${item.toolsError.more})`,!!item.tools.length):!item.tools.length?`<p class="settings-footnote">${toolsCopy('composioNoTools','没有找到功能，请换个关键词。')}</p>`:''}
+ ${item.busy?`<p class="settings-footnote" role="status">${toolsCopy('mcpReading','正在读取工具')}</p>`:item.toolsError?accountComposioListFailure(item.toolsError,'composioToolsFailed','无法读取应用功能',`accountComposioLoadTools(${composioState},${item.toolsError.more})`,!!item.tools.length):!item.tools.length?`<p class="settings-footnote">${toolsCopy('composioNoTools','没有找到功能，请换个关键词。')}</p>`:''}
  ${item.cursor&&!item.busy&&!item.toolsError?`<button class="btn" onclick="accountComposioLoadTools(accountToolsView().mcpTests.composio,true)">${toolsCopy('composioMore','加载更多')}</button>`:''}`;
 }
 async function accountComposioAccounts(state){
@@ -1498,9 +1506,9 @@ async function accountComposioRun(event,index){
  const fields={toolkit:item.slug,tool:row.name,version:row.version,account:row.no_auth?'':item.account,arguments:args};
  const fingerprint=JSON.stringify(fields);
  // A lost browser response reuses the same admission instead of resending a write.
- if(form.composioUnknown){host.innerHTML=toolsCopy('composioUnknown','结果尚未确认，请先到原应用核对。返回应用列表后重新进入，才会创建新的调用。');globalThis.RunTeamsLocale?.apply(host);return;}
+ if(form.composioUnknown){host.innerHTML=toolsCopy('composioUnknown','结果待确认。请先在原应用中核对。重新进入应用会发起新的调用。');globalThis.RunTeamsLocale?.apply(host);return;}
  if(form.composioFingerprint!==fingerprint||!form.composioOperation){form.composioOperation=crypto.randomUUID();form.composioFingerprint=fingerprint;}
- button.disabled=true;host.innerHTML=toolsCopy('mcpTesting','正在测试…');globalThis.RunTeamsLocale?.apply(host);
+ button.disabled=true;host.innerHTML=toolsCopy('mcpTesting','正在测试');globalThis.RunTeamsLocale?.apply(host);
  try{const {result}=await accountComposioRequest(state,'test',{...fields,operation_id:form.composioOperation});
   if(!host.isConnected||!accountComposioCurrent(state)||state.detail!==item)return;
   const label=result.result_type==='completed'?toolsCopy('mcpTestPassed','测试成功'):result.result_type==='input_required'?toolsCopy('composioInputRequired','服务要求额外确认，此次尚未执行'):result.result_type==='blocked'?toolsCopy('composioBlocked','调用被服务策略阻止'):toolsCopy('mcpTestFailed','工具返回错误');

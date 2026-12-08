@@ -209,10 +209,12 @@ def _work_impact(row, definition):
         effect = 'approval_requires_compatible_position'
     elif waiting.get('kind') != 'approval' and (position is None or position['kind'] != 'employee'):
         effect = 'retain_retired_position'
-    elif frozen.get('pipeline_unresolved') or frozen.get('send_admitted') and not frozen.get('pipeline_applied_result'):
-        effect = 'reconciliation_before_execution'
-    elif frozen.get('pipeline_card_pause'):
+    elif frozen.get('task_pause') or frozen.get('pipeline_card_pause'):
         effect = 'retain_task_pause'
+    elif control.retain_in_flight_execution(frozen):
+        effect = 'retain_in_flight_execution'
+    elif frozen.get('pipeline_unresolved'):
+        effect = 'reconciliation_before_execution'
     elif waiting:
         effect = 'revalidate_waiting'
     else:
@@ -268,6 +270,7 @@ def _confirm_update(turn, preview, policy):
         'retain_old_routing': ('沿用旧流转规则', 'Retain old routing'),
         'retain_retired_position': ('原岗位撤除，保持暂停', 'Stay paused at a retired position'),
         'approval_requires_compatible_position': ('审批岗位变更，可能阻止更新', 'Changed approval position may block update'),
+        'retain_in_flight_execution': ('保留原执行和工作对话', 'Keep the original execution and chat'),
         'reconciliation_before_execution': ('恢复前先核对原执行', 'Reconcile the original attempt before execution'),
         'retain_task_pause': ('保持工单单独暂停', 'Keep individually paused tasks paused'),
         'revalidate_waiting': ('复核等待中的工单', 'Revalidate waiting work'),

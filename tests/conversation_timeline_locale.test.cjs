@@ -134,12 +134,9 @@ test('historical contract failures localize only the matching system notice', ()
   const {storedConversationMessage, conversationSystemNoticeKey, conversationMessageFailure} = host;
   const message = storedConversationMessage(historical);
   assert.equal(conversationSystemNoticeKey(message), key);
-  assert.ok(conversationMessageFailure(message).includes(`data-app-i18n="${key}"`));
   const markup = conversationMessageFailure(message, 0);
-  assert.match(markup, /<details[^>]+data-agent-disclosure="legacy-contract-action:0"/);
-  assert.match(markup, /<summary[^>]*>.*data-app-i18n="conversationDetail.actionList"/);
-  assert.match(markup, /role="region"[^>]+data-app-i18n-aria-label="conversationDetail.actionList"/);
-  assert.equal(markup.split(`data-app-i18n="${key}"`).length - 1, 2);
+  assert.doesNotMatch(markup, /<details\b/);
+  assert.equal(markup.split(`data-app-i18n="${key}"`).length - 1, 1);
   assert.equal(message.text, historical.text);
   assert.equal(message.applied[0], text);
   assert.equal(message.systemNotice.text, text);
@@ -155,7 +152,7 @@ test('historical contract failures localize only the matching system notice', ()
   ]) {
     const other = storedConversationMessage({...historical, ...variation});
     assert.equal(conversationSystemNoticeKey(other), '');
-    assert.doesNotMatch(conversationMessageFailure(other, 0), /legacy-contract-action/);
+    assert.ok(!conversationMessageFailure(other, 0).includes(`data-app-i18n="${key}"`));
   }
 
   const coded = storedConversationMessage({
@@ -163,4 +160,42 @@ test('historical contract failures localize only the matching system notice', ()
     metadata: {system_notice: {kind: 'error', code: 'pipeline_intake_contract_changed'}},
   });
   assert.equal(conversationSystemNoticeKey(coded), key);
+});
+
+test('only the continuing product state localizes across interaction and stream updates', () => {
+  const html = readFileSync(join(__dirname, '../web/index.html'), 'utf8');
+  const stream = html.slice(html.indexOf('function applyAgentStreamEvent('),
+    html.indexOf('const _liveAgentRenderPending='));
+  const host = vm.createContext({esc: String, ICON: () => '', newAgentTrace: () => ({steps: [], activity: []})});
+  vm.runInContext(source + stream, host);
+  host.conversationMarkdown = String;
+  const reply = {text: '', streaming: true, trace: host.newAgentTrace()};
+  const label = '正在继续处理';
+  const key = 'conversationDetail.continuing';
+  const waiting = () => host.agentTraceMarkup(reply.trace, true, null, false, !!reply.text);
+  const assertContinuing = () => {
+    assert.ok(waiting().includes(`data-app-i18n="${key}"`));
+    assert.ok(waiting().includes(`data-app-i18n-aria-label="${key}"`));
+  };
+
+  host.applyAgentStreamEvent(reply, {kind: 'user_input', request: {id: 'q', questions: [], status: 'pending'}});
+  assert.doesNotMatch(waiting(), /conversation-waiting/);
+  host.applyAgentStreamEvent(reply, {kind: 'user_input_resolved', id: 'q'});
+  assertContinuing();
+  host.applyAgentStreamEvent(reply, {kind: 'step_output', id: 'tool', delta: label});
+  assert.equal(reply.trace.steps[0].output, label);
+  assert.doesNotMatch(waiting(), /conversationDetail\.continuing/);
+  host.applyAgentStreamEvent(reply, {kind: 'step', id: 'tool', label: 'Read', status: 'completed'});
+  assertContinuing();
+  host.applyAgentStreamEvent(reply, {kind: 'work_delta', id: 'work', delta: 'tool path /tmp/example.md'});
+  assertContinuing();
+  host.applyAgentStreamEvent(reply, {kind: 'reply_delta', delta: label});
+  assert.equal(reply.text, label);
+  assert.doesNotMatch(waiting(), /conversation-waiting/);
+  host.setAgentTraceCurrent(reply.trace, label);
+  assert.match(host.agentTraceMarkup(reply.trace, true), /正在继续处理/);
+  assert.doesNotMatch(host.agentTraceMarkup(reply.trace, true), /conversationDetail\.continuing/);
+  host.finalizeStoppedAgentMessage(reply);
+  assert.equal(reply.trace.currentKey, '');
+  assert.doesNotMatch(host.agentTraceMarkup(reply.trace, false), /conversation-waiting/);
 });

@@ -54,9 +54,9 @@ window.RunTeamsConversationPreview=(()=>{
         question('pages-last','多题 / 最后一题',[{id:'scope',question:'先检查哪个范围？',options:choices},{id:'note',question:'还需要补充哪些要求？',options:[]}],{page:1,custom:{note:'保留原始文件。'}}),
         question('secret','敏感信息输入',[{id:'secret',question:'请输入测试密钥',isSecret:true,options:[]}]),
         question('collapsed','提问已收起',[{id:'scope',question:'先检查哪个范围？',options:choices}],{collapsed:true}),
-        sample('answered','提问已回答 / 继续处理',{streaming:true,trace:trace({current:'正在继续处理',requests:[{id:'answered',status:'answered',questions:[{id:'scope',question:'检查哪个范围？'}],answers:{scope:{answers:['当前员工']}}}]})}),
+        sample('answered','提问已回答 / 继续处理',{streaming:true,trace:trace({current:'正在继续处理',currentKey:'conversationDetail.continuing',requests:[{id:'answered',status:'answered',questions:[{id:'scope',question:'检查哪个范围？'}],answers:{scope:{answers:['当前员工']}}}]})}),
         question('sending','提交中 / 共用文字高光',[{id:'scope',question:'需要检查哪些员工？',options:choices}],{sending:true}),
-        question('error','提交失败 / 保留已填答案',[{id:'scope',question:'需要检查哪些员工？',options:choices}],{error:'暂时未能发送，原回答已保留。',selected:{scope:[1]}}),
+        question('error','提交失败 / 保留已填答案',[{id:'scope',question:'需要检查哪些员工？',options:choices}],{error:{text:'暂时未能发送，原回答已保留。'},selected:{scope:[1]}}),
       ]},
       {key:'branches',label:'停止与两种异常',description:'停止／中断保留原文；只有原生错误分类触发专用提示，无重试／核对／支付卡',messages:[
         sample('stopping','正在停止',{streaming:true,stopping:true,text:'这份说明包含项目目标。',trace:trace()}),
@@ -102,6 +102,7 @@ window.RunTeamsConversationPreview=(()=>{
       return `<article class="conversation-gallery-sample" data-preview-sample="${esc(message.id)}" ${message.previewOpen?'data-preview-open':''}><div class="conversation-gallery-sample-label">${esc(sampleLabel(message))}</div><div class="conversation-messages">${conversationMessages([message],{surface:'chat',chatId:null})}${conversationProviderError(message)?.code==='usageLimitExceeded'&&!conversationMessageFailure(message,message.originalIndex,'chat',null)?conversationProviderNotice(message):''}</div>${dock}</article>`;
     }).join('')}</div></section>`).join('');
     document.getElementById('app').innerHTML=`<main class="conversation-workspace-main message-ui-preview" data-preview-width="${width}"><header class="message-preview-toolbar"><strong><span data-app-i18n="preview.gallery">消息 UI</span> <span data-app-i18n="preview.mock">模拟</span></strong><div><button type="button" data-preview-theme>${theme==='dark'?'<span data-app-i18n="preview.switchLight">切换浅色</span>':'<span data-app-i18n="preview.switchDark">切换深色</span>'}</button><button type="button" data-preview-width>${width==='narrow'?'<span data-app-i18n="preview.switchDesktop">切换桌面 720</span>':'<span data-app-i18n="preview.switchNarrow">切换窄屏 364</span>'}</button><button type="button" data-preview-reset data-app-i18n="preview.reset">重置样例</button><button type="button" data-preview-reload data-app-i18n="preview.reloadStyles">刷新样式</button><a href="/" data-preview-exit data-app-i18n="preview.back">返回应用</a></div></header><div class="message-preview-body"><nav class="message-preview-nav" id="conversation_preview_nav" aria-label="消息状态目录" data-app-i18n-aria-label="preview.directory">${directory}</nav><section class="rail-assistant conversation-main is-debug-preview is-message-gallery"><div class="message-preview-hint">${esc(RunTeamsLocale.t('preview.galleryHint',{visible:visible.reduce((sum,group)=>sum+group.messages.length,0),total:S.chatMsgs.length}))}</div><div class="rail-assistant-scroll" id="conversation_preview_scroll"><div class="message-preview-canvas"><div class="conversation-messages is-debug-gallery"><div class="conversation-gallery-groups">${gallery}</div></div></div></div></section></div></main>`;
+    RunTeamsLocale.apply(document.getElementById('app'));
     document.getElementById('conversation_preview_scroll').scrollTop=top;
     document.getElementById('conversation_preview_nav').scrollTop=navTop;
     document.querySelectorAll('[data-preview-open] details.agent-work-history').forEach(node=>node.open=true);
@@ -127,8 +128,9 @@ window.RunTeamsConversationPreview=(()=>{
     RunTeamsLocale.onChange(()=>renderPreview());
     conversationQuestionRefresh=()=>renderPreview();
     // Each fixture is independent; reopening one must not collapse other samples.
-    conversationQuestionOpen=(surface,index,id)=>{
-      const message=S.chatMsgs[index],request=message?.trace?.requests?.find(item=>item.id===id&&item.status==='pending');if(!request)return;
+    conversationQuestionOpen=(surface,id)=>{
+      const message=S.chatMsgs.find(message=>message.previewQuestion&&message.trace.requests[0]?.id===id);
+      const request=message?.trace.requests[0];if(request?.status!=='pending')return;
       conversationQuestionState(message,request).collapsed=false;renderPreview();
     };
     conversationQuestionSubmit=async(surface,index)=>{
@@ -137,7 +139,7 @@ window.RunTeamsConversationPreview=(()=>{
       const state=conversationQuestionState(message,request);
       if(state.sending)return;
       if(state.page<request.questions.length-1){state.page++;renderPreview();return;}
-      state.error='仅预览：答案不会发送给模型。';renderPreview();
+      state.error={text:'仅预览：答案不会发送给模型。'};renderPreview();
     };
     document.addEventListener('click',event=>{
       const choice=event.target.closest('[data-preview-select]');if(choice){select(choice.dataset.previewSelect);return;}

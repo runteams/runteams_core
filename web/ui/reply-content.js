@@ -4,7 +4,7 @@ window.RunTeamsReplyContent=(()=>{
  const records=new Map(),mounted=new Map();let serial=0,scheduled=false,bundlePromise,readyRenderer;
  const safe=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
  const copy=(key,fallback)=>safe(window.RunTeamsLocale?.t(key,{},fallback)??fallback);
- const viewStatus={table:['replyContent.loadingTable','正在显示表格…'],chart:['replyContent.loadingChart','正在显示图表…'],explorer:['replyContent.loadingExplorer','正在显示交互内容…']};
+ const viewStatus={table:['replyContent.loadingTable','正在显示表格'],chart:['replyContent.loadingChart','正在显示图表'],explorer:['replyContent.loadingExplorer','正在显示交互内容']};
  function validate(value){
   if(value?.version===2)return globalThis.RunTeamsReplySpec.validate(value);
   if(!value||value.version!==1||!['table','chart','explorer'].includes(value.type))throw Error('Unsupported content');
@@ -41,10 +41,10 @@ window.RunTeamsReplyContent=(()=>{
   const parts=split(String(text),context.streaming);let index=0;
   return parts.map(part=>{
    if(part.type==='text')return `<div class="cmessage-markdown">${markdown(part.text)}</div>`;
-   if(part.type==='loading')return `<div class="reply-content-loading" role="status" data-app-i18n="replyContent.preparing">${copy('replyContent.preparing','正在整理数据…')}</div>`;
+   if(part.type==='loading')return `<div class="reply-content-loading" role="status" data-app-i18n="replyContent.preparing">${copy('replyContent.preparing','正在整理数据')}</div>`;
    const key=context.key+':'+index++,signature=JSON.stringify(part.data);let record=records.get(key);
    if(!record||record.signature!==signature){record={token:'reply-view-'+(++serial),data:part.data,signature};records.set(key,record);}
-   const [statusKey,statusText]=viewStatus[part.data.type]||['replyContent.preparing','正在整理数据…'];
+   const [statusKey,statusText]=viewStatus[part.data.type]||['replyContent.preparing','正在整理数据'];
    queue();return `<div class="reply-content-slot" data-reply-view="${record.token}" aria-label="${safe(part.data.title)}"><p role="status" data-app-i18n="${statusKey}">${copy(statusKey,statusText)}</p></div>`;
   }).join('');
  }

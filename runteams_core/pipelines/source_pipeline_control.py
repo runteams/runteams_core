@@ -507,6 +507,14 @@ def retain_task_routing(previous, candidate):
     return routes(previous) != routes(candidate)
 
 
+def retain_in_flight_execution(frozen):
+    # A prepared chat is bound to the original package and stage. Keep that
+    # snapshot available for reconciliation or a follow-up in the same chat.
+    return not frozen.get('pipeline_applied_result') and (
+        bool(frozen.get('send_admitted'))
+        or (frozen.get('employee_followup') or {}).get('action') == 'continue_work')
+
+
 def _retired_position(bundle, frozen):
     return (bundle and frozen['pipeline_work']['position_key'] not in bundle['roles']
         and (frozen.get('pipeline_waiting') or {}).get('kind') != 'approval')
@@ -640,7 +648,7 @@ def command(core, data, active_ids=()):
                         if row['state'] in TERMINAL or row['trashed_at']:
                             continue
                         previous = json.loads(row['snapshot_json'])
-                        if previous.get('task_pause'):
+                        if previous.get('task_pause') or retain_in_flight_execution(previous):
                             continue
                         if row['state'] == 'paused' and (not (previous.get('pipeline_pause') or previous.get('pipeline_card_pause'))
                                 or _retired_position(candidate, previous)):

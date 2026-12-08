@@ -166,6 +166,9 @@
 .product-shell .rail-source-pipeline-row:is(:hover,:focus-within,:has(.menu-trigger-active))>.rail-source-pipeline-more { display:grid; opacity:1; pointer-events:auto; }
 .rail-pipeline-status,.rail-pipeline-reply { display:grid; place-items:center; flex:0 0 var(--rail-pipeline-indicator-size); height:var(--rail-pipeline-indicator-size); }
 .rail-pipeline-status[hidden] { display:none; }
+[data-rail-status-owner] { overflow:hidden; }
+.rail-task-slide:not([hidden]) { grid-area:1/1; display:inline-flex; align-items:center; }
+.rail-task-slide.is-leaving { pointer-events:none; }
 .rail-pipeline-reply:empty { display:none; }
 .product-shell .rail-source-pipeline-row:has(.rail-pipeline-status:not([hidden])) { --rail-pipeline-task-space:var(--rail-pipeline-indicator-size); }
 .product-shell .rail-source-pipeline-row:has(.rail-pipeline-reply:not(:empty)) { --rail-pipeline-reply-space:var(--rail-pipeline-indicator-size); }
@@ -327,7 +330,7 @@
 .product-shell .bot-list-time { font-size:calc(11px * var(--interface-font-scale,1)); font-weight:400; line-height:calc(18px * var(--interface-font-scale,1)); color:var(--text-muted); }
 .product-shell :is(.bot-list-now,.bot-list-status-icons):empty { display:none; }
 .product-shell .bot-list-status-icons { display:inline-flex; flex:none; align-items:center; gap:5px; }
-.product-shell .bot-list-task-status { display:inline-flex; flex:none; align-items:center; }
+.product-shell .bot-list-task-status { display:inline-grid; flex:none; place-items:center; }
 @media (prefers-reduced-motion:no-preference) {
   .product-shell .bot-list-status-icons .rail-chat-status.waiting>.i {
     animation:card-status-pulse 1.6s ease-in-out infinite;
@@ -629,13 +632,13 @@ button.header-status-slide:focus-visible {outline:1px solid currentColor;outline
 .header-status-slide.is-current {visibility:visible}
 .header-status-slide.is-leaving {pointer-events:none}
 @media (prefers-reduced-motion:no-preference) {
- .header-status-carousel {--header-status-duration:520ms}
+ :is(.header-status-carousel,[data-rail-status-owner]) {--status-slide-duration:520ms}
  .header-status-carousel:has(.is-entering) {
   -webkit-mask-image:linear-gradient(to bottom,transparent,#000 22%,#000 78%,transparent);
   mask-image:linear-gradient(to bottom,transparent,#000 22%,#000 78%,transparent);
  }
- .header-status-slide.is-entering {animation:header-status-in var(--header-status-duration) var(--ease)}
- .header-status-slide.is-leaving {animation:header-status-out var(--header-status-duration) var(--ease)}
+ :is(.header-status-slide,.rail-task-slide).is-entering {animation:header-status-in var(--status-slide-duration) var(--ease)}
+ :is(.header-status-slide,.rail-task-slide).is-leaving {animation:header-status-out var(--status-slide-duration) var(--ease)}
 }
 @keyframes header-status-in {
  from {opacity:0;transform:translateY(100%)}

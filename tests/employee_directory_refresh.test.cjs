@@ -315,8 +315,10 @@ test('reply indicators appear beside the name while the previous description sta
  recent = 'New reply';
  assert.match(render(), /<small[^>]*>New reply<\/small>/);
  const {icons}=context.botListActivityCopy([
-  {workflowId:1,state:'running'}, {workflowId:2,state:'failed',text:'运行失败'}, {chatId:1,kind:'waiting'},
+  {workflowId:1,state:'running',taskTitle:'Running task'}, {workflowId:2,state:'failed',text:'运行失败'},
+  {workflowId:1,state:'running',taskTitle:'Running task'}, {chatId:1,kind:'waiting'},
  ], 'worker');
  assert.match(icons,/data-work-status-icon="blocked".*<question\/>/);
- assert.doesNotMatch(icons,/data-work-status-icon="running"/);
+ assert.match(icons,/data-rail-status-id="1" data-rail-status-text="Running task"[^>]* hidden[^>]*><svg[^>]*data-work-status-icon="running"/);
+ assert.equal((icons.match(/data-rail-status-id="1"/g)||[]).length,1);
 });

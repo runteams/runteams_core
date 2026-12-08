@@ -559,8 +559,8 @@ def create(core, data, *, rerun=None, repeat_order=None, prepare_inputs=None,
             if rerun is not None:
                 from runteams_core.automation.automation_rerun import record
                 record(core, connection, rerun, identifier, task_id, request['title'])
-            from runteams_core.pipelines.pipeline_task_report import sync
-            sync(core, connection, identifier)
+            from runteams_core.pipelines.pipeline_task_report import create_initial_report
+            create_initial_report(core, connection, identifier)
     return _project(core, request, identifier, key)
 
 

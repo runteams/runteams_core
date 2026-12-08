@@ -313,6 +313,10 @@ def _operate(core, arguments, binding, *, owner=nullcontext(), output_directory=
         meta['work_report']=marker
         if binding.get('workflow_id'):meta['workflow_id']=binding['workflow_id']
         c.execute('UPDATE artifacts SET meta_json=? WHERE id=?',(json.dumps(meta),doc['id']))
+        if 'image' in attachment_result and binding.get('workflow_id'):
+            from runteams_core.work import delivery_thumbnails
+            c.after_commit(('delivery-thumbnail', root, attachment),
+                           lambda: delivery_thumbnails.warm(delivery_thumbnails.attachment, core, root, attachment))
         return {'ok':True,'report_id':root,'document':_agent_document(doc),
                 'internal_link':'runteams://document/'+str(root),
                 **attachment_result}

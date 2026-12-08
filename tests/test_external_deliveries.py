@@ -1,4 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -107,6 +109,39 @@ class ExternalDeliveryTests(TestCase):
                     external_deliveries.register(self.core, db, flow._row(db, self.workflow), self.snapshot,
                                                  {'delivery_key': 'bilibili', 'directory_field': 'export', 'path': path})
 
+    def test_preview_reads_only_registered_html_and_csv_and_accepts_identical_bytes(self):
+        originals = {'catalog': ('catalog.html', '<h1>选品榜单</h1>'),
+                     'ranking': ('ranking.csv', 'SKU,名称\r\n0001,"收纳, 一组"\r\n')}
+        with self.core.repository.connect() as db:
+            row = flow._row(db, self.workflow)
+            for key, (name, value) in originals.items():
+                (self.outside / name).write_bytes(value.encode('utf-8-sig'))
+                external_deliveries.register(self.core, db, row, self.snapshot,
+                                             {'delivery_key': key, 'directory_field': 'export', 'path': name})
+            video = self.original('video.mp4')
+            external_deliveries.register(self.core, db, row, self.snapshot,
+                                         {'delivery_key': 'bilibili', 'directory_field': 'export', 'path': video.name})
+        for key, (_, value) in originals.items():
+            self.assertEqual(self.command('preview', key), {'ok': True, 'text': value})
+
+        ranking = self.outside / 'ranking.csv'
+        original = ranking.read_bytes()
+        info = ranking.stat()
+        os.utime(ranking, ns=(info.st_atime_ns, info.st_mtime_ns + 1_000_000))
+        with self.core.repository.read_snapshot() as db:
+            files, _ = external_deliveries.status(db, self.workflow, self.snapshot)
+            self.assertTrue(next(item for item in files if item['key'] == 'ranking')['available'])
+        self.assertEqual(self.command('preview', 'ranking')['text'], originals['ranking'][1])
+        ranking.write_bytes(original.replace(b'0001', b'0002'))
+        with self.assertRaisesRegex(ContractError, '重新定位'):
+            self.command('preview', 'ranking')
+        with self.assertRaisesRegex(ContractError, '不支持预览'):
+            self.command('preview', 'bilibili')
+        with self.assertRaisesRegex(ContractError, '未登记'):
+            self.command('preview', 'missing')
+        with patch.object(external_deliveries, 'PREVIEW_LIMIT', 4):
+            self.assertEqual(self.command('preview', 'catalog'), {'ok': True, 'too_large': True})
+
     def test_team_goal_is_advertised_and_applies_without_an_explicit_choice(self):
         asset = self.snapshot['pipeline_work']['asset']
         graph = asset['pipeline']
@@ -155,8 +190,32 @@ class ExternalDeliveryTests(TestCase):
                            (json.dumps({'source': str(directories[2] / 'candidate.mp4')}), row['task_id']))
                 external_deliveries.register(self.core, db, row, self.snapshot,
                                              {'delivery_key': 'bilibili', 'directory_field': 'export', 'path': first.name})
-            with patch.object(chat_attachments, 'choose_location', return_value=str(last)):
+            scan = pipeline_intermediates._projects_using
+            remove = pipeline_intermediates._remove_reclaimed
+            writers = []
+
+            def unrelated_write():
+                with self.core.repository.connect() as db:
+                    self.core.repository.event('other-workflow', 'test.write_during_cleanup', {}, connection=db)
+
+            def scan_while_other_work_can_commit(names):
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    pool.submit(unrelated_write).result(timeout=3)
+                writers.append('scan')
+                return scan(names)
+
+            def remove_while_other_work_can_commit(path):
+                if path.is_dir():
+                    with ThreadPoolExecutor(max_workers=1) as pool:
+                        pool.submit(unrelated_write).result(timeout=3)
+                    writers.append('remove')
+                remove(path)
+
+            with (patch.object(chat_attachments, 'choose_location', return_value=str(last)),
+                  patch.object(pipeline_intermediates, '_projects_using', side_effect=scan_while_other_work_can_commit),
+                  patch.object(pipeline_intermediates, '_remove_reclaimed', side_effect=remove_while_other_work_can_commit)):
                 self.command('locate')
+            self.assertEqual(writers, ['scan', 'remove'])
             self.assertFalse(directories[0].exists())
             self.assertTrue(all(path.is_dir() for path in directories[1:]))
             self.assertTrue(first.is_file() and last.is_file())

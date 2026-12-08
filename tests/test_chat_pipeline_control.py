@@ -65,15 +65,17 @@ class ChatPipelineControlTests(TestCase):
                                     'options': list(options)}], Mock())
         return broker.answer(key, {'run_scope': {'answers': [chosen]}}, broker.owner)
 
-    def test_preview_identifies_unresolved_work_and_only_native_confirmation_allows_apply(self):
+    def test_preview_retains_in_flight_execution_and_only_native_confirmation_allows_apply(self):
         preview = self.execute('preview_update')
-        self.assertEqual(preview['impact_counts'], {'reconciliation_before_execution': 1})
+        self.assertEqual(preview['impact_counts'], {'retain_in_flight_execution': 1})
         self.assertEqual(preview['definition_changes']['edited'], ['review'])
         self.confirm.assert_not_called()
         self.command.assert_not_called()
         update = self.update()
         self.assertEqual(self.execute('apply_update', intent='应用这次更新', **update)['status'], 'committed')
-        self.assertIn('47', self.confirm.call_args[0][0][0]['question'])
+        prompt = self.confirm.call_args[0][0][0]
+        self.assertIn('47', prompt['question'])
+        self.assertIn('保留原执行和工作对话', prompt['options'][0]['description'])
         request = self.command.call_args[0][1]
         self.assertEqual(request['expected_impact'], preview['impact'])
         self.assertEqual(request['reference'], self.reference)

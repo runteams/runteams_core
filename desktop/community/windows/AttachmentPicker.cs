@@ -128,8 +128,8 @@ internal static class AttachmentPicker
             form.MinimumSize = new Size(440, 220);
             var items = new ListBox { Dock = DockStyle.Fill, HorizontalScrollbar = true };
             var choices = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
-            var files = new Button { Text = Label("Add files…", "添加文件…"), AutoSize = true };
-            var folder = new Button { Text = Label("Add folder…", "添加文件夹…"), AutoSize = true };
+            var files = new Button { Text = Label("Add files", "添加文件"), AutoSize = true };
+            var folder = new Button { Text = Label("Add folder", "添加文件夹"), AutoSize = true };
             var remove = new Button { Text = Label("Remove", "移除"), AutoSize = true, Enabled = false };
             choices.Controls.AddRange(new Control[] { files, folder, remove });
             var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft };

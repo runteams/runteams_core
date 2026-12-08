@@ -135,6 +135,20 @@ class LanguagePolicyTests(unittest.TestCase):
                 self.assertIn('explicit task language requirement first', policy)
                 self.assertIn('schema keys', policy)
                 self.assertIn('Unless the user explicitly requests another communication language', policy)
+                for provider, transport in [('codex', codex), ('claude', runner)]:
+                    with self.subTest(provider=provider):
+                        followup = '继续刚才的话题。'
+                        run({'provider': provider}, chat, followup, [], Path(directory), activity, cancel, store,
+                            'library', ordinary_chat=True)
+                        prompt = transport.call_args.args[3 if provider == 'codex' else 1]
+                        self.assertIn('Follow any explicit user request for the reply language', prompt)
+                        self.assertIn('use earlier user messages', prompt)
+                        self.assertIn('If the conversation language is unclear, use English', prompt)
+                        self.assertNotIn(policy, prompt)
+                        if provider == 'codex':
+                            self.assertEqual(transport.call_args.args[2], followup)
+                        else:
+                            self.assertTrue(prompt.endswith(followup))
                 from contextlib import nullcontext
                 asset_prompt = '资产原始要求：deliverable 必须为 Français；保留 field_name。'
                 employee_chat = {**chat, 'context': {'local_employee_package': {'immutable': True}}}

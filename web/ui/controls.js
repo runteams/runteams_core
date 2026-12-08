@@ -4,6 +4,7 @@
 /* module-function:toast */
 function toast(msg, kind, messageKey, messageVars){
   kind=kind||"info";
+  if(!messageKey&&kind==="err")messageKey=window.RunTeamsLocale?.errorKey?.(msg);
   let host=document.getElementById("toasts");
   if(!host){ host=document.createElement("div"); host.id="toasts"; host.className="toasts"; document.body.appendChild(host); }
   const t=document.createElement("div"); t.className="toast "+kind;

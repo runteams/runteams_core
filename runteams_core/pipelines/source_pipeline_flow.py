@@ -1616,8 +1616,17 @@ def _continue_execution(core, request):
 
 def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,chat_fingerprint=None):
     core._actor();request=_command_request(data);identifier=request['workflow_id'];key=request['operation_id']
-    if request['action'] == 'continue_completed' and not read_only and (guard is None or chat_fingerprint is None):
-        raise PermissionError('请通过原智能体团队对话继续已结单任务。')
+    if request['action'] == 'continue_completed' and not read_only:
+        if guard is None or chat_fingerprint is None:
+            raise PermissionError('请通过原智能体团队对话继续已结单任务。')
+        from runteams_core.pipelines.pipeline_task_report import complete_pending, delivery_pending
+        with core.repository.read_snapshot() as connection:
+            row = _row(connection, identifier)
+            frozen = json.loads(row['snapshot_json'])
+            pending = ((frozen.get('pipeline_work') or {}).get('reference') == request['reference']
+                       and row['state'] == 'completed' and delivery_pending(connection, identifier))
+        if pending:
+            complete_pending(core, identifier)
     prepared=_prepared_recovery(core,request,active_ids,read_only,guard)
     with core.repository.connect() as connection:
         if not read_only and (guard is not None or prepared or request['action'] in ('retry','continue','resume_setup','decide','suggest_approval','continue_completed')):

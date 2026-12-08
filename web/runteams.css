@@ -2893,6 +2893,7 @@ button.docs-title-open{padding:4px 0;text-align:start}
 .doc-reader-prose th{background:var(--rail);color:var(--ink2);font-weight:640}
 .doc-reader-code{margin:0;padding:0;background:transparent;color:var(--ink2);font:calc(13.5px * var(--interface-font-scale,1))/1.85 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .doc-reader-table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+.doc-reader-table-note{margin:0 0 10px;color:var(--sub);font-size:calc(12px * var(--interface-font-scale,1))}
 .doc-reader-table{width:100%;border-collapse:collapse;font-size:calc(14.5px * var(--interface-font-scale,1))}
 .doc-reader-table th,.doc-reader-table td{padding:10px 14px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 .doc-reader-table th{position:sticky;top:0;background:var(--rail);color:var(--ink2);font-weight:640}
@@ -4189,7 +4190,7 @@ button.docs-title-open{padding:4px 0;text-align:start}
 .trash-page .trash-head p{max-width:none}
 .trash-table{
   --trash-type-icon-width:21px;
-  --trash-columns:minmax(112px,16%) minmax(0,1fr) 128px;
+  --trash-columns:minmax(128px,16%) minmax(0,1fr) 128px;
 }
 .trash-table :is(.docs-thead,.docs-row){grid-template-columns:var(--trash-columns)}
 .trash-table .docs-thead>[role="columnheader"]{min-width:0;white-space:nowrap}
@@ -4197,13 +4198,12 @@ button.docs-title-open{padding:4px 0;text-align:start}
 .trash-table .trash-type-cell{display:flex}
 .trash-type-icon{display:grid;place-items:center;width:var(--trash-type-icon-width);flex:none;color:var(--sub)}
 .trash-type-icon .i{width:18px;height:18px;stroke-width:1.5}
-.trash-table .trash-list-type{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.trash-status-cell{flex-direction:column;align-items:flex-start;gap:2px;padding-block:6px;overflow-wrap:anywhere}
-.trash-expiry,.trash-status-cell time{font-variant-numeric:tabular-nums}
-.trash-status-cell time{font-size:calc(12px * var(--interface-font-scale,1))}
+.trash-table .trash-list-type{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.trash-status-cell{padding-block:6px;overflow-wrap:anywhere}
+.trash-expiry{font-variant-numeric:tabular-nums}
 .trash-expiry.urgent{padding:2px 7px;border-radius:999px;background:var(--block-weak);color:var(--block)}
 @container documents (max-width:620px){
-  .trash-table{--trash-columns:minmax(90px,18%) minmax(0,1fr) minmax(96px,23%)}
+  .trash-table{--trash-columns:minmax(128px,18%) minmax(0,1fr) minmax(96px,23%)}
 }
 @container documents (max-width:400px){
   .trash-table{
@@ -4519,6 +4519,10 @@ button.docs-title-open{padding:4px 0;text-align:start}
 .result-evidence-preview-content.is-empty b{color:var(--ink2);font-size:calc(13px * var(--interface-font-scale,1))}
 .result-evidence-preview-content.is-empty a{color:var(--accent);font-weight:610;text-decoration:none}
 .result-evidence-preview-content.is-text pre{min-height:100%;margin:0;padding:22px 25px;color:var(--ink2);font:calc(12px * var(--interface-font-scale,1))/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+:is(.result-evidence-preview-content,.result-evidence-archive-body).is-table{display:flex;flex-direction:column;padding:clamp(8px,2vw,16px);overflow:hidden}
+:is(.result-evidence-preview-content,.result-evidence-archive-body).is-table .doc-reader-table-wrap{min-height:0;overflow:auto}
+:is(.result-evidence-preview-content,.result-evidence-archive-body).is-html{display:flex;flex-direction:column;overflow:hidden}
+:is(.result-evidence-preview-content,.result-evidence-archive-body).is-html iframe{display:block;flex:1;width:100%;min-height:0;border:0;background:#fff}
 .result-evidence-preview-content.is-code{overflow:hidden}
 .result-evidence-code-viewer{width:100%;height:100%;min-height:0;overflow:hidden}
 .result-evidence-preview-content.is-image{display:grid;place-items:center;padding:20px;background:var(--rail)}
@@ -4689,8 +4693,9 @@ button.docs-title-open{padding:4px 0;text-align:start}
 .core-human-actions>.btn{min-height:32px}
 
 
-.cerror-details{margin-top:8px;color:var(--sub);font-size:calc(12px * var(--interface-font-scale,1))}
-.cerror-details summary{cursor:pointer;width:max-content}
+.cerror-details{display:block;margin-top:8px;color:var(--sub);font-size:calc(12px * var(--interface-font-scale,1))}
+.rt-error-detail:not([hidden]){display:block;margin:4px 0 0;color:var(--text-secondary,currentColor);white-space:pre-wrap;overflow-wrap:anywhere}
+.rt-error-detail--log{max-block-size:12em;overflow:auto}
 .cerror-details code{display:block;margin-top:6px;max-height:130px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:calc(11px * var(--interface-font-scale,1))}
 
 /* 员工对话只保留两个一级入口；实际工作与员工定义各有自己的信息层级。 */

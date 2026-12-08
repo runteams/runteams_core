@@ -21,12 +21,12 @@ function error(options){
   const missing=options.pageKind==='conversation'&&(options.error?.status===404||options.error==='这段对话已不存在'||options.error?.message==='这段对话已不存在');
   return global.RunTeamsLoadFailure.markup({variant:'modal',title:missing?'这段对话已不存在':'无法读取对话',titleKey:missing?'conversationDetail.missing':'conversationDetail.loadFailed',label:'重试',labelKey:'conversationDetail.retry',busyLabelKey:'conversationDetail.loading',error:options.error,retry});
  }
- if(options.pageKind==='pipeline')return global.RunTeamsLoadFailure.markup({title:'无法读取智能体团队',titleKey:'pipelineBoard.readFailed',label:'重试',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.loading',error:options.error,retry});
+ if(options.pageKind==='pipeline')return global.RunTeamsLoadFailure.markup({title:'无法读取团队',titleKey:'pipelineBoard.readFailed',label:'重试',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.loading',error:options.error,retry});
  return global.RunTeamsLoadFailure.markup({title:'暂时无法加载此页面',titleKey:'skeleton.pageFailed',labelKey:'employeeHistory.retry',busyLabelKey:'skeleton.loading',error:options.error,retry});
 }
 // One real composer frame from first paint; only unresolved inner controls load.
-function runtimePending(){return `<button class="csel runtime-csel" type="button" disabled aria-busy="true" aria-label="正在读取模型与思考设置…" data-app-i18n-aria-label="composer.runtimeLoading"><span class="skeleton-block sk-runtime-model" aria-hidden="true" inert></span><span class="skeleton-block sk-runtime-effort" aria-hidden="true" inert></span></button>`;}
-function composer(content=null,{surface='panel',busy=false,attributes='',runtime=true,placeholder='说说你想做什么…',placeholderKey='composer.prompt'}={}){
+function runtimePending(){return `<button class="csel runtime-csel" type="button" disabled aria-busy="true" aria-label="正在读取模型与思考设置" data-app-i18n-aria-label="composer.runtimeLoading"><span class="skeleton-block sk-runtime-model" aria-hidden="true" inert></span><span class="skeleton-block sk-runtime-effort" aria-hidden="true" inert></span></button>`;}
+function composer(content=null,{surface='panel',busy=false,attributes='',runtime=true,placeholder='说说你想做什么',placeholderKey='composer.prompt'}={}){
  const body=content??`<div class="ccomposer-editor" role="textbox" aria-multiline="true" aria-label="${esc(placeholder)}"${placeholderKey?` data-app-i18n-aria-label="${esc(placeholderKey)}"`:''} aria-disabled="true" aria-busy="true" contenteditable="false" data-placeholder="${esc(placeholder)}"${placeholderKey?` data-app-i18n-data-placeholder="${esc(placeholderKey)}"`:''} data-empty="true"></div><div class="cfoot"><div class="cfoot-left"><button class="cattach-btn" type="button" disabled aria-label="添加内容" data-app-i18n-aria-label="composer.add">${icon('plus')}</button>${runtime?`<div class="copt runtime">${runtimePending()}</div>`:''}</div><div class="cfoot-right"><button class="sendbtn" type="button" disabled aria-label="发送" data-app-i18n-aria-label="composer.send">${icon('arrow')}</button></div></div>`;
  return `<div data-conversation-surface="${esc(surface)}" class="ccomposer${surface==='panel'?' conversation-composer':''}${busy?' is-busy':''}" ${attributes}>${body}</div>`;
 }
@@ -70,7 +70,7 @@ function conversationWelcomeContent(kind='general',withComposer=true){
  const size=employee?employeeWelcomeSize():null;
  const titleSize=Number.isFinite(size?.title)?` style="height:${size.title}px"`:'';
  const heading=employee?`<strong class="conversation-welcome-title-placeholder" aria-hidden="true"${titleSize}><span class="skeleton-block"></span></strong>`:`<strong data-app-i18n="${creating?'employeeCreate.title':pipeline?'pipelineBoard.chatWelcome':'newConversation.title'}">${title}</strong>`;
- const prompt=employee?'交办工作…':pipeline?'交办任务，或询问团队进展…':creating?'描述员工要负责的工作…':undefined;
+ const prompt=employee?'交办工作':pipeline?'交办任务，或询问团队进展':creating?'描述员工要负责的工作':undefined;
  const promptKey=employee?'employeeChat.assign':creating?'employeeCreate.prompt':pipeline?'pipelineBoard.chatPrompt':undefined;
  const options=pipeline?'<p class="conversation-new-notice" data-app-i18n="pipelineBoard.chatHint">告诉团队你想完成什么，也可以询问任务进展。</p>':conversationWelcomeOptions(kind,size);
  return `<div class="conversation-empty-state conversation-employee-guidance conversation-new-state" role="status" aria-busy="true">${heading}${options}${withComposer?`<div class="rail-assistant-input conversation-home-composer">${composer(null,{runtime:false,placeholder:prompt,placeholderKey:promptKey})}</div>`:''}</div>`;
@@ -112,7 +112,7 @@ function conversationPendingHeader({route,layout='',failed=false}={}){
  const saved=id&&global.RunTeamsBoot?.savedWorkspaceWindows()?.find(row=>localConversationId(row.route)===id);
  const employee=layout==='employee'||!!saved?.employeeReference;
  if(employee&&!failed)return global.RunTeamsSkeletons.workspaceHeader();
- const title=saved?.employeeName||saved?.title||(layout==='pipeline'?'智能体团队对话':failed?'对话':'');
+ const title=saved?.employeeName||saved?.title||(layout==='pipeline'?'团队对话':failed?'对话':'');
  if(!title)return global.RunTeamsSkeletons.workspaceHeader();
  const label=saved?.employeeName||saved?.title?'':layout==='pipeline'?'conversationDetail.pipelineTitle':'conversationDetail.title';
  const heading=`<span class="conversation-panel-heading"><h2 id="conversation_panel_title" class="conversation-panel-name"${label?` data-app-i18n="${label}"`: ''}>${esc(title)}</h2></span>`;
@@ -166,7 +166,7 @@ function repaintLocalConversation(id){
 }
 function pipelinePendingHeader(failed=false){
  if(!failed)return global.RunTeamsSkeletons.workspaceHeader({pipeline:true});
- return global.RunTeamsShell.pageHeader('<span class="conversation-panel-heading"><h2 class="conversation-panel-name pipeline-title" data-app-i18n="pipelineBoard.pipeline">智能体团队</h2></span>','',true);
+ return global.RunTeamsShell.pageHeader('<span class="conversation-panel-heading"><h2 class="conversation-panel-name pipeline-title" data-app-i18n="pipelineBoard.pipeline">团队</h2></span>','',true);
 }
 function captureComposer(root=global.document?.getElementById('app')){return root?.querySelector?.('.conversation-main .conversation-composer')||null;}
 function restoreComposer(previous,root=global.document?.getElementById('app')){
@@ -208,7 +208,7 @@ function page(value,options={}){
  const fields=(labels)=>labels.map(label=>`<div class="field"><label>${label}</label>${options.error?'':shape(label,line(label==='详细介绍'?'editor':'field'))}</div>`).join('');
  switch(kind){
  case 'docs':return frame(kind,documentHeader(undefined,{pending:true})+`<div class="list-page-scroll"><div class="docs-body">${body(documentSkeleton())}</div></div>`,'environment-page docs-page list-page list-page--fixed-header','environment-content docs-content list-page-content','data-list-selection="docs"');
- case 'trash':return frame(kind,`<header class="trash-head list-page-header"><div class="trash-head-copy"><h1 data-app-i18n="trash.title">垃圾箱</h1><div class="trash-head-subline"><p data-app-i18n="trash.retention">垃圾箱中的项目通常保留 30 天。仍有关联文档的任务不会自动清除。单独移入垃圾箱的文档按自身的 30 天保留期处理。请查看每项的保留状态。</p></div></div></header>`+body(region('trash',undefined,'trash.loading')),'trash-page list-page','trash-content list-page-content');
+ case 'trash':return frame(kind,`<header class="trash-head list-page-header"><div class="trash-head-copy"><h1 data-app-i18n="trash.title">垃圾箱</h1><div class="trash-head-subline"><p data-app-i18n="trash.retention">通常 30 天后删除。有关联文档的任务会保留，单独移入的文档另计 30 天。</p></div></div></header>`+body(region('trash',undefined,'trash.loading')),'trash-page list-page','trash-content list-page-content');
  case 'document-reader':return `<main class="doc-reader-page pending-page" data-pending-page="${kind}"><header class="doc-reader-bar">${back('/documents','返回文档列表','documentReader.back')} ${options.error?'':`<div aria-hidden="true">${line('name')}</div>`}</header><div class="doc-reader-column">${body(`<div class="doc-reader-skeleton">${shape('文档',line('title')+line(),'documentReader.opening')}</div>`)}</div></main>`;
  case 'employee-settings':return frame(kind,back('/chats/new')+head(pageCopy('员工设置','employeeSettings.title'))+body(rows('员工设置',1,'employeeSettings.loading')));
  case 'run-detail':return frame(kind,back('/chats/new')+body(rows('工作记录',1,'skeleton.workRecord'))+staticTabs([pageCopy('进度','workflowDetail.progress'),pageCopy('原始记录','workflowDetail.raw')],'工作记录视图','workflowDetail.runViews')+`<h3>${pageCopy('工作过程','workflowDetail.activity')}</h3>`+body(region('history',undefined,'skeleton.workActivity')));
@@ -216,7 +216,7 @@ function page(value,options={}){
   const pending=global.RunTeamsSkeletons.pipelineBoard();
   return `<main class="pending-page pending-pipeline" data-pending-page="${kind}">${pipelinePendingHeader(!!options.error)}${body(pending)}</main>`;
  }
- case 'pipeline-new':return `<main class="pending-page pending-pipeline" data-pending-page="${kind}"><div class="vhead core-pipeline-head"><div class="pipeline-title-host">${shape('智能体团队名称',line('name'),'skeleton.pipelineName')}</div></div>${body(`<div class="board skeleton-board"><div class="cols">${Array.from({length:4},()=>`<div class="col skeleton-column column-color-gray"><div class="col-surface">${shape('岗位',line('name')+rows('任务',3,'skeleton.tasks'),'skeleton.roles')}</div></div>`).join('')}</div></div>`)}</main>`;
+ case 'pipeline-new':return `<main class="pending-page pending-pipeline" data-pending-page="${kind}"><div class="vhead core-pipeline-head"><div class="pipeline-title-host">${shape('团队名称',line('name'),'skeleton.pipelineName')}</div></div>${body(`<div class="board skeleton-board"><div class="cols">${Array.from({length:4},()=>`<div class="col skeleton-column column-color-gray"><div class="col-surface">${shape('岗位',line('name')+rows('任务',3,'skeleton.tasks'),'skeleton.roles')}</div></div>`).join('')}</div></div>`)}</main>`;
  case 'conversation-new':case 'employee-examples': {
   const employee=kind==='employee-examples';
   const purpose=global.RunTeamsRoutes?.preview(options.route||global.location.href)?.purpose;
@@ -247,7 +247,7 @@ function fail(root,options){
  const workspace=root.querySelector('[data-pending-page="conversation"],.conversation-workspace-main[data-pending-page],.pending-pipeline[data-pending-page="pipeline"]');
  if(workspace){workspace.outerHTML=page(workspace.dataset.pendingPage,options);return;}
  const regions=[...root.querySelectorAll('[data-pending-data]')];regions.forEach((region,i)=>{region.innerHTML=i?'':error(options);});root.querySelectorAll('.route-sk-region,.workspace-header-loading').forEach(region=>region.remove());}
-function title(kind){const extra=global.RunTeamsHost.pages.title(kind);if(extra!==null)return extra;return ({'conversation-new':'新对话',conversation:'对话','employee-examples':'员工',docs:'文档','document-reader':'文档',pipeline:'智能体团队','pipeline-new':'新建智能体团队',trash:'垃圾箱','employee-settings':'员工设置','run-detail':'工作记录','design-system':'设计系统'})[kind]||'工作区';}
+function title(kind){const extra=global.RunTeamsHost.pages.title(kind);if(extra!==null)return extra;return ({'conversation-new':'新对话',conversation:'对话','employee-examples':'员工',docs:'文档','document-reader':'文档',pipeline:'团队','pipeline-new':'新建团队',trash:'垃圾箱','employee-settings':'员工设置','run-detail':'工作记录','design-system':'设计系统'})[kind]||'工作区';}
 function keys(event){if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;const buttons=[...event.currentTarget.querySelectorAll('button:not([disabled]),a[role=tab]')],at=buttons.indexOf(event.target);if(at<0)return;event.preventDefault();const index=event.key==='Home'?0:event.key==='End'?buttons.length-1:(at+(event.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;buttons[index].click();buttons[index].focus({preventScroll:true});}
 function set(name,value,notify=true){values[name]=String(value||'');if(notify)change?.(name,values[name]);}
 function select(button,name,value){set(name,value);button.closest('[role="tablist"]')?.querySelectorAll('[role="tab"]').forEach(el=>{el.setAttribute('aria-selected',String(el===button));});}

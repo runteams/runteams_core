@@ -243,7 +243,7 @@ function agentWorkActionContext(step){
   const join=values=>{const items=[...new Set(values.filter(Boolean))];return items.length?{items:items.slice(0,2),count:items.length}:'';};
   const result={label:agentWorkStepLabel(step),target:''};
   if(native==='runteams_creator_source'){
-    const schemas={employee:target('employeeSchema','员工规范'),skill:target('skillSchema','技能规范'),pipeline:target('pipelineSchema','智能体团队规范'),project:target('projectSchema','项目规范')},references={project:target('projectStructure','项目结构'),dependencies:target('dependencies','依赖约定'),authoring:target('authoring','创作指南')};
+    const schemas={employee:target('employeeSchema','员工规范'),skill:target('skillSchema','技能规范'),pipeline:target('pipelineSchema','团队规范'),project:target('projectSchema','项目规范')},references={project:target('projectStructure','项目结构'),dependencies:target('dependencies','依赖约定'),authoring:target('authoring','创作指南')};
     if(args.action==='schema')result.target=Object.hasOwn(schemas,args.kind)?schemas[args.kind]:'';
     else if(args.action==='reference')result.target=Object.hasOwn(references,args.kind)?references[args.kind]:'';
     else if(args.action==='submit'){
@@ -251,7 +251,7 @@ function agentWorkActionContext(step){
     }else if(args.action==='import')result.target=basename(args.path);
     return result;
   }
-  const subjects={runteams_get_context:target('workContext','当前工作上下文'),runteams_get_environment:target('workEnvironment','工作环境'),runteams_get_employee:target('employeeInfo','员工资料'),runteams_get_task:target('taskInfo','任务资料'),runteams_get_pipeline:target('pipelineInfo','智能体团队资料'),runteams_list_pipelines:target('pipelineList','智能体团队目录')};
+  const subjects={runteams_get_context:target('workContext','当前工作上下文'),runteams_get_environment:target('workEnvironment','工作环境'),runteams_get_employee:target('employeeInfo','员工资料'),runteams_get_task:target('taskInfo','任务资料'),runteams_get_pipeline:target('pipelineInfo','团队资料'),runteams_list_pipelines:target('pipelineList','团队目录')};
   if(subjects[native]){result.label='查看资料';result.target=subjects[native];return result;}
   const actions=Array.isArray(meta.commandActions)?meta.commandActions:[];
   if(info.category==='read'){
@@ -303,9 +303,10 @@ function agentTraceGroups(trace,streaming){
   const items=[];
   for(const item of agentTraceActivity(trace,streaming)){
     if(item.type==='text'){items.push(item);continue;}
-    const status=item.step.status||'running',last=items.at(-1),group=status==='cancelled'?'stopped':agentWorkStepDescription(item.step).category==='image'?'image':'activity';
-    if(group!=='stopped'&&last?.type==='steps'&&last.group===group)last.steps.push(item.step);
-    else items.push({type:'steps',group,steps:[item.step]});
+    const step=trace.cancelled&&item.step.status==='running'?{...item.step,status:'cancelled'}:item.step;
+    const last=items.at(-1),group=step.status==='cancelled'?'stopped':step.status==='failed'?'failed':agentWorkStepDescription(step).category==='image'?'image':'activity';
+    if((group==='activity'||group==='image')&&last?.type==='steps'&&last.group===group)last.steps.push(step);
+    else items.push({type:'steps',group,steps:[step]});
   }
   return items;
 }
@@ -335,7 +336,7 @@ function agentWorkSummaryLabel(summary){
   }
   const actions=(summary.verbs||[]).map(label=>locale.t('conversationTrace.'+agentWorkVerbKeys.get(label),{},label));
   if(!actions.length)return summary.label;
-  if(summary.running)return locale.t('conversationTrace.running',{action:actions[0]});
+  if(summary.running||summary.outcome)return locale.t('conversationTrace.'+(summary.running?'running':summary.outcome),{action:actions[0]});
   const list=new Intl.ListFormat(locale.language,{type:'conjunction',style:'short'}).format(actions);
   return summary.count?locale.t('conversationTrace.many',{actions:list,count:summary.count}):list;
 }
@@ -346,7 +347,11 @@ function agentWorkGroupSummary(item,active){
     const {label,icon,category}=agentWorkStepDescription(running);
     return {label:`正在${agentWorkStepLabel(running)}`,icon,running:true,verbs:[label],images:category==='image'?1:0};
   }
-  if(item.group==='stopped')return {label:agentWorkStepLabel(item.steps[0]),icon:agentWorkStepDescription(item.steps[0]).icon,verbs:[agentWorkStepDescription(item.steps[0]).label]};
+  if(item.group==='stopped'||item.group==='failed'){
+    const step=item.steps[0],{label,icon}=agentWorkStepDescription(step);
+    const prefix=item.group==='stopped'?'已停止':'失败';
+    return {label:prefix+'：'+agentWorkStepLabel(step),icon,verbs:[label],outcome:item.group};
+  }
   if(item.group==='image')return {label:`查看 ${item.steps.length} 张图像`,icon:'image',images:item.steps.length};
   // This describes attempted actions, not the success of a command or the turn.
   let labels=[...new Set(item.steps.map(step=>agentWorkStepDescription(step).label))];
@@ -371,14 +376,20 @@ function agentWorkTargetLabel(target){
 /* module-function:agentWorkStepMarkup */
 function agentWorkStepMarkup(step){
   const action=agentWorkActionContext(step),verbKey=agentWorkVerbKeys.get(action.label);
-  return `<div class="agent-work-step"><span class="agent-work-icon">${agentWorkStepIcon(step)}</span><span class="agent-work-label"><span class="agent-work-verb"${verbKey?` data-app-i18n="conversationTrace.${verbKey}"`:action.label==='查看 1 张图像'?` data-app-i18n="conversationTrace.oneImage" data-app-i18n-vars="${esc(JSON.stringify({count:1}))}"`:""}>${esc(action.label)}</span>${action.target?` <span class="agent-work-target"${typeof action.target==='object'?` data-agent-work-target="${esc(JSON.stringify(action.target))}"`:""}>${esc(agentWorkTargetLabel(action.target))}</span>`:''}</span></div>`;
+  // RunTeams tools can return private host records. Keep those out of the disclosure.
+  const native=/(?:^|__|\/)runteams_/i.test(String(step.meta?.tool||step.label||''));
+  const diagnostic=(step.status==='failed'||step.status==='cancelled')&&!native
+    ?[...new Set([step.detail,step.output].filter(value=>typeof value==='string'&&value.trim()))].join('\n')
+    :'';
+  const output=diagnostic?`<pre class="agent-work-output"><code>${esc(diagnostic)}</code></pre>`:'';
+  return `<div class="agent-work-step"><span class="agent-work-icon">${agentWorkStepIcon(step)}</span><span class="agent-work-label"><span class="agent-work-verb"${verbKey?` data-app-i18n="conversationTrace.${verbKey}"`:action.label==='查看 1 张图像'?` data-app-i18n="conversationTrace.oneImage" data-app-i18n-vars="${esc(JSON.stringify({count:1}))}"`:""}>${esc(action.label)}</span>${action.target?` <span class="agent-work-target"${typeof action.target==='object'?` data-agent-work-target="${esc(JSON.stringify(action.target))}"`:""}>${esc(agentWorkTargetLabel(action.target))}</span>`:''}</span></div>${output}`;
 }
 
 /* module-function:agentTraceActivityMarkup */
 function agentTraceActivityMarkup(trace,active=true){
   return agentTraceGroups(trace,active).map(item=>{
     if(item.type==='text')return `<div class="agent-work-text">${conversationMarkdown(item.text||'')}</div>`;
-    const summary=agentWorkGroupSummary(item,active),status=summary.running?'running':'ended',label=agentWorkSummaryLabel(summary);
+    const summary=agentWorkGroupSummary(item,active),status=summary.running?'running':summary.outcome==='stopped'?'cancelled':summary.outcome||'ended',label=agentWorkSummaryLabel(summary);
     return `<details class="agent-work-group" data-agent-disclosure="group:${esc(item.steps[0].id)}" ontoggle="conversationSyncActionLists(this)"><summary class="agent-work-action ${status}" data-agent-work-summary="${esc(JSON.stringify(summary))}" aria-label="${esc(label+'，展开或收起动作')}" data-app-i18n-aria-label="conversationDetail.toggleActions" data-app-i18n-vars="${esc(JSON.stringify({label}))}"><span class="agent-work-icon">${ICON(summary.icon)}</span><span class="agent-work-label">${summary.running?conversationProgressLabel(label):esc(label)}</span>${ICON('chev')}</summary><div class="agent-work-group-body" role="region" aria-label="动作列表" data-app-i18n-aria-label="conversationDetail.actionList" tabindex="-1" onscroll="conversationSyncActionList(this)">${item.steps.map(step=>agentWorkStepMarkup(step)).join('')}</div></details>`;
   }).join('');
 }
@@ -460,13 +471,18 @@ globalThis.RunTeamsLocale?.onChange(()=>{
   }
 });
 
+function setAgentTraceCurrent(trace,label,key=''){
+  trace.current=label;
+  trace.currentKey=key;
+}
+
 /* module-function:agentTraceMarkup */
 function agentTraceMarkup(trace,streaming,surface=null,stopping=false,hasReply=false,messageKey=''){
   if(!trace)return streaming?conversationWaitingMarkup(''):'';
   const rows=agentTraceActivityMarkup(trace,!!streaming&&!trace.complete&&!trace.failed&&!trace.cancelled),seconds=agentTraceSeconds(trace),waiting=(trace.requests||[]).some(request=>request.status==='pending')&&!trace.runtimeStatus;
   if(streaming){
     const phase=trace.runtimeStatus?.phase;
-    const [status,statusKey]=stopping?['正在停止','conversationDetail.stopping']:phase==='compacting'?['正在整理对话上下文','conversationDetail.compacting']:phase==='thinking'?['正在思考','conversationDetail.thinking']:[String(trace.current||''),''];
+    const [status,statusKey]=stopping?['正在停止','conversationDetail.stopping']:phase==='compacting'?['正在整理对话上下文','conversationDetail.compacting']:phase==='thinking'?['正在思考','conversationDetail.thinking']:[String(trace.current||''),trace.currentKey||''];
     const hasRunning=(trace.steps||[]).some(step=>(step.status||'running')==='running');
     return `<div class="agent-work-stream" aria-label="工作过程" data-app-i18n-aria-label="conversationDetail.workStream">${rows}${!waiting&&(!hasRunning||stopping||trace.runtimeStatus?.phase==='compacting')&&(!hasReply||stopping||trace.runtimeStatus?.phase==='compacting')?conversationWaitingMarkup(status,trace.startedAt,statusKey):''}</div>`;
   }
@@ -483,7 +499,7 @@ function conversationApplyInteractionEvent(message,event){
   const trace=message.trace||(message.trace=newAgentTrace());
   if(event.kind==='runtime_status'){
     if(event.active)trace.runtimeStatus={phase:event.phase,id:event.id};
-    else if(trace.runtimeStatus?.id===event.id){trace.runtimeStatus=null;trace.current='';}
+    else if(trace.runtimeStatus?.id===event.id){trace.runtimeStatus=null;setAgentTraceCurrent(trace,'');}
     return true;
   }
   if(event.kind==='employee_app_authorization'){
@@ -512,11 +528,11 @@ function conversationApplyInteractionEvent(message,event){
   if(event.kind==='user_input'){
     const request=event.request;if(!request?.id||!Array.isArray(request.questions))return true;
     if(!trace.requests.some(item=>item.id===request.id))trace.requests.push({...request});
-    if(request.isBlocking!==false)trace.current='等待你的回答';
+    if(request.isBlocking!==false)setAgentTraceCurrent(trace,'等待你的回答');
   }else{
     const request=trace.requests.find(item=>item.id===event.id);
     if(request){request.status=event.kind==='user_input_expired'?'expired':'answered';request.answers=event.answers||{};}
-    if(event.kind!=='user_input_expired')trace.current='正在继续处理';
+    if(event.kind!=='user_input_expired')setAgentTraceCurrent(trace,'正在继续处理','conversationDetail.continuing');
   }
   return true;
 }
@@ -613,7 +629,7 @@ function conversationDockCard(message,index,surface,request){
   };
   const groupRole=q=>q.multiSelect||immediate?'group':'radiogroup';
   const rows=optionRows(q,page);
-  const errorKey=state.error==="请先选择或填写答案"?"required":state.error==="请回答这个问题"?"missing":state.error==="暂时无法确认答案是否已提交，可原样重试。"?"unknown":"";
+  const errorMarkup=state.error?`<p class="agent-question-error" role="alert"${state.error.key?` data-app-i18n="conversationQuestion.${state.error.key}"`:""}>${esc(state.error.key?state.error.text:window.RunTeamsLocale?.errorText?.(state.error.text)??state.error.text)}</p>`:"";
   if(overview){
     const groups=request.questions.map((question,i)=>{
       const options=optionRows(question,i);
@@ -621,11 +637,11 @@ function conversationDockCard(message,index,surface,request){
       return `<div class="overview-question" data-answer-index="${i}"><div class="agent-question-title">${conversationQuestionPrompt(question)}</div>${options?`<div class="agent-question-options" role="${groupRole(question)}" aria-label="${esc(conversationQuestionText(question))}">${options}</div>`:''}<label class="agent-question-custom${options?' is-inline':''}">${field}</label></div>`;
     }).join('');
     const complete=request.questions.every(item=>state.selected[item.id]?.length||String(state.custom[item.id]||'').trim());
-    return `<section class="agent-question-card agent-question-docked${immediateClass}" data-question-id="${esc(request.id)}">${groups}${state.error?`<p class="agent-question-error" role="alert">${esc(state.error)}</p>`:''}<footer class="agent-question-foot">${submitButton('提交此项','assetOverview.submit',immediate?typed:complete)}</footer></section>`;
+    return `<section class="agent-question-card agent-question-docked${immediateClass}" data-question-id="${esc(request.id)}">${groups}${errorMarkup}<footer class="agent-question-foot">${submitButton('提交此项','assetOverview.submit',immediate?typed:complete)}</footer></section>`;
   }
   const next=page<count-1;
   const submit=submitButton(next?'下一步':'发送',`conversationQuestion.${next?'next':'send'}`,immediate?typed:valid);
-  return `<section class="agent-question-card agent-question-docked ${options.length?'has-options':'is-free-input'}${immediateClass}" data-question-id="${esc(request.id)}" data-question-page="${page}" aria-label="问题" data-app-i18n-aria-label="conversationQuestion.title" onkeydown="conversationQuestionKeydown(event,'${surface}',${index})"><header class="agent-question-head">${ICON('question')}<span><span data-app-i18n="conversationQuestion.title">问题</span>${count>1?` ${page+1} / ${count}`:''}</span><button type="button" class="agent-question-dismiss" aria-label="收起问题" data-app-i18n-aria-label="conversationQuestion.dismiss" ${locked?'disabled':''} onclick="conversationQuestionCollapse('${surface}',${index})">${ICON('x')}</button></header><div class="agent-question-scroll"><div class="agent-question-title">${conversationQuestionPrompt(q)}</div>${rows?`<div class="agent-question-options" role="${groupRole(q)}" aria-label="${esc(conversationQuestionText(q))}">${rows}</div>`:''}${!options.length?`<label class="agent-question-custom">${conversationQuestionInput(q,state.custom[q.id]||'',surface,index,locked)}</label>`:''}</div>${state.error?`<p class="agent-question-error" role="alert"${errorKey?` data-app-i18n="conversationQuestion.${errorKey}"`:""}>${esc(state.error)}</p>`:''}<footer class="agent-question-foot">${options.length?`<label class="agent-question-custom is-inline">${ICON('edit')}${conversationQuestionInput(q,state.custom[q.id]||'',surface,index,locked)}</label>`:'<span></span>'}<div>${page>0?`<button type="button" class="agent-question-back" ${locked?'disabled':''} onclick="conversationQuestionPage('${surface}',${index},${page-1})" data-app-i18n="conversationQuestion.back">上一步</button>`:''}<button type="button" class="agent-question-back" ${locked?'disabled':''} onclick="conversationQuestionCollapse('${surface}',${index})" data-app-i18n="conversationQuestion.skip">跳过</button>${submit}</div></footer></section>`;
+  return `<section class="agent-question-card agent-question-docked ${options.length?'has-options':'is-free-input'}${immediateClass}" data-question-id="${esc(request.id)}" data-question-page="${page}" aria-label="问题" data-app-i18n-aria-label="conversationQuestion.title" onkeydown="conversationQuestionKeydown(event,'${surface}',${index})"><header class="agent-question-head">${ICON('question')}<span><span data-app-i18n="conversationQuestion.title">问题</span>${count>1?` ${page+1} / ${count}`:''}</span><button type="button" class="agent-question-dismiss" aria-label="收起问题" data-app-i18n-aria-label="conversationQuestion.dismiss" ${locked?'disabled':''} onclick="conversationQuestionCollapse('${surface}',${index})">${ICON('x')}</button></header><div class="agent-question-scroll"><div class="agent-question-title">${conversationQuestionPrompt(q)}</div>${rows?`<div class="agent-question-options" role="${groupRole(q)}" aria-label="${esc(conversationQuestionText(q))}">${rows}</div>`:''}${!options.length?`<label class="agent-question-custom">${conversationQuestionInput(q,state.custom[q.id]||'',surface,index,locked)}</label>`:''}</div>${errorMarkup}<footer class="agent-question-foot">${options.length?`<label class="agent-question-custom is-inline">${ICON('edit')}${conversationQuestionInput(q,state.custom[q.id]||'',surface,index,locked)}</label>`:'<span></span>'}<div>${page>0?`<button type="button" class="agent-question-back" ${locked?'disabled':''} onclick="conversationQuestionPage('${surface}',${index},${page-1})" data-app-i18n="conversationQuestion.back">上一步</button>`:''}<button type="button" class="agent-question-back" ${locked?'disabled':''} onclick="conversationQuestionCollapse('${surface}',${index})" data-app-i18n="conversationQuestion.skip">跳过</button>${submit}</div></footer></section>`;
 }
 
 /* module-function:conversationQuestionOpen */
@@ -688,14 +704,14 @@ function conversationQuestionAnswerMessage(surface,saved,panel=null,prefix=null)
     const pending=(live?.trace?.requests||[]).filter(request=>request.status==='pending'&&request.id!==saved.metadata?.question_request_id);
     const before=messages.some(message=>String(message.id)===String(prefix.id))?[]:[storedConversationMessage(prefix)];
     messages.splice(index,0,...before,storedConversationMessage(saved));
-    if(live){live.text='';live.trace={...newAgentTrace(),requests:pending,current:'正在继续处理'};live.ts=new Date(Math.max(Date.now(),new Date(saved.ts||saved.created_at||0).getTime()+1)).toISOString();delete live.questionDraft;delete live.questionDrafts;}
+    if(live){live.text='';live.trace={...newAgentTrace(),requests:pending,current:'正在继续处理',currentKey:'conversationDetail.continuing'};live.ts=new Date(Math.max(Date.now(),new Date(saved.ts||saved.created_at||0).getTime()+1)).toISOString();delete live.questionDraft;delete live.questionDrafts;}
   }else messages.splice(live?index+1:index,0,storedConversationMessage(saved));
   if(surface!=='panel'||!panel||S.conversationPanel===panel)render();
 }
 
 /* module-function:conversationQuestionInput */
 function conversationQuestionInput(question,value,surface,index,locked,page){
-  const options=question.options||[],attrs=`${locked?'disabled':''} aria-label="${options.length?'其他答案':'你的回答'}" data-app-i18n-aria-label="conversationQuestion.${options.length?'other':'your'}" placeholder="${options.length?'或输入自己的答案':'输入答案…'}" data-app-i18n-placeholder="conversationQuestion.${options.length?'otherPrompt':'prompt'}" maxlength="8000" onfocus="conversationQuestionBindComposition(this)" oncompositionstart="this.dataset.composing='true'" oncompositionend="this.dataset.composing='false'" oninput="conversationQuestionResize(this);conversationQuestionCustom('${surface}',${index},this.value${page===undefined?'':','+page})"`;
+  const options=question.options||[],attrs=`${locked?'disabled':''} aria-label="${options.length?'其他答案':'你的回答'}" data-app-i18n-aria-label="conversationQuestion.${options.length?'other':'your'}" placeholder="${options.length?'或输入自己的答案':'输入答案'}" data-app-i18n-placeholder="conversationQuestion.${options.length?'otherPrompt':'prompt'}" maxlength="8000" onfocus="conversationQuestionBindComposition(this)" oncompositionstart="this.dataset.composing='true'" oncompositionend="this.dataset.composing='false'" oninput="conversationQuestionResize(this);conversationQuestionCustom('${surface}',${index},this.value${page===undefined?'':','+page})"`;
   return question.isSecret?`<input type="password" autocomplete="off" ${attrs} value="${esc(value)}">`:`<textarea ${attrs} rows="1">${esc(value)}</textarea>`;
 }
 
@@ -757,12 +773,12 @@ async function conversationQuestionSubmit(surface,index){
   const panel=surface==='panel'?S.conversationPanel:null,message=_conversationMsg(surface,index),request=message&&conversationQuestionRequest(message,index);if(!request)return;
   const state=conversationQuestionState(message,request);if(state.sending||message.stopping)return;
   const values=q=>{const custom=String(state.custom[q.id]||'').trim(),selected=(state.selected[q.id]||[]).map(oi=>q.options[oi]?.label).filter(Boolean);return custom?(q.multiSelect?[...selected,custom]:[custom]):selected;};
-  if(!values(request.questions[state.page]).length){state.error='请先选择或填写答案';conversationQuestionRefresh(message,surface);return;}
+  if(!values(request.questions[state.page]).length){state.error={key:'required',text:'请先选择或填写答案'};conversationQuestionRefresh(message,surface);return;}
   if(!conversationQuestionInOverview(surface,state)&&state.page<request.questions.length-1){conversationQuestionPage(surface,index,state.page+1);return;}
-  const missing=request.questions.findIndex(q=>!values(q).length);if(missing>=0){state.page=missing;state.error='请回答这个问题';conversationQuestionRefresh(message,surface);return;}
+  const missing=request.questions.findIndex(q=>!values(q).length);if(missing>=0){state.page=missing;state.error={key:'missing',text:'请回答这个问题'};conversationQuestionRefresh(message,surface);return;}
   const chatId=surface==='panel'?panel?.id:S.chatId,answers=Object.fromEntries(request.questions.map(q=>[q.id,{answers:values(q)}]));state.sending=true;state.error='';conversationQuestionRefresh(message,surface);
-  try{let result=await api(`/api/chat/${chatId}/interaction`,'POST',{request_id:request.id,answers});for(let attempt=0;result.pending&&attempt<12;attempt++){if(request.status==='answered'){state.sending=false;return;}await new Promise(resolve=>setTimeout(resolve,500));result=await api(`/api/chat/${chatId}/interaction`,'POST',{request_id:request.id,answers});}if(result.error)throw Error(result.error);if(!result.accepted)throw Error('暂时无法确认答案是否已提交，可原样重试。');request.status='answered';request.answers=Object.fromEntries(request.questions.map(q=>[q.id,{answers:q.isSecret?['已填写']:values(q)}]));state.sending=false;message.trace.current='正在继续处理';if(surface==='panel'||S.chatId===chatId)conversationQuestionAnswerMessage(surface,result.message,panel,result.prefix_message);if(surface==='panel'||S.chatId===chatId)conversationQuestionRefresh(message,surface,panel);}
-  catch(error){state.sending=false;state.error=error.message||'暂时无法确认答案是否已提交，可原样重试。';if(surface==='panel'||S.chatId===chatId)conversationQuestionRefresh(message,surface,panel);}
+  try{let result=await api(`/api/chat/${chatId}/interaction`,'POST',{request_id:request.id,answers});for(let attempt=0;result.pending&&attempt<12;attempt++){if(request.status==='answered'){state.sending=false;return;}await new Promise(resolve=>setTimeout(resolve,500));result=await api(`/api/chat/${chatId}/interaction`,'POST',{request_id:request.id,answers});}if(result.error)throw Error(result.error);if(!result.accepted){state.sending=false;state.error={key:'unknown',text:'暂时无法确认答案是否已提交，可原样重试。'};if(surface==='panel'||S.chatId===chatId)conversationQuestionRefresh(message,surface,panel);return;}request.status='answered';request.answers=Object.fromEntries(request.questions.map(q=>[q.id,{answers:q.isSecret?['已填写']:values(q)}]));state.sending=false;setAgentTraceCurrent(message.trace,'正在继续处理','conversationDetail.continuing');if(surface==='panel'||S.chatId===chatId)conversationQuestionAnswerMessage(surface,result.message,panel,result.prefix_message);if(surface==='panel'||S.chatId===chatId)conversationQuestionRefresh(message,surface,panel);}
+  catch(error){state.sending=false;state.error=error.message?{text:error.message}:{key:'unknown',text:'暂时无法确认答案是否已提交，可原样重试。'};if(surface==='panel'||S.chatId===chatId)conversationQuestionRefresh(message,surface,panel);}
 }
 
 /* module-function:conversationQuestionKeydown */
@@ -848,16 +864,10 @@ function conversationMessageFailure(message,index,surface,chatId=null){
   const text=notice?.text||(message.ephemeral?message.text:'');
   if(!text)return '';
   const noticeKey=conversationSystemNoticeKey(message);
-  const key=noticeKey||message.errorLocaleKey;
+  const key=noticeKey||message.errorLocaleKey||(message.role!=='user'&&(kind==='error'||message.ephemeral)?window.RunTeamsLocale?.errorKey?.(text):'');
   const vars=key==='conversationDetail.codexRunFailed'?conversationWorkInputErrorVars():null;
   const label=key?RunTeamsLocale.t(key,vars||{},text):text;
-  const noticeMarkup=`<div class="conversation-system-error" role="status" aria-label="系统提示" data-app-i18n-aria-label="conversationDetail.systemNotice">${ICON('info')}<span${key?` data-app-i18n="${esc(key)}"`:""}${vars?` data-app-i18n-vars="${esc(JSON.stringify(vars))}"`:""}>${esc(label)}</span></div>`;
-  if(kind!=='action_failed'||noticeKey!=='conversationDetail.pipelineContractChanged')return noticeMarkup;
-  return noticeMarkup+`<details class="agent-work-group" data-agent-disclosure="legacy-contract-action:${esc(message.id??index)}" ontoggle="conversationSyncActionLists(this)">
-    <summary class="agent-work-action ended"><span class="agent-work-icon">${ICON('info')}</span><span class="agent-work-label" data-app-i18n="conversationDetail.actionList">动作列表</span>${ICON('chev')}</summary>
-    <div class="agent-work-group-body" role="region" aria-label="动作列表" data-app-i18n-aria-label="conversationDetail.actionList" tabindex="-1">
-      <div class="agent-work-step conversation-contract-action"><span class="agent-work-label" data-app-i18n="${esc(key)}">${esc(label)}</span></div>
-    </div></details>`;
+  return `<div class="conversation-system-error" role="status" aria-label="系统提示" data-app-i18n-aria-label="conversationDetail.systemNotice">${ICON('info')}<span${key?` data-app-i18n="${esc(key)}"`:""}${vars?` data-app-i18n-vars="${esc(JSON.stringify(vars))}"`:""}>${esc(label)}</span></div>`;
 }
 
 function conversationSystemNoticeKey(message){
@@ -936,7 +946,7 @@ function botConversationBody(m,index,surface,chatId=null){
 async function copyConversationMessage(surface,index,button){const message=_conversationMsg(surface,index),text=String(message?.text||'');if(!text)return;try{await navigator.clipboard.writeText(message.role==='bot'&&typeof RunTeamsReplyContent!=='undefined'?RunTeamsReplyContent.plainText(text):text);conversationCopied(button);}catch(error){toast('无法复制。请手动选择要复制的文字。','err','conversationDetail.copyFailed');}}
 
 /* module-function:editConversationMessage */
-function editConversationMessage(surface,index){const message=_conversationMsg(surface,index);if(!message)return;const panel=surface==="panel"?S.conversationPanel:null;if(panel?.localTurnRecovery)return toast("请先核对上一条消息。","info","conversationDetail.checkPreviousFirst");if(surface==="chat"?S.chatBusy:panel?.busy)return toast("请等助手完成当前工作后再编辑。","info","conversationDetail.editBusy");if(!message.id)return toast("这条消息尚未保存，暂时无法从这里重新开始。","info","conversationDetail.editUnsaved");confirmModal("从这条消息重新开始？","重新发送时，这条消息及后续对话会被替换。已执行的任务和智能体团队，以及文件改动都会保留。",()=>{const capabilities=(message.capabilities||[]).map(item=>({...item})),restored=conversationDraftFromMessage(message.text,capabilities,message.metadata?.folder_refs),draft=restored.text,attachments=[...(message.attachments||[]).map(item=>({...item,localId:`rewind-${surface}-${item.id}`,reuseId:item.id})),...restored.folders];clearConversationAttachments(surface);setConversationAttachments(surface,attachments);setConversationCapabilities(surface,capabilities);setConversationDraftValue(surface,draft);if(surface==="panel"){panel.messages=panel.messages.slice(0,index);panel.editRewind={messageId:message.id};}else{S.chatMsgs=S.chatMsgs.slice(0,index);S.chatRewind={messageId:message.id};}render();toast("修改消息，然后重新发送。","info","conversationDetail.editReady");requestAnimationFrame(()=>{const box=conversationInputElement(surface);if(box){setConversationInputValue(box,draft,capabilities);box.focus();restoreConversationSelection(surface,draft.length);}});},false,{
+function editConversationMessage(surface,index){const message=_conversationMsg(surface,index);if(!message)return;const panel=surface==="panel"?S.conversationPanel:null;if(panel?.localTurnRecovery)return toast("请先核对上一条消息。","info","conversationDetail.checkPreviousFirst");if(surface==="chat"?S.chatBusy:panel?.busy)return toast("请等助手完成当前工作后再编辑。","info","conversationDetail.editBusy");if(!message.id)return toast("这条消息尚未保存，暂时无法从这里重新开始。","info","conversationDetail.editUnsaved");confirmModal("从这条消息重新开始？","重新发送时，这条消息及后续对话会被替换。已执行的任务和团队，以及文件改动都会保留。",()=>{const capabilities=(message.capabilities||[]).map(item=>({...item})),restored=conversationDraftFromMessage(message.text,capabilities,message.metadata?.folder_refs),draft=restored.text,attachments=[...(message.attachments||[]).map(item=>({...item,localId:`rewind-${surface}-${item.id}`,reuseId:item.id})),...restored.folders];clearConversationAttachments(surface);setConversationAttachments(surface,attachments);setConversationCapabilities(surface,capabilities);setConversationDraftValue(surface,draft);if(surface==="panel"){panel.messages=panel.messages.slice(0,index);panel.editRewind={messageId:message.id};}else{S.chatMsgs=S.chatMsgs.slice(0,index);S.chatRewind={messageId:message.id};}render();toast("修改消息，然后重新发送。","info","conversationDetail.editReady");requestAnimationFrame(()=>{const box=conversationInputElement(surface);if(box){setConversationInputValue(box,draft,capabilities);box.focus();restoreConversationSelection(surface,draft.length);}});},false,{
   titleKey:"conversationDetail.rewindTitle",messageKey:"conversationDetail.rewindMessage",
   action:"编辑消息",actionKey:"conversationDetail.editMessage",cancelKey:"trash.cancel",closeKey:"conversationDetail.close"
 });}
@@ -1025,7 +1035,7 @@ function conversationFailureCopy(text,copyOverride=''){
   else if(/连接暂时中断|network|fetch failed/i.test(raw))copy="连接已中断，回复未生成完整。";
   else if(/未登录|需要登录|认证失败|unauthori[sz]ed|invalid.api.key/i.test(raw))copy="模型连接需要重新登录，请检查设置。";
   else if(raw&&raw.length<=80&&!/[\n{}\[\]\/\\]|(?:Error|Exception|Traceback|http|api|cli|token|model_id)/i.test(raw))copy=raw;
-  return `${esc(copy)}${raw&&raw!==copy?`<details class="cerror-details"><summary>查看错误详情</summary><code>${esc(raw)}</code></details>`:""}`;
+  return `${esc(copy)}${raw&&raw!==copy?`<span class="cerror-details"><code translate="no">${esc(raw)}</code></span>`:""}`;
 }
 
 /* module-function:conversationHasConfirmedReply */
@@ -1035,7 +1045,7 @@ function conversationHasConfirmedReply(messages,userMessageId){const index=(mess
 function conversationLocalTurnMarkup(recovery){
   if(!recovery)return "";
   const {checking,absent}=recovery;
-  const [key,copy]=checking?["employeeWork.checkingMessage","正在核对上一条消息…"]
+  const [key,copy]=checking?["employeeWork.checkingMessage","正在核对上一条消息"]
     :absent?["conversationDetail.previousNotSent","上一条消息未发送。当前草稿已保留。"]
     :recovery.readFailed?["employeeWork.messageCheckFailed","无法核对上一条消息。"]
     :recovery.accepted?["conversationDetail.previousReplyPending","上一条消息已发送，回复尚未确认。"]
@@ -1209,7 +1219,7 @@ function conversationThinking(label="",startedAt=Date.now()){
 }
 
 /* module-function:liveAgentMessageRenderKey */
-function liveAgentMessageRenderKey(message){const trace=message.trace||{};return JSON.stringify([message.text||"",message.systemNotice||null,!!message.streaming,!!message.stopped,!!message.stopping,trace.current||"",trace.runtimeStatus||null,trace.providerError||null,trace.rateLimits||[],!!trace.complete,!!trace.cancelled,trace.reasoning||"",trace.plan||"",trace.steps||[],trace.activity||[],trace.requests||[],trace.employeeAppAuthorization||null,message.questionDraft||null,message.applied||[]]);}
+function liveAgentMessageRenderKey(message){const trace=message.trace||{};return JSON.stringify([message.text||"",message.systemNotice||null,!!message.streaming,!!message.stopped,!!message.stopping,trace.current||"",trace.currentKey||"",trace.runtimeStatus||null,trace.providerError||null,trace.rateLimits||[],!!trace.complete,!!trace.cancelled,trace.reasoning||"",trace.plan||"",trace.steps||[],trace.activity||[],trace.requests||[],trace.employeeAppAuthorization||null,message.questionDraft||null,message.applied||[]]);}
 
 /* module-function:conversationPatchMarkdown */
 function conversationPatchMarkdown(parent,fresh){
@@ -1287,10 +1297,10 @@ function conversationResultText(live,result){
 }
 
 /* module-function:finalizeStoppedAgentMessage */
-function finalizeStoppedAgentMessage(message,ordinaryChat=false){if(!message)return;const trace=message.trace||(message.trace=newAgentTrace());message.text=message.text||"";message.systemNotice={kind:"stopped",text:"已停止。",...(ordinaryChat?{code:"response_generation_stopped"}:{})};message.streaming=false;message.stopped=true;message.stopping=false;trace.complete=true;trace.cancelled=true;trace.current="已停止";trace.finishedAt=Date.now();(trace.steps||[]).forEach(step=>{if(step.status==="running")step.status="cancelled";});}
+function finalizeStoppedAgentMessage(message,ordinaryChat=false){if(!message)return;const trace=message.trace||(message.trace=newAgentTrace());message.text=message.text||"";message.systemNotice={kind:"stopped",text:"已停止。",...(ordinaryChat?{code:"response_generation_stopped"}:{})};message.streaming=false;message.stopped=true;message.stopping=false;trace.complete=true;trace.cancelled=true;setAgentTraceCurrent(trace,"已停止");trace.finishedAt=Date.now();(trace.steps||[]).forEach(step=>{if(step.status==="running")step.status="cancelled";});}
 
 /* module-function:stopLiveAgentMessageImmediately */
-function stopLiveAgentMessageImmediately(messages){const message=[...(messages||[])].reverse().find(item=>item&&item.role!=="user"&&item.streaming);if(!message)return null;const snapshot={message,text:message.text,streaming:message.streaming,stopped:message.stopped,stopping:message.stopping,trace:JSON.parse(JSON.stringify(message.trace||newAgentTrace()))};message.stopping=true;message.trace.current="正在停止";return snapshot;}
+function stopLiveAgentMessageImmediately(messages){const message=[...(messages||[])].reverse().find(item=>item&&item.role!=="user"&&item.streaming);if(!message)return null;const snapshot={message,text:message.text,streaming:message.streaming,stopped:message.stopped,stopping:message.stopping,trace:JSON.parse(JSON.stringify(message.trace||newAgentTrace()))};message.stopping=true;setAgentTraceCurrent(message.trace,"正在停止");return snapshot;}
 
 /* module-function:restoreOptimisticallyStoppedMessage */
 function restoreOptimisticallyStoppedMessage(snapshot){if(!snapshot?.message)return;const message=snapshot.message;message.text=snapshot.text;message.streaming=snapshot.streaming;message.stopped=snapshot.stopped;message.stopping=snapshot.stopping;message.trace=snapshot.trace;}
@@ -1400,7 +1410,7 @@ function chatMessageAttachments(items,chatId=S.chatId,pending=false){
     const folder=item.kind==="folder",copy=folder?conversationAttachmentFolderCopy(item):null;
     const detail=copy?`<small data-app-i18n="${copy.key}" data-app-i18n-vars="${esc(JSON.stringify(copy.vars))}">${esc(copy.text)}</small>`
       :url?`<small>${esc(formatFileSize(item.size))}</small>`
-      :pending?'<small data-app-i18n="conversationQueue.sending">正在发送…</small>'
+      :pending?'<small data-app-i18n="conversationQueue.sending">正在发送</small>'
       :`<small data-app-i18n="conversationAttachment.unavailable" data-app-i18n-vars="${esc(JSON.stringify({size:formatFileSize(item.size)}))}">附件不可用 · ${esc(formatFileSize(item.size))}</small>`;
     const body=`${ICON(folder?"folder":"doc")}<span><b>${esc(item.name)}</b>${detail}</span>`;
     return chatFileCard(item,chatId,body,folder?"folder":url||pending?"":"unavailable");
@@ -1732,11 +1742,11 @@ function conversationComposer(options){
   }
   const keydown=(docked?"conversationPanelKeydown":"chatKeydown"),stopAction=docked?"stopConversationPanel":"stopChat",stopping=!!options.stopping,action=options.sendAction;
   const [sendKey,title]=conversationSendLabel(surface,!!options.busy);
-  const placeholder=options.placeholder||"说说你想做什么…";
-  const promptKey=options.placeholderCopy?.key||(placeholder==="说说你想做什么…"?"composer.prompt":placeholder==="描述员工要负责的工作…"?"employeeCreate.prompt":"");
+  const placeholder=options.placeholder||"说说你想做什么";
+  const promptKey=options.placeholderCopy?.key||(placeholder==="说说你想做什么"?"composer.prompt":placeholder==="描述员工要负责的工作"?"employeeCreate.prompt":"");
   const promptMarkers=promptKey?` data-app-i18n-aria-label="${promptKey}" data-app-i18n-data-placeholder="${promptKey}"${options.placeholderCopy?.vars?` data-app-i18n-vars="${esc(JSON.stringify(options.placeholderCopy.vars))}"`:""}`:"";
   const runtimeControls=options.hideRuntime?'':options.runtimeControl!=null?`<div class="copt runtime" ${options.busy?'inert aria-disabled="true"':''}>${options.runtimeControl}</div>`:`<div class="copt route" ${options.busy?'inert aria-disabled="true"':''}>${options.modelControl}</div><div class="copt effort" ${options.busy?'inert aria-disabled="true"':''}><span class="copt-label" data-app-i18n="composer.thinking">思考</span>${options.effortControl}</div>`;
-  const content=`${options.scopeControl||""}${options.contextControl||""}<div class="ccomposer-editor" id="${options.inputId}" role="textbox" aria-multiline="true" aria-label="${esc(placeholder)}" data-placeholder="${esc(placeholder)}" ${promptMarkers} data-empty="${String(!String(value).trim())}" contenteditable="true" oninput="conversationInputChanged(this,'${surface}',event)" onbeforeinput="conversationBeforeInput(event)" onpaste="conversationPaste(event,'${surface}')" onkeydown="${keydown}(event)" onkeyup="conversationComposerSelectionChanged('${surface}')" onmouseup="conversationComposerSelectionChanged('${surface}')" onfocus="conversationComposerFocused(this,'${surface}')">${conversationEditorHtml(value,conversationCapabilities(surface))}</div><div class="cfoot"><div class="cfoot-left"${options.busy?" inert":""}><input id="${options.fileInputId}" class="cfile-input" type="file" multiple accept="${CHAT_FILE_ACCEPT}" onchange="conversationFilesPicked('${surface}',this.files);this.value=''"><button class="cattach-btn" type="button" data-menu-trigger="quiet" aria-haspopup="menu" aria-expanded="false" title="添加内容" aria-label="添加内容" data-app-i18n-title="composer.add" data-app-i18n-aria-label="composer.add" onpointerdown="event.preventDefault();captureConversationSelection('${surface}')" onclick="conversationAddMenu(event,'${surface}')" ${options.busy||connecting?"disabled":""}>${ICON("plus")}</button>${typeof RunTeamsWorkFolders!=="undefined"?RunTeamsWorkFolders.markup(surface,!!options.busy):""}<div class="cattachments" aria-label="已添加资料" data-app-i18n-aria-label="composer.attachments">${draftItems}</div>${runtimeControls}</div><div class="cfoot-right">${options.busy?`<button type="button" class="conversation-composer-stop" aria-label="${stopping?'正在停止…':'停止回复'}" data-app-i18n-aria-label="composer.${stopping?'stopping':'stop'}" ${stopping?'disabled':''} onclick="${stopAction}()">${ICON('stop')}</button>`:''}<button class="sendbtn" title="${esc(title)}" aria-label="${esc(title)}" data-app-i18n-title="${sendKey}" data-app-i18n-aria-label="${sendKey}" ${connecting&&S.workspaceStartup?.profilePending?'aria-busy="true"':""} onclick="conversationSubmit('${surface}',()=>${action}())" ${conversationSendDisabled(surface,!!options.busy,value)?"disabled":""}>${ICON("arrow")}</button></div></div>${connecting?workspaceStartupNotice():""}`;
+  const content=`${options.scopeControl||""}${options.contextControl||""}<div class="ccomposer-editor" id="${options.inputId}" role="textbox" aria-multiline="true" aria-label="${esc(placeholder)}" data-placeholder="${esc(placeholder)}" ${promptMarkers} data-empty="${String(!String(value).trim())}" contenteditable="true" oninput="conversationInputChanged(this,'${surface}',event)" onbeforeinput="conversationBeforeInput(event)" onpaste="conversationPaste(event,'${surface}')" onkeydown="${keydown}(event)" onkeyup="conversationComposerSelectionChanged('${surface}')" onmouseup="conversationComposerSelectionChanged('${surface}')" onfocus="conversationComposerFocused(this,'${surface}')">${conversationEditorHtml(value,conversationCapabilities(surface))}</div><div class="cfoot"><div class="cfoot-left"${options.busy?" inert":""}><input id="${options.fileInputId}" class="cfile-input" type="file" multiple accept="${CHAT_FILE_ACCEPT}" onchange="conversationFilesPicked('${surface}',this.files);this.value=''"><button class="cattach-btn" type="button" data-menu-trigger="quiet" aria-haspopup="menu" aria-expanded="false" title="添加内容" aria-label="添加内容" data-app-i18n-title="composer.add" data-app-i18n-aria-label="composer.add" onpointerdown="event.preventDefault();captureConversationSelection('${surface}')" onclick="conversationAddMenu(event,'${surface}')" ${options.busy||connecting?"disabled":""}>${ICON("plus")}</button>${typeof RunTeamsWorkFolders!=="undefined"?RunTeamsWorkFolders.markup(surface,!!options.busy):""}<div class="cattachments" aria-label="已添加资料" data-app-i18n-aria-label="composer.attachments">${draftItems}</div>${runtimeControls}</div><div class="cfoot-right">${options.busy?`<button type="button" class="conversation-composer-stop" aria-label="${stopping?'正在停止':'停止回复'}" data-app-i18n-aria-label="composer.${stopping?'stopping':'stop'}" ${stopping?'disabled':''} onclick="${stopAction}()">${ICON('stop')}</button>`:''}<button class="sendbtn" title="${esc(title)}" aria-label="${esc(title)}" data-app-i18n-title="${sendKey}" data-app-i18n-aria-label="${sendKey}" ${connecting&&S.workspaceStartup?.profilePending?'aria-busy="true"':""} onclick="conversationSubmit('${surface}',()=>${action}())" ${conversationSendDisabled(surface,!!options.busy,value)?"disabled":""}>${ICON("arrow")}</button></div></div>${connecting?workspaceStartupNotice():""}`;
   return `${conversationProviderBanner(surface)}<div data-conversation-queue="${surface}">${conversationQueueMarkup(surface)}</div>${conversationQuestionDock(surface)}${RunTeamsStaticPages.composer(content,{surface,busy:options.busy,attributes:`data-local-references="${conversationSupportsLocalReferences(surface)}" ondragover="conversationDragOver(event)" ondragleave="this.classList.remove('dragging')" ondrop="conversationDrop(event,'${surface}')"`})}`;
 }
 
@@ -1846,7 +1856,7 @@ async function conversationPaste(event,surface){
   if(!native&&!(event.isTrusted&&hasLocalFiles)){
     if(hasDirectory){
       event.preventDefault();
-      toast("请在这台电脑上的 RunTeams 桌面端选择本地文件。","info","localReference.desktopOnly");
+      toast("请在本机的 RunTeams 桌面端选择文件。","info","localReference.desktopOnly");
     }else if(files.length||box?.isContentEditable){
       event.preventDefault();
       applyConversationPaste(surface,box,files,text);
@@ -1908,7 +1918,7 @@ async function conversationPaste(event,surface){
         return;
       }
     }
-    toast("找不到本地路径。请重新复制，或点按加号选择文件。","err","localReference.pathMissing");
+    toast("找不到文件。请重新复制路径，或用加号选择文件。","err","localReference.pathMissing");
   }catch(error){
     if(isCurrent())toast("无法粘贴。请重试，或点按加号添加本地引用。","err","localReference.pasteFailed");
   }
@@ -1954,7 +1964,7 @@ function conversationInputElement(surface){return document.getElementById((surfa
 
 /* module-function:installConversationCapability */
 async function installConversationCapability(surface,plugin,row,addCapability){
-  if(!row||row.dataset.installing==="1")return;row.dataset.installing="1";row.classList.remove("install-error");row.classList.add("installing");row.setAttribute("aria-busy","true");setCapabilityInstallDetail(row,"正在安装…","installing","composer.installing");
+  if(!row||row.dataset.installing==="1")return;row.dataset.installing="1";row.classList.remove("install-error");row.classList.add("installing");row.setAttribute("aria-busy","true");setCapabilityInstallDetail(row,"正在安装","installing","composer.installing");
   let completed=false;modelChannelData().invalidate();
   try{
     const result=await api("/api/environment/plugin/install","POST",{channel_id:plugin.channel_id||conversationChannelId(surface),plugin_id:plugin.id||plugin.name});if(result.error)throw Object.assign(new Error(result.error),{code:result.code});
@@ -1964,7 +1974,7 @@ async function installConversationCapability(surface,plugin,row,addCapability){
     if(!found||found.enabled!==true)throw Error('安装或启用状态尚未确认。');
     S.environment=environment;saveEnvironmentSnapshot(environment);
     row.classList.remove("installing");row.classList.add("install-success");row.removeAttribute("aria-busy");setCapabilityInstallDetail(row,"安装完成","success","composer.installed");toast(`已安装并启用「${capabilityFromPlugin(plugin).label}」`,"info","composer.installedEnabled",{name:capabilityFromPlugin(plugin).label});await new Promise(resolve=>setTimeout(resolve,320));closePop();addCapability(capabilityFromPlugin(found));
-  }catch(error){if(completed||error.code==='mutation_outcome_unknown'){row.dataset.installing='1';row.classList.remove('installing');row.removeAttribute('aria-busy');setCapabilityInstallDetail(row,'安装结果待核对','','composer.installUnknown');toast('暂时无法确认安装结果。请刷新技能与工具列表后再试。','info','composer.installCheck');return;}row.dataset.installing="";row.classList.remove("installing");row.classList.add("install-error");row.removeAttribute("aria-busy");row.title=error.message||"安装失败";if(error.message)delete row.dataset.appI18nTitle;else{row.dataset.appI18nTitle="composer.installFailed";window.RunTeamsLocale?.apply(row);}setCapabilityInstallDetail(row,"安装失败，点按重试","error","composer.installRetry");toast(error.message||"无法安装技能。","err",error.message?undefined:"composer.skillInstallFailed");}
+  }catch(error){if(completed||error.code==='mutation_outcome_unknown'){row.dataset.installing='1';row.classList.remove('installing');row.removeAttribute('aria-busy');setCapabilityInstallDetail(row,'安装结果待核对','','composer.installUnknown');toast('暂时无法确认安装结果。请刷新技能与工具列表后再试。','info','composer.installCheck');return;}row.dataset.installing="";row.classList.remove("installing");row.classList.add("install-error");row.removeAttribute("aria-busy");row.title=error.message||"安装失败";const titleKey=error.message?window.RunTeamsLocale?.errorKey?.(error.message):"composer.installFailed";if(titleKey){row.dataset.appI18nTitle=titleKey;window.RunTeamsLocale?.apply(row);}else delete row.dataset.appI18nTitle;setCapabilityInstallDetail(row,"安装失败，点按重试","error","composer.installRetry");toast(error.message||"无法安装技能。","err",error.message?undefined:"composer.skillInstallFailed");}
 }
 
 /* module-function:showConversationCapabilityMenu */
@@ -1985,7 +1995,7 @@ function showConversationCapabilityMenu(anchor,surface,session=null){
 function conversationCapabilityConfiguration(id){const c=(S.channels||[]).find(row=>String(row.id)===String(id));return JSON.stringify(c&&[c.id,c.provider,c.enabled,c.config_dir,c.executable,c.changeSequence]);}
 function conversationCapabilityPageContext(state){return state.scope===workspaceAccountCacheToken()&&String(state.channel)===String(conversationChannelId(state.surface))&&state.owner===(state.surface==="panel"?S.conversationPanel:S.chatId)&&state.configuration===conversationCapabilityConfiguration(state.channel);}
 function conversationCapabilityPageCurrent(state){return !state.closed&&state.menu.isConnected&&_popAnchor===state.anchor&&state.anchor.isConnected&&conversationCapabilityPageContext(state);}
-function conversationCapabilitySkeleton(count){return `<div class="chat-capability-skeleton" role="status" aria-label="正在读取技能…" data-app-i18n-aria-label="composer.skillsLoading" aria-busy="true" inert>${Array.from({length:count},()=>'<div class="chat-capability-skeleton-row" aria-hidden="true"><i class="skeleton-block capability-skeleton-icon"></i><i class="skeleton-block capability-skeleton-name"></i><i class="skeleton-block capability-skeleton-description"></i></div>').join('')}</div>`;}
+function conversationCapabilitySkeleton(count){return `<div class="chat-capability-skeleton" role="status" aria-label="正在读取技能" data-app-i18n-aria-label="composer.skillsLoading" aria-busy="true" inert>${Array.from({length:count},()=>'<div class="chat-capability-skeleton-row" aria-hidden="true"><i class="skeleton-block capability-skeleton-icon"></i><i class="skeleton-block capability-skeleton-name"></i><i class="skeleton-block capability-skeleton-description"></i></div>').join('')}</div>`;}
 function paintConversationCapabilityFooter(state){
  const footer=state.footer,pinned=state.pending&&state.items.length&&state.menu.scrollHeight-state.menu.scrollTop-state.menu.clientHeight<=40;footer.replaceChildren();
  if(state.pending)footer.innerHTML=conversationCapabilitySkeleton(state.items.length?3:5);
@@ -2044,7 +2054,7 @@ async function sendChat(options={}){
   if((!hasUserText&&!(queued?queued.folders?.length:S.chatAttachments.length))||S.chatBusy){rerenderChatKeepingDraft();return;}
   if(!conversationRuntimeReady("chat")){conversationSyncSendState("chat");return;}
   const folderRefs=[];
-  const pending=queued?(queued.folders||[]):S.chatAttachments.slice(),files=pending.filter(x=>x.kind!=="folder_path"),pendingCapabilities=queued?[]:conversationCapabilitiesForSend("chat",rawDraft),annotatedMessage=conversationMessageFromDraft(rawDraft,pendingCapabilities,folderRefs,conversationFolderAttachments(pending)),firstPipelineRequest=S.chatMode==="pipeline-create"&&S.chatId==="new"&&hasUserText,msg=firstPipelineRequest&&!/^\s*(?:请)?(?:帮我)?创(?:建|造)(?:一个|一支)?智能体团队/.test(annotatedMessage)?`创建智能体团队：${annotatedMessage}`:annotatedMessage,attachmentTokens=files.filter(x=>x.pickToken).map(x=>x.pickToken),startedAsNew=S.chatId==="new",activityContextAtSend=typeof RunTeamsChatActivity==='undefined'?'':RunTeamsChatActivity.context(S);let accepted=false,out=null,createdSession=false,attempted=false,completed=false,configurationRequired=false;
+  const pending=queued?(queued.folders||[]):S.chatAttachments.slice(),files=pending.filter(x=>x.kind!=="folder_path"),pendingCapabilities=queued?[]:conversationCapabilitiesForSend("chat",rawDraft),annotatedMessage=conversationMessageFromDraft(rawDraft,pendingCapabilities,folderRefs,conversationFolderAttachments(pending)),firstPipelineRequest=S.chatMode==="pipeline-create"&&S.chatId==="new"&&hasUserText,msg=firstPipelineRequest&&!/^\s*(?:请)?(?:帮我)?创(?:建|造)(?:一个|一支)?团队/.test(annotatedMessage)?`新建团队：${annotatedMessage}`:annotatedMessage,attachmentTokens=files.filter(x=>x.pickToken).map(x=>x.pickToken),startedAsNew=S.chatId==="new",activityContextAtSend=typeof RunTeamsChatActivity==='undefined'?'':RunTeamsChatActivity.context(S);let accepted=false,out=null,createdSession=false,attempted=false,completed=false,configurationRequired=false;
   const sent={role:"user",ts:new Date().toISOString(),text:annotatedMessage,metadata:conversationFolderSendFields(folderRefs),state:"sending",localId:"m"+Date.now()+Math.random().toString(16).slice(2),capabilities:pendingCapabilities,attachments:files.map(x=>({id:x.localId,name:x.name,size:x.size,mime_type:x.mime_type,kind:x.kind,file_count:x.file_count,local_kind:x.local_kind,grant_id:x.grant_id,preview:x.preview}))},live=newLiveAgentMessage("chat-live-");
   S.chatMsgs.push(sent,live);if(!queued){S.chatAttachments=[];S.chatCapabilities=[];S.chatDraft="";}S.chatBusy=true;S.chatCanSteer=false;S.chatStopping=false;S.chatStopRequested=false;S.chatTurn=null;S.chatActivity="";render();requestAnimationFrame(scrollChat);let cancelled=false;
   const ownsChat=()=>S.chatMsgs.includes(sent);
@@ -2117,7 +2127,7 @@ function conversationMessageGallery(){
   const label=text=>({role:"debug",text}),now=Date.now();
   return [
     label("用户消息 普通文本"),
-    {id:"mock-user",role:"user",text:"帮我检查这个智能体团队为什么停在验收岗位，并给出可以直接执行的修复建议。"},
+    {id:"mock-user",role:"user",text:"帮我检查这个团队为什么停在验收岗位，并给出可以直接执行的修复建议。"},
     label("用户消息 附件与技能"),
     {id:"mock-user-context",role:"user",text:"结合附件里的需求说明检查实现。",attachments:[{id:"mock-file",name:"产品需求说明.md",size:18432,mime_type:"text/markdown",kind:"file"},{id:"mock-folder",name:"design-assets",size:2468000,kind:"folder",file_count:18}],capabilities:[{kind:"plugin",id:"github",label:"GitHub"}]},
     label("用户消息 正在发送"),
@@ -2125,17 +2135,17 @@ function conversationMessageGallery(){
     label("助手 等待响应"),
     {role:"bot",streaming:true,localId:`mock-thinking-${now}`,text:"",trace:{structured:false,steps:[],reasoning:"",plan:"",current:"正在思考",startedAt:now-21000,complete:false},applied:[]},
     label("助手 正在执行"),
-    {role:"bot",streaming:true,localId:`mock-running-${now}`,text:"",trace:{structured:true,steps:[{id:"mock-step-1",stepKind:"tool",label:"读取智能体团队配置",status:"completed",detail:"已检查 8 个岗位",output:""},{id:"mock-step-2",stepKind:"tool",label:"检查失败的验收条件",status:"running",detail:"正在比对任务材料和岗位要求",output:"checking card #1083\nloading validation rules..."}],activity:[{type:"text",id:"mock-work-1",text:"我先确认失败发生在哪一层，再决定是否需要修改任务或岗位。"},{type:"step",id:"mock-step-1"},{type:"text",id:"mock-work-2",text:"智能体团队配置没有异常，接下来比对任务材料与验收要求。"},{type:"step",id:"mock-step-2"}],reasoning:"",plan:"",current:"检查失败的验收条件",complete:false},applied:[]},
+    {role:"bot",streaming:true,localId:`mock-running-${now}`,text:"",trace:{structured:true,steps:[{id:"mock-step-1",stepKind:"tool",label:"读取团队配置",status:"completed",detail:"已检查 8 个岗位",output:""},{id:"mock-step-2",stepKind:"tool",label:"检查失败的验收条件",status:"running",detail:"正在比对任务材料和岗位要求",output:"checking card #1083\nloading validation rules"}],activity:[{type:"text",id:"mock-work-1",text:"我先确认失败发生在哪一层，再决定是否需要修改任务或岗位。"},{type:"step",id:"mock-step-1"},{type:"text",id:"mock-work-2",text:"团队配置没有异常，接下来比对任务材料与验收要求。"},{type:"step",id:"mock-step-2"}],reasoning:"",plan:"",current:"检查失败的验收条件",complete:false},applied:[]},
     label("助手 流式回复"),
     {role:"bot",streaming:true,localId:`mock-stream-${now}`,text:"问题已经定位到验收字段缺失。我正在整理不会破坏现有流程的修复步骤",trace:{structured:false,steps:[],reasoning:"",plan:"",current:"正在生成回复",complete:false},applied:[]},
     label("助手 完成回复（点击耗时展开过程）"),
-    {id:"mock-answer",role:"bot",text:"问题来自 `bundleId` 没有随任务交接到验收岗位。现有工作区可以保留，只需补齐任务字段映射，然后从当前岗位重新运行。",trace:{structured:true,complete:true,durationSec:151,steps:[{id:"mock-done-1",stepKind:"tool",label:"读取智能体团队配置",status:"completed",detail:"已检查 8 个岗位",output:""},{id:"mock-done-2",stepKind:"tool",label:"检查任务字段",status:"completed",detail:"发现 1 个缺失字段",output:"bundleId: missing"},{id:"mock-done-3",stepKind:"file",label:"生成修复建议",status:"completed",detail:"未修改现有配置",output:""}],activity:[{type:"text",id:"mock-done-work-1",text:"我先确认失败发生在哪一层，再决定是否需要修改任务或岗位。"},{type:"step",id:"mock-done-1"},{type:"text",id:"mock-done-work-2",text:"智能体团队配置没有异常，接下来比对任务材料与验收要求。"},{type:"step",id:"mock-done-2"},{type:"text",id:"mock-done-work-3",text:"已经定位到字段交接缺失，正在整理最小修复。"},{type:"step",id:"mock-done-3"}],reasoning:"",plan:"",current:"已完成"},applied:[]},
+    {id:"mock-answer",role:"bot",text:"问题来自 `bundleId` 没有随任务交接到验收岗位。现有工作区可以保留，只需补齐任务字段映射，然后从当前岗位重新运行。",trace:{structured:true,complete:true,durationSec:151,steps:[{id:"mock-done-1",stepKind:"tool",label:"读取团队配置",status:"completed",detail:"已检查 8 个岗位",output:""},{id:"mock-done-2",stepKind:"tool",label:"检查任务字段",status:"completed",detail:"发现 1 个缺失字段",output:"bundleId: missing"},{id:"mock-done-3",stepKind:"file",label:"生成修复建议",status:"completed",detail:"未修改现有配置",output:""}],activity:[{type:"text",id:"mock-done-work-1",text:"我先确认失败发生在哪一层，再决定是否需要修改任务或岗位。"},{type:"step",id:"mock-done-1"},{type:"text",id:"mock-done-work-2",text:"团队配置没有异常，接下来比对任务材料与验收要求。"},{type:"step",id:"mock-done-2"},{type:"text",id:"mock-done-work-3",text:"已经定位到字段交接缺失，正在整理最小修复。"},{type:"step",id:"mock-done-3"}],reasoning:"",plan:"",current:"已完成"},applied:[]},
     label("助手 已停止"),
     {id:"mock-stopped",role:"bot",text:"已保留当前工作区和已经完成的检查结果。",stopped:true,trace:{structured:true,complete:true,cancelled:true,steps:[{id:"mock-stop-1",label:"读取任务材料",status:"completed",detail:"已完成",output:""},{id:"mock-stop-2",label:"重新运行验收",status:"cancelled",detail:"由你停止",output:""}],reasoning:"",plan:"",current:"已停止"},applied:[]},
     label("助手 执行失败"),
     {role:"bot",ephemeral:true,text:"本地服务没有返回结果，请确认服务仍在运行。"},
     label("助手 需要选择"),
-    {id:"mock-options",role:"bot",text:"你希望怎样处理这个阻塞？",options:[{label:"只补齐当前任务",description:"不修改智能体团队配置"},{label:"修复字段映射",description:"之后的新任务也会自动带上该字段"},{label:"先查看差异",description:"暂不应用任何修改"}]},
+    {id:"mock-options",role:"bot",text:"你希望怎样处理这个阻塞？",options:[{label:"只补齐当前任务",description:"不修改团队配置"},{label:"修复字段映射",description:"之后的新任务也会自动带上该字段"},{label:"先查看差异",description:"暂不应用任何修改"}]},
   ];
 }
 
@@ -2204,7 +2214,7 @@ function conversationPanelFromSession(session,options={}){
 function conversationHistoryControls(panel){
   if(!panel.id||!panel.historyPage?.has_more&&!panel.historyError)return '';
   if(panel.historyError)return `<div class="read-list-more conversation-history-more">${RunTeamsLoadFailure.markup({variant:'local',title:panel.historyReset?'需要重新载入对话':'无法载入较早的消息',titleKey:panel.historyReset?'conversationDetail.historyReset':'conversationDetail.historyFailed',note:panel.historyReset?'':'已显示的消息会保留。你可以重试载入较早的消息。',noteKey:'conversationDetail.historyHint',error:panel.historyError,retry:'loadOlderConversationMessages()',busy:panel.historyLoading,label:panel.historyReset?'重新载入对话':'重试',labelKey:panel.historyReset?'conversationDetail.reload':'conversationDetail.retry',busyLabelKey:panel.historyReset?'conversationDetail.loading':'conversationDetail.olderLoading'})}</div>`;
-  return `<div class="read-list-more conversation-history-more" aria-busy="${!!panel.historyLoading}"><button class="btn ghost" type="button" onclick="loadOlderConversationMessages()" ${panel.historyLoading?'disabled':''} data-app-i18n="conversationDetail.${panel.historyLoading?'olderLoading':'older'}">${panel.historyLoading?'正在载入较早的消息…':'载入较早的消息'}</button></div>`;
+  return `<div class="read-list-more conversation-history-more" aria-busy="${!!panel.historyLoading}"><button class="btn ghost" type="button" onclick="loadOlderConversationMessages()" ${panel.historyLoading?'disabled':''} data-app-i18n="conversationDetail.${panel.historyLoading?'olderLoading':'older'}">${panel.historyLoading?'正在载入较早的消息':'载入较早的消息'}</button></div>`;
 }
 async function loadOlderConversationMessages(){
   const panel=S.conversationPanel;if(!panel?.id||panel.historyLoading)return;
@@ -2238,7 +2248,7 @@ function conversationPanelIsVisibleHere(panel=S.conversationPanel){return !!pane
 function conversationPanelDraftKey(panel=S.conversationPanel){if(!panel)return "";if(panel.id!=null)return `chat:${panel.id}`;const context=panel.context||{},type=context.context_type||panel.kind||"general",intent=context.intent||"general",target=RunTeamsEmployeeDirectory.referenceKey(RunTeamsEmployeeDirectory.panelReference(panel))||RunTeamsEmployeeDirectory.forPanel(panel)?.key||context.workflow_id||(context.purpose==='create-employee'?'create-employee':'default');return `new:global:${type}:${intent}:${target}`;}
 
 /* module-function:conversationModeTitle */
-function conversationModeTitle(panel=S.conversationPanel){const type=conversationContextType(panel),intent=conversationIntent(panel);if(type==="pipeline")return intent==="create"?"创建智能体团队":"调整智能体团队";if(type==="worker")return intent==="chat"||intent==="work"?`与 ${panel?.context?.worker_name||panel?.context?.label||"员工"} 对话`:intent==="repair"?"修复员工":intent==="create"?"创建员工":"调整员工";if(type==="standard")return intent==="create"?"创建工作规范":"调整工作规范";if(type==="card")return intent==="repair"?"继续任务":"调整任务";return "新对话";}
+function conversationModeTitle(panel=S.conversationPanel){const type=conversationContextType(panel),intent=conversationIntent(panel);if(type==="pipeline")return intent==="create"?"新建团队":"调整团队";if(type==="worker")return intent==="chat"||intent==="work"?`与 ${panel?.context?.worker_name||panel?.context?.label||"员工"} 对话`:intent==="repair"?"修复员工":intent==="create"?"创建员工":"调整员工";if(type==="standard")return intent==="create"?"创建工作规范":"调整工作规范";if(type==="card")return intent==="repair"?"继续任务":"调整任务";return "新对话";}
 
 /* module-function:conversationPanelTitle */
 function conversationPanelTitle(panel=S.conversationPanel){if(!panel)return "新对话";const fixed=conversationFixedContext(panel);if(fixed?.kind==="员工"&&["chat","work"].includes(conversationIntent(panel)))return fixed.label||"员工";if(panel.kind!=="general")return conversationModeTitle(panel);const chat=S.chats.find(item=>String(item.id)===String(panel.id)),title=chat&&chat.title||panel.title||"";return !(panel.messages||[]).length||!title||title==="新对话"?conversationModeTitle(panel):title;}
@@ -2250,7 +2260,7 @@ function conversationHeaderTitle(panel=S.conversationPanel){
   if(fixed?.kind==="员工"&&["chat","work"].includes(conversationIntent(panel)))return fixed.label||"员工";
   if(fixed?.label&&conversationContextType(panel)!=="general"){
     const operation=conversationModeTitle(panel);
-    if(fixed.kind==="智能体团队"&&conversationIntent(panel)==="manage")return fixed.label;
+    if(fixed.kind==="团队"&&conversationIntent(panel)==="manage")return fixed.label;
     if(operation&&operation!==fixed.label)return `${operation} ${fixed.label}`;
   }
   if(panel.kind!=="general")return conversationPanelTitle(panel);
@@ -2273,7 +2283,12 @@ function conversationSessionMenu(event){event.stopPropagation();return RunTeamsE
 /* module-function:conversationCreateAlternatives */
 function conversationCreateAlternatives(event){
   event.preventDefault();event.stopPropagation();
-  openMenu(event.currentTarget,[{head:true,label:"其他创建方式"},{label:"从空白开始",description:"直接进入智能体团队搭建",icon:"plus",fn:()=>beginCorePipelineDraft()},{divider:true},{empty:true,label:"模板与配置导入即将提供"}],{variant:"pipelineCreate"});
+  openMenu(event.currentTarget,[
+    {head:true,label:"其他创建方式",labelKey:"conversationStarter.otherOptions"},
+    {label:"从空白开始",labelKey:"conversationStarter.blankTeam",description:"直接进入团队搭建",descriptionKey:"conversationStarter.blankTeamHint",icon:"plus",fn:()=>beginCorePipelineDraft()},
+    {divider:true},
+    {empty:true,label:"模板与配置导入即将提供",labelKey:"conversationStarter.importAvailability"},
+  ],{variant:"pipelineCreate"});
 }
 
 /* module-function:conversationPanelStarterItems */
@@ -2281,52 +2296,52 @@ function conversationPanelStarterItems(panel=S.conversationPanel){
   if(conversationEmployeeCreation(panel))return conversationHomeItems(panel).map(([,label,prompt,description,icon])=>[label,prompt,description,icon]);
   const type=conversationContextType(panel),intent=conversationIntent(panel);
   if(type==="card"&&intent==="repair")return [
-    ["查看阻塞","告诉我这项任务卡在哪里","查看任务卡住的原因","search"],
-    ["尝试修复","尝试修复问题并从已有进度继续","保留已有进度并继续","shield"],
-    ["调整任务","调整任务要求，让它可以继续推进","修改要求后继续推进","edit"],
+    ["查看阻塞","告诉我这项任务卡在哪里","查看任务卡住的原因","search","inspectTaskBlock"],
+    ["尝试修复","尝试修复问题并从已有进度继续","保留已有进度并继续","shield","repairTask"],
+    ["调整任务","调整任务要求，让它可以继续推进","修改要求后继续推进","edit","adjustTask"],
   ];
   if(type==="card")return [
-    ["查看进展","总结这项任务目前的进展","查看已有成果和剩余工作","search"],
-    ["补充要求","帮我补充这项任务的要求","补充目标、约束或交付","edit"],
-    ["解决阻塞","检查这项任务为什么没有继续推进","找出任务没有推进的原因","shield"],
+    ["查看进展","总结这项任务目前的进展","查看已有成果和剩余工作","search","taskProgress"],
+    ["补充要求","帮我补充这项任务的要求","补充目标、约束或交付","edit","addTaskRequirements"],
+    ["解决阻塞","检查这项任务为什么没有继续推进","找出任务没有推进的原因","shield","unblockTask"],
   ];
   if(type==="worker"&&intent==="repair")return [
-    ["查找原因","检查这个员工为什么无法完成工作","找出员工无法工作的原因","search"],
-    ["修复问题","修复这个员工当前的问题","只修复出问题的部分","shield"],
-    ["重新验证","用失败的任务重新验证","确认员工已经恢复工作","play"],
+    ["查找原因","检查这个员工为什么无法完成工作","找出员工无法工作的原因","search","inspectEmployee"],
+    ["修复问题","修复这个员工当前的问题","只修复出问题的部分","shield","repairEmployee"],
+    ["重新验证","用失败的任务重新验证","确认员工已经恢复工作","play","retestEmployee"],
   ];
   if(type==="worker")return [
-    ["调整职责","调整这个员工的职责","改变员工负责的工作","user"],
-    ["增加技能","给这个员工增加一项工作","增加一项可独立交办的技能","spark"],
-    ["优化流程","优化这个员工的工作流程","调整输入、步骤或交付","flow"],
-    ["验证改动","验证这次调整是否有效","用真实任务检查改动","play"],
+    ["调整职责","调整这个员工的职责","改变员工负责的工作","user","adjustResponsibilities"],
+    ["增加技能","给这个员工增加一项工作","增加一项可独立交办的技能","spark","addSkill"],
+    ["优化流程","优化这个员工的工作流程","调整输入、步骤或交付","flow","improveEmployee"],
+    ["验证改动","验证这次调整是否有效","用真实任务检查改动","play","verifyEmployeeChange"],
   ];
   if(type==="standard"&&intent==="create")return [
-    ["整理共同规则","帮我把团队共同遵守的规则整理成规范","明确规则与例外","doc"],
-    ["限定适用员工","创建一条只适用于部分员工的专业规范","选择规范影响的员工","user"],
-    ["从现有做法提炼","把我描述的工作习惯提炼成工作规范","减少重复说明","spark"],
+    ["整理共同规则","帮我把团队共同遵守的规则整理成规范","明确规则与例外","doc","draftRules"],
+    ["限定适用员工","创建一条只适用于部分员工的专业规范","选择规范影响的员工","user","chooseEmployees"],
+    ["从现有做法提炼","把我描述的工作习惯提炼成工作规范","减少重复说明","spark","deriveStandard"],
   ];
   if(type==="standard")return [
-    ["优化规范内容","把这条规范改得更清晰可执行","调整规则和例外","edit"],
-    ["调整适用范围","帮我判断应该应用到哪些员工","更新影响范围","user"],
-    ["检查冲突","检查这条规范是否过度约束或互相冲突","识别执行风险","search"],
+    ["优化规范内容","把这条规范改得更清晰可执行","调整规则和例外","edit","improveStandard"],
+    ["调整适用范围","帮我判断应该应用到哪些员工","更新影响范围","user","changeStandardScope"],
+    ["检查冲突","检查这条规范是否过度约束或互相冲突","识别执行风险","search","checkStandardConflicts"],
   ];
   if(type==="pipeline"&&intent==="create")return [
-    ["从零搭建","从目标开始帮我搭建这个智能体团队","从目标设计流程","spark"],
-    ["迁移现有流程","把我现有的工作流程迁移到这里","把已有工作变成智能体团队","import"],
-    ["先做简单版本","先帮我搭建一个可以运行的简单版本","先搭建最小可用流程","flow"],
+    ["从零搭建","从目标开始帮我搭建这个团队","从目标设计流程","spark","buildTeam"],
+    ["迁移现有流程","把我现有的工作流程迁移到这里","把已有工作变成团队","import","moveWorkflow"],
+    ["先做简单版本","先帮我搭建一个可以运行的简单版本","先搭建最小可用流程","flow","simpleTeam"],
   ];
   if(type==="general")return [
-    ["创建员工","帮我创建一名员工","定义一名能独立工作的员工","user"],
-    ["组建智能体团队","帮我组建一个智能体团队","把持续工作变成流程","flow"],
-    ["开始一项工作","我想开始一项工作","直接研究、分析、创作或执行","spark"],
-    ["优化现有智能体团队","检查并优化现有智能体团队","调整员工分工和流转","edit"],
+    ["创建员工","帮我创建一名员工","定义一名能独立工作的员工","user","createEmployee"],
+    ["组建团队","帮我组建一个团队","把持续工作变成流程","flow","createTeam"],
+    ["开始一项工作","我想开始一项工作","直接研究、分析、创作或执行","spark","newWork"],
+    ["优化现有团队","检查并优化现有团队","调整员工分工和流转","edit","improveTeam"],
   ];
   
   return [
-    ["检查问题","检查这个智能体团队为什么没有顺利推进","找出流程中的问题","search"],
-    ["调整流程","帮我调整这个智能体团队的工作流程","优化员工和流转","flow"],
-    ["创建任务","在这个智能体团队里创建一项任务","把新工作放进智能体团队","plus"],
+    ["检查问题","检查这个团队为什么没有顺利推进","找出流程中的问题","search","checkTeamIssue"],
+    ["调整流程","帮我调整这个团队的工作流程","优化员工和流转","flow","adjustTeamWorkflow"],
+    ["创建任务","在这个团队里创建一项任务","把新工作放进团队","plus","addTeamTask"],
   ];
 }
 
@@ -2366,27 +2381,44 @@ function conversationPanelEmpty(panel=S.conversationPanel,composer=''){
   const items=conversationPanelStarterItems(panel);
   const actions=items.map(([label,prompt,description,icon,key],index)=>{
     const encoded=encodeURIComponent(prompt).replace(/'/g,'%27');
-    const copy=key?{title:`employeeChat.${key}Title`,detail:`employeeChat.${key}Detail`}:{};
-    const args=key?`,null,'employeeChat.${key}Prompt'`:'';
+    const copy=key?{title:`conversationStarter.${key}Title`,detail:`conversationStarter.${key}Detail`}:{};
+    const args=key?`,null,'conversationStarter.${key}Prompt'`:'';
     return conversationNewAction(label,`conversationPanelStarter(decodeURIComponent('${encoded}')${args})`,icon,description,index,copy);
   }).join('');
-  const extra=conversationIs(panel,'pipeline','create')?`<button type="button" class="conversation-create-alternatives" aria-haspopup="menu" onclick="conversationCreateAlternatives(event)">其他创建方式${ICON('chev')}</button>`:'';
+  const extra=conversationIs(panel,'pipeline','create')?`<button type="button" class="conversation-create-alternatives" aria-haspopup="menu" onclick="conversationCreateAlternatives(event)"><span data-app-i18n="conversationStarter.otherOptions">其他创建方式</span>${ICON('chev')}</button>`:'';
   return conversationNewEmpty({actions,extra,composer});
 }
 
 /* module-function:conversationPanelPlaceholder */
 function conversationPanelPlaceholderCopy(panel){
-  if(!panel)return null;
-  if(panel.context?.source_pipeline_workspace)return {key:'pipelineBoard.chatPrompt',text:'交办任务，或询问团队进展…'};
+  const fallback={key:'composer.prompt',text:'说说你想做什么'};
+  if(!panel)return fallback;
+  if(panel.context?.source_pipeline_workspace)return {key:'pipelineBoard.chatPrompt',text:'交办任务，或询问团队进展'};
   if(typeof conversationEmployeeAssetMissing==='function'&&conversationEmployeeAssetMissing(panel))return {key:'employeeChat.unavailable',text:'员工暂不可用。你仍可以查看已保存的工作。'};
-  if(panel.kind==='employee_design'&&panel.context?.creator_local_source_id&&panel.identity?.name)return {key:'employeeChat.design',text:'交办工作，或调整员工…'};
-  if(conversationContextType(panel)!=='worker'||!['chat','work'].includes(conversationIntent(panel)))return null;
-  const name=(typeof RunTeamsEmployeeDirectory==='undefined'?null:RunTeamsEmployeeDirectory.forPanel(panel)?.record?.name)||panel.context?.worker_name||panel.context?.label;
-  return name?{key:'employeeChat.assignNamed',text:`给${name}交办工作…`,vars:{name}}:{key:'employeeChat.assign',text:'交办工作…'};
+  if(panel.kind==='employee_design'&&panel.context?.creator_local_source_id&&panel.identity?.name)return {key:'employeeChat.design',text:'交办工作，或调整员工'};
+  if(conversationEmployeeCreation(panel)||conversationIs(panel,'worker','create'))return {key:'employeeCreate.prompt',text:'描述员工要负责的工作'};
+  const type=conversationContextType(panel),intent=conversationIntent(panel);
+  if(type==='worker'&&['chat','work'].includes(intent)){
+    const name=(typeof RunTeamsEmployeeDirectory==='undefined'?null:RunTeamsEmployeeDirectory.forPanel(panel)?.record?.name)||panel.context?.worker_name||panel.context?.label;
+    return name?{key:'employeeChat.assignNamed',text:`给${name}交办工作`,vars:{name}}:{key:'employeeChat.assign',text:'交办工作'};
+  }
+  if(type==='card')return intent==='repair'
+    ?{key:'conversationStarter.cardRepairPrompt',text:'描述任务遇到的问题'}
+    :{key:'conversationStarter.cardPrompt',text:'告诉助手接下来怎么做'};
+  if(type==='worker')return intent==='repair'
+    ?{key:'conversationStarter.workerRepairPrompt',text:'描述遇到的问题'}
+    :{key:'conversationStarter.workerPrompt',text:'描述你想改变的地方'};
+  if(type==='standard')return intent==='create'
+    ?{key:'conversationStarter.standardCreatePrompt',text:'描述团队要共同遵守的规则'}
+    :{key:'conversationStarter.standardPrompt',text:'描述规范内容或适用范围的变化'};
+  if(type==='pipeline')return intent==='create'
+    ?{key:'conversationStarter.pipelineCreatePrompt',text:'描述一项持续发生的工作'}
+    :{key:'conversationStarter.pipelinePrompt',text:'描述你想调整的地方'};
+  return fallback;
 }
-function conversationPanelPlaceholder(panel=S.conversationPanel,copy=conversationPanelPlaceholderCopy(panel)){if(copy)return globalThis.RunTeamsLocale?.t(copy.key,copy.vars,copy.text)??copy.text;if(conversationEmployeeCreation(panel))return "描述员工要负责的工作…";const type=conversationContextType(panel),intent=conversationIntent(panel);if(type==="card")return intent==="repair"?"描述任务遇到的问题":"告诉助手接下来怎么做";if(type==="worker")return intent==="create"?"描述员工要负责的工作…":intent==="repair"?"描述遇到的问题":"描述你想改变的地方";if(type==="standard")return intent==="create"?"描述团队要共同遵守的规则":"描述规范内容或适用范围的变化";if(type==="pipeline")return intent==="create"?"描述一项持续发生的工作":"描述你想调整的地方";return "说说你想做什么…";}
-
-
+function conversationPanelPlaceholder(panel=S.conversationPanel,copy=conversationPanelPlaceholderCopy(panel)){
+  return globalThis.RunTeamsLocale?.t(copy.key,copy.vars,copy.text)??copy.text;
+}
 
 /* module-function:adoptCreatedEmployeeConversation */
 function adoptCreatedEmployeeConversation(panel,session,expectedGeneration){
@@ -2626,7 +2658,7 @@ function conversationQueueMarkup(surface){
     const folderLabels=chatMessageAttachments(folders);
     const input=`<textarea data-queue-editor aria-label="编辑排队消息" data-app-i18n-aria-label="conversationQueue.editQueued" oninput="conversationQueueEditInput('${surface}',this.value)">${esc(editText)}</textarea>`;
     const editor=`<div class="conversation-queue-edit">${input}${folderLabels}<div><button type="button" data-queue-save data-queue-action="save" ${editText.trim()||folders.length?'':'disabled'} onclick="conversationQueueEditSave('${surface}')" data-app-i18n="conversationQueue.save">保存</button><button type="button" data-queue-action="cancel" onclick="conversationQueueEditCancel('${surface}')" data-app-i18n="conversationQueue.cancel">取消</button></div></div>`;
-    const status=item.uncertain?'<small role="status" data-app-i18n="conversationQueue.sendUnknown">发送结果待确认，请先查看对话。</small>':sending?'<small role="status" data-app-i18n="conversationQueue.sending">正在发送…</small>':'';
+    const status=item.uncertain?'<small role="status" data-app-i18n="conversationQueue.sendUnknown">发送结果待确认，请先查看对话。</small>':sending?'<small role="status" data-app-i18n="conversationQueue.sending">正在发送</small>':'';
     const preview=`<div class="conversation-queue-copy"><div class="conversation-queue-text">${esc(text)}</div>${folderLabels}${status}</div><div class="conversation-queue-actions"><button type="button" data-queue-action="edit" aria-label="编辑第 ${index+1} 条排队消息" data-app-i18n-aria-label="conversationQueue.editNth" data-app-i18n-vars="${vars}" title="编辑" data-app-i18n-title="conversationQueue.edit" onclick="conversationQueueEdit('${surface}','${item.id}')" ${sending||item.uncertain?'disabled':''}>${ICON('edit')}</button><button type="button" data-queue-action="remove" aria-label="从队列移除第 ${index+1} 条消息" data-app-i18n-aria-label="conversationQueue.removeNth" data-app-i18n-vars="${vars}" title="从队列移除" data-app-i18n-title="conversationQueue.remove" onclick="conversationQueueDelete('${surface}','${item.id}')" ${sending?'disabled':''}>${ICON('trash')}</button></div>`;
     return `<div class="conversation-queue-item" data-queue-id="${esc(item.id)}">${q.editing===item.id?editor:preview}</div>`;
   }).join('');
@@ -2788,7 +2820,7 @@ async function conversationSteer(surface,recovering=false){
       if(result.error){delete owner.steerRequest;throw new Error(result.error);}
       if(result.pending)await new Promise(resolve=>setTimeout(resolve,300));
     }while(result.pending);
-    if(!result.accepted||!result.message_id)throw Object.assign(new Error("暂时无法确认是否已接收。输入已保留，请先刷新对话。"),{messageKey:"conversationDetail.steerUnknown"});
+    if(!result.accepted||!result.message_id)throw Object.assign(new Error("接收状态待确认。输入已保留，请刷新对话。"),{messageKey:"conversationDetail.steerUnknown"});
     conversationSteerAccepted(surface,{...result,request_id:request.key},surface!=="chat"?owner:null);delete owner.steerRequest;
   }catch(error){if(owner.steerAcknowledged===request.key)delete owner.steerRequest;else toast(error.message||"暂时无法确认是否已接收。输入已保留，请先刷新对话。","err",error.messageKey||(!error.message?"conversationDetail.steerUnknown":undefined));}
   finally{owner.steerSending=false;if((surface!=="panel"||S.conversationPanel===owner))conversationSyncSendState(surface);}
@@ -2934,8 +2966,8 @@ function conversationHomeItems(panel=S.conversationPanel){
  ];
  return [
  ['employee','创建员工','创建一名员工，帮我完成以下工作：','定义职责和工作方式，让 AI 负责一类工作。','users'],
- ['pipeline','创建智能体团队','创建一个智能体团队，处理以下工作：','安排员工岗位，让成员独立工作或相互交接。','flow'],
- ['resource','查找资源','查找适合以下工作的员工、技能或智能体团队：','根据你的需求，查找合适的员工、技能或智能体团队。','search-rail'],
+ ['pipeline','新建团队','创建一个团队，处理以下工作：','安排员工岗位，让成员独立工作或相互交接。','flow'],
+ ['resource','查找资源','查找适合以下工作的员工、技能或团队：','根据你的需求，查找合适的员工、技能或团队。','search-rail'],
 ];}
 function conversationHomeAvailable(panel){return !!panel&&!panel.messages?.length&&!panel.work?.length&&!panel.busy&&!panel.context?.source_pipeline_workspace&&!conversationEmployeeGuidance(panel)&&(conversationContextType(panel)==='general'||conversationEmployeeCreation(panel));}
 function conversationHomeInsertChoice(key){
