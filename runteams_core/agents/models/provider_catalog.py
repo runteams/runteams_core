@@ -15,6 +15,7 @@ PROVIDERS = (
         "binary_env": "CLAUDE_BIN",
         "executable": "claude",
         "login_args": ["auth", "login"],
+        "setup_guide": "https://code.claude.com/docs/en/setup",
         "brand": "claude",
         "icon": "claude-code",
         "initial": "C",
@@ -46,6 +47,7 @@ PROVIDERS = (
         "binary_env": "CODEX_BIN",
         "executable": "codex",
         "login_args": ["login", "--device-auth"],
+        "setup_guide": "https://developers.openai.com/codex/cli/",
         "brand": "codex",
         "icon": "codex",
         "initial": "O",
@@ -63,6 +65,33 @@ PROVIDERS = (
         "command_prefix": "$",
         "persistent_threads": True,
     },
+    {
+        "id": "antigravity",
+        "label": "Antigravity CLI",
+        "short_label": "Antigravity",
+        "channel_name": "Antigravity CLI",
+        "config_env": "GEMINI_DIR",
+        "binary_env": "AGY_BIN",
+        "executable": "agy",
+        "login_args": ["acp", "--login"],
+        "setup_guide": "https://antigravity.google/docs/getting-started/?tab=cli#download-and-install",
+        "install_command": "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+        "brand": "antigravity",
+        "icon": "antigravity",
+        "initial": "A",
+        "default": False,
+        "ui_order": 30,
+        "default_config_dir": "~/.gemini",
+        "project_skills_dir": ".agents/skills",
+        "personal_skills_extra": ["~/.gemini/config/skills"],
+        "plugin_list_args": ["plugin", "list", "--json"],
+        "plugin_add_args": ["plugin", "install", "{id}"],
+        "plugin_add_command": "agy plugin install {id}",
+        "plugin_remove_command": "agy plugin uninstall {id}",
+        "mcp_add_command": "agy mcp add <名称> <MCP URL 或命令>",
+        "command_prefix": "/",
+        "persistent_threads": False,
+    },
 )
 
 PROVIDER_MAP = {item["id"]: item for item in PROVIDERS}
@@ -70,7 +99,7 @@ DEFAULT_PROVIDER_ID = next(item["id"] for item in PROVIDERS if item.get("default
 
 # Durable product identifiers, independent of a host's SQLite primary keys.
 # Never derive these from insertion order or reuse an identifier for a provider.
-CHANNEL_IDS = {'claude-code': 1, 'codex': 2}
+CHANNEL_IDS = {'claude-code': 1, 'codex': 2, 'antigravity': 5}
 
 
 def channel_id(provider):

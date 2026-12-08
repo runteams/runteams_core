@@ -96,7 +96,7 @@ def _read_plugin_json(channel, executable, env, timeout=15, cwd=None, *, force_r
     This does not invoke install/enable commands or change channel settings.
     """
     argv = [executable] + list(model_channels.provider_info(channel.get("provider"))["plugin_list_args"])
-    if installed_only:
+    if installed_only and "--available" in argv:
         argv.remove("--available")
     if channel.get("provider") == "codex":
         try:
@@ -1096,6 +1096,13 @@ def _inventory_mcp(channel, executable, env, workspace_root):
         data, result = (_run_json(args, env, 12, workspace_root) if workspace_root else _run_json(args, env, 12))
         if (result is not None and result.returncode or
                 not (isinstance(data, list) or isinstance(data, dict) and "servers" in data)):
+            return None
+    elif channel.get("provider") == "antigravity":
+        result = model_channels._run([executable, "mcp", "list"], env, timeout=12, cwd=workspace_root or None)
+        if result.returncode:
+            return None
+        data = _parse_claude_mcp(result.stdout)
+        if not data and "No MCP servers configured" not in (result.stdout or ""):
             return None
     else:
         data = _read_claude_mcp(executable, env, workspace_root or None)

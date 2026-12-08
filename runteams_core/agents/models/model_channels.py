@@ -17,6 +17,7 @@ from datetime import datetime
 
 from runteams_core.foundation import process_tree
 from runteams_core.agents.environment import cli_compatibility, cli_discovery
+from runteams_core.agents.adapters import adapter_antigravity
 from runteams_core.agents.adapters.adapter_claude import ClaudeCodeAdapter, resolve_claude
 from runteams_core.agents.adapters.adapter_codex import CodexAdapter, resolve_codex
 from runteams_core.agents.models import provider_catalog
@@ -25,6 +26,9 @@ from runteams_core.agents.models import provider_catalog
 PROVIDERS = provider_catalog.PROVIDER_MAP
 DEFAULT_PROVIDER_ID = provider_catalog.DEFAULT_PROVIDER_ID
 _ADAPTERS = {
+    "antigravity": {"resolve": adapter_antigravity.resolve_antigravity,
+                    "adapter": adapter_antigravity.AntigravityAdapter,
+                    "model_loader": "_antigravity_models", "auth_probe": "_probe_antigravity_auth"},
     "claude-code": {"resolve": resolve_claude, "adapter": ClaudeCodeAdapter,
                     "model_loader": "_claude_models", "auth_probe": "_probe_claude_auth"},
     "codex": {"resolve": resolve_codex, "adapter": CodexAdapter,
@@ -105,7 +109,7 @@ def _probe_env(channel):
     for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
                 "OPENAI_API_KEY", "CODEX_ACCESS_TOKEN"):
         env.pop(key, None)
-    return env
+    return adapter_antigravity.auth_env(env) if channel.get("provider") == "antigravity" else env
 
 
 def _run(argv, env, timeout=8, cwd=None):
@@ -567,7 +571,20 @@ def channel_usage(channel, timeout=5, *, scope=None, refresh=False):
                 return result
             result.update(_claude_channel_usage(channel, executable, env, auth, timeout))
             return result
+        if provider == "antigravity":
+            usage = _antigravity_usage(executable, env, max(12, timeout))
+            weekly = next((row for row in usage if row['window'] == 'weekly'), None)
+            if weekly:
+                result.update(status="ready", **{key: weekly[key] for key in
+                              ('remaining_percent', 'used_percent', 'resets_at')})
+            else:
+                result.update(detail="Antigravity CLI 未返回每周限额")
+            result['windows'] = usage
+            return result
         result.update(detail="暂不支持此模型渠道")
+    except UsageQueryError as error:
+        result.update(status="not_connected" if error.code == "authentication_failed" else "error",
+                      code=error.code, detail=str(error))
     except subprocess.TimeoutExpired:
         result.update(status="error", detail="CLI 额度查询超时")
     except Exception as exc:
@@ -587,6 +604,49 @@ def channels_usage(channels, *, scope=None, refresh=False):
     # 默认渠道记录可能存在但尚未完成登录；账户菜单只展示真正已连接的 CLI。
     return {"channels": [item for item in usages if item.get("status") not in ("not_connected", "disabled")],
             "checked_at": time.time()}
+
+
+def _antigravity_models(channel):
+    return adapter_antigravity.available_models(resolve_channel_executable(channel), _probe_env(channel))
+
+
+def _antigravity_usage(executable, env, timeout=12):
+    result = _run([executable, 'usage', '--json'], env, timeout=timeout)
+    try:
+        payload = json.loads(result.stdout)
+    except (ValueError, TypeError):
+        payload = {}
+    if result.returncode or payload.get('status') != 'SUCCESS':
+        message = ' '.join((str(payload.get('error') or ''), result.stderr or '')).lower()
+        if any(word in message for word in ('not logged in', 'not authenticated', 'auth required',
+                'authentication required', 'please log in', 'please sign in', 'no credentials', 'unauthenticated')):
+            raise UsageQueryError('authentication_failed', '请先在 Antigravity CLI 登录。')
+        raise UsageQueryError('usage_unavailable', 'Antigravity CLI 无法读取订阅额度，请稍后重试。')
+    groups = (payload.get('command', {}).get('data') or {}).get('groups')
+    if not isinstance(groups, list):
+        raise UsageQueryError('usage_unavailable', 'Antigravity CLI 未返回有效的订阅额度。')
+    windows = []
+    for group in groups:
+        for bucket in group.get('buckets', []):
+            fraction = bucket.get('remaining_fraction')
+            if type(fraction) not in (float, int) or not 0 <= fraction <= 1:
+                continue
+            reset = _usage_reset_time(bucket.get('reset_time'))
+            if reset is not None and reset <= time.time():
+                continue
+            windows.append({'key': bucket.get('id'), 'label': bucket.get('name'),
+                            'window': bucket.get('window'), 'remaining_percent': round(fraction * 100, 1),
+                            'used_percent': round((1 - fraction) * 100, 1), 'resets_at': reset})
+    return windows
+
+
+def _probe_antigravity_auth(executable, env):
+    try:
+        _antigravity_usage(executable, env)
+    except UsageQueryError as error:
+        return {'authenticated': False, 'status': ('login_required' if error.code == 'authentication_failed' else 'error'),
+                'code': error.code, 'detail': str(error)}
+    return {'authenticated': True, 'status': 'ready', 'connection_verified': True}
 
 
 def _codex_models(channel, timeout=6):
@@ -757,7 +817,7 @@ def channel_catalog(channel, refresh=False, *, observation=None):
         if not isinstance(models, list) or any(not isinstance(item, dict) or not isinstance(item.get("value"), str) or not item["value"].strip() for item in models) or len({item["value"] for item in models}) != len(models):
             raise ValueError("Invalid official model catalog")
         result = {"channel_id": channel.get("id"), "provider": channel.get("provider"),
-                  "source": "cli", "status": "ready", "models": models, "automatic_model": latest_flagship_model(models), "error": ""}
+                  "source": "cli", "status": "ready", "models": models, "automatic_model": automatic_model(channel, models), "error": ""}
         if channel.get("provider") == "claude-code":
             result["connection_verified"] = status.get("connection_verified") is True
         ttl = _MODEL_CACHE_TTL
@@ -807,7 +867,7 @@ def normalize_selection(channel, model, effort, *, catalog=None):
     effort = str(effort or "").strip().lower()
     catalog = require_catalog(channel, catalog=catalog)
     if not model:
-        model = latest_flagship_model(catalog["models"])
+        model = automatic_model(channel, catalog["models"])
     selected = next((item for item in catalog["models"] if item["value"] == model), None)
     if not selected:
         raise ValueError("指定的模型不在当前官方模型目录中，请重新选择。")
@@ -817,6 +877,14 @@ def normalize_selection(channel, model, effort, *, catalog=None):
     if effort not in supported:
         effort = "high" if "high" in supported else selected.get("default_effort") or supported[0]
     return model, effort
+
+
+def automatic_model(channel, models):
+    if channel.get('provider') == 'antigravity':
+        default = next((item['value'] for item in models if item.get('is_default')), '')
+        if default:
+            return default
+    return latest_flagship_model(models)
 
 
 def latest_flagship_model(models):
@@ -846,7 +914,7 @@ def resolve_published_selection(channel, model, effort, *, catalog=None):
     models = catalog['models']
     selected_model = str(model or channel.get('default_model') or '').strip()
     if not selected_model:
-        selected_model = latest_flagship_model(models)
+        selected_model = automatic_model(channel, models)
     selected = next((item for item in models if item['value'] == selected_model), None)
     if selected is None: raise ValueError('选用模型不在此官方渠道目录中')
     selected_effort = str(effort or channel.get('default_effort') or '').strip()

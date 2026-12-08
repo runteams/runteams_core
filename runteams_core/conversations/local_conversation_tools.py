@@ -10,16 +10,43 @@ NAMES = ('runteams_get_environment', 'runteams_request_choice', 'runteams_projec
 
 
 @contextmanager
-def claude_tools(context, names=NAMES):
-    from runteams_core.agents.tools import agent_tools_mcp
-    dispatch_rpc = agent_tools_mcp.dispatch_rpc
+def _tool_server(context, names):
+    from runteams_core.agents.tools import agent_tools_mcp, agent_tool_registry
     from runteams_core.foundation.transport.loopback_rpc import serve_rpc
     bound = {**context, 'allowed_tools': list(names)}
-    with serve_rpc(lambda message: dispatch_rpc(message, bound)) as (endpoint, capability):
-        config = {'mcpServers': {'runteams-agent': {'type': 'stdio', 'command': sys.executable,
-            'args': agent_tools_mcp.bridge_arguments(endpoint),
-            'env': {'RUNTEAMS_PROTOCOL_CAPABILITY': capability}}}}
+    receipts = []
+
+    def dispatch(message):
+        response = agent_tools_mcp.dispatch_rpc(message, bound)
+        if message.get('method') == 'tools/call' and response is not None:
+            for item in (response.get('result') or {}).get('content', ()):
+                try:
+                    value = json.loads(item.get('text', ''))
+                except (TypeError, ValueError):
+                    continue
+                if (isinstance(value, dict) and value.get('protocol') == agent_tool_registry.PROTOCOL
+                        and value.get('kind') in ('choice', 'change_proposal', 'creator_source')):
+                    receipts.append(value)
+        return response
+
+    with serve_rpc(dispatch) as (endpoint, capability):
+        yield {'command': sys.executable, 'args': agent_tools_mcp.bridge_arguments(endpoint),
+               'env': {'RUNTEAMS_PROTOCOL_CAPABILITY': capability}}, receipts
+
+
+@contextmanager
+def claude_tools(context, names=NAMES):
+    with _tool_server(context, names) as (server, _):
+        config = {'mcpServers': {'runteams-agent': {'type': 'stdio', **server}}}
         yield ['--mcp-config', json.dumps(config, ensure_ascii=False, separators=(',', ':'))]
+
+
+@contextmanager
+def antigravity_tools(context, names, images=()):
+    with _tool_server(context, names) as (server, receipts):
+        server = {'name': 'runteams-agent', **server,
+                  'env': [{'name': key, 'value': value} for key, value in server['env'].items()]}
+        yield {'mcp_servers': [server], 'images': images}, receipts
 
 
 def run(channel, chat, message, attachments, workspace, activity, cancel, store, library_id, capabilities=None, *,
@@ -184,6 +211,14 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
         activity.native_tool_results=result.get('native_tool_results') or []
         return result['text'], bool(result.get('incomplete')), result.get('system_notice')
     from runteams_core.agents.runner import run_agent
+    if channel['provider'] == 'antigravity':
+        with antigravity_tools(context, names, images) as (native, receipts):
+            result = run_agent(adapter_for(channel), instructions + '\n# Current message\n' + user_message,
+                execution_profile=EXECUTION_USER_AGENT, model=chat['model'], cwd=str(workspace),
+                reasoning_effort=chat['reasoning_effort'], on_activity=activity, cancel_event=cancel,
+                environment_context=facts, native_context=native)
+            activity.native_tool_results = list(receipts)
+            return result.text, False, None
     with claude_tools(context, names) as args:
         adapter = adapter_for(channel)
         if hasattr(adapter, 'configure_requirements'):
@@ -234,6 +269,12 @@ def run_setup(channel, chat, message, history, activity, cancel, actor, user_mes
                 execution_profile=EXECUTION_INTERNAL_ANALYSIS, on_activity=activity,
                 cancel_event=cancel, tool_context=context, tool_names=names, before_start=check_access)
             return result['text'], bool(result.get('incomplete')), result.get('system_notice')
+        if channel['provider'] == 'antigravity':
+            with antigravity_tools(context, names) as (native, _):
+                result = run_agent(adapter_for(channel), instructions + '\n' + prompt, model=chat['model'],
+                    reasoning_effort=chat['reasoning_effort'], cwd=folder, execution_profile=EXECUTION_INTERNAL_ANALYSIS,
+                    native_context=native, on_activity=activity, cancel_event=cancel, before_start=check_access)
+                return result.text, False, None
         with claude_tools(context, names) as args:
             result = run_agent(adapter_for(channel), instructions + '\n' + prompt, model=chat['model'],
                 reasoning_effort=chat['reasoning_effort'], cwd=folder, execution_profile=EXECUTION_INTERNAL_ANALYSIS,

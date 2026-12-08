@@ -193,7 +193,7 @@ def resolve_runtime(requirement, *, selection=None, catalogs=None):
     models=catalog['models']
     requested=requirement.get('model') or ''
     preferred=choice[1] if configured and len(choice)==2 and any(item['value']==choice[1] for item in models) else ''
-    model=selection['model'] if selection is not None else requested or preferred or model_channels.latest_flagship_model(models)
+    model=selection['model'] if selection is not None else requested or preferred or model_channels.automatic_model(channel, models)
     if not any(item['value']==model for item in models):raise ContractError('员工指定的模型已不可用，请在原员工设置中核对。')
     effort=selection['effort'] if selection is not None else requirement.get('effort') or settings.get('default_effort') or ''
     model,effort=model_channels.normalize_selection(channel,model,effort,catalog=catalog)
