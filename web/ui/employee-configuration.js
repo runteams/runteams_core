@@ -1378,7 +1378,7 @@ async function showOnboarding(panel){
      (connection?applicationAccountLabel(connection.account.name):'')+
      '<button type="button" class="btn" data-guide-application>'+esc(connection?t('changeApp','更换连接'):t('connectApp','连接'))+'</button>'):'')+
     (application?.toolkit?'<p class="employee-guide-auth-status" data-guide-auth-status role="status"></p>':'')+
-    (errors._form?'<p role="alert" class="error">'+esc(errors._form)+'</p>':''),footer:progress+'<div class="employee-onboarding-actions">'+buttons+'</div>'};
+    (errors._form?'<p role="alert" class="error">'+fieldErrorMarkup(errors._form)+'</p>':''),footer:progress+'<div class="employee-onboarding-actions">'+buttons+'</div>'};
   if(host?.isConnected)replaceChildDialog(options);
   else{
    host=openChildDialog({...options,manageFocus:true});
