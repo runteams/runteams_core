@@ -129,7 +129,8 @@
    channel.probe={status:row.status||'unknown',installed:!!runtime.installed,authenticated:!!runtime.authenticated,
     connection_verified:runtime.connection_verified,
     compatible:runtime.compatible===undefined?previous.compatible:runtime.compatible,
-    code:runtime.code||'',http_status:runtime.http_status,version:runtime.version||'',account:runtime.account||'',detail:runtime.detail||''};
+    code:runtime.code||'',http_status:runtime.http_status,version:runtime.version||'',account:runtime.account||'',detail:runtime.detail||'',
+    ...(runtime.account_summary_pending?{account_summary_pending:true}:{})};
    snapshots.set(channel.probe,snapshots.get(environment));
    if(connectionOnly)continue;
    channel.capabilities={...(channel.capabilities||{}),checked_at:environment.checked_at,status:row.status,runtime,

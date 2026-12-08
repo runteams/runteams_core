@@ -24,6 +24,15 @@ _PROVIDERS = {
     'codex': ('codex', 'CODEX_BIN', 'Codex', ('com.openai.codex', 'com.openai.chat')),
     'claude-code': ('claude', 'CLAUDE_BIN', 'Claude Code', ('com.anthropic.claudefordesktop',)),
     'antigravity': ('agy', 'AGY_BIN', 'Antigravity CLI', ()),
+    'minimax-code': ('mcode', 'MCODE_BIN', 'MiniMax Code', ()),
+    'kimi-code': ('kimi', 'KIMI_BIN', 'Kimi Code', ()),
+}
+_VERSION_SIGNATURES = {
+    'codex': r'\bcodex(?:-cli)?\s+\d',
+    'claude-code': r'\bClaude Code\b',
+    'minimax-code': r'^\d+\.\d+\.\d+(?:[-+][\w.-]+)?\s*$',
+    'kimi-code': r'^\d+\.\d+\.\d+(?:[-+][\w.-]+)?\s*$',
+    'antigravity': r'^\s*(?:agy\s+)?v?\d+\.\d+\.\d+(?:[-+][\w.-]+)?\s*$',
 }
 _CACHE = {}
 _DISPLAY_PATHS = {}
@@ -33,6 +42,7 @@ _MISSING_SECONDS = 15
 _INTERACTIVE_RETRY_SECONDS = 120
 _DISCOVERY_SECONDS = 8
 _COMMAND_SECONDS = 2
+_ACP_PROVIDERS = frozenset(('minimax-code', 'kimi-code', 'antigravity'))
 
 
 class DiscoveryError(RuntimeError):
@@ -221,13 +231,13 @@ def _verify(provider, path, env, deadline):
         return None
     if not os.access(path, os.X_OK):
         raise DiscoveryError(f'{label} 运行程序无法执行，请检查文件权限后重新连接。', installed=True, executable=path)
+    command_timeout = 8 if provider in _ACP_PROVIDERS else _COMMAND_SECONDS
     def run(argv, _env, timeout=8):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise DiscoveryError(f'{label} 运行程序检测超时，请稍后重新连接。',
                                  installed=True, executable=path)
         try:
-            command_timeout = 5 if provider == 'antigravity' else _COMMAND_SECONDS
             return _command(argv, _env, min(timeout, command_timeout, remaining))
         except subprocess.TimeoutExpired:
             raise DiscoveryError(f'{label} 运行程序检测超时，请稍后重新连接。',
@@ -237,8 +247,7 @@ def _verify(provider, path, env, deadline):
                                  installed=True, executable=path) from None
     try:
         version = run([path, '--version'], env)
-        signature = {'codex': r'\bcodex(?:-cli)?\s+\d', 'claude-code': r'\bClaude Code\b',
-                     'antigravity': r'^\s*(?:agy\s+)?v?\d+\.\d+\.\d+(?:[-+][\w.-]+)?\s*$'}[provider]
+        signature = _VERSION_SIGNATURES[provider]
         if version.returncode != 0 or not re.search(signature, version.stdout, re.I):
             raise DiscoveryError(f'{label} 运行程序启动失败，请修复安装后重新连接。', installed=True, executable=path)
         compatibility = cli_compatibility.check(provider, path, env, run=run)
@@ -249,7 +258,18 @@ def _verify(provider, path, env, deadline):
         message = (f'{label} 运行程序检测超时，请稍后重新连接。' if isinstance(exc, subprocess.TimeoutExpired)
                    else f'{label} 运行程序启动失败，请修复安装后重新连接。')
         raise DiscoveryError(message, installed=True, executable=path) from None
-    return path
+    return {'version': version.stdout.strip().splitlines()[0], 'compatibility': compatibility}
+
+
+def checked_installation(provider, executable, env):
+    """Reuse the version and protocol checks from this executable's discovery."""
+    if provider not in _PROVIDERS:
+        return None
+    cached = _CACHE.get(_cache_key(provider)) or {}
+    if (cached.get('path') == executable and time.monotonic() - cached['checked'] < _CACHE_SECONDS
+            and cached['fingerprint'] == _fingerprint(executable, env)):
+        return cached['installation']
+    return None
 
 
 def cached_display_executable(provider, explicit=''):
@@ -303,7 +323,7 @@ def resolve(provider, explicit='', refresh=False):
                     cached['fingerprint'] == _fingerprint(cached['path'], env)):
                 return cached['path']
         _CACHE.pop(key, None)
-        deadline = time.monotonic() + (12 if provider == 'antigravity' else _DISCOVERY_SECONDS)
+        deadline = time.monotonic() + (18 if provider in _ACP_PROVIDERS else _DISCOVERY_SECONDS)
         seen, failures = set(), []
         def attempt(candidate, extra=()):
             path = _absolute(candidate)
@@ -314,17 +334,18 @@ def resolve(provider, explicit='', refresh=False):
             env = execution_env(provider, path, os.environ)
             env['PATH'] = os.pathsep.join(dict.fromkeys([os.path.dirname(path)] + list(extra) + _path_parts(env['PATH'])))
             try:
-                found = _verify(provider, path, env, deadline)
+                installation = _verify(provider, path, env, deadline)
             except DiscoveryError as exc:
                 failures.append(exc)
                 return None
-            if found:
-                _CACHE[key] = {'path': found, 'checked': time.monotonic(), 'extra_path': list(extra),
-                               'fingerprint': _fingerprint(found, env)}
-                _DISPLAY_PATHS[key] = _CACHE[key]
-                if len(_DISPLAY_PATHS) > 32:
-                    _DISPLAY_PATHS.pop(next(iter(_DISPLAY_PATHS)))
-            return found
+            if not installation:
+                return None
+            _CACHE[key] = {'path': path, 'checked': time.monotonic(), 'extra_path': list(extra),
+                           'fingerprint': _fingerprint(path, env), 'installation': installation}
+            _DISPLAY_PATHS[key] = _CACHE[key]
+            if len(_DISPLAY_PATHS) > 32:
+                _DISPLAY_PATHS.pop(next(iter(_DISPLAY_PATHS)))
+            return path
         if configured:
             found = attempt(configured)
             if found:
@@ -332,14 +353,19 @@ def resolve(provider, explicit='', refresh=False):
             if failures:
                 raise failures[0]
             raise DiscoveryError(f'配置的 {label} 路径不可用，请检查 {override} 或移除该覆盖后重新连接。')
-        for directory in _path_parts(os.environ.get('PATH', '')) + _tool_dirs():
+        directories = _path_parts(os.environ.get('PATH', '')) + _tool_dirs()
+        if provider == 'minimax-code':
+            directories.append(os.path.expanduser('~/.minimax-code/bin'))
+        if provider == 'kimi-code':
+            directories.append(os.path.expanduser('~/.kimi-code/bin'))
+        for directory in directories:
             found = attempt(shutil.which(binary, path=directory) or os.path.join(directory, binary))
             if found:
                 return found
         # Preserve fast desktop hints, then use the OS registry for moved/renamed apps.
         apps = []
-        if sys.platform == 'darwin':
-            names = {'codex': ('Codex.app', 'ChatGPT.app'), 'claude-code': ('Claude.app',)}.get(provider, ())
+        if sys.platform == 'darwin' and identifiers:
+            names = ('Codex.app', 'ChatGPT.app') if provider == 'codex' else ('Claude.app',)
             for root in ('/Applications', os.path.expanduser('~/Applications')):
                 apps.extend(os.path.join(root, name) for name in names)
             for app in apps:

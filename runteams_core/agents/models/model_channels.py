@@ -20,7 +20,10 @@ from runteams_core.agents.environment import cli_compatibility, cli_discovery
 from runteams_core.agents.adapters import adapter_antigravity
 from runteams_core.agents.adapters.adapter_claude import ClaudeCodeAdapter, resolve_claude
 from runteams_core.agents.adapters.adapter_codex import CodexAdapter, resolve_codex
-from runteams_core.agents.models import provider_catalog
+from runteams_core.agents.adapters.adapter_minimax import MiniMaxCodeAdapter, account_env, resolve_minimax
+from runteams_core.agents.adapters import adapter_kimi, minimax_acp
+from runteams_core.agents.adapters.acp import ACPError
+from runteams_core.agents.models import minimax_credits, provider_catalog
 
 
 PROVIDERS = provider_catalog.PROVIDER_MAP
@@ -33,6 +36,10 @@ _ADAPTERS = {
                     "model_loader": "_claude_models", "auth_probe": "_probe_claude_auth"},
     "codex": {"resolve": resolve_codex, "adapter": CodexAdapter,
               "model_loader": "_codex_models", "auth_probe": "_probe_codex_auth"},
+    "minimax-code": {"resolve": resolve_minimax, "adapter": MiniMaxCodeAdapter,
+                     "model_loader": "_minimax_models", "auth_probe": "_probe_minimax_auth"},
+    "kimi-code": {"resolve": adapter_kimi.resolve_kimi, "adapter": adapter_kimi.KimiCodeAdapter,
+                  "model_loader": "_kimi_models", "auth_probe": "_probe_kimi_auth"},
 }
 if set(_ADAPTERS) != set(PROVIDERS):
     raise RuntimeError("模型渠道目录与适配器注册表不一致")
@@ -73,7 +80,8 @@ def config_directory(channel, env=None):
     """Resolve the exact native profile used by every channel data reader."""
     info = provider_info(channel.get("provider"))
     env = os.environ if env is None else env
-    return _expanded(channel.get("config_dir") or env.get(info["config_env"]) or info["default_config_dir"])
+    legacy = env.get("MAVIS_DATA_DIR") if info["id"] == "minimax-code" else ""
+    return _expanded(channel.get("config_dir") or env.get(info["config_env"]) or legacy or info["default_config_dir"])
 
 
 def resolve_channel_executable(channel):
@@ -106,6 +114,10 @@ def _probe_env(channel):
     config_dir = _expanded(channel.get("config_dir") or "")
     if config_dir:
         env[provider_info(channel.get("provider"))["config_env"]] = config_dir
+    if channel.get("provider") == "minimax-code":
+        env = account_env(env)
+    if channel.get("provider") == "kimi-code":
+        env = adapter_kimi.account_env(env)
     for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
                 "OPENAI_API_KEY", "CODEX_ACCESS_TOKEN"):
         env.pop(key, None)
@@ -537,6 +549,15 @@ def channel_usage(channel, timeout=5, *, scope=None, refresh=False):
     if not channel.get("enabled", 1):
         result.update(status="disabled", detail="渠道未连接")
         return result
+    if provider == "minimax-code":
+        balance = minimax_credits.available_credits(config_directory(channel), timeout)
+        result.update(status="ready" if balance is not None else "external", window=None)
+        if balance is not None:
+            result["remaining_credits"] = balance
+        return result
+    if provider == "kimi-code":
+        result.update(status="external", window=None)
+        return result
     try:
         executable = resolve_channel_executable(channel)
         env = _probe_env(channel)
@@ -602,7 +623,7 @@ def channels_usage(channels, *, scope=None, refresh=False):
     else:
         usages = [read_usage(channel) for channel in enabled]
     # 默认渠道记录可能存在但尚未完成登录；账户菜单只展示真正已连接的 CLI。
-    return {"channels": [item for item in usages if item.get("status") not in ("not_connected", "disabled")],
+    return {"channels": [item for item in usages if item.get("status") not in ("not_connected", "disabled", "external")],
             "checked_at": time.time()}
 
 
@@ -867,7 +888,7 @@ def normalize_selection(channel, model, effort, *, catalog=None):
     effort = str(effort or "").strip().lower()
     catalog = require_catalog(channel, catalog=catalog)
     if not model:
-        model = automatic_model(channel, catalog["models"])
+        model = catalog.get("automatic_model") or automatic_model(channel, catalog["models"])
     selected = next((item for item in catalog["models"] if item["value"] == model), None)
     if not selected:
         raise ValueError("指定的模型不在当前官方模型目录中，请重新选择。")
@@ -875,12 +896,14 @@ def normalize_selection(channel, model, effort, *, catalog=None):
     if not supported:
         return model, ""
     if effort not in supported:
-        effort = "high" if "high" in supported else selected.get("default_effort") or supported[0]
+        effort = selected.get("default_effort") or supported[0]
+        if channel.get("provider") not in ("minimax-code", "kimi-code") and "high" in supported:
+            effort = "high"
     return model, effort
 
 
 def automatic_model(channel, models):
-    if channel.get('provider') == 'antigravity':
+    if channel.get('provider') in ('minimax-code', 'kimi-code', 'antigravity'):
         default = next((item['value'] for item in models if item.get('is_default')), '')
         if default:
             return default
@@ -914,7 +937,7 @@ def resolve_published_selection(channel, model, effort, *, catalog=None):
     models = catalog['models']
     selected_model = str(model or channel.get('default_model') or '').strip()
     if not selected_model:
-        selected_model = automatic_model(channel, models)
+        selected_model = catalog.get("automatic_model") or automatic_model(channel, models)
     selected = next((item for item in models if item['value'] == selected_model), None)
     if selected is None: raise ValueError('选用模型不在此官方渠道目录中')
     selected_effort = str(effort or channel.get('default_effort') or '').strip()
@@ -924,6 +947,63 @@ def resolve_published_selection(channel, model, effort, *, catalog=None):
     if not selected_effort and supported:
         selected_effort = selected.get('default_effort') or supported[0]
     return selected_model, selected_effort
+
+
+def _probe_minimax_auth(exe, env, *, account_summary=False):
+    try:
+        managed, _ = minimax_acp.observe(exe, env)
+    except ACPError as error:
+        if "authentication required" not in str(error).lower():
+            raise
+        managed = False
+    result = {"authenticated": managed, "status": "ready" if managed else "login_required",
+              "account": "MiniMax Code 国内账号" if managed else "",
+              "detail": "" if managed else "请在官方 CLI 中授权 MiniMax 国内账号。"}
+    if managed and os.name == "posix":
+        if account_summary:
+            try:
+                identity = minimax_acp.read_account_identity(exe, env)
+            except (OSError, subprocess.TimeoutExpired):
+                identity = {}
+            if identity:
+                result["account_identity"] = identity
+        else:
+            result["account_summary_pending"] = True
+    return result
+
+
+def _minimax_models(channel):
+    managed, roster = minimax_acp.observe(resolve_channel_executable(channel), _probe_env(channel))
+    if not managed:
+        raise ValueError("MiniMax Code 国内账号授权失效")
+    preferred = roster.get("currentModelId")
+    models = []
+    for item in roster.get("availableModels", []):
+        value = item.get("modelId", "")
+        if not value.startswith("minimax/"):
+            continue
+        metadata = (item.get("_meta") or {}).get("minimax-code/model") or {}
+        thinking = metadata.get("thinking") or {}
+        models.append({"value": value, "display_name": item.get("name") or value,
+                       "model_id": metadata.get("modelId") or value, "context_window": metadata.get("contextLimit"),
+                       "efforts": thinking.get("effortOptions") or [],
+                       "default_effort": thinking.get("defaultEffort") or "",
+                       "is_default": value == preferred})
+    return models
+
+
+def _probe_kimi_auth(exe, env):
+    try:
+        adapter_kimi.authenticate(exe, env)
+    except ACPError as error:
+        if error.code != -32000:
+            raise
+        return {"authenticated": False, "status": "login_required", "detail": adapter_kimi.LOGIN_REQUIRED}
+    return {"authenticated": True, "status": "ready", "account": "Kimi 国内账号"}
+
+
+def _kimi_models(channel):
+    return adapter_kimi.model_catalog(resolve_channel_executable(channel), _probe_env(channel))
 
 
 def _probe_codex_auth(exe, env, *, account_summary=True):
@@ -990,11 +1070,16 @@ def probe(channel, *, account_summary=True, installation_only=False):
         out["installed"] = True
         out["executable"] = exe
         env = _probe_env(channel)
-        ver = _run([exe, "--version"], env, timeout=5)
-        out["version"] = ((ver.stdout or ver.stderr or "").strip().splitlines() or [""])[0]
-        runtime = _ADAPTERS.get(channel.get("provider")) or {}
-        compatibility = cli_compatibility.check(
-            channel.get("provider"), exe, env, run=_run)
+        provider = channel.get("provider")
+        installation = cli_discovery.checked_installation(provider, exe, env)
+        if installation:
+            out["version"] = installation["version"]
+            compatibility = installation["compatibility"]
+        else:
+            ver = _run([exe, "--version"], env, timeout=5)
+            out["version"] = ((ver.stdout or ver.stderr or "").strip().splitlines() or [""])[0]
+            compatibility = cli_compatibility.check(provider, exe, env, run=_run)
+        runtime = _ADAPTERS.get(provider) or {}
         out["compatible"] = bool(compatibility["compatible"])
         out["protocol"] = compatibility["protocol"]
         if installation_only:
@@ -1003,7 +1088,7 @@ def probe(channel, *, account_summary=True, installation_only=False):
         auth_probe = runtime.get("auth_probe")
         if not auth_probe:
             raise RuntimeError("暂不支持此模型渠道：{}".format(channel.get("provider") or "unknown"))
-        if channel.get('provider') == 'codex':
+        if channel.get('provider') in ('codex', 'minimax-code'):
             out.update(globals()[auth_probe](exe, env, account_summary=account_summary))
         else:
             out.update(globals()[auth_probe](exe, env))
@@ -1034,7 +1119,8 @@ def login_command(channel):
     info = provider_info(provider)
     exe = (_expanded(channel.get('executable') or os.environ.get(info['binary_env']) or '')
            or cli_discovery.cached_display_executable(provider) or info['executable'])
-    config_dir = _expanded(channel.get("config_dir") or "")
+    config_dir = (_expanded(channel.get("config_dir") or "") if provider != "minimax-code"
+                  else config_directory(channel))
     prefix = ""
     if config_dir:
         key = provider_info(channel.get("provider"))["config_env"]
@@ -1052,6 +1138,9 @@ def public_channel(channel, with_status=False, *, account_summary=True):
     item = dict(channel)
     info = provider_info(item.get("provider"))
     item["provider_label"] = info["label"]
+    item["setup_url"] = info["setup_url"]
+    if info.get("account_usage_url"):
+        item["account_usage_url"] = info["account_usage_url"]
     if with_status:
         cli_discovery.retry_missing(item.get("provider"))
         # An explicit check can verify a disabled CLI without connecting it.

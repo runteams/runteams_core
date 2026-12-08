@@ -136,7 +136,10 @@ function createMenuSurface({id="",variant="default",role="",base=true,anchor}={}
 }
 
 /* module-function:menuItemsMarkup */
-function menuItemsMarkup(items){return items.map((it,i)=>it.account?`<div class="channel-menu-account">${it.label?`<div class="channel-menu-email" title="${esc(it.label)}">${esc(it.label)}</div>`:''}${it.plan?`<span class="channel-menu-plan">${esc(it.plan)}</span>`:''}</div>`:it.head?`<div class="menuhead">${it.provider&&providerBrandIcon(it.provider)?`<span class="model-menu-provider-icon">${providerBrandIcon(it.provider)}</span>`:""}<span${it.labelKey?` data-app-i18n="${esc(it.labelKey)}"`:""}>${esc(it.label)}</span>${it.action?`<button type="button" class="menu-head-action" data-menu-head-action="${i}"${it.action.disabled?' disabled':''}>${it.action.icon?ICON(it.action.icon):''}<span${it.action.labelKey?` data-app-i18n="${esc(it.action.labelKey)}"`:""}>${esc(it.action.label)}</span></button>`:""}</div>`:it.divider?`<div class="menu-divider" role="separator"></div>`:it.empty?`<div class="menu-empty ${esc(it.emptyClass||"chat-capability-empty")}" ${it.hidden?'hidden':''}${it.labelKey?` data-app-i18n="${esc(it.labelKey)}"`:''}>${esc(it.label)}</div>`:`<a data-i="${i}" ${it.capability?'data-chat-capability="1"':''}${it.submenu?' aria-haspopup="menu" aria-expanded="false"':''}${it.disabled?' aria-disabled="true" data-disabled="true"':''}${it.help?' data-help="true"':''} data-search="${esc(String(it.searchText||it.label||'').toLowerCase())}"${it.disabled&&it.disabledReason?` title="${esc(it.disabledReason)}" aria-description="${esc(it.disabledReason)}"`:""} class="${it.danger?'danger':''}${it.selected?' selected':''}${it.disabled?' disabled':''}${it.submenu?' has-submenu':''}">${it.swatch?`<i class="menu-swatch column-swatch-${esc(it.swatch)}" aria-hidden="true"></i>`:(it.provider&&providerBrandIcon(it.provider)?`<span class="menu-provider-icon ${providerTone(it.provider)}">${providerBrandIcon(it.provider)}</span>`:(it.iconUrl?`<img class="menu-icon"${it.capability?' loading="lazy" decoding="async"':''} src="${esc(it.iconUrl)}" alt="">`:(it.iconBox?`<span class="menu-icon menu-vector-icon">${ICON(it.iconBox)}</span>`:(it.icon?ICON(it.icon):""))))}<span class="menu-copy"><b${it.labelClass?` class="${esc(it.labelClass)}"`:""}${it.labelKey?` data-app-i18n="${esc(it.labelKey)}"`:""}>${esc(it.label)}</b>${it.description?`<small${it.descriptionKey?` data-app-i18n="${esc(it.descriptionKey)}"`:""}>${esc(it.description)}</small>`:""}</span><span class="menu-check">${ICON("check")}</span>${it.submenu?`<span class="menu-submenu-arrow" aria-hidden="true">${ICON("chev")}</span>`:""}</a>`).join("");}
+function menuItemsMarkup(items){return items.map((it,i)=>{
+ if(it.account&&it.loading)return '<div class="channel-menu-account" role="status" aria-busy="true" aria-label="正在读取账户…" data-app-i18n-aria-label="modelChannel.accountReading"><span class="skeleton-block sk-name short" aria-hidden="true"></span><span class="skeleton-block sk-name" aria-hidden="true"></span></div>';
+ return it.account?`<div class="channel-menu-account">${it.label?`<div class="channel-menu-email" title="${esc(it.label)}">${esc(it.label)}</div>`:''}${it.plan?`<span class="channel-menu-plan">${esc(it.plan)}</span>`:''}</div>`:it.head?`<div class="menuhead">${it.provider&&providerBrandIcon(it.provider)?`<span class="model-menu-provider-icon">${providerBrandIcon(it.provider)}</span>`:""}<span${it.labelKey?` data-app-i18n="${esc(it.labelKey)}"`:""}>${esc(it.label)}</span>${it.action?`<button type="button" class="menu-head-action" data-menu-head-action="${i}"${it.action.disabled?' disabled':''}>${it.action.icon?ICON(it.action.icon):''}<span${it.action.labelKey?` data-app-i18n="${esc(it.action.labelKey)}"`:""}>${esc(it.action.label)}</span></button>`:""}</div>`:it.divider?`<div class="menu-divider" role="separator"></div>`:it.empty?`<div class="menu-empty ${esc(it.emptyClass||"chat-capability-empty")}" ${it.hidden?'hidden':''}${it.labelKey?` data-app-i18n="${esc(it.labelKey)}"`:''}>${esc(it.label)}</div>`:`<a data-i="${i}" ${it.capability?'data-chat-capability="1"':''}${it.submenu?' aria-haspopup="menu" aria-expanded="false"':''}${it.disabled?' aria-disabled="true" data-disabled="true"':''}${it.help?' data-help="true"':''} data-search="${esc(String(it.searchText||it.label||'').toLowerCase())}"${it.disabled&&it.disabledReason?` title="${esc(it.disabledReason)}" aria-description="${esc(it.disabledReason)}"`:""} class="${it.danger?'danger':''}${it.selected?' selected':''}${it.disabled?' disabled':''}${it.submenu?' has-submenu':''}">${it.swatch?`<i class="menu-swatch column-swatch-${esc(it.swatch)}" aria-hidden="true"></i>`:(it.provider&&providerBrandIcon(it.provider)?`<span class="menu-provider-icon ${providerTone(it.provider)}">${providerBrandIcon(it.provider)}</span>`:(it.iconUrl?`<img class="menu-icon"${it.capability?' loading="lazy" decoding="async"':''} src="${esc(it.iconUrl)}" alt="">`:(it.iconBox?`<span class="menu-icon menu-vector-icon">${ICON(it.iconBox)}</span>`:(it.icon?ICON(it.icon):""))))}<span class="menu-copy"><b${it.labelClass?` class="${esc(it.labelClass)}"`:""}${it.labelKey?` data-app-i18n="${esc(it.labelKey)}"`:""}>${esc(it.label)}</b>${it.description?`<small${it.descriptionKey?` data-app-i18n="${esc(it.descriptionKey)}"`:""}>${esc(it.description)}</small>`:""}</span><span class="menu-check">${ICON("check")}</span>${it.submenu?`<span class="menu-submenu-arrow" aria-hidden="true">${ICON("chev")}</span>`:""}</a>`;
+}).join("");}
 
 /* module-function:filterSkillPickerMenu */
 function filterSkillPickerMenu(value){const menu=document.getElementById("popmenu");if(!menu?.classList.contains("skill-picker-menu"))return;const query=String(value||"").trim().toLowerCase(),rows=[...menu.querySelectorAll("a[data-i]")];rows.forEach(row=>{row.hidden=!!query&&![row.dataset.search,row.querySelector(".menu-copy")?.textContent].some(text=>String(text||"").toLowerCase().includes(query));row.classList.remove("active");});let empty=menu.querySelector(".skill-picker-empty"),visible=rows.some(row=>!row.hidden);if(!empty){empty=document.createElement("div");empty.className="menu-empty skill-picker-empty";empty.dataset.appI18n="shell.skillSearchEmpty";empty.textContent="没有匹配的技能";menu.appendChild(empty);}empty.hidden=visible||!query;}
@@ -186,23 +189,28 @@ function popMenu(anchor, items, variant, opts){
   if(opts.multi)m.addEventListener("click",e=>e.stopPropagation());
   _popAnchor=anchor;setMenuTriggerActive(anchor,true);
   const positionAnchor=opts.positionAnchor||anchor,r=opts.at?{left:opts.at.x,right:opts.at.x,top:opts.at.y,bottom:opts.at.y}:positionAnchor.getBoundingClientRect();
-  const gap=variant==='channelAccount'?4:6, margin=8, full=variant==='settingsSelect'?Math.min(280,m.offsetHeight):m.offsetHeight;
-  const spaceBelow=window.innerHeight-r.bottom-gap-margin, spaceAbove=r.top-gap-margin;
-  let top, maxH;
-  if(opts.placement==="above"){maxH=Math.max(96,spaceAbove);top=Math.max(margin,r.top-Math.min(full,maxH)-gap);}
-  else if(full<=spaceBelow){ top=r.bottom+gap; maxH=spaceBelow; }       // 下方放得下
-  else if(full<=spaceAbove){ top=r.top-full-gap; maxH=spaceAbove; }     // 上方放得下
-  else if(spaceBelow>=spaceAbove){ top=r.bottom+gap; maxH=spaceBelow; } // 都放不下→选空间大的一侧,内部滚动
-  else { top=margin; maxH=spaceAbove; }
-  m.style.top=top+"px";
-  m.style.maxHeight=Math.max(96,Math.min(full,maxH))+"px"; m.style.overflowY="auto";   // 保留组件自身限高,避免定位后变高覆盖锚点
+  const gap=variant==='channelAccount'?4:6, margin=8;
   // 右对齐：菜单右边缘贴按钮右边缘；变换原点同时挪到右上角，出现动画才不会把右边缘拉走
   if(opts.align==="right")m.classList.add("menu-align-right");
   const positionLeft=()=>{
     const wanted=opts.align==="right"?r.right-m.offsetWidth:r.left;
     m.style.left=Math.max(margin,Math.min(wanted,window.innerWidth-m.offsetWidth-margin))+"px";
   };
-  positionLeft();
+  const position=()=>{
+    m.style.maxHeight="";
+    const full=variant==='settingsSelect'?Math.min(280,m.offsetHeight):m.offsetHeight;
+    const spaceBelow=window.innerHeight-r.bottom-gap-margin, spaceAbove=r.top-gap-margin;
+    let top, maxH;
+    if(opts.placement==="above"){maxH=Math.max(96,spaceAbove);top=Math.max(margin,r.top-Math.min(full,maxH)-gap);}
+    else if(full<=spaceBelow||full>spaceAbove&&spaceBelow>=spaceAbove){top=r.bottom+gap;maxH=spaceBelow;}
+    else{top=Math.max(margin,r.top-full-gap);maxH=spaceAbove;}
+    m.style.top=top+"px";
+    m.style.maxHeight=Math.max(96,Math.min(full,maxH))+"px";
+    m.style.overflowY="auto";
+    positionLeft();
+  };
+  if(variant==='channelAccount')m._positionMenu=position;
+  position();
   if(variant==='workspaceTabContext'){
     window.addEventListener('runteams:languagechange',positionLeft);
     window.addEventListener('resize',positionLeft);

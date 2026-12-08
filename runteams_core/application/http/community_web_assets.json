@@ -963,6 +963,10 @@
     "web/worker-avatars/presets.json",
     "application/json"
   ],
+  "/provider-icons/antigravity.png": [
+    "web/provider-icons/antigravity.png",
+    "image/png"
+  ],
   "/provider-icons/claude.svg": [
     "web/provider-icons/claude.svg",
     "image/svg+xml"
@@ -973,6 +977,14 @@
   ],
   "/provider-icons/codex-light.png": [
     "web/provider-icons/codex-light.png",
+    "image/png"
+  ],
+  "/provider-icons/kimi-code.png": [
+    "web/provider-icons/kimi-code.png",
+    "image/png"
+  ],
+  "/provider-icons/minimax-code.png": [
+    "web/provider-icons/minimax-code.png",
     "image/png"
   ],
   "/rich-document/dist/assets/BarChart-CYiaPvle.js": [

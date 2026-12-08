@@ -5342,7 +5342,13 @@ function providerFromText(text){const value=String(text||"").toLowerCase();const
 function providerCommand(provider,key,replacements={}){const item=providerDefinition(provider),template=String(item&&item[key]||"");return Object.entries(replacements).reduce((value,[name,replacement])=>value.replaceAll(`{${name}}`,replacement),template);}
 
 
-function providerBrandIcon(provider,label=""){const definition=providerDefinition(provider),key=String(definition&&definition.icon||provider||"").toLowerCase(),icon=(window.RunTeamsProviderIcons||{})[key];if(!icon)return "";const accessibility=label?` role="img" aria-label="${esc(label)}"`:' aria-hidden="true"',transform=icon.transform?` transform="${icon.transform}"`:"";return `<svg class="provider-brand-icon" viewBox="${icon.viewBox}"${accessibility}><path d="${icon.path}" fill="${icon.fill}"${transform}></path></svg>`;}
+function providerBrandIcon(provider,label=""){
+ const definition=providerDefinition(provider),key=String(definition&&definition.icon||provider||"").toLowerCase(),icon=(window.RunTeamsProviderIcons||{})[key];
+ if(!icon)return "";
+ if(icon.src)return `<img class="provider-brand-icon" src="${esc(icon.src)}" alt="${esc(label)}">`;
+ const accessibility=label?` role="img" aria-label="${esc(label)}"`:' aria-hidden="true"',transform=icon.transform?` transform="${icon.transform}"`:"";
+ return `<svg class="provider-brand-icon" viewBox="${icon.viewBox}"${accessibility}><path d="${icon.path}" fill="${icon.fill}"${transform}></path></svg>`;
+}
 
 
 /* module:skills:extensionResourceFileResult */
@@ -6903,7 +6909,7 @@ const _liveAgentRenderPending=new Set();
 /* module:conversation:_sendConversationText */
 /* module:conversation:_conversationMsg */
 
-const EFFORT_LABELS={minimal:"最少",low:"低",medium:"中",high:"高",xhigh:"超高",max:"最大",ultra:"超强"};
+const EFFORT_LABELS={off:"关闭",on:"开启",minimal:"最少",low:"低",medium:"中",high:"高",xhigh:"超高",max:"最大",ultra:"超强"};
 function refreshModelCatalogInBackground(catalog){
   if(!catalog?.revalidating)return;
   const before=JSON.stringify(S.modelCatalog),context=workspaceAccountCacheToken();
@@ -6937,6 +6943,7 @@ function effortItems(c,model,current,compact){
 }
 function defaultEffort(c,model){
   const item=catalogModel(c,model),values=(item&&item.efforts)||[];if(!values.length)return "";
+  if(c?.provider==='kimi-code'&&values.includes(item.default_effort))return item.default_effort;
   if(values.includes("high"))return "high";
   return values[Math.floor(values.length/2)];
 }
@@ -9203,6 +9210,15 @@ function channelUsageDateTime(value,locale,compact=false){
  return date.toLocaleString(locale,{month:compact?'numeric':'long',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:locale==='en'});
 }
 function channelUsageSummary(channel,state,idPrefix){
+ const usageUrl=channel.account_usage_url;
+ if(usageUrl){
+  const balance=state.usage?.status==='ready'?state.usage.remaining_credits:null;
+  const credits=typeof balance==='string'?balance.split('.')[0]:'';
+  const text=credits
+   ?modelChannelText('creditsRemaining',`剩余 ${credits} 积分`,{credits})
+   :channel.provider==='kimi-code'?modelChannelText('viewQuota','查看额度'):modelChannelText('viewCredits','查看积分');
+  return `<div class="channel-usage-inline"><a class="channel-balance" href="${esc(usageUrl)}" target="_blank" rel="noopener noreferrer">${text}</a></div>`;
+ }
  const pending=S.channelUsageLoading||state.usagePending;
  const usage=state.usage,remaining=usage?.status==='ready'?channelRemainingLabel(usage.remaining_percent):'',reset=usage?.status==='ready'?usage.resets_at:null;
  const retryKey=`${idPrefix}-${channel.id}-usage`,retrying=pending&&RunTeamsLoadFailure.isPending(retryKey);
@@ -9316,7 +9332,7 @@ async function probeChannelLoginState(id,connectionOnly=false){
   if(ready){c.connecting=false;c.loginPending=false;}else if(!c.enabled)c.loginPending=false;else if(!c.loginPending)c.connecting=false;
   if(document.getElementById('channel_list')||document.getElementById('model_channel_guide_list'))renderChannels(false);
   if(ready&&(wasPending||channelUsageFor(c.id)?.code==='authentication_failed'))await refreshChannelUsage(true);
-  if(ready&&!wasReady&&(wasPending||wasConnecting||channelCatalog(c).status!=='ready')){
+  if(ready&&(channelCatalog(c).status!=='ready'||!wasReady&&(wasPending||wasConnecting))){
    const reads=[refreshModelCatalog(true,{background:S.modelCatalogReady})];
    if(wasPending||wasConnecting)reads.push(refreshEnvironmentAfterChannelChange());
    await Promise.allSettled(reads);if(!current())return false;render();if(document.getElementById('channel_list')||document.getElementById('model_channel_guide_list'))renderChannels(false);
@@ -9329,7 +9345,7 @@ async function probeChannelLoginState(id,connectionOnly=false){
 function refreshPendingChannelLogins(){(S.channels||[]).filter(c=>c.loginPending).forEach(c=>probeChannelLoginState(c.id));}
 function refreshOpenChannelStatuses(){
  return Promise.allSettled((S.channels||[]).filter(c=>c.enabled).map(c=>
-  probeChannelLoginState(c.id,c.provider==='codex'&&!c.loginPending&&!c.connecting)));
+  probeChannelLoginState(c.id,['codex','minimax-code'].includes(c.provider)&&!c.loginPending&&!c.connecting)));
 }
 async function pollChannelLogin(id){
   const c=S.channels.find(x=>x.id===id);if(!c)return;
