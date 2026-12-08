@@ -90,7 +90,7 @@ test('selected folder menu opens the captured folder and clearing it keeps the c
   resolve();
   await pending;
   await feature.menu(event, 'panel');
-  assert.deepEqual(Array.from(items, item => item.label), [folder.display_path, '选择其他文件夹']);
+  assert.deepEqual(Array.from(items, item => item.label), [folder.display_path, '更改文件夹']);
   items[0].fn();
   assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), {
     path:'/api/work-folders/open', method:'POST', body:{chat_id:null, selection_id:folder.id},

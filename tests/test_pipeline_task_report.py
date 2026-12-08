@@ -24,19 +24,34 @@ from runteams_core.work import device_work, mobile_files
 
 class PipelineTaskReportTests(unittest.TestCase):
     def test_failed_completion_projection_keeps_accepted_work(self):
-        with sqlite3.connect(':memory:') as connection:
-            connection.execute('CREATE TABLE saved(kind TEXT)')
-            connection.execute("INSERT INTO saved VALUES('accepted result')")
-            def project(*args, **kwargs):
-                connection.execute("INSERT INTO saved VALUES('incomplete report')")
-                raise ContractError('Saved delivery file is unavailable')
-            def event(stream, kind, payload, *, connection):
-                connection.execute('INSERT INTO saved VALUES(?)', (kind,))
-            core = SimpleNamespace(repository=SimpleNamespace(event=event))
-            with patch.object(pipeline_task_report, 'sync', side_effect=project):
-                pipeline_task_report.save_completion(core, connection, 1)
-            self.assertEqual(connection.execute('SELECT kind FROM saved').fetchall(),
-                             [('accepted result',), ('workflow.report_unavailable',)])
+        reference = {'local_test': 'pipeline'}
+        scope = {'storage_kind': 'local', 'library_id': 'retry', 'storage_namespace': 'retry'}
+        with TemporaryDirectory() as directory, \
+                patch.object(device_data, 'root', return_value=Path(directory)), \
+                patch.object(device_data, 'identity', return_value=scope), \
+                patch.object(device_data, 'personal', return_value=True), \
+                patch.object(pipeline_task_report.pipeline_references, 'checked_reference', side_effect=lambda value: value):
+            storage = device_work.DeviceWorkStorage()
+            core = Documents()
+            core.root = Path(directory) / 'work'
+            core.repository = Repository(storage.path, storage=storage)
+            frozen = {'employee_reference': {}, 'pipeline_work': {'reference': reference, 'asset': {
+                'pipeline': {'positions': [{'key': 'design', 'name': 'Design'}]}}}, 'pipeline_lineage': []}
+            with patch.object(pipeline_task_report, '_compose', side_effect=ContractError('Delivery unavailable')), \
+                    self.assertLogs(pipeline_task_report.__name__, level='WARNING'):
+                with core.repository.connect() as connection:
+                    task = connection.execute("INSERT INTO tasks(employee_reference,title,payload_json,state,created_at,updated_at)"
+                                              " VALUES('{}','Delivery','{}','ready','','')").lastrowid
+                    workflow = connection.execute("INSERT INTO workflow_runs(task_id,state,cursor_key,snapshot_json,created_at,updated_at)"
+                                                  " VALUES(?,'ready','design',?,'','')", (task, json.dumps(frozen))).lastrowid
+                    source_pipeline_flow._save(core, connection, source_pipeline_flow._row(connection, workflow), frozen, 'completed')
+            with core.repository.read_snapshot() as connection:
+                self.assertEqual(source_pipeline_flow._row(connection, workflow)['state'], 'completed')
+                self.assertTrue(pipeline_task_report.delivery_pending(connection, workflow))
+            receipt = pipeline_task_report.open_report(core, reference, workflow)
+            self.assertGreater(receipt['document_id'], 0)
+            with core.repository.read_snapshot() as connection:
+                self.assertFalse(pipeline_task_report.delivery_pending(connection, workflow))
 
     def test_followup_distinguishes_zero_from_a_missing_metric(self):
         update = {'observed_at': '2026-11-20T15:00:00Z', 'source_url': 'https://example.com/post',
@@ -90,7 +105,22 @@ class PipelineTaskReportTests(unittest.TestCase):
                 doc['blocks'].append({'id': 'image', 'type': 'image', 'props': {'assetId': png_id}, 'children': []})
                 accepted = rich_documents.write(core, name=stage['name'], document=doc,
                     document_id=stage['id'], base_revision=stage['revision'], author='agent')
-                with core.repository.connect() as connection:
+                prepare = rich_document_assets.prepare_task_attachments
+
+                def unrelated_write():
+                    with core.repository.connect() as connection:
+                        core.repository.event('other-workflow', 'test.write_during_report', {}, connection=connection)
+
+                def prepare_while_other_work_can_commit(*args, **kwargs):
+                    with core.repository.read_snapshot() as reader:
+                        self.assertEqual(source_pipeline_flow._row(reader, workflow)['state'], 'completed')
+                        self.assertTrue(pipeline_task_report.delivery_pending(reader, workflow))
+                    with ThreadPoolExecutor(max_workers=1) as pool:
+                        pool.submit(unrelated_write).result(timeout=3)
+                    return prepare(*args, **kwargs)
+
+                with patch.object(rich_document_assets, 'prepare_task_attachments', side_effect=prepare_while_other_work_can_commit), \
+                        core.repository.definition_lock(), core.repository.connect() as connection:
                     for attempt in (1, 2):
                         run = connection.execute('INSERT INTO employee_runs(workflow_run_id,position_key,attempt,state,input_json,'
                             "output_json,created_at,updated_at) VALUES(?,'design',?,'completed','{}','{}',?,?)",

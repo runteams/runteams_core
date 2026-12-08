@@ -211,7 +211,7 @@ function groupParts(key,owner){
 function restore(){if(!owned(active))return;selectDetailWorkspace({type:'employee-configuration',id:active.entry.key});paint();}
 async function required(error,chatId){
  const panel=String(S.conversationPanel?.id)===String(chatId)?S.conversationPanel:String(S.chatId)===String(chatId)?{id:S.chatId,context:S.chatCfg?.context,kind:'general'}:null;
- if(panel?.context?.pipeline_work||panel?.context?.source_pipeline_workspace){toast('请在智能体团队设置中完成配置。','info','employeeSettings.configurePipeline');return true;}
+ if(panel?.context?.pipeline_work||panel?.context?.source_pipeline_workspace){toast('请在团队设置中完成配置。','info','employeeSettings.configurePipeline');return true;}
  const entry=panel&&(workTarget(panel)||RunTeamsEmployeeDirectory.forPanel(panel));if(!entry)return false;
  const token=scope(),device=deviceScope();
  if(panel===S.conversationPanel)await openConversation(entry,RunTeamsEmployeeDirectory.forPanel(panel));else await open(entry);
@@ -281,7 +281,7 @@ function fieldMarkup(s,field){
   titleKey:resourceError.key?'employeeSettings.'+resourceError.key:undefined,
   key:'configuration-resource:'+field.key,
   retry:'RunTeamsEmployeeConfiguration.retryResource(this,'+JSON.stringify(field.key)+')'}):'';
- const pickerActions=retry||(collection?(s.resourceBusy?'<p role="status">'+messageMarkup(message('loadingCollections','正在读取数据集合…'))+'</p>':(!choices.length?'<p>'+messageMarkup(message('noMatchingCollections','没有匹配的数据集合。你可以新建一个。'))+'</p>':'')+'<label for="'+esc(collectionId(s,field.key))+'">'+messageMarkup(message('newCollectionName','集合名称'))+'</label><input class="inp" id="'+esc(collectionId(s,field.key))+'" data-collection-name="'+esc(field.key)+'" maxlength="80" value="'+esc(pending?s.resourcePending.name:s.collectionNames?.[field.key]||field.label)+'" '+(pending?'disabled':'')+'><button type="button" class="btn sm" data-collection-create="'+esc(field.key)+'" '+(locked?'disabled':'')+'>'+(pending?messageMarkup(message('checkCollection','核对创建结果')):messageMarkup(message('createCollection','新建并选择')))+'</button>'):resourceInput?(s.resourceBusy?'<p role="status">'+messageMarkup(message('loadingResources','正在读取资料…'))+'</p>':!choices.length?'<p>'+ (documentInput?messageMarkup(message('noDocuments','没有可选文档。请先在「文档」中保存资料。')):messageMarkup(message('noCollections','没有可选的数据集合。')))+'</p>':''):'');
+ const pickerActions=retry||(collection?(s.resourceBusy?'<p role="status">'+messageMarkup(message('loadingCollections','正在读取数据集合'))+'</p>':(!choices.length?'<p>'+messageMarkup(message('noMatchingCollections','没有匹配的数据集合。你可以新建一个。'))+'</p>':'')+'<label for="'+esc(collectionId(s,field.key))+'">'+messageMarkup(message('newCollectionName','集合名称'))+'</label><input class="inp" id="'+esc(collectionId(s,field.key))+'" data-collection-name="'+esc(field.key)+'" maxlength="80" value="'+esc(pending?s.resourcePending.name:s.collectionNames?.[field.key]||field.label)+'" '+(pending?'disabled':'')+'><button type="button" class="btn sm" data-collection-create="'+esc(field.key)+'" '+(locked?'disabled':'')+'>'+(pending?messageMarkup(message('checkCollection','核对创建结果')):messageMarkup(message('createCollection','新建并选择')))+'</button>'):resourceInput?(s.resourceBusy?'<p role="status">'+messageMarkup(message('loadingResources','正在读取资料'))+'</p>':!choices.length?'<p>'+ (documentInput?messageMarkup(message('noDocuments','没有可选文档。请先在「文档」中保存资料。')):messageMarkup(message('noCollections','没有可选的数据集合。')))+'</p>':''):'');
  const f={...field,...(s.entry.pipeline_own?{pipelinePicker:true}:{}),disabled:locked,options:supported?options:field.options,
   ...(supported?{resourceAccess:collection?(field.binding.access==='read'?'view':'edit'):'copy',state:selectionPending?'pending':s.data.states[field.key]==='unavailable'?'expired':'',pickerOpen:(collection||resourceInput)&&(s.resourceOpen===field.key||pending),pickerActions}:{})};
  return publicFields(s).field(f,visibleValue(s,field),s.errors[field.key]);
@@ -305,7 +305,7 @@ function settingsParts(s){
  const titleLeading=!s.entry.pipeline_own&&title?'<span class="node-detail-avatar">'+workerAvatarMarkup(identity)+'</span>':'';
  const heading=!s.data&&!s.error?
   RunTeamsSkeletons.drawerHeading({title,leading:titleLeading,description:true}):
-  detailDrawerHeading(title||copy(s.entry.pipeline_own?'pipeline':'title',s.entry.pipeline_own?'智能体团队配置':'员工设置'),employee.description||'','','',{titleKey:title?undefined:titleKey,titleLeading,descriptionMarkdown:true});
+  detailDrawerHeading(title||copy(s.entry.pipeline_own?'pipeline':'title',s.entry.pipeline_own?'团队配置':'员工设置'),employee.description||'','','',{titleKey:title?undefined:titleKey,titleLeading,descriptionMarkdown:true});
  const intro='<section class="workspace-detail-head detail-drawer-intro">'+heading+'</section>';
  mountInputs(s);
  return {intro,...formParts(s)};
@@ -313,7 +313,7 @@ function settingsParts(s){
 function drawer(){const s=current();if(!s)return '';
  const {intro,content,footer}=settingsParts(s);
  const heading={toolbar:RunTeamsEmployeeDrawerHeader.markup('configuration'),intro};
- return detailDrawerShell({className:'employee-configuration-drawer',header:heading,introClass:'detail-drawer-summary',body:content+footer,bodyClass:'employee-configuration-body settings-section-stack',attrs:'data-app-i18n-aria-label="employeeSettings.'+(s.entry.pipeline_own?'pipeline':'title')+'" aria-label="'+esc(s.entry.pipeline_own?copy('pipeline','智能体团队配置'):copy('title','员工设置'))+'"'+(s.loading?' aria-busy="true"':'')});
+ return detailDrawerShell({className:'employee-configuration-drawer',header:heading,introClass:'detail-drawer-summary',body:content+footer,bodyClass:'employee-configuration-body settings-section-stack',attrs:'data-app-i18n-aria-label="employeeSettings.'+(s.entry.pipeline_own?'pipeline':'title')+'" aria-label="'+esc(s.entry.pipeline_own?copy('pipeline','团队配置'):copy('title','员工设置'))+'"'+(s.loading?' aria-busy="true"':'')});
 }
 function embeddedSettings(){
  const s=current();if(!s||S.sel?.type!=='creator-assets')return '';
@@ -407,7 +407,7 @@ function applicationAccount(s,row){
   messageMarkup(pending.label)+'</span>'+
   (pending.url?' <a href="'+esc(pending.url)+'" target="_blank" rel="noopener noreferrer">'+toolsCopy('composioAuthorize','前往授权')+'</a>':'')+'</span>';
  if(loading)return '<span class="employee-application-placeholder" role="status"><span class="skeleton-block" aria-hidden="true"></span>'+
-  '<span class="sr-only">'+messageMarkup(message('appsLoading','正在读取…'))+'</span></span>';
+  '<span class="sr-only">'+messageMarkup(message('appsLoading','正在读取'))+'</span></span>';
  if(row.account&&(!task||verified===true)){
   const name=gmail&&!mailboxName(accountName)?toolsText('connected','已连接'):accountName;
   return applicationAccountLabel(name);
@@ -558,7 +558,7 @@ function applicationDialog(s,title,body,className,headerHtml){
  return {host,current:()=>host.isConnected&&S.sel===selection&&displayed(s)};
 }
 function applicationStatus(node,value,error=false){
- node.textContent=value;node.setAttribute('role',error?'alert':'status');
+ node.textContent=error?(globalThis.RunTeamsLocale?.errorText?.(value)??value):value;node.setAttribute('role',error?'alert':'status');
 }
 function openApplicationPicker(s,initialTab='apps'){
  const label=(key,fallback)=>messageMarkup(message(key,fallback));
@@ -614,7 +614,7 @@ function openApplicationPicker(s,initialTab='apps'){
  }
  function showLoading(more=false){
   list.setAttribute('aria-busy','true');
-  const loadingText=more?label('appsLoadingMore','正在加载更多应用…'):label('appsLoading','正在读取…');
+  const loadingText=more?label('appsLoadingMore','正在加载更多应用'):label('appsLoading','正在读取');
   const row='<div class="employee-app-picker-row" data-skeleton-row>'+
    '<span class="skeleton-block employee-app-skeleton-icon"></span>'+
    '<span class="employee-application-name"><span class="skeleton-block employee-app-skeleton-name"></span>'+
@@ -645,7 +645,7 @@ function openApplicationPicker(s,initialTab='apps'){
      if(!owns())return;
      if(!connection.configured){
       loadStatus('<div class="employee-app-picker-notice"><strong>'+label('appsSetupTitle','先配置 Composio')+'</strong><p>'+
-       label('appsSetupHint','配置后可搜索应用目录。已有 MCP 可在「本机 MCP」中添加。')+'</p><button type="button" class="btn" data-composio-setup>'+
+       label('appsSetupHint','配置 Composio 后可搜索应用。已有服务器可在「MCP 服务器」中添加。')+'</p><button type="button" class="btn" data-composio-setup>'+
        label('appsSetup','配置 Composio')+'</button></div>');
       return;
      }
@@ -753,7 +753,7 @@ function openApplicationMcp(s,row,onConnected,returnFocus){
   event.preventDefault();
   if(!current()||button.disabled)return;
   button.disabled=true;
-  applicationStatus(status,toolsText('mcpReading','正在读取工具…'));
+  applicationStatus(status,toolsText('mcpReading','正在读取工具'));
   const token=form.elements.token?.value.trim()||'';
   try{
    if(!connection){
@@ -779,7 +779,7 @@ function connectEmployeeComposio(s,row,reconnect,context=null){
 
  const states=s.applicationConnections||=new Map(),id=applicationId(row);
  if(states.has(id))return;
- const state={label:message('appsConnecting','正在连接…')};
+ const state={label:message('appsConnecting','正在连接')};
  states.set(id,state);
  const current=()=>available()&&states.get(id)===state&&(context||listedApplications(s).some(item=>applicationId(item)===id));
  const paintState=()=>{
@@ -1137,7 +1137,7 @@ async function createCollection(s,key){if(!s||s.saving||s.resourceBusy||s.pendin
 async function pick(s,key){const field=s&&rows(s).find(f=>f.key===key);if(!s||s.saving||s.pending||!field)return;
  if(field.binding.provider==='local_collection'||field.binding.provider==='sdk_resource'&&['document','collection'].includes(field.binding.resource_kind))return pickResource(s,key);
  capture(s);s.saving=true;s.error='';paint(s);
- try{if(!S.appInfo?.native_attachment_picker)throw messageError(message("desktopPicker","请在这台电脑的 RunTeams 应用中选择资料。"));
+ try{if(!S.appInfo?.native_attachment_picker)throw messageError(message("desktopPicker","请在本机的 RunTeams 应用中选择资料。"));
   const picked=await api('/api/local-references/pick','POST',{kind:field.binding.resource_kind});if(!owned(s))return;if(picked.error)throw Error(picked.error);
   const references=picked.references||[];if(picked.pending?.length){const result=await api('/api/local-references/confirm','POST',{tokens:picked.pending.map(p=>p.token)});if(!owned(s))return;if(result.error)throw Error(result.error);references.push(...(result.references||[]));}
   const reference=references.find(r=>r.local_kind===field.binding.resource_kind);if(!reference)return;s.bindings[key]={grant_id:reference.grant_id,name:reference.name,kind:reference.local_kind};s.draft=structuredClone(s.draft||s.data.values);s.notice='';persist(s);
@@ -1284,7 +1284,7 @@ async function showOnboarding(panel){
   let status,list;
   const current=()=>currentPanel()&&!!status?.isConnected;
   const buttons=()=>list?list.querySelectorAll('button'):[host.querySelector('[data-guide-application]')];
-  function showError(error){status.textContent=error;status.setAttribute('role','alert');}
+  function showError(error){applicationStatus(status,error,true);}
   async function bind(row,account){
    const controls=buttons();
    if(!current())return;
@@ -1339,7 +1339,7 @@ async function showOnboarding(panel){
     esc(detail)+'</small></span><div class="employee-app-picker-action"><button type="button" class="btn">'+esc(action)+'</button></div></div>';
   }
   try{
-   status.textContent=t('loadingApps','正在读取可用应用…');
+   status.textContent=t('loadingApps','正在读取可用应用');
    const compatible=candidates.get(requirement.key)||await readCandidates(requirement);
    if(!current())return;
    status.textContent='';
@@ -1367,7 +1367,7 @@ async function showOnboarding(panel){
    steps.map((_,i)=>'<span aria-hidden="true"'+(i<=position?' class="is-reached"':'')+'></span>').join('')+'</div>':'';
   const buttons=(position?'<button type="button" class="btn ghost" data-guide-back>'+esc(t('back','上一步'))+'</button>':'')+
    (step.questions.length||application||steps.length>1?'<button type="button" class="btn ghost" data-guide-skip>'+esc(t('later','稍后再说'))+'</button>':'')+
-   '<button type="button" class="btn pri" data-guide-next>'+esc(busy?t('saving','保存中…'):errors._form?t('retry','重新保存'):!last?t('next','下一步'):steps.some(row=>row.questions.length)?t('start','开始使用'):application?t('finish','完成'):t('done','知道了'))+'</button>';
+   '<button type="button" class="btn pri" data-guide-next>'+esc(busy?t('saving','保存中'):errors._form?t('retry','重新保存'):!last?t('next','下一步'):steps.some(row=>row.questions.length)?t('start','开始使用'):application?t('finish','完成'):t('done','知道了'))+'</button>';
   const options={attrs:'role="dialog" aria-modal="true" aria-labelledby="employee-onboarding-title"'+
    (step.description?' aria-describedby="employee-onboarding-description"':''),showClose:false,
    scrimHandler:'void 0',closeOnScrim:false,className:'employee-onboarding-dialog',scrimClass:'employee-onboarding-scrim',
@@ -1378,7 +1378,7 @@ async function showOnboarding(panel){
      (connection?applicationAccountLabel(connection.account.name):'')+
      '<button type="button" class="btn" data-guide-application>'+esc(connection?t('changeApp','更换连接'):t('connectApp','连接'))+'</button>'):'')+
     (application?.toolkit?'<p class="employee-guide-auth-status" data-guide-auth-status role="status"></p>':'')+
-    (errors._form?'<p role="alert" class="error">'+esc(errors._form)+'</p>':''),footer:progress+'<div class="employee-onboarding-actions">'+buttons+'</div>'};
+    (errors._form?'<p role="alert" class="error">'+fieldErrorMarkup(errors._form)+'</p>':''),footer:progress+'<div class="employee-onboarding-actions">'+buttons+'</div>'};
   if(host?.isConnected)replaceChildDialog(options);
   else{
    host=openChildDialog({...options,manageFocus:true});

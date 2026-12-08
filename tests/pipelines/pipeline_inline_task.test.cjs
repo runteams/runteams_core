@@ -197,6 +197,26 @@ test('Move to Trash executes the original task action directly without confirmat
  f.context.visible=false;items[3].fn();assert.equal(commands.length,1,'stale menus must not act in another workspace');
  assert.doesNotMatch(source,/confirmCardAction/);
 });
+test('the board removes a card only when its original trash receipt confirms it is trashed',async()=>{
+ const f=fixture(),remaining={id:8},target={id:7,state:'paused',card_actions:{visit:2,trash:true}};
+ f.s.data.workflows=[target,remaining];
+ f.context.referenceKey=()=> 'fixture';
+ f.context.RunTeamsWorkState.getItem=()=>null;
+ const calls=[];
+ f.context.refresh=async options=>calls.push({afterEdit:options.afterEdit});
+ f.context.request=async()=>{throw Error('lost response');};
+ await f.context.cardCommand(7,'trash');
+ assert.deepEqual(f.s.data.workflows,[target,remaining]);
+ assert.equal(f.s.cardStates[7].pending.operation_id,'original-operation');
+ f.context.request=async(action,data)=>{
+  assert.equal(action,'card-operation');
+  assert.equal(data.operation_id,'original-operation');
+  return {operation_id:data.operation_id,status:'committed',workflow:{id:7,trashed_at:'2026-12-07T00:00:00Z'}};
+ };
+ await f.context.recoverPendingCards(f.s);
+ assert.deepEqual(Array.from(f.s.data.workflows),[remaining]);
+ assert.deepEqual(calls,[{afterEdit:true}]);
+});
 test('empty titles, Escape and owner changes never dispatch deferred work',async()=>{
  const f=fixture();await f.context.compose('a');f.flush();f.nodes[0].value='   ';f.blur();await f.advance(5000);assert.equal(f.s.composer,null);
  await f.context.compose('a');f.flush();f.nodes[0].value='Cancel';f.context.composeDraft(f.form);f.blur();f.context.cancelCompose();await f.advance(5000);

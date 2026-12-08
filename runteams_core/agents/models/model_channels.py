@@ -897,7 +897,9 @@ def normalize_selection(channel, model, effort, *, catalog=None):
         return model, ""
     if effort not in supported:
         effort = selected.get("default_effort") or supported[0]
-        if channel.get("provider") not in ("minimax-code", "kimi-code") and "high" in supported:
+        provider = channel.get("provider")
+        native_default = provider == "antigravity" and selected.get("default_effort") in supported
+        if not native_default and provider not in ("minimax-code", "kimi-code") and "high" in supported:
             effort = "high"
     return model, effort
 

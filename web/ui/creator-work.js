@@ -553,7 +553,7 @@
       try{await recover(Number(id));}catch(e){workNotice('messageCheckRetry','原消息状态暂时无法核对，请稍后重试。');return false;}
     }
     if(recovery.get(key(id))?.refresh){
-      workNotice('conversationRefreshFailed','上一条消息的处理已结束。请重新读取对话，查看最新消息。');
+      workNotice('conversationRefreshFailed','处理已结束。请刷新对话，查看最新消息。');
       return false;
     }
     if(needs&&get(id)?.recovered){workNotice('resolvePreviousMessage','请先核对上一条消息，或继续处理原消息。');return false;}
@@ -567,8 +567,8 @@
     const starting=p?.resuming==='dispatch_ready';
     const ready=starting||(p?.recovered&&p.phase==='dispatch_ready');
     const [status,label]=r?.refresh
-      ?(busy?['conversationRefreshing','正在读取对话…']:['conversationRefreshFailed','上一条消息的处理已结束。请重新读取对话，查看最新消息。'])
-      :starting?['startingMessage','正在开始处理上一条消息…']:busy?['checkingMessage','正在核对上一条消息…']:p?(ready?['messageSaved','上一条消息已保存，尚未开始处理。']:p.phase==='dispatch_unknown'?['processingUnconfirmed','尚未确认上一条消息是否已处理。']:['sendingUnconfirmed','尚未确认上一条消息是否已发送。']):['messageCheckFailed','无法核对上一条消息。'];
+      ?(busy?['conversationRefreshing','正在读取对话']:['conversationRefreshFailed','处理已结束。请刷新对话，查看最新消息。'])
+      :starting?['startingMessage','正在开始处理上一条消息']:busy?['checkingMessage','正在核对上一条消息']:p?(ready?['messageSaved','上一条消息已保存，尚未开始处理。']:p.phase==='dispatch_unknown'?['processingUnconfirmed','尚未确认上一条消息是否已处理。']:['sendingUnconfirmed','尚未确认上一条消息是否已发送。']):['messageCheckFailed','无法核对上一条消息。'];
     const [action,actionLabel]=r?.refresh?['reloadConversation','重新读取对话']:ready?['resumeMessage','继续处理原消息']:['checkMessage','核对状态'];
     return `<div class="creator-send-pending" role="status"><span data-app-i18n="employeeWork.${status}">${label}</span><button type="button" class="btn ghost sm" onclick="RunTeamsCreatorWork.retryFromButton(this)" ${busy?'disabled aria-busy="true"':''} data-app-i18n="employeeWork.${action}">${actionLabel}</button></div>`;
   }
@@ -608,7 +608,7 @@
         await refreshConversation(panel,entry,true);
       }catch(e){
         if(identity===token()&&S.conversationPanel===panel){
-          workNotice('processingCheckPending','暂时无法确认上一条消息的处理结果。请稍后核对状态。');
+          workNotice('processingCheckPending','处理结果待确认，请稍后再查。');
         }
       }
       finally{p.resuming=false;panel.busy=false;if(identity===token()&&S.conversationPanel===panel)repaint();}

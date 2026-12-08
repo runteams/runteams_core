@@ -8,10 +8,12 @@ import hashlib
 import json
 import os
 import re
+import stat
 import tempfile
+from dataclasses import dataclass
 
 from runteams_core.foundation.contracts import ContractError
-from runteams_core.foundation.regular_files import storage_path
+from runteams_core.foundation.regular_files import open_beneath, storage_path
 
 MAX_FILE = 20 * 1024 * 1024
 MAX_ENCODED = 32 * 1024 * 1024
@@ -26,9 +28,10 @@ def _document(core, identifier, write=False):
         if row is None or core._decode_meta(row['meta_json']).get('content_model') != 'rich-document':
             raise ContractError('请选择可用的新版文档。')
         root = core._document_root_id(row)
-    detail = core.document_detail(identifier, include_content=False)
-    if not detail or write and (not detail.get('editable') or detail.get('is_current_revision') is False):
-        raise ContractError('这份文档当前不能编辑。')
+    if write:
+        detail = core.document_detail(identifier, include_content=False)
+        if not detail or not detail.get('editable') or detail.get('is_current_revision') is False:
+            raise ContractError('这份文档当前不能编辑。')
     return root
 
 
@@ -68,7 +71,7 @@ def _encoded(value):
                       allow_nan=False).encode()
 
 
-def _file(value):
+def _file_parts(value):
     if not isinstance(value, dict) or set(value) != {'name', 'type', 'data'}:
         raise ContractError('附件内容不完整。')
     name, mime, data = value['name'], value['type'], value['data']
@@ -85,6 +88,11 @@ def _file(value):
         raise ContractError('附件内容不完整。') from exc
     if not 0 < len(raw) <= MAX_FILE:
         raise ContractError('请选择不超过20 MB的非空文件。')
+    return name, mime, raw
+
+
+def _file(value):
+    name, mime, raw = _file_parts(value)
     return {'name': name, 'type': mime,
             'data': 'data:' + mime + ';base64,' + base64.b64encode(raw).decode()}
 
@@ -120,20 +128,44 @@ def upload(core, document_id, value):
 
 
 def read(core, document_id, identifier):
-    with core.repository.definition_lock():
-        root = _document(core, document_id)
-        if not isinstance(identifier, str) or not IDENTIFIER.fullmatch(identifier):
-            raise ContractError('附件标识无效。')
-        path = _directory(core, 'rich-assets') / (identifier + '.json')
-        value = _read(path)
-        if hashlib.sha256(_encoded(value)).hexdigest() != identifier or value.get('document_root') != root:
-            raise ContractError('附件不属于这份文档。')
-        file = _file({key: value[key] for key in ('name', 'type', 'data')})
-        core._actor()
-        return {'id': identifier, **file}
+    return read_for_projection(core, document_id, identifier)
 
 
-def references(core, document, document_id):
+def open_attachment(core, identifier):
+    if not isinstance(identifier, str) or not IDENTIFIER.fullmatch(identifier):
+        raise ContractError('附件标识无效。')
+    directory = _directory(core, 'rich-assets')
+    return os.fdopen(open_beneath(directory.parent, (directory.name, identifier + '.json')), 'rb')
+
+
+def checked_attachment(source, root, identifier):
+    info = os.fstat(source.fileno())
+    if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= MAX_ENCODED:
+        raise ContractError('文档资料不可用。')
+    raw = source.read(MAX_ENCODED + 1)
+    try:
+        value = json.loads(raw) if len(raw) <= MAX_ENCODED else None
+    except (ValueError, UnicodeError) as exc:
+        raise ContractError('文档资料格式无效。') from exc
+    if (not isinstance(value, dict) or value.get('document_root') != root
+            or hashlib.sha256(_encoded(value)).hexdigest() != identifier):
+        raise ContractError('附件不属于这份文档。')
+    return {key: value.get(key) for key in ('name', 'type', 'data')}
+
+
+def read_for_projection(core, document_id, identifier):
+    # Immutable, content-addressed files can be checked outside the write lock.
+    root = _document(core, document_id)
+    try:
+        with open_attachment(core, identifier) as source:
+            file = _file(checked_attachment(source, root, identifier))
+    except OSError as exc:
+        raise ContractError('文档资料不可用。') from exc
+    core._actor()
+    return {'id': identifier, **file}
+
+
+def _identifiers(document):
     identifiers = set()
     def visit(blocks):
         for block in blocks:
@@ -141,6 +173,11 @@ def references(core, document, document_id):
                 identifiers.add(block['props']['assetId'])
             visit(block.get('children', []))
     visit(document['blocks'])
+    return identifiers
+
+
+def references(core, document, document_id):
+    identifiers = _identifiers(document)
     if identifiers and not document_id:
         raise ContractError('请先创建文档，再添加附件。')
     refs = []
@@ -149,6 +186,48 @@ def references(core, document, document_id):
         # Keep the library reference portable. Extended Windows paths are for file I/O.
         refs.append(str(core.root / 'artifacts' / 'rich-assets' / (identifier + '.json')))
     return sorted(refs)
+
+
+def _identity(path):
+    info = storage_path(path).lstat()
+    if not stat.S_ISREG(info.st_mode):
+        raise ContractError('任务报告附件不可用。')
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+@dataclass(frozen=True)
+class PreparedTaskAttachments:
+    root: int
+    files: tuple
+
+    def references(self, core, document, root):
+        if root != self.root or _identifiers(document) != {identifier for identifier, _ in self.files}:
+            raise ContractError('任务报告附件与已准备的版本不一致。')
+        refs = []
+        for identifier, identity in self.files:
+            path = core.root / 'artifacts' / 'rich-assets' / (identifier + '.json')
+            if _identity(path) != identity:
+                raise ContractError('任务报告附件已变化，请重新读取。')
+            refs.append(str(path))
+        return refs
+
+
+def prepare_task_attachments(core, root, document, attachments):
+    """Bind immutable copies to an existing report before starting its write transaction."""
+    replacements = {key: store(core, root, attachments[key]) for key in _identifiers(document)}
+
+    def bind(blocks):
+        for block in blocks:
+            props = block.get('props', {})
+            saved = replacements.get(props.get('assetId'))
+            if saved is not None:
+                props.update(assetId=saved['id'], name=saved['name'], mime=saved['type'])
+            bind(block.get('children', []))
+
+    bind(document['blocks'])
+    directory = _directory(core, 'rich-assets')
+    return PreparedTaskAttachments(root, tuple((key, _identity(directory / (key + '.json')))
+                                               for key in sorted(_identifiers(document))))
 
 
 def unpublished_uploads(core, document_root, referenced):

@@ -19,9 +19,9 @@ test('pipeline cards expose six icon-only states and omit the status for discard
   vm.runInContext(index.slice(index.indexOf('function coreWorkflowCardStatus('), index.indexOf('function coreWorkflowCard(')), context);
   const render = context.coreWorkflowCardStatus;
   for (const [state, label, icon] of [['ready', '等待开始', 'data-work-status-icon="ready"'],
-    ['running', '运行中', 'data-work-status-animated'], ['paused', '已暂停', 'pipeline-card-paused-dot'],
-    ['attention', '待处理', 'data-work-status-icon="needs_human"'], ['blocked', '执行异常', 'data-work-status-icon="blocked"'],
-    ['completed', '正常完成', 'data-glyph="check"']]) {
+    ['running', '进行中', 'data-work-status-animated'], ['paused', '已暂停', 'pipeline-card-paused-dot'],
+    ['attention', '待处理', 'data-work-status-icon="needs_human"'], ['blocked', '暂时无法继续', 'data-work-status-icon="blocked"'],
+    ['completed', '已完成', 'data-glyph="check"']]) {
     const html = render(state);
     assert.ok(html.includes(`aria-label="${label}"`));
     assert.ok(html.includes(icon));
@@ -30,6 +30,98 @@ test('pipeline cards expose six icon-only states and omit the status for discard
   assert.match(render('blocked', 'resuming'), /data-task-list-state="running".*aria-label="正在恢复工作"/);
   assert.equal(render(null), '');
   assert.equal(render(null, 'resuming'), '');
+});
+
+test('the selected card and header share confirmed detail status through a stale board poll', () => {
+  const owner = {type:'source-pipeline', id:'work', workflowId:42,
+    workflow:{id:42, state:'running', cursor_key:'review'}};
+  const stale = {id:42, state:'paused', list_state:'paused', cursor_key:'draft',
+    card_actions:{resume:true}};
+  const other = {id:43, state:'paused', list_state:'paused'};
+  const team = {data:{runtime:{status:'running'}, workflows:[stale,other]}};
+  const context = vm.createContext({S:{sel:owner}, recoveryBlocked:() => false,
+    RunTeamsSourcePipelinePanels:{flowPhase:() => ''}, taskCardControl:() => ({}),
+    RunTeamsWorkRecords:{taskPhase:selection => selection.taskControlPending||''},
+    RunTeamsHeaderStatus:{markup:(_key,items) => items},referenceKey:() => 'team'});
+  context.window=context;
+  vm.runInContext(fs.readFileSync('web/ui/work-status.js','utf8'),context);
+  context.RunTeamsSourcePipelinePanels.taskControlPhase=vm.runInContext(
+    panels.slice(panels.indexOf('function retiredTeamPause('),panels.indexOf('function pausedTaskProblem('))+
+    panels.slice(panels.indexOf('function stoppedWithTeam('),panels.indexOf('function taskView('))+'\ntaskControlPhase',context);
+  vm.runInContext(workspace.slice(workspace.indexOf(' function boardStatusRows('),workspace.indexOf(' function editName(')),context);
+  const [running,unrelated] = context.boardStatusRows(team);
+  assert.equal(running.state,'running');
+  assert.equal(running.list_state,'running');
+  assert.equal(running.cursor_key,'review');
+  assert.equal(running.card_actions,stale.card_actions);
+  assert.equal(unrelated,other);
+  assert.equal(team.data.workflows[0],stale);
+  assert.equal(context.statusMarkup(team)[0].id,42);
+  owner.workflow={id:42,state:'paused',cursor_key:'review'};
+  owner.taskControlPending='resuming';
+  assert.equal(context.boardStatusRows(team)[0].phase,'resuming');
+  owner.taskControlPending='';
+  assert.equal(context.boardStatusRows(team)[0].list_state,'paused');
+  assert.equal(context.statusMarkup(team).length,0);
+  team.data.runtime.workflows=[{id:42,state:'running'}];
+  assert.equal(context.boardStatusRows(team)[0].phase,'resuming');
+  owner.error='unconfirmed';
+  assert.equal(context.boardStatusRows(team),team.data.workflows);
+});
+
+test('a system handoff animates the same task from its old position and restores the live card', async () => {
+  const classes = () => {const entries = new Set(); return {
+    add: key => entries.add(key), remove: key => entries.delete(key), contains: key => entries.has(key)
+  };};
+  const box = (left, top, width = 200, height = 60) => ({left, top, width, height, right:left + width, bottom:top + height});
+  const body = {}, host = {getBoundingClientRect: () => box(0, 0, 720, 400), append() {}};
+  const plays = [];
+  const copy = () => ({style:{}, classList:classes(), removeAttribute() {}, querySelectorAll: () => [],
+    animate(frames, options) {
+      let finish;
+      const handle = {currentTime:0, cancel() {}, finished:new Promise(resolve => finish = resolve)};
+      plays.push({frames, options, finish, handle}); return handle;
+    }, getBoundingClientRect: () => box(180, 92)});
+  const card = (key, left, top) => ({dataset:{workflowId:'42'}, parentElement:{dataset:{nodeId:key}, scrollTop:0,
+    getBoundingClientRect: () => box(left, 50, 200, 300)}, classList:classes(), contains: node => node === old,
+    getBoundingClientRect: () => box(left, top), cloneNode: copy, animate() {},
+    focus: () => {context.document.activeElement = next;}});
+  const board = item => ({matches: () => true, isConnected:true, getBoundingClientRect:host.getBoundingClientRect,
+    querySelectorAll: () => item?[item]:[], querySelector: () => item, closest: () => host, scrollLeft:0, scrollTop:0,
+    addEventListener() {}, removeEventListener() {}});
+  const old = card('draft', 18, 70), next = card('review', 258, 120);
+  const team = {data:{}}, rows = [{id:42,cursor_key:'draft'}];
+  let reduced = false;
+  const context = vm.createContext({document:{body, activeElement:old,
+    createElement: () => ({style:{}, setAttribute() {}, append() {}, remove() {}})},
+    current: () => team, matches: value => value === team, boardStatusRows: () => rows,
+    matchMedia: () => ({matches:reduced}), getComputedStyle: () => ({})});
+  vm.runInContext(workspace.slice(workspace.indexOf(' const boardCardSelector='), workspace.indexOf(' const trashMotionDuration=')), context);
+
+  assert.equal(context.captureCardMoves(board(old)), undefined, 'unchanged position');
+  assert.equal(context.captureCardMoves(board(null)), undefined, 'new card');
+  rows[0].cursor_key = 'review';
+  const restore = context.captureCardMoves(board(old));
+  context.document.activeElement = body;
+  restore(board(next));
+  assert.equal(plays[0].frames[0].transform, 'translate(-240px,-50px)');
+  assert.equal(plays[0].frames[1].transform, 'none');
+  assert.equal(context.document.activeElement, next);
+  assert.ok(next.classList.contains('source-pipeline-card-arriving'));
+
+  plays[0].handle.currentTime = 85;
+  const duringRefresh = context.captureCardMoves(board(next));
+  const latest = card('review', 258, 120);
+  duringRefresh(board(latest));
+  assert.equal(plays[1].frames[0].transform, 'translate(-78px,-28px)');
+  assert.equal(plays[1].options.duration, plays[0].options.duration - 85);
+  plays[1].finish();
+  await Promise.resolve();
+  assert.ok(!latest.classList.contains('source-pipeline-card-arriving'));
+
+  reduced = true;
+  context.document.activeElement = body;
+  assert.equal(context.captureCardMoves(board(old)), undefined, 'reduce motion');
 });
 
 test('the embedded task continues its team with the existing control receipt', async () => {
@@ -691,13 +783,30 @@ test('a task uses its current description to open the execution and falls back t
   assert.equal(initial.history[0],run);
   assert.doesNotMatch(initial.progress.content, button);
   run.live_activity = {notes:['正在复核样本。']};
-  assert.match(sections(run).progress.content, /data-pipeline-activity="17"><p>正在复核样本。<\/p>/);
+  assert.match(sections(run).progress.content, /data-pipeline-activity="17"><p><button[^>]*data-attempt-focus="activity-0-17"[^>]*openAttempt\(17\)[^>]*>正在复核样本。<\/button><\/p>/);
+  assert.doesNotMatch(context.RunTeamsWorkRecords.liveActivityMarkup(run), /source-work-progress-link/);
   run.summary = '已核对样本。';
   const described = sections(run);
   assert.match(described.progress.content, button);
   assert.match(described.progress.content, /class="source-work-execution-description"[^]*已核对样本。<\/div><\/div><div class="[^"]*source-work-response"><textarea>/);
   assert.equal(described.history,null);
   assert.doesNotMatch(sections(null).progress.content, button);
+});
+
+test('a paused task links its notice to the recorded current execution only', () => {
+  const context = vm.createContext({window: {addEventListener() {}}, esc: String});
+  vm.runInContext(workRecords, context);
+  const ui = context.window.RunTeamsWorkRecords;
+  const work = {state:'paused', cursor_key:'review', snapshot_json:{employee_run_id:17},
+    employee_runs:[{id:18, position_key:'review'}, {id:17, position_key:'review'}, {id:16, position_key:'draft'}]};
+  const notice = ui.taskNotice(work, {noNextStep:true});
+  assert.match(notice, /<button[^>]*data-attempt-focus="notice-17"[^>]*openAttempt\(17\)[^>]*>这项任务已暂停。<\/button>/);
+  assert.match(notice, /<p data-app-i18n="pipelineWork.continueUnavailable">这项任务当前无法继续。<\/p>/);
+  for(const id of [undefined, 16, 99]){
+    const unavailable = ui.taskNotice({...work, snapshot_json:{employee_run_id:id}});
+    assert.match(unavailable, /<p data-app-i18n="workflowDetail.taskPaused">这项任务已暂停。<\/p>/);
+    assert.doesNotMatch(unavailable, /<button/);
+  }
 });
 
 test('clicking the current description preserves inline links and text selection', () => {
@@ -759,7 +868,7 @@ test('a parked result shows its summary once and retains the execution and earli
   assert.match(render(), /source-work-context[^]*data-attempt-focus="current-7"[^]*缺少审核范围/);
   work.cursor_key = 'review';
   work.stop_detail = {kind: 'visit_limit', limit: 50};
-  assert.match(render(), /source-work-context.*达到 50 次执行上限/);
+  assert.match(render(), /source-work-context.*已达 50 次上限，任务停在当前岗位/);
   assert.equal(env.stopDescription({kind:'team_paused'}),'');
   assert.equal(env.stopDescription({kind:'canceled'}),'');
   delete work.stop_detail;
@@ -903,6 +1012,35 @@ test('either task delivery opens the same file list at the item clicked', async 
   S.sel = {type: 'source-pipeline', id: 'work', workflow: {id: 43}};
   assert.equal(previews[1].options.isCurrent(), false);
   assert.equal(await previews[1].files[1].resolveDocumentId(), null);
+});
+
+test('registered HTML and CSV open in the same file browser with scoped read and download actions', async () => {
+  const files = [
+    {id:'external:catalog', key:'catalog', external:true, available:true, name:'catalog.html'},
+    {id:'external:ranking', key:'ranking', external:true, available:true, name:'ranking.csv'},
+    {id:'external:video', key:'video', external:true, available:true, name:'video.mp4'},
+  ];
+  const {records, env, previews, reference} = deliveryFixture({type:'source-pipeline', id:'work', workflow:{
+    id:42, state:'completed', task:{title:'Product ranking'}, task_delivery:{files},
+  }});
+  const sent=[];
+  env.resultEvidencePreviewKind=file=>({'catalog.html':'html','ranking.csv':'table'})[file.name]||'video';
+  env.RunTeamsSourcePipelines={taskWorkspace:()=>({reference}),request:async (operation,data)=>{
+    sent.push([operation,data.action,data.workflow_id,data.delivery_key,data.reference]);
+    return {ok:true,text:'SKU,Name'};
+  }};
+  const markup=records.taskDeliveriesMarkup(env.S.sel,true);
+  assert.match(markup, /data-delivery-file="external:catalog" aria-haspopup="dialog"/);
+  assert.match(markup, /data-delivery-file="external:ranking" aria-haspopup="dialog"/);
+  assert.match(markup, /data-external-key="video"[^>]*externalTaskAction/);
+  records.openTaskFile({isConnected:true,dataset:{deliveryFile:'external:ranking'}});
+  const [preview]=previews;
+  assert.equal(preview.id,'external:ranking');
+  assert.deepEqual(Array.from(preview.files,file=>file.name),['catalog.html','ranking.csv']);
+  assert.equal((await preview.files[1].readExternalPreview()).text,'SKU,Name');
+  await preview.files[0].downloadExternal();
+  assert.deepEqual(sent,[['external-delivery','preview',42,'ranking',reference],
+    ['external-delivery','download',42,'catalog',reference]]);
 });
 
 test('repainting task deliveries leaves the shared file list unchanged', () => {

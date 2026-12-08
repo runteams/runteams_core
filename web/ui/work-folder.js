@@ -60,9 +60,9 @@
   const s=state(surface);if(!s)return '';
   if(!s.folder&&!s.pending&&!s.error)queueMicrotask(()=>void ensure(surface));
   const f=s.folder,selected=f?.custom===true,disabled=busy||s.picking||!!s.pending&&!f;
-  const hint=selected?esc(f.path):s.error?'无法读取工作文件夹。请重试。':'选择工作文件夹';
+  const hint=selected?esc(f.path):s.error?'无法读取工作文件夹。请重试。':'选择文件夹';
   const hintKey=selected?'':` data-app-i18n-title="workFolder.${s.error?'readFailed':'choose'}"`;
-  const label=selected?`<span>${esc(f.name)}</span>`:'<span data-app-i18n="workFolder.unselected">工作区</span>';
+  const label=selected?`<span>${esc(f.name)}</span>`:'<span data-app-i18n="workFolder.unselected">选择文件夹</span>';
   const unavailable=selected&&!f.available;
   const access=unavailable?` aria-label="工作文件夹“${esc(f.name)}”不可用" data-app-i18n-aria-label="workFolder.selectedUnavailable" data-app-i18n-vars="${esc(JSON.stringify({name:f.name}))}"`:'';
   return `<span class="conversation-folder-control"><button type="button" data-work-folder="${surface}" class="conversation-folder-trigger${unavailable?' is-unavailable':''}" ${selected?'data-menu-trigger="quiet" aria-haspopup="menu" aria-expanded="false"':''} ${disabled?'disabled':''} ${s.pending?'aria-busy="true"':''} title="${hint}"${hintKey}${access} onclick="RunTeamsWorkFolders.menu(event,'${surface}')">${label}</button>${selected?`<button type="button" class="conversation-folder-clear" aria-label="清除工作文件夹" title="清除工作文件夹" data-app-i18n-aria-label="workFolder.clear" data-app-i18n-title="workFolder.clear" ${disabled?'disabled':''} onclick="RunTeamsWorkFolders.clear(event,'${surface}')">${ICON('x')}</button>`:''}</span>`;
@@ -81,7 +81,7 @@
   if(!f.custom){closePop();return pick(surface,s,p);}
   openMenu(anchor,[
    {label:f.display_path,disabled:!f.available,labelClass:'conversation-folder-path',fn:()=>void open(surface,s,p)},
-   {label:'选择其他文件夹',labelKey:'workFolder.change',fn:()=>void pick(surface,s,p)}
+   {label:'更改文件夹',labelKey:'workFolder.change',fn:()=>void pick(surface,s,p)}
   ],{variant:'workFolder',placement:'above'});
   const menu=document.getElementById('popmenu');if(!menu)return;
   menu.setAttribute('role','menu');

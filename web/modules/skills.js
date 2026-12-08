@@ -64,7 +64,7 @@ async function openInstalledPluginResources(channelId,pluginId){
  const name=item.display_name||item.name||item.id,title=name+' 的资源';
  const dialog=openChildDialog({className:'core-package-resources-modal',manageFocus:true,title,titleKey:'settingsTools.resourcesTitle',titleVars:{name},closeLabelKey:'settingsTools.close',
   attrs:`role="dialog" aria-modal="true" aria-label="${esc(title)}"${toolsAttrs('resourcesTitle',{name},'-aria-label')} onkeydown="if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeChildDialog()}"`,
-  body:`<div id="installed_plugin_resource_viewer" class="core-package-resource-viewer-host" data-extension-resource-viewer><div class="core-package-resource-loading" role="status"><span class="env-spinner" aria-hidden="true"></span>${toolsCopy('resourcesLoading','正在读取资源…')}</div></div>`,
+  body:`<div id="installed_plugin_resource_viewer" class="core-package-resource-viewer-host" data-extension-resource-viewer><div class="core-package-resource-loading" role="status"><span class="env-spinner" aria-hidden="true"></span>${toolsCopy('resourcesLoading','正在读取资源')}</div></div>`,
   bodyClass:'mb core-package-resources-modal-body'});
  try{
   const payload=await installedPluginResourcePayload(channelId,pluginId),host=document.getElementById('installed_plugin_resource_viewer');

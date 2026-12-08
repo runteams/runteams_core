@@ -50,6 +50,11 @@ def verify_structure(connection):
 
 class _Connection(sqlite3.Connection):
     """Domain methods may declare BEGIN after joining the device transaction."""
+    def after_commit(self, key, callback):
+        if not self.in_transaction or not hasattr(self, '_committed_callbacks'):
+            raise ContractError('只有本机写入事务可以安排提交后的操作。')
+        self._committed_callbacks[key] = callback
+
     def execute(self, sql, parameters=()):
         if self.in_transaction and str(sql).strip().upper() in ('BEGIN', 'BEGIN IMMEDIATE', 'BEGIN TRANSACTION'):
             return super().execute('SELECT 1')
@@ -123,6 +128,23 @@ class _WorkLock:
 
     @contextmanager
     def hold(self, storage, filename='.writer.lock'):
+        callbacks = []
+        try:
+            with self._hold(storage, filename, callbacks):
+                yield
+        finally:
+            for callback in callbacks:
+                callback()
+
+    def after_release(self, callback):
+        pending = getattr(self.local, 'callbacks', None)
+        if pending is None:
+            callback()
+        else:
+            pending.append(callback)
+
+    @contextmanager
+    def _hold(self, storage, filename, callbacks):
         with self.lock:
             storage.check_scope()
             if getattr(self.local, 'depth', 0):
@@ -140,11 +162,13 @@ class _WorkLock:
             from runteams_core.foundation import file_locks
             with file_locks.held(path):
                 self.local.depth = 1
+                self.local.callbacks = callbacks
                 try:
                     yield
                     storage.check_scope()
                 finally:
                     self.local.depth = 0
+                    del self.local.callbacks
 
 
 
@@ -248,6 +272,7 @@ class DeviceWorkStorage:
         else:
             self.initialize()
             connection = sqlite3.connect(sqlite_file_uri(self.path), uri=True, timeout=30, factory=_Connection)
+            connection._committed_callbacks = {}
         connection.storage = self
         connection.row_factory = sqlite3.Row
         changed = False
@@ -284,6 +309,8 @@ class DeviceWorkStorage:
         if changed:
             from runteams_core.storage.storage_context import notify_saved
             notify_saved(self.scope)
+            for callback in connection._committed_callbacks.values():
+                self._lock.after_release(callback)
 
     def data_epoch(self):
         with self.connect(readonly=True) as connection:

@@ -28,6 +28,6 @@ export function Host(){
  },[]);
  useEffect(()=>{if(payload?.doc?.host_protocol===2)send('rendered');},[payload?.doc]);
  if(payload&&payload.doc?.host_protocol!==2)return <div className="loading" role="status"><p>{english?'Refresh the app to open this document.':'请刷新应用后再打开文档。'}</p><button type="button" className="primary" onClick={()=>parent.location.reload()}>{english?'Refresh App':'刷新应用'}</button></div>;
- return payload?<EditorLanguage.Provider value={language}><DocumentApp payload={payload}/></EditorLanguage.Provider>:<div className="loading" role="status">{english?'Opening document…':'正在打开文档…'}</div>;
+ return payload?<EditorLanguage.Provider value={language}><DocumentApp payload={payload}/></EditorLanguage.Provider>:<div className="loading" role="status">{english?'Opening document':'正在打开文档'}</div>;
 }
 if(document.getElementById('root'))createRoot(document.getElementById('root')).render(<Host/>);

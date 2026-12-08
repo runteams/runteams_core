@@ -148,7 +148,7 @@
   const restoreAction=`<button class="btn" type="button" id="localBackupRestore" onclick="RunTeamsBackups.choose()" ${disabled?'disabled':''}>${busy&&['import','restore'].includes(busyKind)?spin+label(busyKind==='import'?'readingFile':'restoring'):label('choose')}</button><input id="localBackupImport" type="file" accept=".zip,application/zip" hidden onchange="RunTeamsBackups.selected(this)">`;
   const message=automaticWaiting?'automaticWaiting':notice;
   const retry=`<button class="btn" onclick="RunTeamsBackups.check()">${label(pending?'checkOperation':'reload')}</button>`;
-  const details=value=>value.detail?`<details><summary>${label('details')}</summary><p translate="no">${esc(value.detail)}</p></details>`:'';
+  const details=value=>value.detail&&value.detail!==text(value.name)?`<p class="rt-error-detail" translate="no">${esc(value.detail)}</p>`:'';
   const warning=value=>`<div class="settings-inline-error" role="alert"><div>${label(value.name)}${details(value)}</div>${retry}</div>`;
   const readFailed=error?.name==='readFailed'||error?.name==='libraryChanged'&&!pending;
   const status=readFailed?RunTeamsLoadFailure.markup({variant:policy?'local':'section',compact:true,

@@ -579,9 +579,9 @@ def drawer(data):
                 path = viewer_original(stream, name, size, sha)
             reveal(path)
         return {'ok': True}
-    if cid is None and set(args) == {'source', 'thumbnail'} and args['thumbnail'] is True:
+    if set(args) == {'source', 'thumbnail'} and args['thumbnail'] is True:
         return thumbnail_original(bank, args['source'], bundled_catalog(ref, cid))
-    if cid is None and set(args) == {'source', 'trash', 'revision'} and args['trash'] is True:
+    if set(args) == {'source', 'trash', 'revision'} and args['trash'] is True:
         revision = args['revision']
         if not isinstance(revision, str) or len(revision) > 64:
             raise ValueError('资料版本无效，请重新读取资料目录。')

@@ -9,13 +9,18 @@
   // Commands and endpoints that also accept mutations keep the write barrier.
   const pipelineReads=new Set(['ui-state-read','catalog','trash-catalog','workspace','creation-choices','settings','history','records','state','contract','work','operation','control-operation','edit-operation','flow-operation'].map(action=>'/api/device/work/source-pipelines/'+action));
   function isPanelRead(path,body){
-    if(path!=='/api/device/work/source-pipelines/asset-knowledge'&&path!=='/api/mcp-connections')return false;
+    if(path!=='/api/device/work/source-pipelines/asset-knowledge'&&path!=='/api/mcp-connections'&&
+        path!=='/api/device/work/source-pipelines/external-delivery'&&
+        path!=='/api/device/work/source-pipelines/position-runtime')return false;
     if(typeof body==='string'){
       try{body=JSON.parse(body);}catch{return false;}
     }
     if(!body||typeof body!=='object'||Array.isArray(body))return false;
     const fields=Object.keys(body);
+    if(path==='/api/device/work/source-pipelines/position-runtime')return fields.length===2&&fields.includes('reference')&&fields.includes('position_key');
     if(path==='/api/mcp-connections')return body.action==='employee-apps-read'&&fields.length===2&&fields.includes('employee');
+    if(path==='/api/device/work/source-pipelines/external-delivery')return body.action==='preview'&&fields.length===4&&
+      fields.includes('reference')&&fields.includes('workflow_id')&&fields.includes('delivery_key');
     if(fields.length===3&&fields.includes('reference')&&fields.includes('source')&&body.thumbnail===true)return true;
     const owner=fields.filter(key=>key==='chat'||key==='reference');
     return owner.length===1&&fields.every(key=>key===owner[0]||key==='expanded')&&
@@ -31,6 +36,7 @@
   function pump(pool){while(pool.running<pool.limit&&pool.queue.length){const job=pool.queue.shift();pool.running++;job.execute().finally(()=>{pool.running--;pump(pool);});}}
   function reset(){version++;deviceVersion++;flights.clear();for(const job of pendingJobs)job.cancel();groups.clear();orders.clear();}
   function lane(path,options){
+    if(path==='/api/device/work/source-pipelines/position-runtime')return 'runtime';
     if(/^\/api\/(?:model-catalog|channels|environment|channel-usage|app-info|app-update)(?:\/|$)/.test(path)||/^\/api\/channel\/\d+\/capabilities$/.test(path))return 'runtime';
     return options.readPriority==='background'?'background':'foreground';
   }

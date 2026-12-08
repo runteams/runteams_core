@@ -215,26 +215,33 @@ class AssetMemoryTests(TestCase):
                 patch.object(memory, '_binding', return_value={'writable':False}):
             self.assertEqual(asset_sources.drawer({'chat':chat}),
                              {'direct_chat_required':True, 'sources':[], 'total':0})
-            for request in [{'source':1, 'open':True}, {'upload':'begin', 'name':'sample.txt', 'size':5}]:
+            for request in [{'source':1, 'open':True}, {'source':1, 'thumbnail':True},
+                            {'source':1, 'trash':True, 'revision':'r'}, {'upload':'begin', 'name':'sample.txt', 'size':5}]:
                 with self.subTest(request=request), self.assertRaises(PermissionError):
                     asset_sources.drawer({'chat':chat, **request})
 
-    def test_pipeline_drawer_thumbnail_and_trash_restore_use_the_original_source(self):
+    def test_asset_drawers_thumbnail_and_trash_restore_use_the_original_source(self):
         from PIL import Image
         from runteams_core.conversations import asset_sources as sources
+        from runteams_core.employees import employee_binding, employee_references
+        from runteams_core.foundation import file_manager
         from runteams_core.pipelines.bound_pipeline_context import BoundPipelineContext
         from runteams_core.storage import device_data
 
         image = io.BytesIO()
         Image.new('RGB', (640, 320), 'blue').save(image, 'PNG')
         raw = image.getvalue()
-        bank = memory.bank_for(self.team)
-        with device_data.connect() as connection:
-            identifier = sources._store(connection, bank, 'cover.png', raw, [])
-        with patch.object(BoundPipelineContext, 'definition', return_value=('revision', {})):
-            owner = {'reference': self.team}
+        employee = employee_references.source_reference('3' * 64, 'employees/editor.json')
+        chat = self.chat(self.team)['chat_id']
+        def verify(owner, reference):
+            bank = memory.bank_for(reference)
+            with device_data.connect() as connection:
+                identifier = sources._store(connection, bank, 'cover.png', raw, [])
             item, = sources.drawer(owner)['sources']
             self.assertEqual(item['size'], len(raw))
+            with patch.object(file_manager, 'reveal') as reveal:
+                self.assertTrue(sources.drawer({**owner, 'source': identifier, 'reveal': True})['ok'])
+                self.assertEqual(reveal.call_args.args[0].read_bytes(), raw)
             preview = sources.drawer({**owner, 'source': identifier, 'thumbnail': True})['thumbnail']
             with Image.open(io.BytesIO(base64.b64decode(preview.split(',', 1)[1]))) as thumbnail:
                 self.assertEqual((thumbnail.format, thumbnail.size), ('WEBP', (192, 96)))
@@ -259,6 +266,15 @@ class AssetMemoryTests(TestCase):
             with self.assertRaisesRegex(ValueError, '已变化'):
                 sources.drawer(move)
             self.assertEqual(sources.trash_catalog(), [])
+
+        with self.subTest(surface='pipeline'), \
+                patch.object(BoundPipelineContext, 'definition', return_value=('revision', {})):
+            verify({'reference': self.team}, self.team)
+        with self.subTest(surface='employee'), \
+                patch.object(product_store, 'get_chat', return_value={
+                    'kind': 'general', 'subject_type': 'employee', 'context': {},
+                }), patch.object(employee_binding, 'resolve', return_value={'reference': employee}):
+            verify({'chat': chat}, employee)
 
     def test_knowledge_schema_8_upgrade_preserves_existing_files(self):
         from runteams_core.storage import device_data

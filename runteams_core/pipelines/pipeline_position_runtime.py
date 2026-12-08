@@ -22,6 +22,29 @@ def selections(ref, employees):
                 for position, reference in employees.items()}
 
 
+def saved_choices(core, ref, revision, employees):
+    """Read the choices for the settings header without probing CLI channels."""
+    from runteams_core.pipelines import source_pipeline_control
+
+    if not employees:
+        return {}
+    configured = selections(ref, employees)
+    bundle = source_pipeline_control.read(core, ref)['bundle']
+    roles = bundle['roles'] if bundle and bundle['revision'] == revision else {}
+    choices = {}
+    for key, reference in employees.items():
+        selection = configured[key]
+        if selection is not None:
+            choices[key] = {**selection, 'selection_source': 'position_override'}
+            continue
+        package = roles.get(key, {}).get('package')
+        if package and package['reference'] == reference:
+            runtime = package['runtime']
+            if runtime.get('selection_source') != 'position_override':
+                choices[key] = runtime
+    return choices
+
+
 def refresh_bundle(ref, bundle):
     from runteams_core.employees.source_employee_runtime import package_asset, resolve_runtime
     configured = selections(ref, {key: role['package']['reference'] for key, role in bundle['roles'].items()})
@@ -60,20 +83,22 @@ def configuration(core, ref, position_key, change=None):
     key = _key(ref, position_key, description['reference'])
     with device_data.connect(readonly=True) as connection:
         selection = _read(connection, key)
+    provider = requirement.get('provider')
+    eligible = [channel for channel in product_store.list_channels()
+                if channel.get('enabled') and (not provider or channel['provider'] == provider)]
     catalogs = {}
     channels = []
-    for channel in product_store.list_channels():
-        if not channel.get('enabled') or (requirement.get('provider') and channel['provider'] != requirement['provider']):
-            continue
+    observed = model_channels.global_catalog(eligible)['channels']
+    for channel, row in zip(eligible, observed, strict=True):
         try:
-            catalog = model_channels.require_catalog(channel)
+            catalog = model_channels.require_catalog(channel, catalog=row)
         except ValueError:
             continue
         catalogs[channel['id']] = catalog
-        if catalog['models']:
-            models = [{k: item[k] for k in ('value', 'label', 'efforts', 'default_effort') if k in item}
-                      for item in catalog['models']]
-            channels.append({'id': channel['id'], 'name': channel['name'], 'models': models})
+        models = [{**{k: item[k] for k in ('value', 'efforts', 'default_effort') if k in item},
+                   'label': item.get('display_name') or item.get('label') or item['value']}
+                  for item in catalog['models']]
+        channels.append({'id': channel['id'], 'name': channel['name'], 'models': models})
     if change is not None:
         new = change['selection']
         if change['source_revision'] != revision:

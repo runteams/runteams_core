@@ -1,10 +1,12 @@
+from contextlib import nullcontext
 import os
 from pathlib import Path
 from subprocess import CompletedProcess
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+from runteams_core.agents.adapters import adapter_antigravity
 from runteams_core.agents.environment import cli_compatibility, cli_discovery
 from runteams_core.agents.models import model_channels
 from runteams_core.storage import local_database, product_store
@@ -37,6 +39,34 @@ class ModelChannelCompatibilityTests(unittest.TestCase):
                          ('gemini-4-neon', ''))
         self.assertEqual(model_channels.resolve_published_selection(channel, '', '', catalog=catalog),
                          ('gemini-4-neon', ''))
+
+    def test_antigravity_lists_each_models_native_thinking_levels(self):
+        cli = Mock()
+        cli.new_session.return_value = {'sessionId': 'session', 'configOptions': [
+            {'id': 'model', 'currentValue': 'gemini-4-neon',
+             'options': [{'value': model} for model in ('gemini-4-neon', 'gemini-pro-orchestrator', 'claude-opus-5-5')]},
+            {'id': 'thought_level', 'currentValue': 'high',
+             'options': [{'value': level} for level in ('low', 'medium', 'high', 'xhigh')]},
+        ]}
+        cli.request.side_effect = [
+            {'configOptions': []},
+            {'configOptions': [{'id': 'thought_level', 'currentValue': 'medium',
+                                'options': [{'value': level} for level in ('low', 'medium', 'high')]}]},
+        ]
+        with patch.object(adapter_antigravity, 'probe_client', return_value=nullcontext((cli, '/probe'))):
+            rows = adapter_antigravity.available_models('agy', {})
+        self.assertEqual([row['efforts'] for row in rows],
+                         [['low', 'medium', 'high', 'xhigh'], [], ['low', 'medium', 'high']])
+        self.assertEqual([row.get('default_effort') for row in rows], ['high', None, 'medium'])
+        self.assertEqual([call.args[1]['value'] for call in cli.request.call_args_list],
+                         ['gemini-pro-orchestrator', 'claude-opus-5-5'])
+
+        channel = {'provider': 'antigravity', 'enabled': True}
+        catalog = {'source': 'cli', 'status': 'ready', 'models': rows}
+        self.assertEqual(model_channels.normalize_selection(channel, 'claude-opus-5-5', '', catalog=catalog),
+                         ('claude-opus-5-5', 'medium'))
+        self.assertEqual(model_channels.normalize_selection(channel, 'gemini-4-neon', 'xhigh', catalog=catalog),
+                         ('gemini-4-neon', 'xhigh'))
 
     def test_channel_probe_reuses_verified_version_and_protocol(self):
         provider = 'antigravity'

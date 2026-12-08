@@ -165,6 +165,14 @@ def read(core, ref, *, include_configuration=False):
     result = {'reference': ref, 'source_revision': revision, 'asset': asset,
             'version': strict_json(files['project.json']).get('version'),
             'employees': employees, 'storage_scope': 'device'}
+    if not rented_references.is_rented(ref):
+        from runteams_core.pipelines import pipeline_position_runtime
+        references = {row['member_ref']: row['reference'] for row in employees if not row.get('error')}
+        result['position_runtime_choices'] = pipeline_position_runtime.saved_choices(core, ref, revision, {
+            position['key']: references[position['employee_ref']]
+            for position in asset['pipeline']['positions']
+            if position['kind'] == 'employee' and position.get('employee_ref') in references
+        })
     if include_configuration:
         states = {}
         # Embedded members share one validated source revision. Reuse its declarations

@@ -12,8 +12,8 @@
  };
  const taskStatuses=Object.fromEntries([
   ['attention','待处理','{count} 项待处理'],
-  ['blocked','执行异常','{count} 项执行异常'],
-  ['running','运行中','{count} 项运行中'],
+  ['blocked','暂时无法继续','{count} 项暂时无法继续'],
+  ['running','进行中','{count} 项进行中'],
   ['ready','等待开始','{count} 项等待开始'],
  ].map(([state,label,countLabel],priority)=>[state,{state,label,countLabel,priority}]));
  const taskAliases={needs_approval:'blocked',needs_human:'blocked',failed:'blocked',interrupted:'blocked'};
@@ -30,6 +30,34 @@
    selected.push(task);
   }
   return selected;
+ }
+ function rotatingTasks(tasks){
+  const groups=Object.values(taskStatuses).map(()=>[]),seen=new Set();
+  for(const task of tasks){
+   const status=taskStatus(task.task_indicator_state??task.state);
+   if(!status)continue;
+   const identifier=task.statusId??task.workflowId??task.id;
+   if(identifier!=null){
+    const key=String(identifier);
+    if(seen.has(key))continue;
+    seen.add(key);
+   }
+   groups[status.priority].push(task);
+  }
+  // Cycle through the different states before showing more tasks in any one state.
+  const ordered=[];
+  const depth=Math.max(...groups.map(group=>group.length));
+  for(let index=0;index<depth;index++){
+   for(const group of groups)if(group[index])ordered.push(group[index]);
+  }
+  return ordered;
+ }
+ function sidebarSlides(owner,items){
+  return items.map(({id,state,text,label,labelKey,labelVars},index)=>{
+   const name=labelKey?` data-app-i18n-aria-label="${esc(labelKey)}" data-app-i18n-title="${esc(labelKey)}" data-app-i18n-vars="${esc(JSON.stringify(labelVars||{}))}"`:'';
+   const description=text===undefined?'':` data-rail-status-text="${esc(text)}"`;
+   return `<span class="rail-task-slide" data-rail-status-id="${esc(id)}"${description}${label?` role="img" title="${esc(label)}" aria-label="${esc(label)}"${name}`:' aria-hidden="true"'}${index?' hidden':''}>${icon(state,{key:`${owner}:${id}`})}</span>`;
+  }).join('');
  }
  const dots=[4.5,11.5].flatMap(y=>[4.5,11.5].map(x=>`<circle cx="${x}" cy="${y}" r="1.65"/>`)).join('');
 
@@ -104,5 +132,5 @@
   };
  }
 
- window.RunTeamsWorkStatus=Object.freeze({icon,capture,mountMotion,taskStatus,selectTasks});
+ window.RunTeamsWorkStatus=Object.freeze({icon,capture,mountMotion,taskStatus,selectTasks,rotatingTasks,sidebarSlides});
 })();

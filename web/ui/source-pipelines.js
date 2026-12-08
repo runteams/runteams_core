@@ -24,7 +24,7 @@
   if(!catalogEntry(ref))await readCatalog();
   if(!ticket())return;
   const path=pageRoute(ref);
-  if(!path)throw Object.assign(Error(RunTeamsLocale.t('pipelineBoard.missingPipeline',{},'找不到这个智能体团队')),
+  if(!path)throw Object.assign(Error(RunTeamsLocale.t('pipelineBoard.missingPipeline',{},'找不到这个团队')),
    {detailKey:'pipelineBoard.missingPipeline'});
   await openFromLink(path);
  }
@@ -50,25 +50,26 @@
  const creationRefused=error=>error.status===400||error.status===422||error.status===409&&error.code==='source_revision_conflict';
  async function request(action,data={},options={}){
   const board=current(),path='/api/device/work/source-pipelines/'+action;
-  const canReadDuringRecovery=recoveryReads.has(action)||action==='asset-knowledge'&&RunTeamsRequests.isRead(path,'POST',data);
+  const canReadDuringRecovery=recoveryReads.has(action)||
+   ['asset-knowledge','external-delivery'].includes(action)&&RunTeamsRequests.isRead(path,'POST',data);
   if(board?.data&&recoveryBlocked(board)&&!canReadDuringRecovery&&referenceKey(data.reference)===referenceKey(board.reference))
    throw Error('请先核对上次的操作记录。');
   const token=scope(),configuration=action==='configuration'||action==='employee-configuration'||action==='work-configuration';
   const control=action==='control'||action==='control-operation',edit=action==='edit'||action==='edit-operation',flow=['flow','flow-operation','card','card-operation'].includes(action);let reply;
   try{reply=await api(path,'POST',data,{readPriority:options.readPriority,retryOnDisconnect:options.retryOnDisconnect,readCurrent:action==='records'||action==='catalog'||action==='trash-catalog'||action==='workspace'||action==='settings'||action==='work'||action==='asset-knowledge'&&!data.action,errorStatus:configuration||control||edit||flow});}
   catch(error){
-   if(token!==scope())throw Error('工作区已改变，请重新打开智能体团队。');
+   if(token!==scope())throw Error('工作区已改变，请重新打开团队。');
    if(action==='create'&&creationRefused(error)){
     error.confirmedReply=true;throw error;
    }
    if((configuration||control||edit||flow)&&error.status>=400&&error.status<500)error.confirmedReply=true;
    if(error.code||(configuration||control||edit||flow)&&error.status)throw error;
-   throw Object.assign(Error((['dispatch','control','create','edit','flow'].includes(action)||action==='employee-configuration'&&data.action==='save')?'尚未收到服务回执，请核对原操作。':'本机智能体团队暂时无法读取，请重试。'),{cause:error});
+   throw Object.assign(Error((['dispatch','control','create','edit','flow'].includes(action)||action==='employee-configuration'&&data.action==='save')?'尚未收到服务回执，请核对原操作。':'本机团队暂时无法读取，请重试。'),{cause:error});
   }
-  if(token!==scope())throw Error('工作区已改变，请重新打开智能体团队。');
+  if(token!==scope())throw Error('工作区已改变，请重新打开团队。');
   if(reply?.error)throw Object.assign(Error(reply.error),{code:reply.code,fields:reply.fields,reason:reply.reason,status:reply.status??(reply.code==='employee_configuration_invalid'?422:409),
    confirmedReply:action==='create'&&reply.status!=null?creationRefused(reply):!(control||edit||flow)||reply.status>=400&&reply.status<500});
-  if(action==='catalog'&&(!Array.isArray(reply.items)||!Array.isArray(reply.errors)||reply.items.some(row=>!/^[0-9][a-z][a-z0-9]{6}$/.test(row.page_id)||!referenceKey(row.reference)||typeof row.name!=='string'||S.localLibrary&&(row.reference.schema!=='runteams.local-pipeline-reference/1'||row.reference.storage_kind!=='local'||row.reference.library_id!==S.localLibrary.library_id))))throw Error('智能体团队目录回执无效。');
+  if(action==='catalog'&&(!Array.isArray(reply.items)||!Array.isArray(reply.errors)||reply.items.some(row=>!/^[0-9][a-z][a-z0-9]{6}$/.test(row.page_id)||!referenceKey(row.reference)||typeof row.name!=='string'||S.localLibrary&&(row.reference.schema!=='runteams.local-pipeline-reference/1'||row.reference.storage_kind!=='local'||row.reference.library_id!==S.localLibrary.library_id))))throw Error('团队目录回执无效。');
   return reply;
  }
  async function readCatalog({readPriority}={}){
@@ -123,7 +124,7 @@
  }
  function trashFromSidebar(row,paired){
   const token=scope(),windowKey=key(row.reference);
-  confirmModal('将智能体团队移到垃圾箱？','可以从垃圾箱恢复整个智能体团队。原有任务、对话和文档会随智能体团队保留。',async()=>{
+  confirmModal('将团队移到垃圾箱？','可从垃圾箱恢复团队及其任务、对话和文档。',async()=>{
    if(token!==scope())return;
    try{
     const result=await request('trash',{reference:row.reference});
@@ -164,15 +165,12 @@
   const keyboardReturn=()=>token===scope()?((fromLink?currentRow()?.querySelector('a'):currentAnchor())||document.querySelector('.rail-pipelines')):null;
   openMenu(button,items,{variant:'railItem',keyboardReturn,currentAnchor,dismissOnScroll:'#rgRail .railmid',...options});
  }
- function catalogErrorMarkup(token,count){
+ function catalogFailure(token,count){
   const error=catalogErrorScope===token?catalogError:'';
-  if(!error)return '';
+  if(!error)return null;
   const key=!count?'catalogUnavailable':error==='incomplete'?'catalogIncomplete':'catalogRefreshFailed';
-  const copy=!count?'无法读取智能体团队。':error==='incomplete'?'部分智能体团队无法读取。':'无法更新智能体团队列表。';
-  const failure=RunTeamsLoadFailure.markup({key:'sidebar-pipeline-catalog',variant:count?'local':'section',
-   compact:true,title:copy,titleKey:'pipelineBoard.'+key,labelKey:'globalSearch.retry',
-   busyLabelKey:'globalSearch.pipelinesLoading',retry:'RunTeamsSourcePipelines.refreshCatalog()',focusFallback:'.rail-pipelines'});
-  return '<div data-pipeline-catalog-status>'+failure+'</div>';
+  const copy=!count?'无法读取团队。':error==='incomplete'?'部分团队无法读取。':'无法更新团队列表。';
+  return {title:copy,titleKey:'pipelineBoard.'+key};
  }
  function sidebarAvatar(value){
   const src=typeof value==='string'&&/^(?:https:\/\/|\/worker-avatars\/|data:image\/(?:png|jpeg|webp|svg\+xml);base64,)/i.test(value)?value:'';
@@ -180,7 +178,7 @@
   return `<span class="rail-pipeline-avatar" aria-hidden="true">${image}${ICON('flow')}</span>`;
  }
  function sidebarStatus(id,counts={}){
-  const {icon,taskStatus}=window.RunTeamsWorkStatus,groups=new Map();
+  const {sidebarSlides,taskStatus}=window.RunTeamsWorkStatus,groups=new Map();
   for(const [rawState,count] of Object.entries(counts)){
    const status=taskStatus(rawState);
    if(!status||!count)continue;
@@ -188,12 +186,11 @@
    groups.set(status.state,{...status,count:previous+count});
   }
   const ordered=[...groups.values()].sort((a,b)=>a.priority-b.priority);
-  const state=ordered[0]?.state;
   const locale=window.RunTeamsLocale;
   const label=ordered.map(({state,count,countLabel})=>
    locale.t('pipelineBoard.sidebarStatus.'+state,{count:locale.formatNumber(count)},countLabel)).join(' · ');
-  return `<span class="rail-pipeline-status" id="${esc(id)}"${state?` title="${esc(label)}"`:' hidden'}>${
-   state?icon(state,{key:id})+`<span class="sr-only">${esc(label)}</span>`:''}</span>`;
+  return `<span class="rail-pipeline-status" id="${esc(id)}"${ordered.length?` data-rail-status-owner="${esc(id)}" title="${esc(label)}"`:' hidden'}>${
+   ordered.length?sidebarSlides(id,ordered.map(({state})=>({id:state,state})))+`<span class="sr-only">${esc(label)}</span>`:''}</span>`;
  }
  function sidebar({active}){
   const token=scope();
@@ -227,7 +224,7 @@
    selected||=isCurrent;
    return `<div class="rl rail-source-pipeline-row" data-pipeline-row="${esc(id)}" oncontextmenu="RunTeamsSourcePipelines.sidebarMenu(event)" onkeydown="RunTeamsSourcePipelines.sidebarMenu(event)" onmouseenter="railMarqueeStart(this)" onmouseleave="railMarqueeStop(this)"><a class="pl${isCurrent?' on':''}${pins.has(id)?' pinned':''}" aria-current="${isCurrent?'page':'false'}" aria-label="${esc(row.name)}" aria-describedby="${esc(statusId)} ${esc(replyId)}" href="${esc(pageRoute(linkReference))}" onclick="event.preventDefault();RunTeamsSourcePipelines.openFromLink(this.href)"><span class="rail-pipeline-main">${sidebarAvatar(row.avatar_src)}<span class="nm rail-marquee"><span class="rail-marquee-text">${esc(row.name)}</span></span></span>${sidebarStatus(statusId,statesById.get(id))}<span class="rail-pipeline-reply" id="${esc(replyId)}"></span></a><button type="button" class="rail-source-pipeline-more rail-item-more${menuOpen?' menu-trigger-active':''}" data-menu-trigger="quiet" aria-haspopup="menu" aria-expanded="${menuOpen}" aria-label="${esc(row.name)}的更多操作" data-app-i18n-aria-label="pipelineBoard.rowActionsFor" data-app-i18n-vars="${esc(JSON.stringify({name:row.name}))}" onclick="RunTeamsSourcePipelines.sidebarMenu(event)">${ICON('more')}</button></div>`;
   }).join('');
-  return {selected,markup:html+(RunTeamsHost.assets?.marketRows?.('pipeline')||'')+catalogErrorMarkup(token,ordered.length)};
+  return {selected,markup:html+(RunTeamsHost.assets?.marketRows?.('pipeline')||''),failure:catalogFailure(token,ordered.length)};
  }
  function syncSidebarReplyActivity(panels){
   const slots=document.querySelectorAll('#rgRail .rail-pipeline-reply');
@@ -256,10 +253,51 @@
   }
  }
  const sidebarMotion=new Map();
- function syncSidebarMotion(hidden=document.hidden){
+ let sidebarSlides=new Map(),sidebarTimer=null;
+ function updateSidebarSlides(rail,advance){
+  if(!rail)return false;
+  const current=new Map();
+  let rotating=false;
+  for(const slot of rail.querySelectorAll('[data-rail-status-owner]')){
+   const row=slot.closest('.bot-list-row,.rail-source-pipeline-row');
+   const group=row?.closest('.bot-list-group')?.querySelector('[data-employee-group-key]')?.dataset.employeeGroupKey;
+   const key=JSON.stringify([group,slot.dataset.railStatusOwner]);
+   const slides=[...slot.querySelectorAll(':scope > [data-rail-status-id]')];
+   if(!slides.length)continue;
+   const previous=Math.max(0,slides.findIndex(slide=>slide.dataset.railStatusId===sidebarSlides.get(key)));
+   let index=previous;
+   if(slides.length>1&&slot.getClientRects().length){
+    rotating=true;
+    if(advance&&!row?.matches(':hover,:focus-within'))index=(index+1)%slides.length;
+   }
+   const slide=slides[index];
+   if(index!==previous&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    slides[previous].classList.remove('is-entering');
+    slides[previous].classList.add('is-leaving');
+    slide.classList.add('is-entering');
+   }
+   current.set(key,slide.dataset.railStatusId);
+   for(const item of slides){
+    item.hidden=item!==slide&&!item.classList.contains('is-leaving');
+    if(item===slide&&item.hasAttribute('role'))item.removeAttribute('aria-hidden');
+    else item.setAttribute('aria-hidden','true');
+   }
+   const text=slide.dataset.railStatusText,description=row?.querySelector('.bot-list-now');
+   if(description&&text!==undefined&&description.textContent!==text){
+    description.textContent=text;
+    description.title=text;
+   }
+  }
+  sidebarSlides=current;
+  return rotating;
+ }
+ function syncSidebarMotion(hidden=document.hidden,advance=false){
   const rail=hidden?null:document.getElementById('rgRail');
-  const visible=new Set(rail&&getComputedStyle(rail).visibility==='visible'?
-   [...rail.querySelectorAll(':is(.rail-pipeline-status,.bot-list-task-status) .work-status-icon')].filter(icon=>icon.getClientRects().length):[]);
+  const visibleRail=rail&&getComputedStyle(rail).visibility==='visible'?rail:null;
+  if(updateSidebarSlides(visibleRail,advance)){
+   sidebarTimer??=setInterval(()=>syncSidebarMotion(document.hidden,true),6000);
+  }else if(sidebarTimer!==null){clearInterval(sidebarTimer);sidebarTimer=null;}
+  const visible=new Set([...visibleRail?.querySelectorAll(':is(.rail-pipeline-status,.bot-list-task-status) .work-status-icon')||[]].filter(icon=>icon.getClientRects().length));
   for(const [icon,stop] of sidebarMotion){
    if(visible.has(icon))continue;
    stop?.();
@@ -267,6 +305,16 @@
   }
   for(const icon of visible){
    if(!sidebarMotion.has(icon))sidebarMotion.set(icon,window.RunTeamsWorkStatus.mountMotion(icon));
+  }
+ }
+ function finishSidebarSlide(event){
+  const slide=event.target;
+  if(!slide.classList?.contains('rail-task-slide'))return;
+  if(event.animationName==='header-status-in')slide.classList.remove('is-entering');
+  if(event.animationName==='header-status-out'&&slide.classList.contains('is-leaving')){
+   slide.hidden=true;
+   slide.classList.remove('is-leaving');
+   syncSidebarMotion();
   }
  }
  const cardMotion=new Map();
@@ -332,7 +380,7 @@
   }
   if(!items?.some(row=>row.page_id===pageId)&&!version?.catalog)items=await readCatalog();
   const entry=items?.find(row=>row.page_id===pageId);
-  if(!entry&&catalogState().failed)throw Error('智能体团队目录未能完整载入。');
+  if(!entry&&catalogState().failed)throw Error('团队目录未能完整载入。');
   if(!entry)return {};
   const data=referenceKey(version?.workspace?.reference)===referenceKey(entry.reference)?version.workspace:await request('workspace',{reference:entry.reference});
   return {entry,data};
@@ -346,7 +394,7 @@
   try{
    const {entry,data}=await loadRoute(value.pageId,version);
    if(sequence!==own||!matches(s))return;
-   if(!entry){s.loading=false;s.error='找不到这个智能体团队';s.errorKey='pipelineBoard.missingPipeline';render();return;}
+   if(!entry){s.loading=false;s.error='找不到这个团队';s.errorKey='pipelineBoard.missingPipeline';render();return;}
    s.routeEntry=entry;s.reference=entry.reference;s.name=data.name;s.requestedChat=value.session;
    const path='/pipelines/'+entry.page_id+(s.requestedChat?'/chats/'+s.requestedChat.id:'');
    await setAppUrl(path+(typeof location==='object'?location.search+location.hash:''),true);if(sequence!==own||!matches(s))return;
@@ -478,18 +526,35 @@
    ${loading?'<span class="pipeline-run-spinner" aria-hidden="true"></span>':ICON(running?'pause':'play')}<span data-app-i18n="pipelineBoard.${labelKey}">${label}</span>
   </button>`;
  }
- function boardWorkflows(s){
+ function boardStatusRows(s){
+  const rows=s.data.workflows,owner=S.sel;
+  const work=owner?.type==='source-pipeline'&&owner.id==='work'&&!owner.loading&&!owner.error&&!recoveryBlocked(s)
+   ?owner.workflow:null;
+  if(!work||Number(work.id)!==Number(owner.workflowId))return rows;
+  const phase=RunTeamsSourcePipelinePanels.flowPhase(s,work.id)||RunTeamsSourcePipelinePanels.taskControlPhase(s,owner)||
+   (!work.execution_blocked_by_restore&&taskCardControl(work).phase)||'';
+  // The detail read can finish between board polls. Use its confirmed state
+  // for presentation while retaining the board's action capabilities.
+  const listState=['ready','running','paused','completed'].includes(work.state)?work.state:
+   ['canceled','cancelled'].includes(work.state)?null:undefined;
+  return rows.map(row=>Number(row.id)!==Number(work.id)?row:{...row,phase,
+   ...(listState!==undefined?{state:work.state,list_state:listState,task_indicator_state:listState,
+    cursor_key:work.cursor_key??row.cursor_key}:{})});
+ }
+ function boardWorkflows(s,rows=s.data.workflows){
   const columns=RunTeamsSourcePipelinePanels.columns(s,true),columnKeys=new Set(columns.map(column=>column.key));
   const recordsOnly=new Set((s.data.pipeline.states||[]).filter(column=>column.kind==='done'&&column.records_only===true).map(column=>column.key));
-  return s.data.workflows.filter(row=>columnKeys.has(row.cursor_key)&&!(row.state==='completed'&&recordsOnly.has(row.cursor_key)));
+  return rows.filter(row=>columnKeys.has(row.cursor_key)&&!(row.state==='completed'&&recordsOnly.has(row.cursor_key)));
  }
  function statusMarkup(s){
   if(!s.data?.runtime||s.errorKey||s.error)return '';
-  const {taskStatus,selectTasks}=window.RunTeamsWorkStatus;
-  const items=selectTasks(s.data.workflows).map(row=>{
+  const {taskStatus,rotatingTasks}=window.RunTeamsWorkStatus;
+  const items=rotatingTasks(boardStatusRows(s)).map(row=>{
    const {state,label}=taskStatus(row.task_indicator_state??row.state);
-   return {id:row.id,state,text:row.title,label:`${label}：${row.title}`,
-    labelKey:'pipelineBoard.taskStatus.'+state,action:'RunTeamsSourcePipelines.openWork(this.dataset.statusId)'};
+   const specificState=state==='blocked'&&['failed','interrupted','needs_approval'].includes(row.state)?row.state:state;
+   const labelKey='pipelineBoard.taskStatus.'+specificState;
+   const caption=window.RunTeamsLocale?.t(labelKey,{name:row.title},`${label}：${row.title}`)??`${label}：${row.title}`;
+   return {id:row.id,state,text:row.title,label:caption,labelKey,action:'RunTeamsSourcePipelines.openWork(this.dataset.statusId)'};
   });
   return RunTeamsHeaderStatus.markup('pipeline:'+referenceKey(s.reference),items);
  }
@@ -504,7 +569,7 @@
   const input=document.createElement('input'),original=s.data.name;
   input.type='text';input.id=heading.id;input.className='conversation-panel-name pipeline-title pipeline-title-input';input.value=original;
   sizeInlineHeaderName(input,heading);
-  input.maxLength=80;input.setAttribute('aria-label','智能体团队名称');input.dataset.appI18nAriaLabel='pipelineCreate.name';s.nameEdit=input;
+  input.maxLength=80;input.setAttribute('aria-label','团队名称');input.dataset.appI18nAriaLabel='pipelineCreate.name';s.nameEdit=input;
   let cancelled=false;
   input.onkeydown=key=>{
    if(key.isComposing||key.keyCode===229||!['Enter','Escape'].includes(key.key))return;
@@ -521,7 +586,7 @@
    try{await RunTeamsSourcePipelinePanels.rename(name,original);await refreshCatalog();}
    catch(error){
     if(matches(s)){
-     const key=error.pipelineRenameKey||'renameFailed',fallback=error.pipelineRenameKey?error.message:'无法保存智能体团队名称。请稍后重试。';
+     const key=error.pipelineRenameKey||'renameFailed',fallback=error.pipelineRenameKey?error.message:'无法保存团队名称。请稍后重试。';
      toast(fallback,'err','pipelineCreate.'+key);
     }
    }
@@ -550,7 +615,7 @@
  }
  function pipelineIcon(s,allowEdit=true){
   const src=s.data?.avatar_src,editable=allowEdit&&canEditIcon(s),tag=editable?'button':'span';
-  const attrs=editable?` type="button" onclick="RunTeamsSourcePipelines.editIcon(event)" aria-label="更换智能体团队图标" title="更换智能体团队图标" data-app-i18n-aria-label="pipelineBoard.iconChange" data-app-i18n-title="pipelineBoard.iconChange" aria-haspopup="dialog" aria-expanded="false"`:' aria-hidden="true"';
+  const attrs=editable?` type="button" onclick="RunTeamsSourcePipelines.editIcon(event)" aria-label="更换团队图标" title="更换团队图标" data-app-i18n-aria-label="pipelineBoard.iconChange" data-app-i18n-title="pipelineBoard.iconChange" aria-haspopup="dialog" aria-expanded="false"`:' aria-hidden="true"';
   return `<${tag} ${allowEdit?'id="pipeline_avatar"':''} class="av pipeline-avatar ${src?'has-image':'is-default'}${editable?' worker-avatar-button':''}"${attrs}>${src?`<img src="${esc(src)}" alt="" onerror="workerAvatarLoadFailed(this)">`:ICON('flow')}</${tag}>`;
  }
  async function newDiscussion(){
@@ -601,9 +666,9 @@
  function header(){
   const s=current();if(!s)return '';
   if(s.loading)return RunTeamsSkeletons.workspaceHeader({pipeline:true});
-  const name=s.data?.name||s.name||'智能体团队',disabled=s.loading||recoveryBlocked(s)||!s.data;
+  const name=s.data?.name||s.name||'团队',disabled=s.loading||recoveryBlocked(s)||!s.data;
   const canRename=!disabled&&s.data.ui.mode==='creator'&&s.reference.schema==='runteams.local-pipeline-reference/1';
-  const titleAttributes=`${s.data?.name||s.name?'':' data-app-i18n="pipelineBoard.pipeline"'}${canRename?` role="button" tabindex="0" data-pipeline-rename data-app-i18n-aria-label="pipelineBoard.rename" data-app-i18n-vars="${esc(JSON.stringify({name}))}"`+' aria-label="'+esc(name)+'，编辑智能体团队名称" onclick="RunTeamsSourcePipelines.editName(event)" onkeydown="RunTeamsSourcePipelines.editName(event)"':''}`;
+  const titleAttributes=`${s.data?.name||s.name?'':' data-app-i18n="pipelineBoard.pipeline"'}${canRename?` role="button" tabindex="0" data-pipeline-rename data-app-i18n-aria-label="pipelineBoard.rename" data-app-i18n-vars="${esc(JSON.stringify({name}))}"`+' aria-label="'+esc(name)+'，编辑团队名称" onclick="RunTeamsSourcePipelines.editName(event)" onkeydown="RunTeamsSourcePipelines.editName(event)"':''}`;
   const icon=`<span class="conversation-panel-context-icon bot">${pipelineIcon(s)}</span>`;
   const mode=disabled?'':RunTeamsHost.pipeline.creationModeControl(s);
   const sessions=disabled?'':conversationEmployeeSessionControl(dockPanel(s));
@@ -614,7 +679,7 @@
  function recoveryStatus(s){
   if(!s.data||!recoveryBlocked(s))return '';
   const busy=s.recovering||s.retryingRecovery,description='pipeline-recovery-description';
-  const title=busy?'正在核对操作记录…':s.error;
+  const title=busy?'正在核对操作记录':s.error;
   const titleKey=busy?'pipelineBoard.recoveryReading':s.errorKey;
   const label=busy?title:'重试核对操作记录',labelKey=busy?titleKey:'pipelineBoard.retryRecovery';
   return `<span class="source-pipeline-recovery" onpointerleave="delete this.dataset.dismissed">
@@ -622,7 +687,7 @@
     onkeydown="if(event.key==='Escape')this.parentElement.dataset.dismissed='true'" onblur="delete this.parentElement.dataset.dismissed" onclick="RunTeamsSourcePipelines.retryRecovery()">${busy?'<span class="pipeline-run-spinner" aria-hidden="true"></span>':ICON('alert')}</button>
    <span id="${description}" class="source-pipeline-recovery-tooltip" role="tooltip">
     <strong data-app-i18n="${titleKey}">${esc(title)}</strong>
-    <span data-app-i18n="pipelineBoard.recoveryReadHint">仍可查看任务和交付物。</span>
+    <span data-app-i18n="pipelineBoard.recoveryReadHint">仍可查看任务和成果。</span>
     ${busy?'':'<span data-app-i18n="pipelineBoard.recoveryRetryHint">点击图标重试。</span>'}
    </span>
   </span>`;
@@ -635,11 +700,11 @@
   if(cards.length){
    key='emptyHiddenTasks';label='当前显示的列中没有任务。可在分组中显示其他列。';
   }else if(s.data.runtime.status==='paused'){
-   key='emptyPaused';label='这个智能体团队已暂停。启动后即可交办任务。';
+   key='emptyPaused';label='这个团队已暂停。启动后即可交办任务。';
   }else if(s.data.runtime.status==='pausing'){
-   key='emptyPausing';label='这个智能体团队正在暂停。恢复运行后即可交办任务。';
+   key='emptyPausing';label='这个团队正在暂停。恢复运行后即可交办任务。';
   }else if(!columns.some(column=>['employee','approval'].includes(column.kind))){
-   key='emptyHiddenRoles';label='当前没有显示可接收任务的岗位。可在分组中显示岗位。';
+   key='emptyHiddenRoles';label='没有可接收任务的岗位。请在分组中显示岗位。';
   }
   return `<p class="source-pipeline-empty" data-app-i18n="pipelineBoard.${key}">${label}</p>`;
  }
@@ -659,7 +724,7 @@
    labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.loading',retry:'RunTeamsSourcePipelines.retryBoard()'}):'';
   let runtime='';
   if(s.controlBusy==='checking'){
-   runtime='<p class="source-pipeline-runtime-checking" role="status" tabindex="-1" data-app-i18n="pipelineBoard.checking">正在核对…</p>';
+   runtime='<p class="source-pipeline-runtime-checking" role="status" tabindex="-1" data-app-i18n="pipelineBoard.checking">正在核对</p>';
   }else if(s.controlBusy!=='submitting'&&(s.controlPending||s.controlError)){
    runtime=`<div class="source-pipeline-runtime-message">${operationError(s.controlError||{key:'controlCheckHint'})}</div>`;
    if(s.controlPending){
@@ -674,12 +739,12 @@
   const s=current();if(!s)return '';
   if(s.loading)return RunTeamsSkeletons.pipelineBoard();
   if(!s.data&&s.errorKey==='pipelineBoard.missingPipeline')return `<main class="home-workspace">${RunTeamsEmptyStates.markup('missingAsset',{title:s.error,titleKey:s.errorKey})}</main>`;
-  if(!s.data)return `<main class="home-workspace">${RunTeamsLoadFailure.markup({variant:'page',title:s.errorKey?s.error:"无法读取智能体团队",titleKey:s.errorKey||'pipelineBoard.readFailed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.loading',error:s.error,retry:'applyAppRoute()'})}</main>`;
+  if(!s.data)return `<main class="home-workspace">${RunTeamsLoadFailure.markup({variant:'page',title:s.errorKey?s.error:"无法读取团队",titleKey:s.errorKey||'pipelineBoard.readFailed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.loading',error:s.error,retry:'applyAppRoute()'})}</main>`;
   captureComposer(s);
   const columns=RunTeamsSourcePipelinePanels.columns(s);
   const locked=recoveryBlocked(s);
   const checkColumn=!locked&&s.pending&&(columns.find(column=>column.key===s.pending.start_column_key)||columns[0]);
-  const cards=boardWorkflows(s).map(row=>({...row,task:{title:row.title,payload_json:{objective:row.objective}},pipeline_reference:s.reference}));
+  const cards=boardWorkflows(s,boardStatusRows(s)).map(row=>({...row,task:{title:row.title,payload_json:{objective:row.objective}},pipeline_reference:s.reference}));
   const html=columns.map(column=>{
    const items=cards.filter(row=>row.cursor_key===column.key);
    const accepts=['employee','approval'].includes(column.kind),canCheck=column===checkColumn;
@@ -689,17 +754,17 @@
    const warning=missingTarget?
     `<span class="pipeline-upstream-warning" role="img" aria-label="下游目标已删除" title="请在工作下游中重新选择目标。" data-app-i18n-aria-label="pipelineBoard.missingTarget" data-app-i18n-title="pipelineBoard.missingTargetHint">${ICON('alert')}</span>`:
     s.data.upstream_issues&&Object.hasOwn(s.data.upstream_issues,column.key)
-    ? `<span class="pipeline-upstream-warning" role="img" aria-label="缺少上游岗位" title="需要上游交付。请在上游岗位的「工作下游」中选择此岗位。" data-app-i18n-aria-label="pipelineBoard.upstreamMissing" data-app-i18n-title="pipelineBoard.upstreamHint">${ICON('alert')}</span>` : '';
+    ? `<span class="pipeline-upstream-warning" role="img" aria-label="缺少上游岗位" title="请在上游岗位的「工作下游」中选中此岗位。" data-app-i18n-aria-label="pipelineBoard.upstreamMissing" data-app-i18n-title="pipelineBoard.upstreamHint">${ICON('alert')}</span>` : '';
    const more=locked?'':`<button type="button" class="column-more" data-menu-trigger="quiet" aria-haspopup="menu" aria-expanded="false" title="更多列操作" aria-label="${name}的更多操作" data-app-i18n-title="pipelineBoard.columnActions" data-app-i18n-aria-label="pipelineBoard.columnActionsFor" data-app-i18n-vars="${esc(JSON.stringify({name:column.name}))}" data-position="${key}" onclick="RunTeamsSourcePipelinePanels.columnMenu(event,this.dataset.position)">${ICON('more')}</button>`;
    const check=canCheck?`<button type="button" class="addcard core-add-task" data-position="${key}" onclick="RunTeamsSourcePipelines.compose(this.dataset.position)">${ICON('check')}<span data-app-i18n="pipelineBoard.checkTask">核对任务状态</span></button>`:'';
    const draft=!locked&&s.composer?.position===column.key?composeCard(s,column):
     !locked&&deferred&&(deferred.autoStartAt||deferred.submitError||deferred.error)?queuedComposeCard(s,column,deferred):check;
    const emptyRole=accepts&&!items.length&&!draft?
     `<p class="source-pipeline-column-empty" data-app-i18n="pipelineBoard.emptyRole">暂无任务</p>`:'';
-   return `<div class="col ${accepts?'column-job':'column-status core-state-column'} column-color-${esc(column.tone)} core-pipeline-column${selected?' sel':''}"><div class="col-surface" data-position="${key}" onclick="RunTeamsSourcePipelinePanels.columnClick(event,this.dataset.position)"><div class="chd k-${esc(column.kind)}" data-position="${key}" oncontextmenu="RunTeamsSourcePipelinePanels.columnMenu(event,this.dataset.position)"><button type="button" class="column-worker-title" data-position="${key}" onclick="RunTeamsSourcePipelinePanels.position(this.dataset.position)" ${locked?'disabled':''}>${RunTeamsSourcePipelinePanels.columnAvatar(column)}<span class="t">${name}</span>${warning}</button><div class="column-actions">${more}</div></div><div class="lane" data-node-id="${key}">${items.map(row=>coreWorkflowCard(row,RunTeamsSourcePipelinePanels.flowPhase(s,row.id))).join('')}${draft}${emptyRole}</div></div></div>`;
+   return `<div class="col ${accepts?'column-job':'column-status core-state-column'} column-color-${esc(column.tone)} core-pipeline-column${selected?' sel':''}"><div class="col-surface" data-position="${key}" onclick="RunTeamsSourcePipelinePanels.columnClick(event,this.dataset.position)"><div class="chd k-${esc(column.kind)}" data-position="${key}" oncontextmenu="RunTeamsSourcePipelinePanels.columnMenu(event,this.dataset.position)"><button type="button" class="column-worker-title" data-position="${key}" onclick="RunTeamsSourcePipelinePanels.position(this.dataset.position)" ${locked?'disabled':''}>${RunTeamsSourcePipelinePanels.columnAvatar(column)}<span class="t">${name}</span>${warning}</button><div class="column-actions">${more}</div></div><div class="lane" data-node-id="${key}">${items.map(row=>coreWorkflowCard(row,row.phase||RunTeamsSourcePipelinePanels.flowPhase(s,row.id))).join('')}${draft}${emptyRole}</div></div></div>`;
   }).join('');
-  const addStage=!locked&&s.data.ui.mode==='creator'?'<div class="col"><button type="button" class="draft-column-trigger source-pipeline-add-stage" aria-haspopup="dialog" aria-expanded="false" onclick="RunTeamsSourcePipelinePanels.addStageMenu(this)" '+(s.error?'disabled':'')+'>'+ICON('plus')+'<span class="t" data-app-i18n="pipelineBoard.newStage">新环节</span></button></div>':'';
-  return `<main class="home-workspace source-pipeline-workspace" aria-label="智能体团队工作区" data-app-i18n-aria-label="pipelineBoard.workspace"><section class="board core-pipeline-board" aria-label="任务看板" data-app-i18n-aria-label="pipelineBoard.taskBoard"><div class="cols">${html}${addStage}</div>${!columns.length&&!locked?'<button type="button" class="btn ghost source-pipeline-add-role" onclick="RunTeamsSourcePipelinePanels.columnMenu(event)" data-app-i18n="pipelineEditor.editGroup">编辑分组</button>':''}${boardEmpty(s,columns,cards)}</section></main>`;
+  const addStage=!locked&&s.data.ui.mode==='creator'?'<div class="col"><button type="button" class="draft-column-trigger source-pipeline-add-stage" aria-haspopup="dialog" aria-expanded="false" onclick="RunTeamsSourcePipelinePanels.addStageMenu(this)" '+(s.error?'disabled':'')+'>'+ICON('plus')+'<span class="t" data-app-i18n="pipelineBoard.newStage">添加环节</span></button></div>':'';
+  return `<main class="home-workspace source-pipeline-workspace" aria-label="团队工作区" data-app-i18n-aria-label="pipelineBoard.workspace"><section class="board core-pipeline-board" aria-label="任务看板" data-app-i18n-aria-label="pipelineBoard.taskBoard"><div class="cols">${html}${addStage}</div>${!columns.length&&!locked?'<button type="button" class="btn ghost source-pipeline-add-role" onclick="RunTeamsSourcePipelinePanels.columnMenu(event)" data-app-i18n="pipelineEditor.editGroup">编辑分组</button>':''}${boardEmpty(s,columns,cards)}</section></main>`;
  }
  function dockPanel(s=current()){
   const panel=S.conversationPanel;
@@ -746,7 +811,7 @@
    if(focus)document.getElementById('conversation_box')?.focus({preventScroll:true});
    return panel;
   }catch{
-   if(repaint&&matches(s)&&currentVisit())toast('无法打开智能体团队对话。请重试。','err','pipelineBoard.conversationFailed');
+   if(repaint&&matches(s)&&currentVisit())toast('无法打开团队对话。请重试。','err','pipelineBoard.conversationFailed');
    return null;
   }finally{s.dockSwitching=false;}
  }
@@ -855,7 +920,7 @@
   const panel=dockPanel(s);
   let dock='';
   if(s?.data&&!s.loading&&(panel||s.dockError)){
-   const input=panel?railConversation({includeHeader:false,pipelineDock:s}):`<section class="rail-assistant conversation-main"><div class="rail-assistant-input">${RunTeamsLoadFailure.markup({variant:'section',title:'无法打开智能体团队对话。请重试。',titleKey:'pipelineBoard.conversationFailed',labelKey:'employeeHistory.retry',retry:'RunTeamsSourcePipelines.conversation()'})}</div></section>`;
+   const input=panel?railConversation({includeHeader:false,pipelineDock:s}):`<section class="rail-assistant conversation-main"><div class="rail-assistant-input">${RunTeamsLoadFailure.markup({variant:'section',title:'无法打开团队对话。请重试。',titleKey:'pipelineBoard.conversationFailed',labelKey:'employeeHistory.retry',retry:'RunTeamsSourcePipelines.conversation()'})}</div></section>`;
    dock=`<div class="pipeline-chat-dock" data-session="${esc(String(panel?.id||''))}">${input}</div>`;
   }
   return `${workspaceFeedback(s)}<div class="source-pipeline-layers"><div class="source-pipeline-board-layer">${board()}</div>${dock}</div>`;
@@ -873,7 +938,7 @@
   }
   if(signingWorkflowId){
    try{await request('conversation',{reference:s.reference,runtime:{channel_id:panel.channel_id,model:panel.model,reasoning_effort:panel.reasoning_effort},signing_workflow_id:signingWorkflowId});}
-   catch{if(matches(s))toast('无法打开智能体团队对话。请重试。','err','pipelineBoard.conversationFailed');return;}
+   catch{if(matches(s))toast('无法打开团队对话。请重试。','err','pipelineBoard.conversationFailed');return;}
    if(!matches(s)||selection!==S.sel)return;
   }
   if(draft)setMessagesCollapsed(s,false);
@@ -993,7 +1058,7 @@
   return null;
  }
  function loadControl(s){
-  return readPendingCommand(s,controlKey(s),command=>['start','pause','update'].includes(command.action),'pipelineBoard.controlRecoveryFailed','无法读取上次的智能体团队操作。');
+  return readPendingCommand(s,controlKey(s),command=>['start','pause','update'].includes(command.action),'pipelineBoard.controlRecoveryFailed','无法读取上次的团队操作。');
  }
  function loadPending(s){
   return readPendingCommand(s,pendingKey(s),command=>typeof command.start_column_key==='string'&&!!command.start_column_key&&command.payload?.schema==='runteams.task-input/v2','pipelineBoard.taskRecoveryFailed','无法读取上次提交的任务。');
@@ -1070,12 +1135,180 @@
   const anchor=event.currentTarget,card=anchor.closest('.card'),items=cardMenuItems(s,row,cardState(s,id));
   openCardMenu(anchor,items,{variant:'cardContext',align:'right',positionAnchor:card,keyboardReturn:()=>document.querySelector(`.source-pipeline-workspace [data-workflow-id="${Number(id)}"]`),...(event.type==='contextmenu'?{at:{x:event.clientX,y:event.clientY}}:{})});
  }
+ const boardCardSelector='.core-workflow-card[data-workflow-id]';
+ const movingCards=new Map();
+ const overlaps=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+ function captureCardMoves(board){
+  const s=current();
+  if(!s?.data||!board?.matches('.source-pipeline-workspace .core-pipeline-board'))return;
+  const positions=new Map(boardStatusRows(s).map(row=>[String(row.id),row.cursor_key]));
+  const reduceMotion=document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const viewport=reduceMotion?null:board.getBoundingClientRect();
+  const changes=[];
+  for(const card of board.querySelectorAll(boardCardSelector)){
+   const id=card.dataset.workflowId,lane=card.parentElement,position=lane.dataset.nodeId;
+   const destination=positions.get(id),moving=movingCards.get(id);
+   if(!destination||destination===position&&!moving)continue;
+   const focused=card.contains(document.activeElement);
+   if(reduceMotion&&!focused)continue;
+   // Another render can replace the destination before the movement finishes.
+   const from=viewport&&(moving?.copy||card).getBoundingClientRect(),laneBox=viewport&&lane.getBoundingClientRect();
+   changes.push({card,id,position,focused,from,laneTop:laneBox?.top,
+    visible:from&&overlaps(from,viewport)&&overlaps(from,moving?viewport:laneBox),moving,
+    remaining:destination===position&&moving?moving.duration-(moving.animation.currentTime||0):null});
+  }
+  if(!changes.length)return;
+  return nextBoard=>{
+   if(!matches(s)||!nextBoard?.isConnected)return;
+   const nextViewport=viewport&&nextBoard.getBoundingClientRect();
+   for(const change of changes){
+    const {card,id,position,focused,from,moving,remaining}=change;
+    const target=nextBoard.querySelector(`${boardCardSelector}[data-workflow-id="${Number(id)}"]`);
+    if(target===card)continue;
+    moving?.stop();
+    if(!target)continue;
+    if(focused&&document.activeElement===document.body)target.focus({preventScroll:true});
+    if(!from||!target.animate||target.parentElement.dataset.nodeId===position&&!moving)continue;
+    const to=target.getBoundingClientRect(),lane=target.parentElement.getBoundingClientRect();
+    if(!change.visible&&!(overlaps(to,nextViewport)&&overlaps(to,lane)))continue;
+    const distance=Math.hypot(from.left-to.left,from.top-to.top);
+    if(distance<1||remaining!==null&&remaining<24)continue;
+    moveCard(nextBoard,target,from,to,nextViewport,Math.min(change.laneTop,lane.top),remaining??Math.min(420,260+distance*.15));
+   }
+  };
+ }
+ function moveCard(board,target,from,to,viewport,laneTop,duration){
+  const host=board.closest('.source-pipeline-board-layer');
+  if(!host||!to.width||!to.height)return;
+  const bounds=host.getBoundingClientRect(),top=Math.max(viewport.top,laneTop);
+  if(top>=viewport.bottom)return;
+  // Each lane clips its own contents, so the visual copy moves over the board.
+  const layer=document.createElement('div'),copy=target.cloneNode(true);
+  layer.className='source-pipeline-card-flight';
+  layer.inert=true;layer.setAttribute('aria-hidden','true');
+  Object.assign(layer.style,{left:`${viewport.left-bounds.left}px`,top:`${top-bounds.top}px`,width:`${viewport.width}px`,height:`${viewport.bottom-top}px`});
+  copy.classList.remove('isnew');
+  copy.removeAttribute('data-workflow-id');copy.removeAttribute('tabindex');
+  copy.querySelectorAll('[id],[data-work-status-icon]').forEach(node=>{node.removeAttribute('id');node.removeAttribute('data-work-status-icon');});
+  const style=getComputedStyle(target);
+  Object.assign(copy.style,{left:`${to.left-viewport.left}px`,top:`${to.top-top}px`,width:`${to.width}px`,height:`${to.height}px`,
+   backgroundColor:style.backgroundColor,borderColor:style.borderColor,boxShadow:style.boxShadow});
+  layer.append(copy);host.append(layer);
+  const animation=copy.animate([{transform:`translate(${from.left-to.left}px,${from.top-to.top}px)`},{transform:'none'}],
+   {duration,easing:'cubic-bezier(.22,.8,.3,1)',fill:'both'});
+  const id=target.dataset.workflowId,lane=target.parentElement;
+  const scrollLeft=board.scrollLeft,scrollTop=board.scrollTop,laneScroll=lane.scrollTop;
+  const onScroll=()=>{
+   if(board.scrollLeft!==scrollLeft||board.scrollTop!==scrollTop||lane.scrollTop!==laneScroll)motion.stop();
+  };
+  const motion={copy,animation,duration,stop(){
+   if(movingCards.get(id)!==motion)return;
+   movingCards.delete(id);board.removeEventListener('scroll',onScroll,true);
+   target.classList.remove('source-pipeline-card-arriving');layer.remove();animation.cancel();
+  }};
+  movingCards.set(id,motion);target.classList.add('source-pipeline-card-arriving');
+  board.addEventListener('scroll',onScroll,true);
+  void animation.finished.then(motion.stop,motion.stop);
+ }
+ const trashMotionDuration=220;
+ // Shared edges tile the original card before the pieces drift apart.
+ const cardFragments=[
+  ['0 0,23% 0,25% 19%,21% 43%,0 51%','11% 23%',-19,13,-9],
+  ['23% 0,47% 0,45% 23%,49% 56%,21% 43%,25% 19%','35% 23%',-13,24,7],
+  ['47% 0,73% 0,69% 21%,75% 45%,49% 56%,45% 23%','59% 25%',7,12,-7],
+  ['73% 0,100% 0,100% 53%,75% 45%,69% 21%','86% 25%',21,17,9],
+  ['0 51%,21% 43%,23% 73%,26% 100%,0 100%','11% 74%',-20,30,-12],
+  ['21% 43%,49% 56%,55% 76%,52% 100%,26% 100%,23% 73%','37% 76%',-4,35,-5],
+  ['49% 56%,75% 45%,70% 71%,72% 100%,52% 100%,55% 76%','61% 75%',12,33,9],
+  ['75% 45%,100% 53%,100% 100%,72% 100%,70% 71%','86% 75%',22,29,12]
+ ];
+ function trashCardFragments(card,lane){
+  const {left,top,width,height,right,bottom}=card.getBoundingClientRect();
+  const visible=lane.getBoundingClientRect();
+  const board=lane.closest('.core-pipeline-board').getBoundingClientRect();
+  if(!width||!height||top<visible.top-1||bottom>visible.bottom+1||right<=board.left||left>=board.right)return null;
+  const column=lane.closest('.core-pipeline-column').getBoundingClientRect();
+  const snapshot=card.cloneNode(true);
+  snapshot.classList.remove('isnew');
+  snapshot.removeAttribute('data-workflow-id');
+  snapshot.removeAttribute('tabindex');
+  snapshot.querySelectorAll('[data-work-status-icon]').forEach(icon=>icon.removeAttribute('data-work-status-icon'));
+  const style=getComputedStyle(card);
+  snapshot.style.backgroundColor=style.backgroundColor;
+  snapshot.style.borderColor=style.borderColor;
+  const layer=document.createElement('div');
+  layer.className='source-pipeline-card-fragments';
+  layer.inert=true;
+  layer.setAttribute('aria-hidden','true');
+  Object.assign(layer.style,{left:`${left-column.left}px`,top:`${top-column.top}px`,width:`${width}px`,height:`${height}px`});
+  return column=>{
+   column.append(layer);
+   const animations=cardFragments.map(([shape,origin,x,y,rotation])=>{
+    const piece=document.createElement('div');
+    piece.className='source-pipeline-card-fragment';
+    piece.style.clipPath=`polygon(${shape})`;
+    piece.style.transformOrigin=origin;
+    piece.append(snapshot.cloneNode(true));
+    layer.append(piece);
+    return piece.animate([
+     {transform:'none',opacity:1,easing:'cubic-bezier(.18,.63,.34,1)'},
+     {transform:`translate(${x*.72}px,-3px) rotate(${rotation*.55}deg)`,opacity:.96,offset:.36,easing:'ease-in'},
+     {transform:`translate(${x}px,${y}px) rotate(${rotation}deg)`,opacity:0}
+    ],{duration:trashMotionDuration,fill:'both'}).finished;
+   });
+   void Promise.allSettled(animations).then(()=>layer.remove());
+  };
+ }
+ function boardCard(id){
+  return document.querySelector(`.source-pipeline-workspace ${boardCardSelector}[data-workflow-id="${Number(id)}"]`);
+ }
+ function removeTrashedCard(s,id,returnFocus){
+  const card=matches(s)?boardCard(id):null;
+  const lane=card?.parentElement;
+  const previous=lane?[...lane.querySelectorAll(boardCardSelector)]:[];
+  const index=previous.indexOf(card);
+  const animate=lane&&!document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const previousHeight=animate?lane.getBoundingClientRect().height:0;
+  const originalTops=animate?new Map(previous.slice(index+1).map(node=>[node.dataset.workflowId,node.getBoundingClientRect().top])):null;
+  const playFragments=animate?trashCardFragments(card,lane):null;
+  s.data.workflows=s.data.workflows.filter(row=>Number(row.id)!==Number(id));
+  if(Number(S.sel?.workflowId)===Number(id))resetDetailWorkspace();
+  if(!matches(s))return;
+  render();
+  if(!lane)return;
+  const column=document.querySelector(`.source-pipeline-workspace .col-surface[data-position="${CSS.escape(lane.dataset.nodeId)}"]`)?.parentElement;
+  if(!column)return;
+  const remaining=[...column.querySelectorAll(boardCardSelector)];
+  if(returnFocus&&document.activeElement===document.body){
+   (remaining[index]||remaining[index-1]||column.querySelector('.column-worker-title'))?.focus({preventScroll:true});
+  }
+  if(!animate)return;
+  const shifts=remaining.filter(node=>originalTops.has(node.dataset.workflowId))
+   .map(node=>[node,originalTops.get(node.dataset.workflowId)-node.getBoundingClientRect().top]);
+  const nextLane=column.querySelector('.lane');
+  const height=nextLane.getBoundingClientRect().height;
+  // Keep the sliding cards inside the scroll area while the column contracts.
+  if(previousHeight-height>.5){
+   const start=`${previousHeight}px`;
+   nextLane.animate([{height:start},{height:start,offset:.3,easing:'cubic-bezier(.2,.75,.25,1)'},{height:`${height}px`}],
+    {duration:trashMotionDuration});
+  }
+  for(const [node,distance] of shifts){
+   if(Math.abs(distance)<=.5)continue;
+   const initial=`translateY(${distance}px)`;
+   node.animate([{transform:initial},{transform:initial,offset:.3,easing:'cubic-bezier(.2,.75,.25,1)'},{transform:'none'}],
+    {duration:trashMotionDuration});
+  }
+  column.querySelector('.source-pipeline-column-empty')?.animate([{opacity:0},{opacity:0,offset:.45},{opacity:1}],{duration:trashMotionDuration});
+  playFragments?.(column);
+ }
  async function cardCommand(id,action,extra={}){
   const s=taskWorkspace(),row=s?.data?.workflows.find(row=>Number(row.id)===Number(id));if(!row||recoveryBlocked(s))return null;
   const f=cardState(s,id);if(f.busy)return null;
   const previous=f.pending;
   if(!f.pending){if(!action||!row.card_actions?.visit)return null;f.pending={operation_id:crypto.randomUUID(),reference:s.reference,workflow_id:Number(id),expected_visit:row.card_actions.visit,action,...extra};f.unknown=false;}
   const command=f.pending;
+  const returnFocus=command.action==='trash'&&matches(s)&&boardCard(id)?.contains(document.activeElement);
   try{RunTeamsWorkState.setItem(f.key,JSON.stringify({pending:command,unknown:true}));}catch{f.pending=previous;f.error='无法保存操作记录，请重试。';f.errorKey='pipelineBoard.cardSaveFailed';render();return null;}
   f.busy=true;f.error='';f.errorKey='';render();
   try{
@@ -1085,10 +1318,11 @@
    if(result.status==='unknown')result=await request('card',command);
    if(result.operation_id!==command.operation_id||result.status!=='committed'||Number(result.workflow?.id)!==Number(id))throw Error('任务回执尚未确认。');
    RunTeamsWorkState.removeItem(f.key);f.pending=null;f.unknown=false;
+   const trashed=command.action==='trash'&&!!result.workflow.trashed_at;
+   if(trashed&&ownsTask(s))removeTrashedCard(s,id,returnFocus);
    workCommitted(s,id);
    if(ownsTask(s)){
-    if(command.action==='trash'&&Number(S.sel?.workflowId)===Number(id))resetDetailWorkspace();
-    await refresh({silent:true});
+    await refresh({silent:true,afterEdit:trashed});
     if(ownsTask(s)){
      if(S.sel?.id==='work'&&Number(S.sel.workflowId)===Number(id))await refreshOpenWork(s,S.sel,{force:true});
      else if(command.action==='resume'&&['interrupted','needs_human','blocked','needs_approval'].includes(result.workflow.state))await openWork(id);
@@ -1279,8 +1513,8 @@
   const parameters=c.needsInput&&c.contract?coreWorkflowFrozenParameters(c.contract):[],disabled=!!(busy||pending);
   let body=c.needsInput?coreTaskParameterFields(parameters,c.parameters,'source_pipeline'):'';
   if(c.error)body=RunTeamsLoadFailure.markup({variant:'section',title:'无法读取任务输入',titleKey:'pipelineBoard.inputFailed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.inputLoading',error:c.error,retry:`RunTeamsSourcePipelines.compose(${JSON.stringify(c.position)},true)`});
-  if(pending)body=`<p data-app-i18n="pipelineBoard.pendingHint">输入已保存。确认任务已创建后，它会显示在看板上。</p>`;
-  const action=c.needsInput||pending?`<button class="btn sm" type="button" data-task-submit onclick="${pending&&s.canRetryAdmission?'RunTeamsSourcePipelines.retryAdmission()':'RunTeamsSourcePipelines.submit()'}" ${busy||c.loading||c.error||!pending&&s.data.runtime.status!=='running'?'disabled':''} data-app-i18n="pipelineBoard.${busy?(s.admissionUnknown?'checking':'submitting'):pending?(s.canRetryAdmission?'retryAdmission':'checkTask'):'createTask'}">${busy?(s.admissionUnknown?'正在核对…':'正在提交…'):pending?s.canRetryAdmission?'重试提交':'核对任务状态':'创建任务'}</button>`:'';
+  if(pending)body=`<p data-app-i18n="pipelineBoard.pendingHint">输入已保存。任务创建成功后会出现在看板上。</p>`;
+  const action=c.needsInput||pending?`<button class="btn sm" type="button" data-task-submit onclick="${pending&&s.canRetryAdmission?'RunTeamsSourcePipelines.retryAdmission()':'RunTeamsSourcePipelines.submit()'}" ${busy||c.loading||c.error||!pending&&s.data.runtime.status!=='running'?'disabled':''} data-app-i18n="pipelineBoard.${busy?(s.admissionUnknown?'checking':'submitting'):pending?(s.canRetryAdmission?'retryAdmission':'checkTask'):'createTask'}">${busy?(s.admissionUnknown?'正在核对':'正在提交'):pending?s.canRetryAdmission?'重试提交':'核对任务状态':'交给团队'}</button>`:'';
   const status=operationError(c.submitError||s.pendingComposer===c&&s.submitError),compact=!body&&!status&&!busy,queueStatus=composeStatus(column);
   return `<section id="source_pipeline_task" tabindex="-1" class="card ${compact?'title-only':''} source-pipeline-inline-task" data-position="${esc(c.position)}" aria-label="新建任务" data-app-i18n-aria-label="pipelineBoard.newTask" aria-busy="${!!(busy||c.loading)}" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation()" oninput="RunTeamsSourcePipelines.composeDraft(this)" oncontextmenu="RunTeamsSourcePipelines.draftMenu(event,this.dataset.position)" onfocusin="RunTeamsSourcePipelines.composerFocusin(event)" onfocusout="RunTeamsSourcePipelines.composerFocusout(event)" onkeydown="RunTeamsSourcePipelines.composerKeydown(event)"><div class="card-head"><input id="source_pipeline_title" name="title" class="tt" aria-label="任务名称" data-app-i18n-aria-label="pipelineBoard.taskName" placeholder="新任务" data-app-i18n-placeholder="pipelineBoard.newTaskPlaceholder" value="${esc(pending?.title||c.title||'')}" autocomplete="off" maxlength="200" ${disabled?'disabled':''}>${c.autoStartAt?`<span class="card-status queue" data-start-pending title="${esc(queueStatus.label)}" aria-label="${esc(queueStatus.label)}" data-app-i18n-title="${queueStatus.key}" data-app-i18n-aria-label="${queueStatus.key}"><i class="d"></i></span>`:''}</div>${body}${action}${status}</section>`;
  }
@@ -1471,9 +1705,11 @@
    const [reply,data]=await Promise.all([request('work',{reference:s.reference,workflow_id:Number(id)}),
     s.data?Promise.resolve(s.data):request('workspace',{reference:s.reference})]);
    if(!ownsTask(s)||S.sel!==owner)return;
-   s.data=data;s.loading=false;
+   s.data??=data;s.loading=false;
    if(applyWorkReply(owner,reply)){
     render();
+    const card=s.data.workflows?.find(row=>Number(row.id)===Number(id));
+    if(card&&(card.state!==owner.workflow.state||card.cursor_key!==owner.workflow.cursor_key))void refresh({silent:true});
     await RunTeamsSourcePipelinePanels.recoverPendingTaskActions(owner);
     await recoverPendingCards(s);
    }
@@ -1499,7 +1735,7 @@
    "flowMovedRefresh": "任务已更新。请重新打开任务查看最新进度。",
    "flowInputInvalid": "请检查输入后重试。",
    "flowDraftFailed": "无法在本机保存输入。请保留此页并重试。",
-   "controlCheckHint": "尚未确认操作结果。请先检查操作状态，再决定是否重试。",
+   "controlCheckHint": "结果待确认。请先核对操作状态，再决定是否重试。",
    "controlReadFailed": "无法检查操作状态。请再次检查。",
    "controlFailed": "无法完成操作。请查看当前状态后重试。",
    "taskNotSent": "无法准备任务。草稿仍在，请检查输入后重试。",
@@ -1511,11 +1747,12 @@
  };
  function operationError(error,{inline=false}={}){
   if(!error)return '';
-  if(inline&&error.detail){
-   const translated=error.detailKey?RunTeamsLocale.t(error.detailKey,error.detailVars||{},error.detail):error.detail;
-   return `<p role="alert">${esc(translated)}</p>`;
-  }
-  const details=error.detail?`<p class="help" ${error.detailKey?`data-app-i18n="${esc(error.detailKey)}" data-app-i18n-vars="${esc(JSON.stringify(error.detailVars||{}))}"`:''}>${esc(error.detail)}</p>`:'';
+  const detailKey=error.detailKey||RunTeamsLocale.errorKey?.(error.detail);
+  const detailVars=error.detailVars||{};
+  const translated=detailKey?RunTeamsLocale.t(detailKey,detailVars,error.detail):error.detail;
+  const marker=detailKey?` data-app-i18n="${esc(detailKey)}" data-app-i18n-vars="${esc(JSON.stringify(detailVars))}"`:'';
+  if(inline&&translated)return `<p role="alert"${marker}>${esc(translated)}</p>`;
+  const details=translated?`<p class="help"${marker}>${esc(translated)}</p>`:'';
   return `<p role="alert" data-app-i18n="pipelineBoard.${error.key}">${operationErrorFallback[error.key]}</p>${details}`;
  }
  function drawer(){
@@ -1525,10 +1762,10 @@
   return '';
  }
  function newPipeline(){
-  const prompt=window.RunTeamsLocale?.t('newConversation.pipelinePrompt',{},'创建一个智能体团队，处理以下工作：')??'创建一个智能体团队，处理以下工作：';
+  const prompt=window.RunTeamsLocale?.t('newConversation.pipelinePrompt',{},'创建一个团队，处理以下工作：')??'创建一个团队，处理以下工作：';
   return newRailChat({draft:prompt});
  }
- function reset(){stopActivity();syncSidebarMotion(true);syncCardMotion(true);catalogSequence++;sequence++;rows=[];catalogScope='';catalogError='';catalogErrorScope='';}
+ function reset(){stopActivity();sidebarSlides.clear();syncSidebarMotion(true);syncCardMotion(true);for(const motion of movingCards.values())motion.stop();catalogSequence++;sequence++;rows=[];catalogScope='';catalogError='';catalogErrorScope='';}
  window.addEventListener('runteams:business-scope-will-change',reset);
  window.addEventListener('runteams:languagechange',()=>{if(!S.booting&&(taskWorkspace()||rows.length&&catalogScope===scope()))render();});
  setInterval(()=>{
@@ -1558,5 +1795,7 @@
  setInterval(()=>void pollWorkspace({detailOnly:true}),2000);
  window.addEventListener('focus',()=>void pollWorkspace());
  document.addEventListener('visibilitychange',()=>{syncSidebarMotion();syncCardMotion();if(document.hidden)stopActivity();else void pollWorkspace();});
- window.RunTeamsSourcePipelines={newDiscussion,sessionMenu,pipelineIcon,cardFeedback,cardKeydown,cardMenu,cardCommand,taskCardControl,editCard,draftMenu,restoreCard,taskWorkspace,openEmployeeTask,workCommitted,workContext,ensureWorkContext,request,select,operationError,current,sameScope,refreshCatalog,readCatalog,pageRoute,catalogState,items:()=>catalogScope===scope()?rows.slice():[],sidebar,sidebarAvatar,sidebarMenu,syncSidebarMotion,syncCardMotion,syncSidebarReplyActivity,openRoute,openFromLink,openVersion,refresh,retryRecovery,openReference,key,referenceKey,boot,header,editName,editIcon,board,workspace,conversation,dockPanel,quickQuestionChips,insertQuickQuestion,messageToggle,toggleMessages,revealOnSend,animateComposer,retryBoard,control,compose,composeDraft,cancelCompose,composerKeydown,composerFocusin,composerFocusout,submit,openWork,retryWork,refreshOpenWork,applyWorkReply,syncActivity,retainActivity,drawer,reset,newPipeline,checkControl,retryControl,retryAdmission};
+ document.addEventListener('animationend',finishSidebarSlide);
+ document.addEventListener('animationcancel',finishSidebarSlide);
+ window.RunTeamsSourcePipelines={newDiscussion,sessionMenu,pipelineIcon,cardFeedback,cardKeydown,cardMenu,cardCommand,taskCardControl,editCard,draftMenu,restoreCard,taskWorkspace,openEmployeeTask,workCommitted,workContext,ensureWorkContext,request,select,operationError,current,sameScope,refreshCatalog,readCatalog,pageRoute,catalogState,items:()=>catalogScope===scope()?rows.slice():[],sidebar,sidebarAvatar,sidebarMenu,syncSidebarMotion,syncCardMotion,captureCardMoves,syncSidebarReplyActivity,openRoute,openFromLink,openVersion,refresh,retryRecovery,openReference,key,referenceKey,boot,header,editName,editIcon,board,workspace,conversation,dockPanel,quickQuestionChips,insertQuickQuestion,messageToggle,toggleMessages,revealOnSend,animateComposer,retryBoard,control,compose,composeDraft,cancelCompose,composerKeydown,composerFocusin,composerFocusout,submit,openWork,retryWork,refreshOpenWork,applyWorkReply,syncActivity,retainActivity,drawer,reset,newPipeline,checkControl,retryControl,retryAdmission};
 })();

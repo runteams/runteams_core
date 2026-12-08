@@ -78,14 +78,14 @@ test('ordinary completions remain visible and the setting is reversible', () => 
   assert.equal(env.boardWorkflows(state).length, 4);
 });
 
-test('header rotates tasks with the highest priority, including work from a removed position', () => {
-  const context = {referenceKey: () => 'team', RunTeamsHeaderStatus: {
+test('header rotates all task states before showing more of each state', () => {
+  const context = {S:{}, referenceKey: () => 'team', RunTeamsHeaderStatus: {
     markup: (_owner, items) => items,
   }};
   context.window = context;
   vm.createContext(context);
   vm.runInContext(fs.readFileSync('web/ui/work-status.js', 'utf8'), context);
-  vm.runInContext(workspace.slice(workspace.indexOf(' function statusMarkup('), workspace.indexOf(' function editName(')), context);
+  vm.runInContext(workspace.slice(workspace.indexOf(' function boardStatusRows('), workspace.indexOf(' function editName(')), context);
   const state = {reference: {}, data: {runtime: {status: 'running'}, pipeline: {positions: [], states: []},
     workflows: [
       {id: 1, cursor_key: 'old-position', state: 'running', title: 'Original work'},
@@ -93,9 +93,11 @@ test('header rotates tasks with the highest priority, including work from a remo
       {id: 5, state: 'completed'}, {id: 6, state: 'paused'}, {id: 7, state: 'ready'},
       {id: 8, state: 'needs_approval', task_indicator_state: 'attention'},
     ]}};
-  assert.deepEqual(Array.from(context.statusMarkup(state), row => [row.id,row.state]), [[2,'attention'],[8,'attention']]);
+  assert.deepEqual(Array.from(context.statusMarkup(state), row => [row.id,row.state]), [
+    [2,'attention'],[4,'blocked'],[1,'running'],[7,'ready'],[8,'attention'],
+  ]);
   state.data.workflows = state.data.workflows.filter(row => ![2,4,8].includes(row.id));
-  assert.deepEqual(Array.from(context.statusMarkup(state), row => row.id), [1]);
+  assert.deepEqual(Array.from(context.statusMarkup(state), row => row.id), [1,7]);
   state.data.runtime.status = 'paused';
   state.data.workflows = [{id: 7, state: 'paused'}, {id: 9, state: 'interrupted'}];
   assert.deepEqual(Array.from(context.statusMarkup(state), row => row.state), ['blocked']);
@@ -103,7 +105,7 @@ test('header rotates tasks with the highest priority, including work from a remo
   assert.equal(context.statusMarkup(state).length, 0);
 });
 
-test('sidebar selects a single shared task state and labels all groups in order', () => {
+test('sidebar prepares one slide per state and labels all groups in order', () => {
   const team = {source_id: 'team'};
   const context = vm.createContext({
     rows: [
@@ -111,7 +113,7 @@ test('sidebar selects a single shared task state and labels all groups in order'
       {reference: {source_id: 'installed'}, creator_reference: team, work_states: {attention: 1}},
     ],
     scope: () => 'library', catalogScope: 'library', current: () => null,
-    referenceKey: ref => ref?.source_id, sidebarPins: () => [], catalogErrorMarkup: () => '',
+    referenceKey: ref => ref?.source_id, sidebarPins: () => [], catalogFailure: () => null,
     pageRoute: () => '/pipelines/1ateam00', document: {getElementById: () => null},
     RunTeamsHost: {}, esc: String, ICON: () => '',
     RunTeamsLocale: {formatNumber: String, t: (_key, {count}, fallback) => fallback.replace('{count}', count)},
@@ -121,12 +123,13 @@ test('sidebar selects a single shared task state and labels all groups in order'
   vm.runInContext(workspace.slice(workspace.indexOf(' function sidebarAvatar('), workspace.indexOf(' async function openFromLink(')), context);
   const view = context.sidebar({active: false}).markup;
   assert.match(view, /aria-describedby="rail-pipeline-status-1ateam00 rail-pipeline-status-1ateam00-reply"/);
-  assert.match(view, /title="1 项待处理 · 2 项运行中"/);
+  assert.match(view, /title="1 项待处理 · 2 项进行中"/);
   assert.match(view, /data-work-status-icon="needs_human"/);
+  assert.match(view, /data-rail-status-id="running"[^>]* hidden/);
   assert.doesNotMatch(view, /data-status-notice/);
   assert.match(context.sidebarStatus('status', {running: 1, failed: 1, interrupted: 2}), /data-work-status-icon="blocked"/);
   assert.match(context.sidebarStatus('status', {needs_human: 1}), /data-work-status-icon="blocked"/);
-  assert.match(context.sidebarStatus('status', {blocked: 1, interrupted: 2, running: 1}), /title="3 项执行异常 · 1 项运行中"/);
+  assert.match(context.sidebarStatus('status', {blocked: 1, interrupted: 2, running: 1}), /title="3 项暂时无法继续 · 1 项进行中"/);
   assert.match(context.sidebarStatus('status', {interrupted: 1, running: 1}), /data-work-status-icon="blocked"/);
   assert.match(context.sidebarStatus('status', {running: 1, ready: 1}), /data-work-status-icon="running"/);
   assert.match(context.sidebarStatus('status', {ready: 1}), /data-work-status-icon="ready"/);
@@ -199,7 +202,7 @@ test('sidebar applies shared motion to every visible status and releases detache
   const [bell, running, clock, failed, blocked] = ['needs_human', 'running', 'ready', 'failed', 'blocked'].map(icon);
   let visible = [bell, running, clock, failed, blocked];
   const mounted = [], stopped = [];
-  const rail = {querySelectorAll: () => visible};
+  const rail = {querySelectorAll: selector => selector==='[data-rail-status-owner]'?[]:visible};
   const context = vm.createContext({
     document: {hidden: false, getElementById: () => rail},
     getComputedStyle: () => ({visibility: 'visible'}),
@@ -223,6 +226,56 @@ test('sidebar applies shared motion to every visible status and releases detache
   context.document.hidden = true;
   context.syncSidebarMotion();
   assert.deepEqual(stopped.slice(4), ['running']);
+});
+
+test('sidebar rotation keeps the employee description in sync across directory refreshes', () => {
+  const description = {textContent:''};
+  let hovered=false,reduced=false,tick,stopped=0;
+  const row={closest:()=>null,matches:()=>hovered,querySelector:()=>description};
+  const slide=(id,text)=>{
+    const classes=new Set(['rail-task-slide']),attributes=new Map([['role','img']]);
+    return {hidden:false,dataset:{railStatusId:id,railStatusText:text},attributes,
+      classList:{add:key=>classes.add(key),remove:key=>classes.delete(key),contains:key=>classes.has(key)},
+      hasAttribute:key=>attributes.has(key),removeAttribute:key=>attributes.delete(key),
+      setAttribute:(key,value)=>attributes.set(key,value)};
+  };
+  let slides=[slide('failed','Blocked task'),slide('running','Active task')];
+  const slot={dataset:{railStatusOwner:'employee-list:team'},closest:()=>row,
+    querySelectorAll:()=>slides,getClientRects:()=>[1]};
+  const rail={querySelectorAll:selector=>selector==='[data-rail-status-owner]'?[slot]:[]};
+  const context=vm.createContext({
+    document:{hidden:false,getElementById:()=>rail},getComputedStyle:()=>({visibility:'visible'}),
+    matchMedia:()=>({matches:reduced}),
+    setInterval:callback=>{tick=callback;return 1;},clearInterval:()=>stopped++,
+    window:{RunTeamsWorkStatus:{}},
+  });
+  vm.runInContext(workspace.slice(workspace.indexOf(' const sidebarMotion='),workspace.indexOf(' const cardMotion=')),context);
+  context.syncSidebarMotion();
+  assert.equal(description.textContent,'Blocked task');
+  tick();
+  assert.equal(description.textContent,'Active task');
+  assert.deepEqual(slides.map(item=>item.hidden),[false,false]);
+  assert.equal(slides[0].attributes.get('aria-hidden'),'true');
+  assert.equal(slides[1].attributes.has('aria-hidden'),false);
+  assert.ok(slides[0].classList.contains('is-leaving'));
+  assert.ok(slides[1].classList.contains('is-entering'));
+  context.finishSidebarSlide({target:slides[0],animationName:'header-status-out'});
+  context.finishSidebarSlide({target:slides[1],animationName:'header-status-in'});
+  assert.deepEqual(slides.map(item=>item.hidden),[true,false]);
+  slides=[slide('failed','Blocked task'),slide('running','Updated active task')];
+  context.syncSidebarMotion();
+  assert.equal(description.title,'Updated active task');
+  hovered=true;
+  tick();
+  assert.deepEqual(slides.map(item=>item.hidden),[true,false]);
+  hovered=false;
+  reduced=true;
+  tick();
+  assert.deepEqual(slides.map(item=>item.hidden),[false,true]);
+  assert.ok(slides.every(item=>!item.classList.contains('is-entering')&&!item.classList.contains('is-leaving')));
+  context.document.hidden=true;
+  context.syncSidebarMotion();
+  assert.equal(stopped,1);
 });
 
 test('board starts shared status motion only on visible cards and disposes it when they leave', () => {

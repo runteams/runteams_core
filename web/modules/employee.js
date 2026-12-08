@@ -76,7 +76,7 @@ async function employeeWriteSource(entry,change,sequence){
     const result=await response.json();employeeAssertBusinessScope(sequence);
     if(!response.ok||result.error){
       const error=suffix==='/identity'&&result.code==='invalid_employee_avatar'
-        ?employeeIdentityError('avatarInvalid','无法使用这张图片。请选择另一张 PNG、JPEG 或 WebP 图片。')
+        ?employeeIdentityError('avatarInvalid','图片无法使用。请换一张 PNG、JPEG 或 WebP。')
         :Error(result.error||'源码未能保存。');
       throw Object.assign(error,{rejected:response.status>=400&&response.status<500});
     }
@@ -114,7 +114,7 @@ async function employeeWriteSource(entry,change,sequence){
   catch(error){
     employeeAssertBusinessScope(sequence);
     if(error.rejected){RunTeamsBusinessStorage.removeItem(storageKey);throw error;}
-    throw employeeIdentityError('identityUnknown','暂时无法确认是否已保存。再次保存前会先核对上次结果。');
+    throw employeeIdentityError('identityUnknown','保存尚未确认。再次保存时会先核对。');
   }
   if(!result.identity||typeof result.identity.name!=='string'||typeof result.identity.avatar!=='string')throw employeeIdentityError('identityUnknown','暂时无法确认是否已保存。再次保存前会先核对上次结果。');
   RunTeamsBusinessStorage.removeItem(storageKey);
@@ -212,7 +212,7 @@ function employeeConnectionMarkup(d,s,index,row,prefix='employee_mcp_connection'
         body+=`<button type="button" class="btn" onclick="${action('Revoke')}" ${locked?'disabled':''}>${employeeConsentText("revoke","撤销授权")}</button>`;
       }else if(pending)body+=`<button class="btn" type="button" onclick="${action('Read')}" ${s.busy?'disabled':''}>${employeeConsentText("checkResult","核对结果")}</button>`;
       else{
-        body+=`<div class="field"><label for="${prefix}_credential_${index}">${employeeConsentText("credential","本机凭据")}</label><select class="inp" id="${prefix}_credential_${index}" onchange="${action('Credential')}" ${locked?'disabled':''}><option value="" data-app-i18n="employeeConsent.chooseCredential">选择本机凭据</option>${d.credential_names.map((name,i)=>`<option value="${i}">${esc(name)}</option>`).join('')}<option value="new" data-app-i18n="employeeConsent.addToken">添加访问令牌</option></select></div><div class="field" id="${prefix}_token_field_${index}" hidden><label for="${prefix}_token_${index}">${employeeConsentText("token","访问令牌")}</label><input class="inp" id="${prefix}_token_${index}" type="password" autocomplete="off" spellcheck="false" maxlength="8192" oninput="${action('Enable')}" ${locked?'disabled':''}><p class="employee-sdk-note">${employeeConsentText("tokenStorage","访问令牌仅保存在这台电脑的凭据保险箱中，不会加入作品或工作备份。")}</p></div><label class="employee-sdk-consent"><input type="checkbox" id="${prefix}_consent_${index}" onchange="${action('Enable')}" ${locked?'disabled':''}><span>${subject==='智能体团队'?employeeConsentText('allowPipeline','允许此智能体团队使用所选凭据访问此服务，最长 1 小时。'):employeeConsentText('allowEmployee','允许此员工使用所选凭据访问此服务，最长 1 小时。')}</span></label><button class="btn pri" type="button" id="${prefix}_authorize_${index}" onclick="${action('Authorize')}" disabled>${employeeConsentText("authorize","授权连接")}</button>`;
+        body+=`<div class="field"><label for="${prefix}_credential_${index}">${employeeConsentText("credential","本机凭据")}</label><select class="inp" id="${prefix}_credential_${index}" onchange="${action('Credential')}" ${locked?'disabled':''}><option value="" data-app-i18n="employeeConsent.chooseCredential">选择本机凭据</option>${d.credential_names.map((name,i)=>`<option value="${i}">${esc(name)}</option>`).join('')}<option value="new" data-app-i18n="employeeConsent.addToken">添加访问令牌</option></select></div><div class="field" id="${prefix}_token_field_${index}" hidden><label for="${prefix}_token_${index}">${employeeConsentText("token","访问令牌")}</label><input class="inp" id="${prefix}_token_${index}" type="password" autocomplete="off" spellcheck="false" maxlength="8192" oninput="${action('Enable')}" ${locked?'disabled':''}><p class="employee-sdk-note">${employeeConsentText("tokenStorage","访问令牌仅保存在这台电脑的凭据保险箱中，不会加入作品或工作备份。")}</p></div><label class="employee-sdk-consent"><input type="checkbox" id="${prefix}_consent_${index}" onchange="${action('Enable')}" ${locked?'disabled':''}><span>${subject==='团队'?employeeConsentText('allowPipeline','允许此团队使用所选凭据访问此服务，最长 1 小时。'):employeeConsentText('allowEmployee','允许此员工使用所选凭据访问此服务，最长 1 小时。')}</span></label><button class="btn pri" type="button" id="${prefix}_authorize_${index}" onclick="${action('Authorize')}" disabled>${employeeConsentText("authorize","授权连接")}</button>`;
       }
       body+='</section>';
   return body;
@@ -262,7 +262,7 @@ window.RunTeamsWorkAuthorization=(()=>{
   const d=s.data;let body='';
   if(d?.available){
    if(d.calls?.some(row=>row.state==='unknown'))body+='<p class="employee-sdk-error" role="alert">'+employeeConsentText('unknownResult','有操作的结果尚未确认。请核对结果。')+'</p>';
-   for(const [index,row] of services(s).entries())body+=employeeConnectionMarkup({credential_names:row.credential_names},s,index,row,'work_connection_'+s.key,(verb,i)=>`RunTeamsWorkAuthorization.connection${verb}(${s.key},${i})`,s.pipeline?'智能体团队':'员工');
+   for(const [index,row] of services(s).entries())body+=employeeConnectionMarkup({credential_names:row.credential_names},s,index,row,'work_connection_'+s.key,(verb,i)=>`RunTeamsWorkAuthorization.connection${verb}(${s.key},${i})`,s.pipeline?'团队':'员工');
   }
   if(s.error)body+=`<p class="employee-sdk-error" role="alert">${esc(s.error)}</p>`;
   if(s.error||s.connectionPending)body+=`<button class="btn sm" type="button" onclick="RunTeamsWorkAuthorization.read(${s.key})" ${s.busy?'disabled':''}>${employeeConsentText('checkResult','核对结果')}</button>`;

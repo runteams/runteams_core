@@ -47,10 +47,26 @@ def _option(session, key):
 def available_models(executable, env, timeout=10):
     # These IDs come from the same account and protocol as actual execution.
     with probe_client(executable, env, agent_name=AGENT_NAME, label=LABEL, timeout=timeout) as (cli, cwd):
-        model = _option(cli.new_session(cwd), 'model')
-        return [{'value': item['value'], 'display_name': item.get('name') or item['value'],
-                 'efforts': [], 'is_default': item['value'] == model.get('currentValue')}
-                for item in model.get('options', []) if item.get('value')]
+        session = cli.new_session(cwd)
+        model = _option(session, 'model')
+        default_model = model.get('currentValue')
+        rows = []
+        for option in model.get('options', []):
+            value = option.get('value')
+            if not value:
+                continue
+            # The protocol reports effort choices for the selected model only.
+            selected = session if value == default_model else cli.request('session/set_config_option', {
+                'sessionId': session['sessionId'], 'configId': 'model', 'value': value,
+            })
+            thought = _option(selected, 'thought_level')
+            efforts = [level['value'] for level in thought.get('options', []) if level.get('value')]
+            row = {'value': value, 'display_name': option.get('name') or value,
+                   'efforts': efforts, 'is_default': value == default_model}
+            if thought.get('currentValue') in efforts:
+                row['default_effort'] = thought['currentValue']
+            rows.append(row)
+        return rows
 
 
 class AntigravityAdapter(WorkerAdapter):

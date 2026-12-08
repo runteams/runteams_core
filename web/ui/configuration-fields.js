@@ -32,7 +32,12 @@ const fieldErrors=new Map([
  ["请选择有效且不重复的选项。",message("fieldError.invalidSelections","请从可用选项中选择，每项只选一次。")],
  ["请至少选择一项。",message("fieldError.selectionRequired","请至少选择一项。")],
 ]);
-const fieldErrorMarkup=value=>{const translated=fieldErrors.get(value)||value;return typeof translated==='string'?esc(translated):labelError(translated);};
+const fieldErrorMarkup=value=>{
+ const translated=fieldErrors.get(value)||value;
+ if(typeof translated!=='string')return labelError(translated);
+ const locale=window.RunTeamsLocale,key=locale?.errorKey?.(translated);
+ return key?'<span data-app-i18n="'+esc(key)+'">'+esc(locale.t(key,{},translated))+'</span>':esc(translated);
+};
 
 window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon: ICON, singleSelect: csel, idPrefix="employee_config_",errorMarkup,requiredLabel}) {
  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -47,7 +52,7 @@ window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon:
   return esc((f.options||[]).find(o=>o[0]===v)?.[1]||v);
  };
  const valueLabel=(f,v)=>(f.options||[]).find(x=>x[0]===v)?.[1]||"";
- const statuses={selected:label("serviceSelected","已选择服务"),connected:label("connected","已连接"),expired:label("expired","连接已失效"),missing:label("notConnected","尚未连接"),ready:label("ready","可用"),checking:label("checking","正在核对…"),unknown:label("unknown","尚未确认"),unavailable:label("unavailable","暂时不可用")};
+ const statuses={selected:label("serviceSelected","已选择服务"),connected:label("connected","已连接"),expired:label("expired","连接已失效"),missing:label("notConnected","尚未连接"),ready:label("ready","可用"),checking:label("checking","正在核对"),unknown:label("unknown","尚未确认"),unavailable:label("unavailable","暂时不可用")};
  function information(help,content,name,labelKey=""){
   return '<span class="credential-info"><button type="button" class="credential-info-trigger" aria-label="'+esc(name)+'"'+(labelKey?' data-app-i18n-aria-label="'+esc(labelKey)+'"':'')+' aria-describedby="'+help+'">'+ICON("info-compact")+'</button><span class="credential-tooltip" role="tooltip" id="'+help+'">'+content+'</span></span>';
  }
@@ -93,7 +98,7 @@ window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon:
    }else control='<div class="input-unit">'+secretInput(ready)+reveal()+'</div>';
    const pipelineName=credential.pipelineName;
    const scope=pipelineName?localized('employeeSettings.pipelineScope','仅用于「'+pipelineName+'」。',{name:pipelineName}):'';
-   const info=information(help,[requiredHint,esc(f.note),label('localCredential','凭据仅保存在这台电脑上，不会加入对话、作品或便携备份。'),(file?label('credentialFileAutosave','选择文件后自动保存。'):label('credentialAutosave','离开输入框或按回车后自动保存。')),scope].filter(Boolean).join(' '),text('credentialInfo','凭据说明'),'configurationField.credentialInfo');
+   const info=information(help,[requiredHint,esc(f.note),label('localCredential','凭据仅存于本机，与对话、作品和便携备份分开。'),(file?label('credentialFileAutosave','选择文件后自动保存。'):label('credentialAutosave','离开输入框或按回车后自动保存。')),scope].filter(Boolean).join(' '),text('credentialInfo','凭据说明'),'configurationField.credentialInfo');
    return '<div class="field credential-field'+(file?' credential-file-field':'')+'" data-field="'+esc(f.key)+'"><div class="credential-heading"><label'+labelClass+' for="'+id+'">'+esc(f.label)+mark+'</label>'+info+'</div>'+control+
     (error?'<p class="error" role="alert" id="'+err+'">'+renderError(error)+'</p>':'')+'</div>';
   }
@@ -121,11 +126,11 @@ window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon:
    const summary=(valueLabel(f,v)?esc(valueLabel(f,v)):label("noSelection","尚未选择"))+(f.note?' · '+esc(f.note):access?' · '+access:'');
    const title='<label id="'+id+'-label">'+esc(f.label)+(f.required?'<span class="required-mark" aria-hidden="true">*</span><span class="sr-only">'+label("required","必填")+'</span>':'')+'</label>';
    const action='<button type="button" '+(expired?'data-reconnect="'+esc(f.key)+'"':'data-expand="'+esc(f.key)+'"')+' '+disabled+' aria-describedby="'+help+(error?' '+err:'')+'" '+(error?'aria-invalid="true"':'')+' aria-expanded="'+Boolean(f.pickerOpen)+'">'+(expired?label("reconnect","重新连接"):v?label("change","更换"):label("choose","选择"))+'</button>';
-   const picker='<div class="picker" data-picker="'+esc(f.key)+'" '+(f.pickerOpen?'':'hidden')+'><p>'+(f.pipelinePicker?label("pipelinePicker","选择智能体团队可使用的资料"):f.pickerTitle?esc(f.pickerTitle):label("employeePicker","选择员工可使用的资料"))+'</p><p>'+label("access","使用权限：")+access+'</p>'+(f.options||[]).map(o=>'<label><input type="radio" name="'+id+'" data-key="'+esc(f.key)+'" value="'+esc(o[0])+'" '+(o[0]===v?'checked':'')+' '+disabled+'>'+esc(o[1])+'</label>').join('')+(f.pickerActions||'')+'</div>';
+   const picker='<div class="picker" data-picker="'+esc(f.key)+'" '+(f.pickerOpen?'':'hidden')+'><p>'+(f.pipelinePicker?label("pipelinePicker","选择团队可使用的资料"):f.pickerTitle?esc(f.pickerTitle):label("employeePicker","选择员工可使用的资料"))+'</p><p>'+label("access","使用权限：")+access+'</p>'+(f.options||[]).map(o=>'<label><input type="radio" name="'+id+'" data-key="'+esc(f.key)+'" value="'+esc(o[0])+'" '+(o[0]===v?'checked':'')+' '+disabled+'>'+esc(o[1])+'</label>').join('')+(f.pickerActions||'')+'</div>';
    return '<div class="field resource-field" data-field="'+esc(f.key)+'"><div class="resource-heading">'+title+action+'</div><p class="resource-summary '+(!v?'warning':'')+'" id="'+help+'" title="'+esc(valueLabel(f,v)+(f.note?' · '+f.note:f.access?' · '+f.access:''))+'">'+summary+'</p>'+(expired?'<p class="error">'+label("expiredResource","连接已失效。已有成果仍保留。")+'</p>':'')+picker+(error?'<p class="error" id="'+err+'">'+renderError(error)+'</p>':'')+'</div>';
   }
   else if(f.type==="connection")control='<div class="binding"><div><strong class="'+(v==="expired"?"warning":"")+'">'+(f.localService&&v==="missing"?label("noServiceSelected","尚未选择服务"):f.connectionStatus?esc(f.connectionStatus):statuses[v])+'</strong><small>'+(f.localService?esc(f.account)+' · '+label("access","使用权限：")+(f.serviceScopes.length?esc(f.serviceScopes.join(', ')):label("noExtraAccess","无额外权限")):esc(v==='connected'||v==='expired'?f.account+' · '+f.access:f.access))+'</small></div><button type="button" data-connect="'+esc(f.key)+'" '+disabled+'>'+(f.localService?(v==="selected"?label("deselectService","取消选择"):label("selectService","选择服务")):f.connectionAction||(v==="connected"?label("manage","管理"):v==="expired"?label("reconnect","重新连接"):label("connect","连接")))+'</button></div>';
-  else if(f.type==="runtime")control='<div class="binding"><div><strong>'+statuses[v]+'</strong><small>'+(v==="unknown"?label("unknownRuntime","无法读取运行状态。"):v==="ready"?label("readyRuntime","运行条件已满足。"):v==="unavailable"?label("unavailableRuntime","请检查运行条件。"):label("pendingRuntime","正在核对运行条件…"))+'</small></div><button type="button" data-check="'+esc(f.key)+'" '+(v==="checking"||f.disabled?"disabled":"")+'>'+label("checkAgain","重新检查")+'</button></div>';
+  else if(f.type==="runtime")control='<div class="binding"><div><strong>'+statuses[v]+'</strong><small>'+(v==="unknown"?label("unknownRuntime","无法读取运行状态。"):v==="ready"?label("readyRuntime","运行条件已满足。"):v==="unavailable"?label("unavailableRuntime","请检查运行条件。"):label("pendingRuntime","正在核对运行条件"))+'</small></div><button type="button" data-check="'+esc(f.key)+'" '+(v==="checking"||f.disabled?"disabled":"")+'>'+label("checkAgain","重新检查")+'</button></div>';
   const title=f.type==="checkbox"?"":'<label'+labelClass+' id="'+id+'-label" '+(["multiselect","checklist","resource","connection","runtime"].includes(f.type)?"":'for="'+id+'"')+'>'+esc(f.label)+mark+'</label>';
   const info=f.helpTooltip&&hint?information(help,hint,f.label+' '+text("fieldInfo","填写说明")):'';
   return '<div class="field'+(info?' configuration-help-field':'')+'" data-field="'+esc(f.key)+'">'+(info?'<div class="credential-heading">'+(f.type==='checkbox'?control:title)+info+'</div>':title)+(info&&f.type==='checkbox'?'':control)+(!info&&hint?'<p class="help" id="'+help+'">'+hint+'</p>':'')+(error?'<p class="error" role="alert" id="'+err+'">'+renderError(error)+'</p>':"")+'</div>';

@@ -21,16 +21,16 @@ globalThis.RunTeamsReplyGeneration=(()=>{
    if(run)throw Error(copy('alreadyRunning','上一轮尚未结束，请先停止或核对状态。'));
    // Validate a snapshot without choosing a presentation for the model.
    const snapshot=JSON.parse(JSON.stringify(data));validate({version:2,title,data:snapshot,spec:{root:'input',elements:{input:{type:'Detail',props:{title,value:{$state:'/data'}},children:[]}}}});
-   run={data:snapshot,title,config,id:null,accepted:false,stopping:false};emit('starting','正在准备模型调用…','starting');onOutput('');const owner=run;let result=null,terminal=false,finishing=false;
+   run={data:snapshot,title,config,id:null,accepted:false,stopping:false};emit('starting','正在准备模型调用','starting');onOutput('');const owner=run;let result=null,terminal=false,finishing=false;
    try{
     const created=await request('/api/conversations','POST',{kind:'general',...config,extensions_enabled:false,context:{context_type:'general',intent:'general',ambient_disabled:true}});
     if(created?.error||!created?.session?.id)throw Error(created?.error||copy('noSession','未能创建测试会话。'));run.id=created.session.id;persist(run);
     if(run.stopping){persist(null);run=null;emit('stopped','生成已停止。','stopped');return;}
-    emit('running','正在等待 AI 选择组件并生成展示描述…','running');
+    emit('running','正在等待 AI 选择组件并生成展示描述','running');
     await stream(`/api/chat/${run.id}/stream`,{message:prompt,attachments:[],capabilities:[]},event=>{
      if(run!==owner)return;
      if(event.type==='accepted'){run.accepted=true;run.messageId=event.message_id;persist(run);if(run.stopping)void stop();}
-     else if(event.type==='agent_event'){const kind=event.event?.kind;if(run.stopping)emit('stopping','正在停止生成…','stopping');else if(kind==='tool_call')emit('running','AI 正在处理数据…','processing');else emit('running','AI 正在生成展示描述…','writing');}
+     else if(event.type==='agent_event'){const kind=event.event?.kind;if(run.stopping)emit('stopping','正在停止生成','stopping');else if(kind==='tool_call')emit('running','AI 正在处理数据','processing');else emit('running','AI 正在生成展示描述','writing');}
      else if(event.type==='result'){result=event;terminal=true;}
      else if(event.type==='cancelled'){result={incomplete:true};terminal=true;}
      else if(event.type==='error'){terminal=true;throw Error(event.message||copy('requestFailed','模型调用失败。'));}
@@ -44,9 +44,9 @@ globalThis.RunTeamsReplyGeneration=(()=>{
     throw error;
    }
   }
-  async function stop(){if(!run)return;run.stopping=true;persist(run);emit('stopping','正在停止生成…','stopping');if(run.id){const result=await request(`/api/chat/${run.id}/cancel`,'POST',{});if(result?.error){emit('uncertain',result.error);throw Error(result.error);}}}
+  async function stop(){if(!run)return;run.stopping=true;persist(run);emit('stopping','正在停止生成','stopping');if(run.id){const result=await request(`/api/chat/${run.id}/cancel`,'POST',{});if(result?.error){emit('uncertain',result.error);throw Error(result.error);}}}
   async function recover(saved){
-   if(!run&&saved)run=saved;if(!run?.id)throw Error(copy('nothingToRecover','没有待核对的生成任务。'));emit('recovering','正在核对原生成任务…','recovering');
+   if(!run&&saved)run=saved;if(!run?.id)throw Error(copy('nothingToRecover','没有待核对的生成任务。'));emit('recovering','正在核对原生成任务','recovering');
    try{
     const value=await request('/api/chat/'+run.id);if(value?.error)throw Error(value.error);
     const messages=value.messages||[],last=[...messages].reverse().find(m=>m.role==='bot'||m.role==='assistant');

@@ -11,7 +11,8 @@ function fixture(){
   RunTeamsSourcePipelinePanels:{columns:()=>columns,columnAvatar:()=>'',flowPhase:()=>''},
   boardWorkflows:()=>state.data.workflows,boardEmpty:()=>'',esc:String,ICON:kind=>`<svg data-icon="${kind}"></svg>`,coreWorkflowCard:()=>'<article class="card"></article>',
   composeCard:(_s,c)=>`<section data-compose="${c.key}"></section>`,queuedComposeCard:()=>''});
- vm.runInContext(recovery+source.slice(source.indexOf(' function board(){'),source.indexOf(' function workspace(){')),context);
+ vm.runInContext(recovery+source.slice(source.indexOf(' function boardStatusRows('),source.indexOf(' function boardWorkflows('))+
+  source.slice(source.indexOf(' function board(){'),source.indexOf(' function workspace(){')),context);
  return {context,state,columns};
 }
 test('board columns omit the creation button and still render an opened inline draft',()=>{

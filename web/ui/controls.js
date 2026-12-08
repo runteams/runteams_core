@@ -4,6 +4,7 @@
 /* module-function:toast */
 function toast(msg, kind, messageKey, messageVars){
   kind=kind||"info";
+  if(!messageKey&&kind==="err")messageKey=window.RunTeamsLocale?.errorKey?.(msg);
   let host=document.getElementById("toasts");
   if(!host){ host=document.createElement("div"); host.id="toasts"; host.className="toasts"; document.body.appendChild(host); }
   const t=document.createElement("div"); t.className="toast "+kind;
@@ -373,8 +374,9 @@ function runtimeCsel(id,options){
   const state=runtimeCselState(id,options);
   if((!S.modelCatalogReady&&!state.preview)||state.loading)return options.pendingMarkup??RunTeamsStaticPages.runtimePending();
   const model=runtimeModelCopy(state),effort=runtimeEffortCopy(state,state.efforts.find(item=>String(item.value)===String(state.effort))),key=esc(id);
-  const content=`<span class="sr-only" id="${key}_title" data-app-i18n="runtimeSelector.title">模型与思考强度</span><span class="runtime-model" id="${key}_model"${runtimeCopyAttrs(model)}>${esc(model.text)}</span><span class="runtime-effort" id="${key}_effort"${runtimeCopyAttrs(effort)}>${esc(effort.text)}</span>`;
-  return `<button type="button" class="csel runtime-csel" id="${key}" data-menu-trigger="quiet" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="${key}_title ${key}_model ${key}_effort"${state.saving?' aria-busy="true"':''}${state.disabled?' disabled aria-disabled="true"':''} onclick="runtimeCselOpen(event,'${key}')">${content}${ICON('chev')}</button>`;
+  const hasEffort=state.efforts.length>0;
+  const content=`<span class="sr-only" id="${key}_title" data-app-i18n="runtimeSelector.title">模型与思考强度</span><span class="runtime-model" id="${key}_model"${runtimeCopyAttrs(model)}>${esc(model.text)}</span><span class="runtime-effort" id="${key}_effort"${hasEffort?'':' hidden'}${runtimeCopyAttrs(effort)}>${esc(effort.text)}</span>`;
+  return `<button type="button" class="csel runtime-csel" id="${key}" data-menu-trigger="quiet" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="${key}_title ${key}_model${hasEffort?' '+key+'_effort':''}"${state.saving?' aria-busy="true"':''}${state.disabled?' disabled aria-disabled="true"':''} onclick="runtimeCselOpen(event,'${key}')">${content}${ICON('chev')}</button>`;
 }
 
 /* module-function:runtimeCselOpen */
@@ -388,18 +390,19 @@ function runtimeCselOpen(event,id){
   menu.className='runtime-popover';menu.setAttribute('aria-label','模型与思考强度');
   menu.dataset.appI18nAriaLabel='runtimeSelector.title';document.body.appendChild(menu);
   _popAnchor=event.currentTarget;setMenuTriggerActive(_popAnchor,true);_popAnchor.setAttribute('aria-haspopup','dialog');
-  let view=state.value?'effort':'models',pending=false,closed=false;
+  let view=state.value&&state.efforts.length?'effort':'models',pending=false,closed=false;
   const originConfig=state.cfg,read=()=>runtimeCselState(id,originConfig),anchor=()=>document.getElementById(id);
   const updateTrigger=(restore=false)=>{
     const current=anchor(),s=restore?runtimeCselState(id):read();if(!current)return;
-    const choosing=!restore&&view==='effort'&&!closed;
+    const hasEffort=s.efforts.length>0;
+    const choosing=hasEffort&&!restore&&view==='effort'&&!closed;
     const model=choosing?{key:'runtimeSelector.chooseEffort',text:'选择强度'}:runtimeModelCopy(s);
     const effort=runtimeEffortCopy(s,s.efforts.find(item=>String(item.value)===String(s.effort))),effortText=current.querySelector('.runtime-effort');
     if(!effortText)return;
     runtimeSetCopy(current.querySelector('.runtime-model'),model);
     runtimeSetCopy(effortText,effort);
-    effortText.hidden=choosing;
-    current.setAttribute('aria-labelledby',choosing?`${id}_model`:`${id}_title ${id}_model ${id}_effort`);
+    effortText.hidden=choosing||!hasEffort;
+    current.setAttribute('aria-labelledby',choosing?`${id}_model`:`${id}_title ${id}_model${hasEffort?' '+id+'_effort':''}`);
   };
   const position=()=>{if(closed)return;const current=anchor();if(!current){closePop();return;}_popAnchor=current;setMenuTriggerActive(current,true);current.setAttribute('aria-haspopup','dialog');updateTrigger();const rect=current.getBoundingClientRect(),gap=8,margin=8,w=menu.offsetWidth,h=menu.offsetHeight;menu.style.left=Math.max(margin,Math.min((rect.left+rect.right-w)/2,window.innerWidth-w-margin))+'px';const above=rect.top-h-gap;menu.style.top=(above>=margin?above:Math.min(rect.bottom+gap,Math.max(margin,window.innerHeight-h-margin)))+'px';};
   const submit=async(kind,value)=>{
@@ -436,7 +439,8 @@ function runtimeCselOpen(event,id){
   const preview=index=>{const s=read(),i=Math.max(0,Math.min(index,s.efforts.length-1));const copy=runtimeEffortCopy(s,s.efforts[i]);runtimeSetCopy(menu.querySelector('.runtime-strength-value'),copy);const input=menu.querySelector('.runtime-range');if(input){input.value=String(i);runtimeSetCopy(input,copy,'aria-valuetext');}const pct=s.efforts.length>1?i/(s.efforts.length-1):0;menu.querySelector('.runtime-track-fill').style.width=`calc(14px + (100% - 28px) * ${pct})`;menu.querySelector('.runtime-slider-thumb').style.left=`calc(14px + (100% - 28px) * ${pct})`;menu.querySelectorAll('.runtime-slider-tick').forEach((el,j)=>el.classList.toggle('passed',j<=i));};
   function render(){
     if(closed)return;const s=read(),model=runtimeModelCopy(s),index=s.efforts.findIndex(item=>String(item.value)===String(s.effort)),effort=runtimeEffortCopy(s,s.efforts[index]),canReset=s.efforts.some(item=>String(item.value)===String(s.defaultEffort));
-    if(view==='models'){
+    if(view==='models'||!s.efforts.length){
+      view='models';
       menu.classList.add('runtime-model-list-view');menu.innerHTML=`<div class="runtime-model-title" data-app-i18n="runtimeSelector.chooseModel">选择模型</div><div class="runtime-model-list" role="group" aria-label="可用模型" data-app-i18n-aria-label="runtimeSelector.availableModels">${s.models.map((item,i)=>{
         if(item.head){const logo=item.provider?providerBrandIcon(item.provider):'';return `<div class="runtime-model-channel">${logo?`<span class="runtime-provider-icon" data-provider="${esc(item.provider)}" aria-hidden="true">${logo}</span>`:''}<span>${esc(item.label)}</span></div>`;}
         return `<button type="button" class="runtime-model-option${String(item.value)===String(s.value)?' selected':''}" data-model-index="${i}"${item.disabled?' disabled data-fixed-disabled="true"':''} aria-pressed="${String(item.value)===String(s.value)}"><span>${esc(item.label)}</span><span class="runtime-model-check" aria-hidden="true">${String(item.value)===String(s.value)?ICON('check'):''}</span></button>`;
@@ -457,5 +461,12 @@ function runtimeCselOpen(event,id){
   document.addEventListener('keydown',_popKey);document.addEventListener('pointerdown',popMenuOutsidePointer,true);window.addEventListener('resize',position);window.addEventListener('scroll',position,true);window.addEventListener('runteams:languagechange',position);
   const observer=new MutationObserver(()=>{if(closed)return;if(!anchor()||read().disabled||anchor().disabled){closePop();return;}position();});observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled','inert']});
   _runtimeCselCleanup=()=>{closed=true;observer.disconnect();updateTrigger(true);window.removeEventListener('resize',position);window.removeEventListener('scroll',position,true);window.removeEventListener('runteams:languagechange',position);};
-  render();menu.querySelector('.runtime-range,.runtime-model-switch')?.focus({preventScroll:true});
+  render();
+  if(view==='models'){
+    const selected=menu.querySelector('.runtime-model-option.selected:not(:disabled)')||menu.querySelector('.runtime-model-option:not(:disabled)');
+    selected?.focus({preventScroll:true});
+    selected?.scrollIntoView({block:'nearest'});
+  }else{
+    menu.querySelector('.runtime-range,.runtime-model-switch')?.focus({preventScroll:true});
+  }
 }

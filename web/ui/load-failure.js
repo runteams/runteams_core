@@ -21,10 +21,11 @@ function button(options={}){
 }
 function markup(options={}){
  const cacheKey=token(keyOf(options));if(!options.busy){last.set(cacheKey,{...options});if(last.size>200)last.delete(last.keys().next().value);}
- const variant=['page','modal','section','local'].includes(options.variant)?options.variant:'page',key=keyOf(options),title=String(options.title||'内容暂时无法加载'),titleKey=options.titleKey||(!options.title?"shell.readFailed":"");
+ const variant=['page','modal','section','local'].includes(options.variant)?options.variant:'page',key=keyOf(options),title=String(options.title||'内容暂时无法加载'),titleKey=options.titleKey||(!options.title?"shell.readFailed":global.RunTeamsLocale?.errorKey?.(title));
  const note=['local','section'].includes(variant)?options.note:'';
+ const noteKey=options.noteKey||global.RunTeamsLocale?.errorKey?.(note);
  const art=variant==='local'?`<span class="rt-failure-info">${info}</span>`:`<div class="rt-failure-art">${ART}</div>`;
- return `<div class="rt-load-failure rt-load-failure--${variant}${options.compact?' rt-load-failure--compact':''}${options.className?' '+esc(options.className):''}" data-load-failure="${variant}" data-read-state="${esc(key)}" role="alert">${art}<div class="rt-failure-copy"><b${titleKey?` data-app-i18n="${esc(titleKey)}"`:""}>${esc(title)}</b>${note?`<p${options.noteKey?` data-app-i18n="${esc(options.noteKey)}"`:""}>${esc(note)}</p>`:''}</div>${button({...options,key,variant:variant==='section'?'local':variant})}</div>`;
+ return `<div class="rt-load-failure rt-load-failure--${variant}${options.compact?' rt-load-failure--compact':''}${options.className?' '+esc(options.className):''}" data-load-failure="${variant}" data-read-state="${esc(key)}" role="alert">${art}<div class="rt-failure-copy"><b${titleKey?` data-app-i18n="${esc(titleKey)}"`:""}>${esc(title)}</b>${note?`<p${noteKey?` data-app-i18n="${esc(noteKey)}"`:""}>${esc(note)}</p>`:''}</div>${button({...options,key,variant:variant==='section'?'local':variant})}</div>`;
 }
 function showBusy(button,busy){
  if(!button?.isConnected)return;button.disabled=busy;button.setAttribute('aria-busy',String(busy));

@@ -292,7 +292,7 @@
    const taskTitle=workLabel(row.task?.title||row.snapshot_json?.task?.title||row.task_title||row.title);
    const text=taskTitle?`${label}：${taskTitle}`:label;
    return {kind:['ready','running'].includes(state)?'working':'waiting',text,textKey:'pipelineBoard.taskStatus.'+state,textVars:{name:taskTitle},
-     taskTitle,workflowId:row.link_ready===false?null:row.id,state,groupKey:groupKey(row.pipeline_reference||row.snapshot_json?.pipeline_work?.reference)};
+     taskTitle,statusId:row.id,workflowId:row.link_ready===false?null:row.id,state,groupKey:groupKey(row.pipeline_reference||row.snapshot_json?.pipeline_work?.reference)};
  }
  function status(entry){
   const items=statuses(entry);
@@ -331,7 +331,7 @@
   result.push(...unique.values());
   if(result.length)return result;
   if(activity?.workflows===null||!activity&&(S.chatDirectoryError||panels.some(panel=>panel.workError)))return [{kind:'unknown',text:'状态暂不可用',textKey:'employeeChat.statusUnavailable'}];
-  if(!activity&&S.chatDirectoryLoaded===false)return [{kind:'unknown',text:'正在读取状态…',textKey:'employeeChat.statusLoading'}];
+  if(!activity&&S.chatDirectoryLoaded===false)return [{kind:'unknown',text:'正在读取状态',textKey:'employeeChat.statusLoading'}];
   return [{kind:'idle',text:'空闲',textKey:'employeeChat.statusIdle'}];
  }
 

@@ -90,6 +90,15 @@
 }
 /* Align the caption with the employee name after the avatar and gap. */
 .chd.k-employee+.lane>.source-pipeline-column-empty{padding-inline-start:33px}
+.source-pipeline-card-flight{position:absolute;z-index:1;overflow:hidden;pointer-events:none}
+.source-pipeline-card-flight>.card{position:absolute;box-sizing:border-box;margin:0;animation:none;transition:none}
+@media(prefers-reduced-motion:no-preference){.source-pipeline-card-arriving{opacity:0}}
+@media(prefers-reduced-motion:reduce){.source-pipeline-card-flight{display:none}}
+.source-pipeline-card-fragments{
+ position:absolute;z-index:2;pointer-events:none;filter:drop-shadow(0 1px 1px rgb(32 44 65/.24))
+}
+.source-pipeline-card-fragment{position:absolute;inset:0;will-change:transform,opacity}
+.source-pipeline-card-fragment>.card{width:100%;height:100%;margin:0;animation:none;transition:none;box-shadow:none}
 .source-pipeline-empty{margin:28px;color:var(--text-muted);font-size:13px}
 .source-pipeline-drawer .db{padding:20px;overflow:auto;min-height:0}
 .source-pipeline-drawer .input{width:100%;margin:6px 0 18px}
@@ -142,9 +151,6 @@
 .state-panel-row small,.state-panel-empty{font-size:calc(12px * var(--interface-font-scale,1));line-height:18px;color:var(--text-secondary)}
 .state-panel-empty{margin:0;padding:10px}
 
-.source-pipeline-own-settings .group>.settings-section-body>.settings-section-content{
- padding-inline:var(--detail-space-3,8px);
-}
 .source-pipeline-settings-drawer .configuration-surface textarea.inp{min-height:100px;resize:vertical;width:100%}
 .source-pipeline-settings-drawer .configuration-surface .inp{width:100%;min-width:0}
 .source-pipeline-field-actions{display:flex;justify-content:flex-end;gap:8px;margin-block-start:8px}
@@ -225,11 +231,6 @@
 .source-work-retry-link{display:inline;padding:0;border:0;border-radius:2px;background:transparent;color:var(--link);font:inherit;text-decoration:none;cursor:pointer;vertical-align:baseline}
 .source-work-retry-link:hover{color:var(--accent)}
 .source-work-retry-link:focus-visible{outline:2px solid var(--text-secondary);outline-offset:2px}
-.pipeline-task-project{
- color:var(--text-secondary);font-size:calc(11px * var(--interface-font-scale,1));line-height:1.35;
- overflow-wrap:anywhere;
-}
-.core-workflow-card>.ex+.pipeline-task-project{margin-block-start:7px}
 .pipeline-card-status{width:19px;height:19px;display:grid;place-items:center;flex:none;--work-status-icon-size:16px}
 .pipeline-card-paused-dot{width:7px;height:7px;border-radius:50%;background:var(--status-dot-neutral)}
 .pipeline-card-status[data-task-list-state="completed"]>.i{width:16px;height:16px;color:var(--status-success);stroke-width:2}
@@ -256,8 +257,6 @@
 .source-work-response .core-task-parameter-field{gap:8px}
 .source-work-response .core-task-parameter-field .source-work-feedback-prompt{color:inherit;font:inherit}
 .source-work-response form>fieldset,.source-work-response [data-task-applications]>fieldset,.source-work-signing>fieldset{min-inline-size:0;margin:0;padding:0;border:0}
-.source-work-context:has(.source-work-response,.source-work-inline-setup,.source-work-setup-notice)>.source-work-execution-footer{flex-wrap:nowrap}
-.source-work-context:has(.source-work-response,.source-work-inline-setup,.source-work-setup-notice)>.source-work-execution-footer>.source-work-execution-actions{flex-shrink:0;max-inline-size:78%}
 .source-pipeline-work-drawer .source-work-response :is(textarea.input,.core-task-parameter-field>input,.core-task-parameter-field>textarea,.core-task-parameter-field>select){display:block;margin:0;min-height:var(--detail-control-height);padding:10px 12px;border:1px solid var(--border-default);border-radius:var(--detail-control-radius);background:var(--surface);color:var(--ink2);font:inherit}
 .source-pipeline-work-drawer .source-work-response :is(textarea.input,.core-task-parameter-field>input,.core-task-parameter-field>textarea,.core-task-parameter-field>select):focus{outline:2px solid var(--border-focus,var(--text-secondary));outline-offset:1px}
 .source-pipeline-work-drawer .source-work-response textarea.input{min-height:88px}
