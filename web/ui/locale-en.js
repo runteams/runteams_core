@@ -3161,7 +3161,6 @@ globalThis.RUNTEAMS_LOCALES.en = {
   "modelChannel.accounts": "Channel Accounts",
   "modelChannel.defaults": "Defaults for New Conversations",
   "modelChannel.listLoading": "Loading channel status",
-  "modelChannel.listRefreshing": "Refreshing channel status",
   "modelChannel.listStale": "Couldn’t refresh channel status. Showing the last available information.",
   "modelChannel.listFailed": "Couldn’t load channel status.",
   "modelChannel.listEmpty": "No Model Channels Available",

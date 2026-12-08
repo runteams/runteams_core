@@ -596,6 +596,7 @@
 .menu.settings-select-menu a:is(:hover,.selected,.active){background:var(--surface-hover);color:var(--text-primary)}
 .menu.settings-select-menu .menu-check .i{width:14px;height:14px}
 .menu.settings-select-menu .menu-check{background:none}
+body>.menu.channel-account-menu{width:max-content;min-width:0;max-width:calc(100vw - 16px)}
 .nested-scrim:has(> .settings-extension-dialog){grid-template-columns:minmax(0,1fr)}
 .settings-extension-dialog .install-command{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 .settings-extension-dialog > .mf{flex-wrap:wrap}

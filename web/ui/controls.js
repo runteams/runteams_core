@@ -173,7 +173,10 @@ function popMenu(anchor, items, variant, opts){
   closePop();
   const menuClass=menuVariantClasses(variant),m=createMenuSurface({id:"popmenu",variant,anchor});
   m.innerHTML=menuItemsMarkup(items);
-  if(variant==='channelAccount'){m.setAttribute('role','menu');m.tabIndex=-1;m.querySelectorAll('a[data-i]').forEach(a=>{a.id='channel_menu_option_'+a.dataset.i;a.setAttribute('role','menuitem');a.tabIndex=-1;});}
+  if(variant==='channelAccount'){
+    m.setAttribute('role','menu');m.tabIndex=-1;m.querySelectorAll('a[data-i]').forEach(a=>{a.id='channel_menu_option_'+a.dataset.i;a.setAttribute('role','menuitem');a.tabIndex=-1;});
+    window.RunTeamsLocale?.apply(m);
+  }
   if(variant==='settingsSelect'){m.setAttribute('role','menu');m.tabIndex=-1;m.querySelectorAll('a[data-i]').forEach(a=>{a.id='settings_option_'+a.dataset.i;a.setAttribute('role','menuitemradio');a.setAttribute('aria-checked',String(a.classList.contains('selected')));});}
   if(focusMenu){
     m._currentAnchor=opts.currentAnchor;
