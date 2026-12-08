@@ -44,6 +44,41 @@ test('an obsolete scope cannot project a storage failure into the next workspace
  finish({error:'full',code:'local_storage_full'});await pending;assert.notEqual(c.S.chatDirectoryErrorCode,'local_storage_full');assert.equal(c.S.chats[0].id,1);
 });
 
+test('pending tasks survive a failed refresh within the same scope and empty requires a fresh receipt',async()=>{
+ const view=fixture(),host=view.window;
+ view.document={querySelector:()=>null};
+ vm.runInNewContext(fs.readFileSync('web/ui/sidebar-account.js','utf8'),view);
+ const context={signedIn:true,ready:true,localReady:true,deviceWorkOnly:true,scope:'first'};
+ const item={id:4,kind:'employee',name:'助理',title:'确认项目背景',state:'needs_human'};
+ let response,opened;
+ const projection=work_items=>({schema:'runteams.sidebar-activity/v1',storage_scope:'device',work_items});
+ const sidebar=host.RunTeamsSidebar;
+ sidebar.connect({context:()=>context,sectionOpen:()=>true,icon:()=>'',attention:()=>[],
+  localWork:()=>response,openWork:(id,options)=>{opened=[id,options.storage_scope];}});
+ assert.match(sidebar.markup(),/正在读取待处理事项/);
+ assert.doesNotMatch(sidebar.markup(),/暂无待处理事项/);
+
+ response=projection([item]);await sidebar.refresh(true);
+ assert.match(sidebar.markup(),/确认项目背景/);
+ response={error:'offline'};await sidebar.refresh(true);
+ assert.match(sidebar.markup(),/确认项目背景/);
+ assert.match(sidebar.markup(),/title="重新加载 · 待处理事项暂未更新。 · 仍显示上次读取的待处理事项。"/);
+ assert.doesNotMatch(sidebar.markup(),/暂无待处理事项/);
+ sidebar.openItem('device-work:4');assert.deepEqual(opened,[4,'device']);
+
+ response=projection([]);await sidebar.refresh(true);
+ assert.match(sidebar.markup(),/暂无待处理事项/);
+ assert.doesNotMatch(sidebar.markup(),/确认项目背景|data-read-retry/);
+ response=projection([item]);await sidebar.refresh(true);
+ response={error:'offline'};await sidebar.refresh(true);
+ context.scope='second';opened=null;
+ assert.doesNotMatch(sidebar.markup(),/确认项目背景|仍显示上次读取/);
+ sidebar.openItem('device-work:4');assert.equal(opened,null);
+ await sidebar.refresh(true);
+ assert.match(sidebar.markup(),/无法读取待处理事项/);
+ assert.doesNotMatch(sidebar.markup(),/暂无待处理事项/);
+});
+
 function streamFixture(){
  const c=fixture(),listeners=new Map();
  Object.assign(c.window,{location:{origin:'http://localhost'},

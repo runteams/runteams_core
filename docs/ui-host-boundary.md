@@ -86,6 +86,9 @@ skeleton or an icon-only reload action at the right edge of the heading. The
 reload tooltip and accessible name identify the failed read and explain any
 recovery steps. Keep the heading control accessible when the section is collapsed
 and keep the body available for the section's items.
+Preserve the last confirmed items in the same scope when a refresh fails, and
+identify them as earlier results in the reload tooltip. Show short empty-state
+copy in the expanded section once a successful read confirms it has no items.
 
 ## Boundary checks
 

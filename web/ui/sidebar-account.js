@@ -11,9 +11,9 @@
     return {key:(device?'device-work:':'work:')+id,id,title,name,kind,employee,pipeline_name,
       storage_scope:device?'device':undefined};
   }
-  function items(){
+  function items(value){
     const rows=[],seen=new Set();
-    for(const work of host?.context()?.localReady&&state.localStatus==='ready'?state.localData.work_items:[]){
+    for(const work of value.localReady?(state.localData?.work_items||[]):[]){
       if(!['needs_approval','needs_human'].includes(work.state))continue;
       rows.push(workRow(work,true));seen.add('device:'+work.id);
     }
@@ -40,22 +40,27 @@
     return `<button type="button" class="rail-pending-item" data-pending-key="${escape(item.key)}" onclick="RunTeamsSidebar.openItem(this.dataset.pendingKey)"><span class="rail-pending-source-icon${kind==='pipeline'&&!employee?.name?' is-pipeline-fallback':''}" aria-hidden="true">${icon}</span><span class="rail-pending-copy"><span class="rail-pending-title" title="${escape(title)}"${titleCopy}>${escape(title)}</span><small${nameCopy}>${escape(subtitle||fallback)}</small></span></button>`;}
   function contents(values,value){
     const local=!!value.localReady&&!!host.localWork;
+    const loading=local&&(state.localStatus==='idle'||!!state.localPending);
     const failed=value.cloudWorkUnavailable||local&&state.localStatus==='error'||!value.deviceWorkOnly&&!value.ready&&state.localStatus==='ready';
+    const stale=local&&state.localStatus==='error'&&values.some(item=>item.storage_scope==='device'&&!item.attention);
     const expanded=state.expanded,shown=expanded?values:values.slice(0,initialSize);
     const more=values.length>initialSize?`<button class="rail-section-more rail-pending-more" type="button" aria-expanded="${expanded}" aria-controls="rail-pending-items" onclick="RunTeamsSidebar.toggleMore()" data-app-i18n="sidebarAttention.${expanded?'showLess':'showMore'}">${expanded?'显示更少':'显示更多'}</button>`:'';
     const status=global.RunTeamsLoadFailure.sectionStatus({
-      loading:local&&(state.localStatus==='idle'||!!state.localPending),loadingLabel:'正在读取待处理事项',loadingKey:'sidebarAttention.loading',
-      key:'rail-pending',title:failed?(values.length?'部分待处理事项无法读取。':'无法读取待处理事项。'):'',
-      titleKey:values.length?'sidebarAttention.partial':'sidebarAttention.failed',
+      loading,loadingLabel:'正在读取待处理事项',loadingKey:'sidebarAttention.loading',
+      key:'rail-pending',title:failed?(stale?'待处理事项暂未更新。':values.length?'部分待处理事项无法读取。':'无法读取待处理事项。'):'',
+      titleKey:stale?'sidebarAttention.refreshFailed':values.length?'sidebarAttention.partial':'sidebarAttention.failed',
+      note:stale?'仍显示上次读取的待处理事项。':'',noteKey:stale?'sidebarAttention.cached':undefined,
       retry:'RunTeamsSidebar.refresh(true)',focusFallback:'[data-rail-section="pending"] > summary'
     });
-    const body=`<div id="rail-pending-items">${shown.map(row).join('')}</div>`+more;
+    const emptyHint=local&&state.localStatus==='ready'&&!loading&&!failed&&!values.length
+      ?'<p class="rail-section-hint rail-section-empty" data-app-i18n="sidebarAttention.empty">暂无待处理事项</p>':'';
+    const body=`<div id="rail-pending-items">${shown.map(row).join('')}${emptyHint}</div>`+more;
     return `<details class="rail-pending-section" data-rail-section="pending" ${host.sectionOpen()?'open':''}><summary class="rail-section-toggle" onclick="RunTeamsSidebar.toggle(event)"><span data-app-i18n="sidebarAttention.title">待处理</span><span class="rail-section-chevron" aria-hidden="true">${host.icon('chev')}</span></summary><div class="rail-pending-list">${body}</div></details>${status}`;
   }
-  function markup(){const value=context(),html=value.signedIn?contents(items(),value):'';return `<section data-sidebar-pending ${html?'':'hidden'} aria-label="待处理" data-app-i18n-aria-label="sidebarAttention.title">${html}</section>`;}
+  function markup(){const value=context(),html=value.signedIn?contents(items(value),value):'';return `<section data-sidebar-pending ${html?'':'hidden'} aria-label="待处理" data-app-i18n-aria-label="sidebarAttention.title">${html}</section>`;}
   function paint(){
     const value=context(),node=document.querySelector('[data-sidebar-pending]');if(!node)return;
-    const values=value.signedIn?items():[];
+    const values=value.signedIn?items(value):[];
     const html=value.signedIn?contents(values,value):'';node.hidden=!html;
     if(painted.get(node)===html)return;
     painted.set(node,html);
@@ -80,16 +85,16 @@
       current.localData=result;current.localStatus='ready';
     }).catch(()=>{
       if(context().scope!==scope||state!==current)return;
-      current.localData=null;current.localStatus='error';current.localDue=Date.now()+30000;
+      current.localStatus='error';current.localDue=Date.now()+30000;
     }).finally(()=>{if(state===current){current.localPending=null;paint();}});
     paint();
     return current.localPending;
   }
   function setOpen(open){context();host.setSectionOpen(!!open);}
   function toggle(event){event.preventDefault();context();setOpen(!host.sectionOpen());const details=event.currentTarget.closest('details');if(details)details.open=host.sectionOpen();}
-  function openItem(key){const value=context(),item=items().find(row=>row.key===key);if(!value.signedIn||!item||(item.storage_scope==='device'?!value.localReady:!value.ready))return;return item.attention?host.openAttention(item.id):item.storage_scope==='device'?host.openWork(item.id,{storage_scope:'device'}):host.openWork(item.id);}
+  function openItem(key){const value=context(),item=items(value).find(row=>row.key===key);if(!value.signedIn||!item||(item.storage_scope==='device'?!value.localReady:!value.ready))return;return item.attention?host.openAttention(item.id):item.storage_scope==='device'?host.openWork(item.id,{storage_scope:'device'}):host.openWork(item.id);}
   function toggleMore(){
-    if(!context().signedIn||items().length<=initialSize)return;
+    const value=context();if(!value.signedIn||items(value).length<=initialSize)return;
     state.expanded=!state.expanded;
     paint();
     const section=document.querySelector('[data-sidebar-pending]');

@@ -217,6 +217,7 @@
 .rail-pending-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:calc(14px * var(--interface-font-scale,1)); line-height:21px; }
 .rail-pending-copy small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); font-size:calc(12px * var(--interface-font-scale,1)); line-height:18px; }
 .product-shell .rail-section-hint { padding:8px; color:var(--text-muted); font-size:calc(12px * var(--interface-font-scale,1)); }
+.product-shell .rail-section-empty { margin:0; padding:2px 8px 5px; line-height:calc(18px * var(--interface-font-scale,1)); }
 .product-shell :is(.rail-recent,[data-sidebar-pending],.rail-mode-top) { position:relative; }
 .rail-section-status {
   position:absolute; inset-block-start:0; inset-inline-end:3px; z-index:1;
