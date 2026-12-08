@@ -95,6 +95,19 @@ def _read_plugin_json(channel, executable, env, timeout=15, cwd=None, *, force_r
     Older CLIs retain their existing JSON command as a compatibility fallback.
     This does not invoke install/enable commands or change channel settings.
     """
+    if channel.get("provider") == "kimi-code":
+        path = Path(model_channels.config_directory(channel)) / "plugins" / "installed.json"
+        try:
+            rows = json.loads(path.read_bytes())["plugins"]
+        except FileNotFoundError:
+            rows = []
+        except (OSError, ValueError, TypeError, KeyError):
+            return None, None
+        if not isinstance(rows, list):
+            return None, None
+        installed = [{"id": item["id"], "name": item["id"], "enabled": item.get("enabled", True),
+                      "installPath": item.get("root")} for item in rows if isinstance(item, dict) and item.get("id")]
+        return {"installed": installed, "available": []}, None
     argv = [executable] + list(model_channels.provider_info(channel.get("provider"))["plugin_list_args"])
     if installed_only and "--available" in argv:
         argv.remove("--available")
@@ -554,7 +567,7 @@ def _plugin_resource_root(channel, plugin_id):
         raise RuntimeError("模型渠道不可用") from exc
     provider = model_channels.provider_info(channel.get("provider"))
     list_args = list(provider.get("plugin_list_args") or [])
-    if not list_args:
+    if not list_args and channel.get("provider") != "kimi-code":
         raise ValueError("当前模型渠道不支持读取扩展资源")
     data, result = _read_plugin_json(
         channel, executable, model_channels._probe_env(channel), 20)
@@ -1091,7 +1104,21 @@ def _diagnostics(data):
 
 
 def _inventory_mcp(channel, executable, env, workspace_root):
-    if channel.get("provider") == "codex":
+    if channel.get("provider") == "kimi-code":
+        paths = [Path(model_channels.config_directory(channel)) / "mcp.json"]
+        if workspace_root:
+            paths.append(Path(workspace_root) / ".kimi-code" / "mcp.json")
+        servers = {}
+        for path in paths:
+            try:
+                servers.update(json.loads(path.read_bytes()).get("mcpServers") or {})
+            except FileNotFoundError:
+                continue
+            except (OSError, ValueError, TypeError, AttributeError):
+                return None
+        data = [{"name": name, "transport": item.get("type") or ("stdio" if item.get("command") else "http"),
+                 "enabled": item.get("enabled", True)} for name, item in servers.items() if isinstance(item, dict)]
+    elif channel.get("provider") == "codex":
         args = [executable, "mcp", "list", "--json"]
         data, result = (_run_json(args, env, 12, workspace_root) if workspace_root else _run_json(args, env, 12))
         if (result is not None and result.returncode or
@@ -1178,7 +1205,10 @@ def inventory(channel, refresh=False, workspace_root="", status_only=False, *, m
         elif not tools_only:
             return json.loads(json.dumps(cached[1]))
 
-    probe = model_channels.probe(channel, account_summary=False) if menu_only or tools_only else model_channels.probe(channel)
+    if menu_only or tools_only or channel.get("provider") == "minimax-code":
+        probe = model_channels.probe(channel, account_summary=False)
+    else:
+        probe = model_channels.probe(channel)
     base["status"] = probe.get("status") or "error"
     base["runtime"] = {
         "installed": bool(probe.get("installed")), "authenticated": bool(probe.get("authenticated")),
@@ -1189,6 +1219,8 @@ def inventory(channel, refresh=False, workspace_root="", status_only=False, *, m
         # 登录成功时 CLI 的 detail 可能包含组织 ID 等原始认证元数据；能力清单不需要回传。
         "detail": "" if probe.get("installed") and probe.get("authenticated") else (probe.get("detail") or ""),
     }
+    if probe.get("account_summary_pending"):
+        base["runtime"]["account_summary_pending"] = True
     if status_only or not model_channels.is_connected(channel, probe):
         base["read_states"] = dict.fromkeys(base["read_states"], "skipped")
         return base

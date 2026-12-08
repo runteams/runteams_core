@@ -59,6 +59,8 @@
           "enum": [
             "codex",
             "claude-code",
+            "minimax-code",
+            "kimi-code",
             "antigravity"
           ]
         }
@@ -1287,6 +1289,8 @@
           "enum": [
             "codex",
             "claude-code",
+            "minimax-code",
+            "kimi-code",
             "antigravity"
           ]
         },

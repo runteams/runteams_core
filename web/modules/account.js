@@ -1057,7 +1057,7 @@ function accountSettingsStartRuntimeMonitor(){if(window.RunTeamsLocalDesktop?.se
 function accountSettingsChannelInstall(id,mode='install'){
  const channel=S.channels.find(row=>Number(row.id)===Number(id));if(!channel)return;
  const provider=providerDefinition(channel.provider),update=mode==='update',name=channel.provider_label||channel.name;
- const guide=provider?.setup_guide,command=!update&&provider?.install_command&&!/Windows/i.test(navigator.userAgent)?provider.install_command:'';
+ const guide=channel.setup_url||provider?.setup_url,command=!update&&provider?.install_command&&!/Windows/i.test(navigator.userAgent)?provider.install_command:'';
  const instructions=update?modelChannelText('updateHelp','按官方说明，使用原来的安装方式更新 CLI。完成后返回这里检查版本和连接。'):modelChannelText('installHelp','按官方说明安装并登录，再返回这里检查连接。');
  const link=update?modelChannelText('updateInstructions','查看更新说明'):modelChannelText('installInstructions','查看安装说明');
  const title=update?`更新 ${name} CLI`:`安装并登录 ${name}`,titleKey=update?'updateTitle':'installTitle';
@@ -1087,7 +1087,16 @@ if(typeof window!=='undefined')window.addEventListener?.('focus',()=>{if(S.setti
 function accountChannelConnected(channel){return modelChannelAvailable(channel);}
 
 /* module-function:accountChannelIdentity */
-function accountChannelIdentity(channel){const parts=String(channel?.probe?.account||'').split(/\s*[·\u2002]\s*/).map(value=>value.trim()).filter(Boolean);return {email:parts[0]||'',plan:parts.slice(1).join(' ')};}
+function accountChannelIdentity(channel){
+ const account=channel?.probe?.account_identity;
+ if(channel?.provider==='minimax-code'&&account){
+  const region=RunTeamsLocale.t('modelChannel.minimaxDomestic',{},'国内账号');
+  const plan=account.no_plan?RunTeamsLocale.t('modelChannel.minimaxNoPlan',{},'未订阅 Token Plan'):account.plan;
+  return {email:account.name||agentChannelLabel(channel),plan:[region,plan].filter(Boolean).join(' · ')};
+ }
+ const parts=String(channel?.probe?.account||'').split(/\s*[·\u2002]\s*/).map(value=>value.trim()).filter(Boolean);
+ return {email:parts[0]||'',plan:parts.slice(1).join(' ')};
+}
 
 /* module-function:accountChannelMenu */
 function accountChannelMenu(event,id){
@@ -1096,15 +1105,16 @@ function accountChannelMenu(event,id){
  const connected=accountChannelConnected(channel),identity=accountChannelIdentity(channel),context=settingsContext(),current=()=>context===settingsContext()&&S.channels.includes(channel);
  const needsSummary=connected&&channel.probe?.account_summary_pending;
  const items=[];
- if(connected){if(needsSummary||identity.email||identity.plan){items.push({head:true,account:true,label:needsSummary?RunTeamsLocale.t('modelChannel.accountReading',{},'正在读取账户…'):identity.email,plan:identity.plan},{divider:true});}items.push({label:'断开连接',labelKey:'modelChannel.disconnect',icon:'unlink',danger:true,fn:()=>{if(current()&&channel.enabled)removeChannel(id);}});}
+ if(connected){if(needsSummary||identity.email||identity.plan){items.push({head:true,account:true,loading:needsSummary,label:identity.email,plan:identity.plan},{divider:true});}items.push({label:'断开连接',labelKey:'modelChannel.disconnect',icon:'unlink',danger:true,fn:()=>{if(current()&&channel.enabled)removeChannel(id);}});}
  items.push({label:'更新 CLI',labelKey:'modelChannel.update',icon:'refresh',fn:()=>{if(current())accountSettingsChannelInstall(id,'update');}});
  openMenu(anchor,items,{variant:'channelAccount',align:'right'});
  const menu=document.getElementById('popmenu');if(menu?.classList.contains('channel-account-menu')){menu.dataset.channelId=String(channel.id);menu.dataset.identity=JSON.stringify([connected,identity]);const name=agentChannelLabel(channel);menu.setAttribute('aria-label',`“${name}”的更多操作`);menu.dataset.appI18nAriaLabel='modelChannel.more';menu.dataset.appI18nVars=JSON.stringify({name});(event.type==='keydown'?menu.querySelector('a[data-i]'):menu)?.focus({preventScroll:true});
   if(needsSummary)void readAccountSummary();
  }
  async function readAccountSummary(){
-  const probe=channel.probe,sequence=channel.changeSequence;
-  const stillOpen=()=>current()&&menu.isConnected&&channel.probe===probe&&channel.changeSequence===sequence;
+  const profile=()=>JSON.stringify([channel.provider,channel.executable,channel.config_dir,channel.changeSequence]);
+  const initialProfile=profile();
+  const stillOpen=()=>current()&&menu.isConnected&&profile()===initialProfile&&accountChannelConnected(channel);
   try{
    const result=await modelChannelData().probe(id);
    if(!stillOpen())return;
@@ -1114,9 +1124,13 @@ function accountChannelMenu(event,id){
    menu.dataset.identity=JSON.stringify([accountChannelConnected(channel),updated]);
    if(!accountChannelConnected(channel)){closePop();renderChannels(false);return;}
    menu.querySelector('.channel-menu-account').outerHTML=menuItemsMarkup([{account:true,label:updated.email,plan:updated.plan}]);
+   menu._positionMenu?.();
    renderChannels(false);
   }catch{
-   if(stillOpen())menu.querySelector('.channel-menu-email').textContent=RunTeamsLocale.t('modelChannel.accountUnavailable',{},'暂时无法读取账户');
+   if(stillOpen()){
+    menu.querySelector('.channel-menu-account').outerHTML=menuItemsMarkup([{account:true,label:RunTeamsLocale.t('modelChannel.accountUnavailable',{},'暂时无法读取账户')}]);
+    menu._positionMenu?.();
+   }
   }
  }
 }

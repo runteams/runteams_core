@@ -38,7 +38,7 @@ def run_agent(adapter, prompt, *, execution_profile, mode="judge", model,
               reasoning_effort=None, timeout_sec=None,
               extra_args=None, on_activity=None, transcript_path=None, cwd=None,
               cancel_event=None, require_final_text=True, environment_context=None, work_context=None,
-              before_start=None, native_context=None):
+              before_start=None):
     """用指定 adapter 无头运行一次 Agent CLI。
 
     失败语义(与 driver.py 一致,由 adapter.classify_error 判定):
@@ -59,8 +59,13 @@ def run_agent(adapter, prompt, *, execution_profile, mode="judge", model,
         environment_context = runtime_facts({'provider': adapter.name}, model, reasoning_effort, cwd,
             work=work_context, readonly=execution_profile == EXECUTION_INTERNAL_ANALYSIS)
         prompt += '\n\n' + runtime_guidance(environment_context)
-    argv = adapter.build_argv(prompt, execution_profile=execution_profile, mode=mode, model=model,
+    invocation_options = dict(execution_profile=execution_profile, mode=mode, model=model,
                               reasoning_effort=reasoning_effort, extra_args=extra_args)
+    prepare = getattr(adapter, 'prepare_invocation', None)
+    if prepare is None:
+        argv, duplex = adapter.build_argv(prompt, **invocation_options), None
+    else:
+        argv, duplex = prepare(prompt, cwd=cwd, **invocation_options)
     env = agent_environment.execution_env(adapter.env(os.environ.copy()), cwd,
         environment_context.get('workspace_environment'))
     compatibility = cli_compatibility.check(adapter.name, argv[0], env)
@@ -68,9 +73,8 @@ def run_agent(adapter, prompt, *, execution_profile, mode="judge", model,
         raise RuntimeError(compatibility["detail"])
     if before_start is not None:
         before_start()
-    session_protocol = getattr(adapter, "uses_session_protocol", False) is True
-    stdin = subprocess.PIPE if session_protocol else subprocess.DEVNULL
-    p = process_tree.start(argv, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    p = process_tree.start(argv, stdin=subprocess.PIPE if duplex else subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          text=True, env=env, cwd=cwd, bufsize=1)
     killed = {"timeout": False, "cancelled": False}
     state_lock = threading.Lock()
@@ -186,16 +190,13 @@ def run_agent(adapter, prompt, *, execution_profile, mode="judge", model,
                 tf.close()
 
     final_text, is_error, meta = None, None, {}
+    lines = _lines()
     try:
-        if session_protocol:
-            final_text, is_error, meta = adapter.consume(
-                _lines(), tracked_events, stdin=p.stdin, prompt=prompt, model=model,
-                reasoning_effort=reasoning_effort, cwd=cwd, execution_profile=execution_profile,
-                native_context=native_context or {})
-        else:
-            final_text, is_error, meta = adapter.consume(_lines(), tracked_events)
+        final_text, is_error, meta = (duplex(p.stdin, lines, tracked_events) if duplex
+                                     else adapter.consume(lines, tracked_events))
     finally:
-        if session_protocol:
+        lines.close()
+        if p.stdin is not None:
             try:
                 p.stdin.close()
             except BrokenPipeError:

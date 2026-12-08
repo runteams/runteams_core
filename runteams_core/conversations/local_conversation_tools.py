@@ -34,19 +34,23 @@ def _tool_server(context, names):
                'env': {'RUNTEAMS_PROTOCOL_CAPABILITY': capability}}, receipts
 
 
+def _mcp_arguments(server):
+    config = {'mcpServers': {'runteams-agent': {'type': 'stdio', **server}}}
+    return ['--mcp-config', json.dumps(config, ensure_ascii=False, separators=(',', ':'))]
+
+
 @contextmanager
 def claude_tools(context, names=NAMES):
     with _tool_server(context, names) as (server, _):
-        config = {'mcpServers': {'runteams-agent': {'type': 'stdio', **server}}}
-        yield ['--mcp-config', json.dumps(config, ensure_ascii=False, separators=(',', ':'))]
+        yield _mcp_arguments(server)
 
 
 @contextmanager
 def antigravity_tools(context, names, images=()):
     with _tool_server(context, names) as (server, receipts):
-        server = {'name': 'runteams-agent', **server,
-                  'env': [{'name': key, 'value': value} for key, value in server['env'].items()]}
-        yield {'mcp_servers': [server], 'images': images}, receipts
+        args = _mcp_arguments(server)
+        args.extend(value for path in images for value in ('--image', path))
+        yield args, receipts
 
 
 def run(channel, chat, message, attachments, workspace, activity, cancel, store, library_id, capabilities=None, *,
@@ -212,11 +216,11 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
         return result['text'], bool(result.get('incomplete')), result.get('system_notice')
     from runteams_core.agents.runner import run_agent
     if channel['provider'] == 'antigravity':
-        with antigravity_tools(context, names, images) as (native, receipts):
+        with antigravity_tools(context, names, images) as (args, receipts):
             result = run_agent(adapter_for(channel), instructions + '\n# Current message\n' + user_message,
                 execution_profile=EXECUTION_USER_AGENT, model=chat['model'], cwd=str(workspace),
                 reasoning_effort=chat['reasoning_effort'], on_activity=activity, cancel_event=cancel,
-                environment_context=facts, native_context=native)
+                environment_context=facts, extra_args=args)
             activity.native_tool_results = list(receipts)
             return result.text, False, None
     with claude_tools(context, names) as args:
@@ -226,6 +230,8 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
             adapter.configure_requirements({'inherit_native': True,
                 'plugins': [item['id'] if item['kind'] == 'plugin' else item.get('plugin_id') or 'selected-skill' for item in selected if item['kind'] in ('plugin','skill')],
                 'mcp_servers': [item['id'] for item in selected if item['kind'] == 'mcp']})
+        if channel['provider'] in ('minimax-code', 'kimi-code'):
+            args.extend(value for path in images for value in ('--image', path))
         result = run_agent(adapter, instructions + '\n# Current message\n' + user_message,
             execution_profile=EXECUTION_USER_AGENT, model=chat['model'],
             reasoning_effort=chat['reasoning_effort'], cwd=str(workspace),
@@ -270,10 +276,10 @@ def run_setup(channel, chat, message, history, activity, cancel, actor, user_mes
                 cancel_event=cancel, tool_context=context, tool_names=names, before_start=check_access)
             return result['text'], bool(result.get('incomplete')), result.get('system_notice')
         if channel['provider'] == 'antigravity':
-            with antigravity_tools(context, names) as (native, _):
+            with antigravity_tools(context, names) as (args, _):
                 result = run_agent(adapter_for(channel), instructions + '\n' + prompt, model=chat['model'],
                     reasoning_effort=chat['reasoning_effort'], cwd=folder, execution_profile=EXECUTION_INTERNAL_ANALYSIS,
-                    native_context=native, on_activity=activity, cancel_event=cancel, before_start=check_access)
+                    extra_args=args, on_activity=activity, cancel_event=cancel, before_start=check_access)
                 return result.text, False, None
         with claude_tools(context, names) as args:
             result = run_agent(adapter_for(channel), instructions + '\n' + prompt, model=chat['model'],

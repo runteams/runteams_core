@@ -17,7 +17,7 @@ class ModelChannelCompatibilityTests(unittest.TestCase):
                     "INSERT INTO model_channels (name, provider, is_default, created_at, updated_at) "
                     "VALUES ('Other channel', 'newer-version-provider', 1, '', '')")
             channels = {item['provider']: item['id'] for item in product_store.list_channels()}
-            self.assertEqual(channels, {'claude-code': 1, 'codex': 2, 'antigravity': 5})
+            self.assertEqual(channels, {'claude-code': 1, 'codex': 2, 'minimax-code': 3, 'kimi-code': 4, 'antigravity': 5})
             self.assertEqual(product_store.get_default_channel()['provider'], 'claude-code')
             self.assertIsNone(product_store.get_default_channel('newer-version-provider'))
             with local_database.host_conn() as connection:
