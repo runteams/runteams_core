@@ -38,7 +38,7 @@ def run_agent(adapter, prompt, *, execution_profile, mode="judge", model,
               reasoning_effort=None, timeout_sec=None,
               extra_args=None, on_activity=None, transcript_path=None, cwd=None,
               cancel_event=None, require_final_text=True, environment_context=None, work_context=None,
-              before_start=None):
+              before_start=None, native_context=None):
     """用指定 adapter 无头运行一次 Agent CLI。
 
     失败语义(与 driver.py 一致,由 adapter.classify_error 判定):
@@ -68,7 +68,9 @@ def run_agent(adapter, prompt, *, execution_profile, mode="judge", model,
         raise RuntimeError(compatibility["detail"])
     if before_start is not None:
         before_start()
-    p = process_tree.start(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    session_protocol = getattr(adapter, "uses_session_protocol", False) is True
+    stdin = subprocess.PIPE if session_protocol else subprocess.DEVNULL
+    p = process_tree.start(argv, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          text=True, env=env, cwd=cwd, bufsize=1)
     killed = {"timeout": False, "cancelled": False}
     state_lock = threading.Lock()
@@ -185,8 +187,19 @@ def run_agent(adapter, prompt, *, execution_profile, mode="judge", model,
 
     final_text, is_error, meta = None, None, {}
     try:
-        final_text, is_error, meta = adapter.consume(_lines(), tracked_events)
+        if session_protocol:
+            final_text, is_error, meta = adapter.consume(
+                _lines(), tracked_events, stdin=p.stdin, prompt=prompt, model=model,
+                reasoning_effort=reasoning_effort, cwd=cwd, execution_profile=execution_profile,
+                native_context=native_context or {})
+        else:
+            final_text, is_error, meta = adapter.consume(_lines(), tracked_events)
     finally:
+        if session_protocol:
+            try:
+                p.stdin.close()
+            except BrokenPipeError:
+                pass
         try:
             p.wait(timeout=30)
         except Exception:

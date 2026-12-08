@@ -2995,6 +2995,8 @@ globalThis.RUNTEAMS_LOCALES = {
   "modelChannel.checkAgain": "重新检测",
   "modelChannel.signInTitle": "登录 {name}",
   "modelChannel.signInHelp": "在终端登录，返回 RunTeams 后自动检测。",
+  "modelChannel.installCommandCopyFailed": "无法复制安装命令。请选中命令后手动复制。",
+  "modelChannel.installCommandCopied": "已复制安装命令",
   "modelChannel.copyCommand": "复制命令",
   "modelChannel.copied": "已复制登录命令",
   "modelChannel.copyFailed": "无法复制登录命令。请选中命令后手动复制。",

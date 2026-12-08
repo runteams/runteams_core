@@ -29,11 +29,14 @@ def _identity(channels, scope):
         root = _profile(channel)
         names = ('auth.json', 'config.toml') if channel.get('provider') == 'codex' else ('.credentials.json', 'settings.json', 'settings.local.json')
         files.extend((root + '/' + name, _stamp(root + '/' + name)) for name in names)
+        if channel.get('provider') == 'antigravity':
+            files.extend((name, _stamp(name)) for name in (root + '/antigravity-cli/settings.json',
+                         root + '/config/config.json', '~/Library/Keychains/login.keychain-db'))
         if channel.get('provider') == 'claude-code':
             # Claude may use the macOS login keychain instead of a credentials file.
             files.extend((name, _stamp(name)) for name in ('~/.claude.json', '~/Library/Keychains/login.keychain-db'))
     environment = tuple((name, os.environ.get(name, '')) for name in
-                        ('HOME', 'PATH', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_BIN', 'CLAUDE_BIN'))
+                        ('HOME', 'PATH', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_BIN', 'CLAUDE_BIN', 'AGY_BIN', 'GEMINI_DIR'))
     return (scope, json.dumps(channels, sort_keys=True, separators=(',', ':')), environment, tuple(files))
 
 

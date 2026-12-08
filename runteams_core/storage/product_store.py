@@ -317,7 +317,7 @@ def init_host_db():
 
 # Agent Channels
 def _channel_record(row):
-    if row is None:
+    if row is None or not provider_catalog.supports(row['provider']):
         return None
     item = dict(row)
     item['id'] = provider_catalog.channel_id(item['provider'])
@@ -329,8 +329,8 @@ def _channel_record(row):
 
 def list_channels():
     with local_database.host_conn() as connection:
-        return [_channel_record(row) for row in connection.execute(
-            "SELECT * FROM model_channels ORDER BY is_default DESC,provider")]
+        rows = connection.execute("SELECT * FROM model_channels ORDER BY is_default DESC,provider")
+        return [channel for row in rows if (channel := _channel_record(row)) is not None]
 
 
 def get_channel(channel_id):
@@ -352,10 +352,12 @@ def get_default_channel(provider=None):
                 "ORDER BY is_default DESC,id LIMIT 1", (provider,)
             ).fetchone()
         else:
-            row = connection.execute(
+            rows = connection.execute(
                 "SELECT * FROM model_channels WHERE enabled=1 "
-                "ORDER BY is_default DESC,id LIMIT 1"
-            ).fetchone()
+                "ORDER BY is_default DESC,id"
+            )
+            return next((channel for row in rows
+                         if (channel := _channel_record(row)) is not None), None)
         return _channel_record(row)
 
 

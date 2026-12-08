@@ -58,7 +58,8 @@
         "provider": {
           "enum": [
             "codex",
-            "claude-code"
+            "claude-code",
+            "antigravity"
           ]
         }
       },
@@ -1285,7 +1286,8 @@
         "provider": {
           "enum": [
             "codex",
-            "claude-code"
+            "claude-code",
+            "antigravity"
           ]
         },
         "model": {

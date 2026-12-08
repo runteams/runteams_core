@@ -1056,11 +1056,19 @@ function accountSettingsStartRuntimeMonitor(){if(window.RunTeamsLocalDesktop?.se
 
 function accountSettingsChannelInstall(id,mode='install'){
  const channel=S.channels.find(row=>Number(row.id)===Number(id));if(!channel)return;
- const update=mode==='update',name=channel.provider_label||channel.name,guide=channel.provider==='codex'?'https://developers.openai.com/codex/cli/':'https://code.claude.com/docs/en/setup';
+ const provider=providerDefinition(channel.provider),update=mode==='update',name=channel.provider_label||channel.name;
+ const guide=provider?.setup_guide,command=!update&&provider?.install_command&&!/Windows/i.test(navigator.userAgent)?provider.install_command:'';
  const instructions=update?modelChannelText('updateHelp','按官方说明用原方式更新 CLI，再回来检查版本和连接。'):modelChannelText('installHelp','按官方说明安装并登录，再返回这里检查连接。');
  const link=update?modelChannelText('updateInstructions','查看更新说明'):modelChannelText('installInstructions','查看安装说明');
  const title=update?`更新 ${name} CLI`:`安装并登录 ${name}`,titleKey=update?'updateTitle':'installTitle';
- openChildDialog({manageFocus:true,className:'channel-instructions-dialog',title,titleKey:'modelChannel.'+titleKey,titleVars:{name},closeLabelKey:'modelChannel.close',attrs:`role="dialog" aria-modal="true" aria-label="${esc(title)}"${modelChannelAttrs(titleKey,{name},'-aria-label')}`,body:`<p>${instructions}</p><a class="btn" href="${guide}" target="_blank" rel="noopener noreferrer">${link}</a>`,footer:`<button class="btn" data-app-i18n="modelChannel.close" onclick="closeChildDialog()">关闭</button><button class="btn" data-app-i18n="modelChannel.checkAgain" onclick="closeChildDialog();checkChannelLogin(${Number(id)})">重新检测</button>`});
+ openChildDialog({manageFocus:true,className:'channel-instructions-dialog',title,titleKey:'modelChannel.'+titleKey,titleVars:{name},closeLabelKey:'modelChannel.close',attrs:`role="dialog" aria-modal="true" aria-label="${esc(title)}"${modelChannelAttrs(titleKey,{name},'-aria-label')}`,body:`<p>${instructions}</p>${command?`<div class="channel-login-command"><code>${esc(command)}</code><button type="button" class="btn" data-app-i18n="modelChannel.copyCommand" onclick="accountCopyChannelInstallCommand(${Number(id)})">复制命令</button></div>`:''}${guide?`<a class="btn" href="${esc(guide)}" target="_blank" rel="noopener noreferrer">${link}</a>`:''}`,footer:`<button class="btn" data-app-i18n="modelChannel.close" onclick="closeChildDialog()">关闭</button><button class="btn" data-app-i18n="modelChannel.checkAgain" onclick="closeChildDialog();checkChannelLogin(${Number(id)})">重新检测</button>`});
+}
+
+async function accountCopyChannelInstallCommand(id){
+ const channel=S.channels.find(row=>Number(row.id)===Number(id)),command=channel&&providerDefinition(channel.provider)?.install_command;
+ if(!command)return;
+ try{await navigator.clipboard.writeText(command);toast('已复制安装命令','ok','modelChannel.installCommandCopied');}
+ catch{toast('无法复制安装命令','err','modelChannel.installCommandCopyFailed');}
 }
 
 function accountRefreshModelDefaults(){const region=document.querySelector('#settingsModelDefaults .settings-row-group');if(region){const next=region.cloneNode(false);next.innerHTML=accountSettingsNotice()+accountModelDefaults();RunTeamsLocale.apply(next);accountChannelReconcile(region,next);}}

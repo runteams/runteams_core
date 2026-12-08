@@ -2965,6 +2965,8 @@ globalThis.RUNTEAMS_LOCALES.en = {
   "modelChannel.checkAgain": "Check Again",
   "modelChannel.signInTitle": "Sign In to {name}",
   "modelChannel.signInHelp": "Sign in in Terminal. RunTeams checks when you return.",
+  "modelChannel.installCommandCopyFailed": "Couldn’t copy the installation command. Select and copy it manually.",
+  "modelChannel.installCommandCopied": "Installation command copied",
   "modelChannel.copyCommand": "Copy Command",
   "modelChannel.copied": "Sign-in command copied",
   "modelChannel.copyFailed": "Couldn’t copy the sign-in command. Select the command and copy it manually.",

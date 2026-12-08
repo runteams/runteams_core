@@ -9186,6 +9186,7 @@ async function accountRefreshChannels(button){
  }
 }
 function refreshSettingsChannels(){
+  if(!(S.channels||[]).length)return accountRefreshChannels();
   syncChannelsFromEnvironment(S.environment);
   renderChannels(false);
   refreshChannelUsage(false);
@@ -9226,7 +9227,8 @@ function channelUsageSummary(channel,state,idPrefix){
  return `<div class="channel-usage-inline" title="${esc(details.zh||(remaining?'剩余 '+remaining:'暂时无法读取额度'))}"${modelChannelAttrs(titleKey,titleVars,'-title')}><span class="channel-balance">${modelChannelText('remaining','剩余')}<span>${esc(remaining||'—')}</span></span><span class="channel-reset" title="${esc(resetTitle.zh?'重置于 '+resetTitle.zh:'暂时无法读取额度重置时间')}"${modelChannelAttrs(resetTitle.zh?'resetDate':'resetUnavailable',resetTitle.zh?resetTitle:null,'-title')}>${resetDate.zh?modelChannelText('localized',resetDate.zh,resetDate):'<span>—</span>'}${modelChannelText('reset','重置')}</span></div>`;
 }
 function channelCardsMarkup(loading,idPrefix="settingsChannel"){
- return [...RunTeamsModelChannels.rows(S)].sort((a,b)=>Number(b.provider==='codex')-Number(a.provider==='codex')).map(channel=>{
+ const order=channel=>providerDefinition(channel.provider)?.ui_order??(channel.provider==='codex'?10:999);
+ return [...RunTeamsModelChannels.rows(S)].sort((a,b)=>order(a)-order(b)).map(channel=>{
   const state=RunTeamsModelChannels.presentation(S,channel),probe=channel.probe||{},missing=probe.status==='missing',ready=accountChannelConnected(channel),busy=state.connectionPending||!!(loading&&!channel.probe),id=Number(channel.id),name=channel.provider_label||channel.name;
   const raw=String(probe.version||''),version=raw.match(/\d+\.\d+(?:\.\d+)?(?:[-+][\w.-]+)?/),versionLabel=version?'v'+version[0]:raw;
   const actionKey=channel.removeUnknown?'checkStatus':missing?'install':channel.statusReadError?'retry':channel.loginPending?'signIn':ready?'':'connect';

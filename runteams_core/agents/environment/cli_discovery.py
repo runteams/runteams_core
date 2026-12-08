@@ -23,6 +23,7 @@ from runteams_core.agents.environment import cli_compatibility
 _PROVIDERS = {
     'codex': ('codex', 'CODEX_BIN', 'Codex', ('com.openai.codex', 'com.openai.chat')),
     'claude-code': ('claude', 'CLAUDE_BIN', 'Claude Code', ('com.anthropic.claudefordesktop',)),
+    'antigravity': ('agy', 'AGY_BIN', 'Antigravity CLI', ()),
 }
 _CACHE = {}
 _DISPLAY_PATHS = {}
@@ -226,7 +227,8 @@ def _verify(provider, path, env, deadline):
             raise DiscoveryError(f'{label} 运行程序检测超时，请稍后重新连接。',
                                  installed=True, executable=path)
         try:
-            return _command(argv, _env, min(timeout, _COMMAND_SECONDS, remaining))
+            command_timeout = 5 if provider == 'antigravity' else _COMMAND_SECONDS
+            return _command(argv, _env, min(timeout, command_timeout, remaining))
         except subprocess.TimeoutExpired:
             raise DiscoveryError(f'{label} 运行程序检测超时，请稍后重新连接。',
                                  installed=True, executable=path) from None
@@ -235,7 +237,8 @@ def _verify(provider, path, env, deadline):
                                  installed=True, executable=path) from None
     try:
         version = run([path, '--version'], env)
-        signature = r'\bcodex(?:-cli)?\s+\d' if provider == 'codex' else r'\bClaude Code\b'
+        signature = {'codex': r'\bcodex(?:-cli)?\s+\d', 'claude-code': r'\bClaude Code\b',
+                     'antigravity': r'^\s*(?:agy\s+)?v?\d+\.\d+\.\d+(?:[-+][\w.-]+)?\s*$'}[provider]
         if version.returncode != 0 or not re.search(signature, version.stdout, re.I):
             raise DiscoveryError(f'{label} 运行程序启动失败，请修复安装后重新连接。', installed=True, executable=path)
         compatibility = cli_compatibility.check(provider, path, env, run=run)
@@ -300,7 +303,7 @@ def resolve(provider, explicit='', refresh=False):
                     cached['fingerprint'] == _fingerprint(cached['path'], env)):
                 return cached['path']
         _CACHE.pop(key, None)
-        deadline = time.monotonic() + _DISCOVERY_SECONDS
+        deadline = time.monotonic() + (12 if provider == 'antigravity' else _DISCOVERY_SECONDS)
         seen, failures = set(), []
         def attempt(candidate, extra=()):
             path = _absolute(candidate)
@@ -336,7 +339,7 @@ def resolve(provider, explicit='', refresh=False):
         # Preserve fast desktop hints, then use the OS registry for moved/renamed apps.
         apps = []
         if sys.platform == 'darwin':
-            names = ('Codex.app', 'ChatGPT.app') if provider == 'codex' else ('Claude.app',)
+            names = {'codex': ('Codex.app', 'ChatGPT.app'), 'claude-code': ('Claude.app',)}.get(provider, ())
             for root in ('/Applications', os.path.expanduser('~/Applications')):
                 apps.extend(os.path.join(root, name) for name in names)
             for app in apps:

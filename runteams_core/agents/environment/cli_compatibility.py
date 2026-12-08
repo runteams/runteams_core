@@ -1,4 +1,4 @@
-"""Capability handshake for the two supported Agent CLI protocols."""
+"""Capability handshake for supported Agent CLI protocols."""
 
 import subprocess
 
@@ -16,6 +16,12 @@ _PROFILES = {
             "--sandbox", "--dangerously-bypass-approvals-and-sandbox",
             "--config", "--image",
         ),
+    },
+    "antigravity": {
+        "label": "Antigravity CLI",
+        "protocol": "antigravity-acp",
+        "help_args": ("acp", "--help"),
+        "required_options": ("--stdio", "--login", "--sandbox", "--dangerously-skip-permissions"),
     },
     "claude-code": {
         "label": "Claude Code",

@@ -6,11 +6,12 @@ work rechecks its original observation, independently of current defaults.
 """
 import copy
 import re
+from runteams_core.agents.models import provider_catalog
 from runteams_core.storage import device_data
 from runteams_core.foundation.identity.work_identity import schedule_binding
 
 SCHEMA='runteams.configuration-runtime/1'
-KEYS=frozenset(('mcp','codex','claude-code'))
+KEYS = frozenset(('mcp', *provider_catalog.provider_ids()))
 
 def supports(field):
     binding=field.get('binding',{})
