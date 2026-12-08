@@ -247,7 +247,7 @@ test('overview lists finalized documents and files directly, with overflow only 
     assert.match(row,/<button[^>]+work-delivery-file[^>]+onclick="RunTeamsAssetOverview.openDelivery/);
     assert.match(row,/<button[^>]+work-delivery-more[^>]+onclick="RunTeamsAssetOverview.deliveryMenu/);
   }
-  assert.match(sections()[1],/data-app-i18n="workRecords\.executions">执行记录<\/span>.*aria-label="执行记录" data-app-i18n-aria-label="workRecords\.executions".*settings-section-footer-action/s);
+  assert.match(sections()[1],/data-app-i18n="workRecords\.executions">运行记录<\/span>.*aria-label="运行记录" data-app-i18n-aria-label="workRecords\.executions".*settings-section-footer-action/s);
   for(const [filename,icon] of [
     ['cover.png','image'],['take.mp3','audio'],['cut.mp4','video'],
     ['bundle.zip','package'],['unknown.bin','file'],
