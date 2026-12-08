@@ -868,7 +868,7 @@ test('a parked result shows its summary once and retains the execution and earli
   assert.match(render(), /source-work-context[^]*data-attempt-focus="current-7"[^]*缺少审核范围/);
   work.cursor_key = 'review';
   work.stop_detail = {kind: 'visit_limit', limit: 50};
-  assert.match(render(), /source-work-context.*达到 50 次执行上限/);
+  assert.match(render(), /source-work-context.*已达 50 次上限，任务停在当前岗位/);
   assert.equal(env.stopDescription({kind:'team_paused'}),'');
   assert.equal(env.stopDescription({kind:'canceled'}),'');
   delete work.stop_detail;

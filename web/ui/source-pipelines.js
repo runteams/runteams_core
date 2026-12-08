@@ -124,7 +124,7 @@
  }
  function trashFromSidebar(row,paired){
   const token=scope(),windowKey=key(row.reference);
-  confirmModal('将团队移到垃圾箱？','可以从垃圾箱恢复整个团队。原有任务、对话和文档会随团队保留。',async()=>{
+  confirmModal('将团队移到垃圾箱？','可从垃圾箱恢复团队及其任务、对话和文档。',async()=>{
    if(token!==scope())return;
    try{
     const result=await request('trash',{reference:row.reference});
@@ -704,7 +704,7 @@
   }else if(s.data.runtime.status==='pausing'){
    key='emptyPausing';label='这个团队正在暂停。恢复运行后即可交办任务。';
   }else if(!columns.some(column=>['employee','approval'].includes(column.kind))){
-   key='emptyHiddenRoles';label='当前没有显示可接收任务的岗位。可在分组中显示岗位。';
+   key='emptyHiddenRoles';label='没有可接收任务的岗位。请在分组中显示岗位。';
   }
   return `<p class="source-pipeline-empty" data-app-i18n="pipelineBoard.${key}">${label}</p>`;
  }
@@ -754,7 +754,7 @@
    const warning=missingTarget?
     `<span class="pipeline-upstream-warning" role="img" aria-label="下游目标已删除" title="请在工作下游中重新选择目标。" data-app-i18n-aria-label="pipelineBoard.missingTarget" data-app-i18n-title="pipelineBoard.missingTargetHint">${ICON('alert')}</span>`:
     s.data.upstream_issues&&Object.hasOwn(s.data.upstream_issues,column.key)
-    ? `<span class="pipeline-upstream-warning" role="img" aria-label="缺少上游岗位" title="需要上游交付。请在上游岗位的「工作下游」中选择此岗位。" data-app-i18n-aria-label="pipelineBoard.upstreamMissing" data-app-i18n-title="pipelineBoard.upstreamHint">${ICON('alert')}</span>` : '';
+    ? `<span class="pipeline-upstream-warning" role="img" aria-label="缺少上游岗位" title="请在上游岗位的「工作下游」中选中此岗位。" data-app-i18n-aria-label="pipelineBoard.upstreamMissing" data-app-i18n-title="pipelineBoard.upstreamHint">${ICON('alert')}</span>` : '';
    const more=locked?'':`<button type="button" class="column-more" data-menu-trigger="quiet" aria-haspopup="menu" aria-expanded="false" title="更多列操作" aria-label="${name}的更多操作" data-app-i18n-title="pipelineBoard.columnActions" data-app-i18n-aria-label="pipelineBoard.columnActionsFor" data-app-i18n-vars="${esc(JSON.stringify({name:column.name}))}" data-position="${key}" onclick="RunTeamsSourcePipelinePanels.columnMenu(event,this.dataset.position)">${ICON('more')}</button>`;
    const check=canCheck?`<button type="button" class="addcard core-add-task" data-position="${key}" onclick="RunTeamsSourcePipelines.compose(this.dataset.position)">${ICON('check')}<span data-app-i18n="pipelineBoard.checkTask">核对任务状态</span></button>`:'';
    const draft=!locked&&s.composer?.position===column.key?composeCard(s,column):
@@ -1513,7 +1513,7 @@
   const parameters=c.needsInput&&c.contract?coreWorkflowFrozenParameters(c.contract):[],disabled=!!(busy||pending);
   let body=c.needsInput?coreTaskParameterFields(parameters,c.parameters,'source_pipeline'):'';
   if(c.error)body=RunTeamsLoadFailure.markup({variant:'section',title:'无法读取任务输入',titleKey:'pipelineBoard.inputFailed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.inputLoading',error:c.error,retry:`RunTeamsSourcePipelines.compose(${JSON.stringify(c.position)},true)`});
-  if(pending)body=`<p data-app-i18n="pipelineBoard.pendingHint">输入已保存。确认任务已创建后，它会显示在看板上。</p>`;
+  if(pending)body=`<p data-app-i18n="pipelineBoard.pendingHint">输入已保存。任务创建成功后会出现在看板上。</p>`;
   const action=c.needsInput||pending?`<button class="btn sm" type="button" data-task-submit onclick="${pending&&s.canRetryAdmission?'RunTeamsSourcePipelines.retryAdmission()':'RunTeamsSourcePipelines.submit()'}" ${busy||c.loading||c.error||!pending&&s.data.runtime.status!=='running'?'disabled':''} data-app-i18n="pipelineBoard.${busy?(s.admissionUnknown?'checking':'submitting'):pending?(s.canRetryAdmission?'retryAdmission':'checkTask'):'createTask'}">${busy?(s.admissionUnknown?'正在核对':'正在提交'):pending?s.canRetryAdmission?'重试提交':'核对任务状态':'交给团队'}</button>`:'';
   const status=operationError(c.submitError||s.pendingComposer===c&&s.submitError),compact=!body&&!status&&!busy,queueStatus=composeStatus(column);
   return `<section id="source_pipeline_task" tabindex="-1" class="card ${compact?'title-only':''} source-pipeline-inline-task" data-position="${esc(c.position)}" aria-label="新建任务" data-app-i18n-aria-label="pipelineBoard.newTask" aria-busy="${!!(busy||c.loading)}" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation()" oninput="RunTeamsSourcePipelines.composeDraft(this)" oncontextmenu="RunTeamsSourcePipelines.draftMenu(event,this.dataset.position)" onfocusin="RunTeamsSourcePipelines.composerFocusin(event)" onfocusout="RunTeamsSourcePipelines.composerFocusout(event)" onkeydown="RunTeamsSourcePipelines.composerKeydown(event)"><div class="card-head"><input id="source_pipeline_title" name="title" class="tt" aria-label="任务名称" data-app-i18n-aria-label="pipelineBoard.taskName" placeholder="新任务" data-app-i18n-placeholder="pipelineBoard.newTaskPlaceholder" value="${esc(pending?.title||c.title||'')}" autocomplete="off" maxlength="200" ${disabled?'disabled':''}>${c.autoStartAt?`<span class="card-status queue" data-start-pending title="${esc(queueStatus.label)}" aria-label="${esc(queueStatus.label)}" data-app-i18n-title="${queueStatus.key}" data-app-i18n-aria-label="${queueStatus.key}"><i class="d"></i></span>`:''}</div>${body}${action}${status}</section>`;
@@ -1735,7 +1735,7 @@
    "flowMovedRefresh": "任务已更新。请重新打开任务查看最新进度。",
    "flowInputInvalid": "请检查输入后重试。",
    "flowDraftFailed": "无法在本机保存输入。请保留此页并重试。",
-   "controlCheckHint": "尚未确认操作结果。请先检查操作状态，再决定是否重试。",
+   "controlCheckHint": "结果待确认。请先核对操作状态，再决定是否重试。",
    "controlReadFailed": "无法检查操作状态。请再次检查。",
    "controlFailed": "无法完成操作。请查看当前状态后重试。",
    "taskNotSent": "无法准备任务。草稿仍在，请检查输入后重试。",

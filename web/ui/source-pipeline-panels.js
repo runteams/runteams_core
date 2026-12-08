@@ -499,7 +499,7 @@ async function addStageMenu(trigger){
   const rows=connections.map((edge,index)=>`<label class="stage-placement-option"><input type="radio" name="connection" value="${index}" required data-stage-connection><span><b>${esc(edge.placement)}</b><small>${esc(edge.condition)}</small></span></label>`).join('');
   const question=RunTeamsLocale.t('pipelineBoard.placeStage',{name:routing.name});
   const choices=rows?`<fieldset><legend>${esc(question)}</legend><div class="stage-placement-list">${rows}</div></fieldset>`:
-   '<p role="status" data-app-i18n="pipelineBoard.noPlacement">没有可用位置。请先在已有岗位的详情中调整任务去向。</p>';
+   '<p role="status" data-app-i18n="pipelineBoard.noPlacement">没有可放置的位置。请先在岗位详情中调整任务去向。</p>';
   return `<form class="source-pipeline-stage-route">${choices}<div class="source-pipeline-stage-route-actions"><button class="btn sm" type="button" data-stage-back data-app-i18n="shell.settingsBack">返回</button>${rows?'<button class="btn pri sm" type="submit" disabled data-app-i18n="pipelineBoard.add">添加</button>':''}</div></form>`;
  }
  function paint(){
@@ -1853,7 +1853,7 @@ function taskConfigurationMarkup(selection,position,needed,submissionLocked=fals
   return RunTeamsWorkRecords.taskSection(selection,group.key,title,body,open);
  }).join('');
  const publishingHint=selection.signingSetup&&fields.some(field=>['support_url','privacy_url','terms_url'].includes(field.key))?
-  `<p class="source-work-muted">${workLabel('signingPublishingHint','Bundle ID 用于构建和签名。支持页面、隐私政策和使用条款可在准备发布时再填写。')}</p>`:'';
+  `<p class="source-work-muted">${workLabel('signingPublishingHint','Bundle ID 用于构建签名。支持页面、隐私政策和条款可在发布前补齐。')}</p>`:'';
  const feedback=`<p class="${state.notice&&!status?'source-work-muted':'configuration-error'}" role="status" data-task-configuration-status>${status?RunTeamsConfigurationFields.errorMarkup(status):state.notice?workLabel(state.notice.key,state.notice.fallback):''}</p>`;
  const explicitSave=state.draft&&!needed?
   `<button type="submit" class="btn"${inputs.locked?' disabled':''}>${workLabel('configurationSave','保存配置')}</button>`:'';
@@ -1895,7 +1895,7 @@ function resumeSigning(){
  const selection=S.sel,s=current(),w=selection?.workflow;
  if(!s||!w||!selection.signingSetup)return;
  if(!pendingSubmission(flowState(s,w.id),w.snapshot_json.pipeline_visit,'resume_setup')&&!savedSigningTeam(selection)){
-  toast(workText('signingSaveTeam','请填写 Apple Team ID，并等待自动保存完成。'),'info');return;
+  toast(workText('signingSaveTeam','填写 Apple Team ID，保存后继续。'),'info');return;
  }
  return flow('resume_setup');
 }
@@ -1905,8 +1905,8 @@ function signingConfigurationMarkup(selection,submissionLocked){
  const config=RunTeamsEmployeeConfiguration.inlineParts(entry.key);
  return RunTeamsWorkRecords.taskSection(selection,'signing',workLabel('signingTitle','iPhone 真机签名'),
   `<div class="source-work-signing" data-signing-configuration>
-   <p>${workLabel('signingTeamHelp','在下方填写项目所属的 Apple Team ID，离开输入框后自动保存。')}</p>
-   <p>${workLabel('signingMacHelp','在执行用的 Mac 上准备有效的 Apple Development 证书（含私钥），以及覆盖当前 Bundle ID 和这台 iPhone 的开发描述文件。使用 Xcode 自动签名时，描述文件由 Xcode 管理。')}</p>
+   <p>${workLabel('signingTeamHelp','填写项目的 Apple Team ID，离开输入框即保存。')}</p>
+   <p>${workLabel('signingMacHelp','在执行 Mac 上准备 Apple Development 证书和私钥，以及匹配 Bundle ID 和 iPhone 的描述文件。Xcode 自动签名会管理描述文件。')}</p>
    ${submissionLocked?`<fieldset disabled>${config?.body||''}</fieldset>`:config?.body||''}
   </div>`,true);
 }
@@ -1925,7 +1925,7 @@ function feedbackBlocker(wait){
 }
 function stopDescription(detail){
  const messages={
-  visit_limit:['stopVisitLimit','已达到 {limit} 次执行上限，任务停在当前岗位。',{limit:detail?.limit}],
+  visit_limit:['stopVisitLimit','已达 {limit} 次上限，任务停在当前岗位。',{limit:detail?.limit}],
   waiting_in_column:['stopWaitingInColumn','任务在「{name}」等待处理。',{name:detail?.name}],
   dropped_in_column:['stopDroppedInColumn','任务在「{name}」结束。',{name:detail?.name}],
   user_paused:['stopUserPaused','暂停前，这项任务还在排队。'],
@@ -1995,7 +1995,7 @@ function pipelineTaskSections(selection,w,definition,names,interaction,currentEx
  if(!primary&&!handoff.to&&!wait.kind)currentBody+=stopDescription(stop);
  const diagnostic=detail=>detail?`<p class="source-work-muted">${esc(detail)}</p>`:'';
  if(configuredApproval){
-  if(!attention)currentBody=`<p>${workLabel('configuredApproval','流程审批')}</p><p>${workLabel('approvalNoBrief','这一步没有提供审批说明。可先查看上一步的结果，再做决定。')}</p>`;
+  if(!attention)currentBody=`<p>${workLabel('configuredApproval','流程审批')}</p><p>${workLabel('approvalNoBrief','没有审批说明。请先查看上一步的成果。')}</p>`;
   if(wait.source_run_id)currentBody+=attemptLink(wait.source_run_id,'viewHandoffExecution','查看上一步的运行记录');
  }
  let replacement='';
@@ -2178,7 +2178,7 @@ function taskView(selection){const s=current(),w=selection.workflow,readOnly=!!(
       oninput="RunTeamsSourcePipelinePanels.workspaceDirectory(this)"`,
     });
     interaction+=`<div class="source-work-feedback-text">${field}
-     ${invalid?`<p class="configuration-error" id="source_pipeline_workspace_error" role="alert">${workLabel('workspaceDirectoryInvalid','请输入当前可读写的绝对目录，或使用 ~/ 开头的路径。')}</p>`:''}
+     ${invalid?`<p class="configuration-error" id="source_pipeline_workspace_error" role="alert">${workLabel('workspaceDirectoryInvalid','请填写可读写的绝对路径，也可以用 ~/ 开头。')}</p>`:''}
     </div>`;
     footerAction=confirmSubmission("RunTeamsSourcePipelinePanels.flow('recover')",!value.trim()||invalid,'data-confirm-workspace-directory');
    }else if(preparationReason==='connection_required'){

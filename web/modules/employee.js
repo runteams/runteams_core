@@ -76,7 +76,7 @@ async function employeeWriteSource(entry,change,sequence){
     const result=await response.json();employeeAssertBusinessScope(sequence);
     if(!response.ok||result.error){
       const error=suffix==='/identity'&&result.code==='invalid_employee_avatar'
-        ?employeeIdentityError('avatarInvalid','无法使用这张图片。请选择另一张 PNG、JPEG 或 WebP 图片。')
+        ?employeeIdentityError('avatarInvalid','图片无法使用。请换一张 PNG、JPEG 或 WebP。')
         :Error(result.error||'源码未能保存。');
       throw Object.assign(error,{rejected:response.status>=400&&response.status<500});
     }
@@ -114,7 +114,7 @@ async function employeeWriteSource(entry,change,sequence){
   catch(error){
     employeeAssertBusinessScope(sequence);
     if(error.rejected){RunTeamsBusinessStorage.removeItem(storageKey);throw error;}
-    throw employeeIdentityError('identityUnknown','暂时无法确认是否已保存。再次保存前会先核对上次结果。');
+    throw employeeIdentityError('identityUnknown','保存尚未确认。再次保存时会先核对。');
   }
   if(!result.identity||typeof result.identity.name!=='string'||typeof result.identity.avatar!=='string')throw employeeIdentityError('identityUnknown','暂时无法确认是否已保存。再次保存前会先核对上次结果。');
   RunTeamsBusinessStorage.removeItem(storageKey);

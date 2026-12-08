@@ -93,7 +93,7 @@ window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon:
    }else control='<div class="input-unit">'+secretInput(ready)+reveal()+'</div>';
    const pipelineName=credential.pipelineName;
    const scope=pipelineName?localized('employeeSettings.pipelineScope','仅用于「'+pipelineName+'」。',{name:pipelineName}):'';
-   const info=information(help,[requiredHint,esc(f.note),label('localCredential','凭据仅保存在这台电脑上，不会加入对话、作品或便携备份。'),(file?label('credentialFileAutosave','选择文件后自动保存。'):label('credentialAutosave','离开输入框或按回车后自动保存。')),scope].filter(Boolean).join(' '),text('credentialInfo','凭据说明'),'configurationField.credentialInfo');
+   const info=information(help,[requiredHint,esc(f.note),label('localCredential','凭据仅存于本机，与对话、作品和便携备份分开。'),(file?label('credentialFileAutosave','选择文件后自动保存。'):label('credentialAutosave','离开输入框或按回车后自动保存。')),scope].filter(Boolean).join(' '),text('credentialInfo','凭据说明'),'configurationField.credentialInfo');
    return '<div class="field credential-field'+(file?' credential-file-field':'')+'" data-field="'+esc(f.key)+'"><div class="credential-heading"><label'+labelClass+' for="'+id+'">'+esc(f.label)+mark+'</label>'+info+'</div>'+control+
     (error?'<p class="error" role="alert" id="'+err+'">'+renderError(error)+'</p>':'')+'</div>';
   }

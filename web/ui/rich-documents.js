@@ -308,7 +308,7 @@
     if(rejected)operation.payload=null;
     if(samePage()){
      if(rejected)toast('无法创建文档。请重试。','err','documentList.createFailed');
-     else toast('未能确认文档是否已创建。请选择「核对并打开文档」。','err','documentList.createUnconfirmed');
+     else toast('创建尚未确认。请选择「核对并打开文档」。','err','documentList.createUnconfirmed');
     }
     return;
    }

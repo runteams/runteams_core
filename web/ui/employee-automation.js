@@ -363,7 +363,7 @@
    {label:'立即运行',labelKey:'automationList.runNow',icon:'play',disabled:!!owner.pipeline&&owner.pipelineStatus!=='running',fn:own(()=>{if(!owner.pipeline||owner.pipelineStatus==='running')action(id,'run');})},
    {label:'运行记录',labelKey:'scheduledAutomation.history',icon:'history',fn:own(()=>records(id))},
    {label:'删除自动化',labelKey:'scheduledAutomation.delete',icon:'trash',danger:true,fn:own(()=>confirmModal(
-    '删除这项自动化？','之后不会再按此计划创建工作。正在进行的工作和已有记录会保留。',
+    '删除这项自动化？','删除后将停止按计划创建任务。正在运行的任务和已有记录会保留。',
     ()=>current()===owner&&action(id,'delete'),true,{
      titleKey:'scheduledAutomation.deleteTitle',messageKey:'scheduledAutomation.deleteMessage',
      cancelKey:'scheduledAutomation.cancel',action:'删除自动化',actionKey:'scheduledAutomation.delete',closeKey:'employeeConsent.close'
@@ -408,7 +408,7 @@
  }
  function resolve(id,runId){
   const owner=current(),item=find(id);if(!item||!Number.isSafeInteger(runId)||runId<1)return;
-  confirmModal('将这次运行标记为未完成？','请先检查已有工作和外部操作的结果。标记后，后续计划可以继续运行。',
+  confirmModal('将这次运行标记为未完成？','请先核对已有任务和外部操作。标记后，计划可继续运行。',
    ()=>current()===owner&&command('resolve',item,{run_id:runId}),false,{titleKey:'scheduledAutomation.markTitle',messageKey:'scheduledAutomation.markMessage',cancelKey:'scheduledAutomation.cancel',action:'标记为未完成',actionKey:'scheduledAutomation.markIncomplete',closeKey:'employeeConsent.close'});
  }
  function field(name){return document.getElementById('employee_schedule_'+name);}
@@ -544,7 +544,7 @@
    if(f.owner.pipeline&&!f.inputContract)throw localError('scheduledAutomation.checkInputs','请先检查起始岗位的任务信息。');
    f.saving=true;errorText('');freezeForm(f,true,value.use_original===false?['正在润色任务说明','scheduledAutomation.polishing']:f.item?['正在保存','automationEditor.saving']:['正在创建','scheduledAutomation.creating']);
    if(await command('save',f.item,value)){if(formCurrent(f)){form=null;closeModal();}}
-   else if(formCurrent(f))errorText(pending(f.owner)?localError('scheduledAutomation.saveUnconfirmed','无法确认是否已保存。关闭此窗口，在自动化中核对上次操作。'):commandFailure(f.owner.commandError,'save'));
+   else if(formCurrent(f))errorText(pending(f.owner)?localError('scheduledAutomation.saveUnconfirmed','保存尚未确认。请关闭窗口，在「自动化」中核对。'):commandFailure(f.owner.commandError,'save'));
   }catch(e){if(formCurrent(f))errorText(e);}
   finally{f.saving=false;freezeForm(f,false);}
  }

@@ -1856,7 +1856,7 @@ async function conversationPaste(event,surface){
   if(!native&&!(event.isTrusted&&hasLocalFiles)){
     if(hasDirectory){
       event.preventDefault();
-      toast("请在这台电脑上的 RunTeams 桌面端选择本地文件。","info","localReference.desktopOnly");
+      toast("请在本机的 RunTeams 桌面端选择文件。","info","localReference.desktopOnly");
     }else if(files.length||box?.isContentEditable){
       event.preventDefault();
       applyConversationPaste(surface,box,files,text);
@@ -1918,7 +1918,7 @@ async function conversationPaste(event,surface){
         return;
       }
     }
-    toast("找不到本地路径。请重新复制，或点按加号选择文件。","err","localReference.pathMissing");
+    toast("找不到文件。请重新复制路径，或用加号选择文件。","err","localReference.pathMissing");
   }catch(error){
     if(isCurrent())toast("无法粘贴。请重试，或点按加号添加本地引用。","err","localReference.pasteFailed");
   }
@@ -2798,7 +2798,7 @@ async function conversationSteer(surface,recovering=false){
       if(result.error){delete owner.steerRequest;throw new Error(result.error);}
       if(result.pending)await new Promise(resolve=>setTimeout(resolve,300));
     }while(result.pending);
-    if(!result.accepted||!result.message_id)throw Object.assign(new Error("暂时无法确认是否已接收。输入已保留，请先刷新对话。"),{messageKey:"conversationDetail.steerUnknown"});
+    if(!result.accepted||!result.message_id)throw Object.assign(new Error("接收状态待确认。输入已保留，请刷新对话。"),{messageKey:"conversationDetail.steerUnknown"});
     conversationSteerAccepted(surface,{...result,request_id:request.key},surface!=="chat"?owner:null);delete owner.steerRequest;
   }catch(error){if(owner.steerAcknowledged===request.key)delete owner.steerRequest;else toast(error.message||"暂时无法确认是否已接收。输入已保留，请先刷新对话。","err",error.messageKey||(!error.message?"conversationDetail.steerUnknown":undefined));}
   finally{owner.steerSending=false;if((surface!=="panel"||S.conversationPanel===owner))conversationSyncSendState(surface);}

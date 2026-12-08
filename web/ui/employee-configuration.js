@@ -645,7 +645,7 @@ function openApplicationPicker(s,initialTab='apps'){
      if(!owns())return;
      if(!connection.configured){
       loadStatus('<div class="employee-app-picker-notice"><strong>'+label('appsSetupTitle','先配置 Composio')+'</strong><p>'+
-       label('appsSetupHint','配置后可搜索应用目录。已有 MCP 可在「本机 MCP」中添加。')+'</p><button type="button" class="btn" data-composio-setup>'+
+       label('appsSetupHint','配置 Composio 后可搜索应用。已有服务器可在「MCP 服务器」中添加。')+'</p><button type="button" class="btn" data-composio-setup>'+
        label('appsSetup','配置 Composio')+'</button></div>');
       return;
      }
@@ -1137,7 +1137,7 @@ async function createCollection(s,key){if(!s||s.saving||s.resourceBusy||s.pendin
 async function pick(s,key){const field=s&&rows(s).find(f=>f.key===key);if(!s||s.saving||s.pending||!field)return;
  if(field.binding.provider==='local_collection'||field.binding.provider==='sdk_resource'&&['document','collection'].includes(field.binding.resource_kind))return pickResource(s,key);
  capture(s);s.saving=true;s.error='';paint(s);
- try{if(!S.appInfo?.native_attachment_picker)throw messageError(message("desktopPicker","请在这台电脑的 RunTeams 应用中选择资料。"));
+ try{if(!S.appInfo?.native_attachment_picker)throw messageError(message("desktopPicker","请在本机的 RunTeams 应用中选择资料。"));
   const picked=await api('/api/local-references/pick','POST',{kind:field.binding.resource_kind});if(!owned(s))return;if(picked.error)throw Error(picked.error);
   const references=picked.references||[];if(picked.pending?.length){const result=await api('/api/local-references/confirm','POST',{tokens:picked.pending.map(p=>p.token)});if(!owned(s))return;if(result.error)throw Error(result.error);references.push(...(result.references||[]));}
   const reference=references.find(r=>r.local_kind===field.binding.resource_kind);if(!reference)return;s.bindings[key]={grant_id:reference.grant_id,name:reference.name,kind:reference.local_kind};s.draft=structuredClone(s.draft||s.data.values);s.notice='';persist(s);

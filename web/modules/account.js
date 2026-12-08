@@ -106,13 +106,13 @@ function generalSettingsPanel(){
  const text=(key,fallback)=>globalThis.RunTeamsLocale?.t(key,{},fallback)??fallback;
  const modifiedEnter=/Mac|iPhone|iPad/.test(globalThis.navigator?.platform||'')?text('general.metaEnter','⌘Enter 发送'):text('general.ctrlEnter','Ctrl+Enter 发送');
  const label=(key,fallback)=>`<span data-app-i18n="${key}">${esc(text(key,fallback))}</span>`;
- return `${settingsPageHead(text('general.title','通用'))}${accountSettingsNotice()}${accountNativeSettingsNotice()}${accountGeneralDisplayNotice()}${accountSettingsGroup(label('language.title','语言'),accountSettingsRow(label('language.interface','界面语言'),accountLanguageControl(),label('language.deviceOnly','界面语言保存在此设备。新交办的任务默认使用此语言沟通。'),'accountLanguageHint'))}${accountSettingsGroup(label('general.interaction','输入与交互'),accountSettingsRow(label('general.send_mode','发送方式'),accountSettingsSelect('send_mode',[{value:'enter',label:text('general.enter','Enter 发送')},{value:'meta-enter',label:modifiedEnter}],prefs.send_mode,!ready))+accountSettingsRow(label('general.allow_supplement','运行中允许补充要求'),accountSettingsSwitch('allow_supplement',prefs.allow_supplement,!ready),label('general.supplementHint','关闭后，新消息加入队列，当前回复结束后依次发送。')))}${accountSettingsGroup(label('general.runtime','启动与运行'),accountSettingsRow(label('general.launch_at_login','登录电脑时启动'),accountSettingsSwitch('launch_at_login',native?.launch_at_login,nativeDisabled),accountNativeSettingsBridge()?'':label('general.desktopOnly','在桌面应用中设置。'))+accountSettingsRow(label('general.restore_windows','启动时恢复上次打开的标签页'),accountSettingsSwitch('restore_windows',display.restore_windows,!!S.appearanceDisplayReadFailed||!!S.appearanceSaveFailures?.restore_windows?.readOnly),label('general.deviceOnly','仅在这台电脑保存'))+accountSettingsRow(label('general.prevent_sleep','任务运行时防止自动休眠'),accountSettingsSwitch('prevent_sleep',native?.prevent_sleep,nativeDisabled),accountNativeSettingsBridge()?'':label('general.desktopOnly','在桌面应用中设置。'))+accountSettingsRow(label('general.close_action','关闭窗口后'),accountSettingsSelect('close_action',[{value:'background',label:text('general.background','继续后台运行')},{value:'quit',label:text('general.quit','退出应用')}],native?.close_action||'quit',nativeDisabled),label('general.quitHint','退出应用或电脑休眠后，本机停止执行。')))}${globalThis.RunTeamsBackups?.markup()||''}${globalThis.RunTeamsLibraryContinuation?.markup()||''}`;
+ return `${settingsPageHead(text('general.title','通用'))}${accountSettingsNotice()}${accountNativeSettingsNotice()}${accountGeneralDisplayNotice()}${accountSettingsGroup(label('language.title','语言'),accountSettingsRow(label('language.interface','界面语言'),accountLanguageControl(),label('language.deviceOnly','本机保存界面语言，新任务默认用此语言沟通。'),'accountLanguageHint'))}${accountSettingsGroup(label('general.interaction','输入与交互'),accountSettingsRow(label('general.send_mode','发送方式'),accountSettingsSelect('send_mode',[{value:'enter',label:text('general.enter','Enter 发送')},{value:'meta-enter',label:modifiedEnter}],prefs.send_mode,!ready))+accountSettingsRow(label('general.allow_supplement','运行中允许补充要求'),accountSettingsSwitch('allow_supplement',prefs.allow_supplement,!ready),label('general.supplementHint','关闭后，新消息会等当前回复结束，再依次发送。')))}${accountSettingsGroup(label('general.runtime','启动与运行'),accountSettingsRow(label('general.launch_at_login','登录电脑时启动'),accountSettingsSwitch('launch_at_login',native?.launch_at_login,nativeDisabled),accountNativeSettingsBridge()?'':label('general.desktopOnly','在桌面应用中设置。'))+accountSettingsRow(label('general.restore_windows','启动时恢复上次打开的标签页'),accountSettingsSwitch('restore_windows',display.restore_windows,!!S.appearanceDisplayReadFailed||!!S.appearanceSaveFailures?.restore_windows?.readOnly),label('general.deviceOnly','仅在这台电脑保存'))+accountSettingsRow(label('general.prevent_sleep','任务运行时防止自动休眠'),accountSettingsSwitch('prevent_sleep',native?.prevent_sleep,nativeDisabled),accountNativeSettingsBridge()?'':label('general.desktopOnly','在桌面应用中设置。'))+accountSettingsRow(label('general.close_action','关闭窗口后'),accountSettingsSelect('close_action',[{value:'background',label:text('general.background','继续后台运行')},{value:'quit',label:text('general.quit','退出应用')}],native?.close_action||'quit',nativeDisabled),label('general.quitHint','退出应用或电脑休眠后，本机停止执行。')))}${globalThis.RunTeamsBackups?.markup()||''}${globalThis.RunTeamsLibraryContinuation?.markup()||''}`;
 }
 
 /* module-function:accountGeneralDisplayNotice */
 function accountGeneralDisplayNotice(){
  const failed=S.appearanceDisplayReadFailed,failure=S.appearanceSaveFailures?.restore_windows;if(!failed&&!failure)return '';
- const [key,message]=failure?.readOnly?['restoreSaveUnknown','暂时无法确认标签页恢复设置是否已保存。请重新读取以核对。']:
+ const [key,message]=failure?.readOnly?['restoreSaveUnknown','标签页设置保存待确认。请重新加载。']:
   failed?['restoreReadFailed','无法读取标签页恢复设置。请重新读取后再修改。']:['restoreSaveFailed','未能保存标签页恢复设置。'];
  const reread=failed||failure?.readOnly;
  return `<div class="settings-inline-error" role="alert"><span data-app-i18n="general.${key}">${message}</span><button class="btn" data-app-i18n="general.${reread?'reread':'retry'}" onclick="accountGeneralRetryDisplay()">${reread?'重新读取':'重试'}</button></div>`;
@@ -387,10 +387,10 @@ function accountSettingsNotice(){
  if(!S.localLibrary&&!RunTeamsHost.session.ready(S))return RunTeamsHost.settings.notice()||'';
  if(channels){
   if(S.settingsPreferencesState==='error')return RunTeamsLoadFailure.markup({variant:'section',
-   title:'暂时无法读取新对话默认设置。请重新加载后再修改。',titleKey:'modelChannel.defaultsReadFailed',
+   title:'无法读取对话默认设置。请重新加载。',titleKey:'modelChannel.defaultsReadFailed',
    labelKey:'modelChannel.reload',retry:'accountSettingsReadPreferences(true)'});
   if(S.settingsPreferenceError){
-   const message=S.settingsPreferenceRetry?.readOnly?modelChannelText('defaultsSaveUnknown','暂时无法确认是否已保存。请重新加载，核对当前设置。'):modelChannelText('defaultsSaveFailed','未能保存。仍使用上次确认的设置，请重新加载后再修改。');
+   const message=S.settingsPreferenceRetry?.readOnly?modelChannelText('defaultsSaveUnknown','保存尚未确认。请重新加载设置核对。'):modelChannelText('defaultsSaveFailed','保存失败。仍使用上次设置，请重新加载后再修改。');
    return `<div class="settings-inline-error" role="alert">${message}<button class="btn" data-app-i18n="modelChannel.reload" onclick="accountSettingsRetrySave(true)">重新读取</button></div>`;
   }
   return '';
@@ -402,7 +402,7 @@ function accountSettingsNotice(){
    labelKey:'general.reload',retry:'accountGeneralReload(this)'});
   if(S.settingsPreferenceError){
    const unknown=!!S.settingsPreferenceRetry?.readOnly;
-   return `<div class="settings-inline-error" role="alert"><span data-app-i18n="general.${unknown?'accountSaveUnknown':'accountSaveFailed'}">${unknown?'账户设置保存结果待确认。请重新加载，核对设置是否已更新。':'设置未能保存，仍使用上次确认的值。'}</span><button class="btn" data-app-i18n="general.${unknown?'reload':'retry'}" ${unknown?'data-general-account-reload onclick="accountGeneralReload(this,true)"':'onclick="accountSettingsRetrySave()"'}>${unknown?'重新加载':'重试'}</button></div>`;
+   return `<div class="settings-inline-error" role="alert"><span data-app-i18n="general.${unknown?'accountSaveUnknown':'accountSaveFailed'}">${unknown?'保存尚未确认。请重新加载账户设置。':'设置未能保存，仍使用上次确认的值。'}</span><button class="btn" data-app-i18n="general.${unknown?'reload':'retry'}" ${unknown?'data-general-account-reload onclick="accountGeneralReload(this,true)"':'onclick="accountSettingsRetrySave()"'}>${unknown?'重新加载':'重试'}</button></div>`;
   }
   return '';
  }
@@ -779,7 +779,7 @@ async function accountToolsBrowseFolder(button){
   const picked=await api('/api/environment/local/pick','POST',{});
   if(context!==settingsContext()||picked.cancelled)return;
   if(picked.error||!picked.token||!picked.channels?.length||!['plugin','skill'].includes(picked.kind)){
-   toast('无法导入此文件夹。请选择技能或插件的根文件夹，再确认对应渠道已连接。','err','settingsTools.folderInvalid');
+   toast('请选择技能或插件的根文件夹，确认对应渠道已连接。','err','settingsTools.folderInvalid');
    return;
   }
   const detail={key:'local-import',context,token:(S.settingsExtensionDialogSequence||0)+1,picked};S.settingsExtensionDialogSequence=detail.token;S.settingsExtensionDetail=detail;
@@ -813,7 +813,7 @@ async function accountToolsImportFolder(token){
  }catch(error){
   if(!accountSettingsExtensionDialogCurrent(token))return;
   const unknown=error.code==='mutation_outcome_unknown';
-  setStatus(unknown?'importUnknown':'importFailed',unknown?'暂时无法确认导入结果。请关闭弹窗并重新读取清单。':'未能完成导入。请关闭弹窗并重新读取清单后再试。');
+  setStatus(unknown?'importUnknown':'importFailed',unknown?'导入尚未确认。请关闭弹窗，重新加载列表。':'未能完成导入。请关闭弹窗并重新读取清单后再试。');
   const diagnostics=document.getElementById('toolsImportError');
   if(error.message&&diagnostics&&error.message!==status.textContent){diagnostics.textContent=error.message;diagnostics.hidden=false;}
   button.textContent='已提交';button.setAttribute('data-app-i18n','settingsTools.submitted');
@@ -829,7 +829,7 @@ function accountToolsAddGuide(kind){
  const sources=(S.settingsExtensions?.channels||[]).filter(row=>row.ready&&['codex','claude-code'].includes(row.provider));
  if(kind==='mcp')detail.commands=sources.map(row=>({label:row.name||providerDefinition(row.provider)?.label||row.provider,command:accountExtensionCommand(row.runtime?.executable||(row.provider==='codex'?'codex':'claude'),'mcp add --help')}));
  const skill=kind==='skills',title=skill?'添加技能':'添加 MCP 连接',titleKey=skill?'addSkill':'addMcp';
- const body=skill?`<p>${toolsCopy('addSkillHint','将技能放入来源 Agent 的技能目录，然后重新读取。')}</p><p>${toolsCopy('addSkillDiscovery','Agent 会自动发现原生技能。插件附带的技能可通过插件目录添加。')}</p>`:`<p>${toolsCopy('addMcpHint','在对应 Agent 中添加 MCP 连接，然后重新读取。')}</p>`;
+ const body=skill?`<p>${toolsCopy('addSkillHint','将技能放进对应 Agent 的技能目录，再重新加载。')}</p><p>${toolsCopy('addSkillDiscovery','Agent 会自动发现原生技能。插件技能可从插件目录添加。')}</p>`:`<p>${toolsCopy('addMcpHint','在对应 Agent 中添加 MCP 服务器，再重新加载。')}</p>`;
  const commands=detail.commands.map((command,index)=>`<p>${esc(command.label)} <button class="btn"${toolsAttrs('copyCommand')} onclick="accountCopySettingsExtensionCommand(${detail.token},${index})">复制命令</button></p><code class="install-command">${esc(command.command)}</code>`).join('');
  const hint=sources.length?'':`<p>${toolsCopy('connectFirst','请先连接模型渠道。')}</p>`;
  openChildDialog({manageFocus:true,className:'settings-extension-dialog',title,titleKey:'settingsTools.'+titleKey,closeLabelKey:'settingsTools.close',attrs:`role="dialog" aria-modal="true" aria-label="${title}"${toolsAttrs(titleKey,null,'-aria-label')} data-settings-extension-dialog="${detail.token}" onkeydown="accountSettingsExtensionKeydown(event)"`,body:body+commands+hint+'<p id="settingsExtensionCopyStatus" role="status"></p>',footer:`<button class="btn"${toolsAttrs('reload')} onclick="closeChildDialog();accountReadSettingsExtensions(true)">重新读取</button><button class="btn"${toolsAttrs('done')} onclick="closeChildDialog()">完成</button>`});
@@ -920,7 +920,7 @@ async function accountToolsCopyMarkdown(token){
  if(typeof detail?.markdown!=='string')return;
  let key='markdownCopied',text='Markdown 已复制';
  try{await navigator.clipboard.writeText(detail.markdown);}
- catch{key='markdownCopyFailed';text='无法复制 Markdown。请手动选择正文并复制。';}
+ catch{key='markdownCopyFailed';text='复制失败。请选中正文后手动复制。';}
  if(accountSettingsExtensionDialogCurrent(token)!==detail)return;
  const status=document.getElementById('settingsExtensionCopyStatus');if(!status)return;
  status.textContent=text;status.setAttribute('data-app-i18n','settingsTools.'+key);
@@ -1057,7 +1057,7 @@ function accountSettingsStartRuntimeMonitor(){if(window.RunTeamsLocalDesktop?.se
 function accountSettingsChannelInstall(id,mode='install'){
  const channel=S.channels.find(row=>Number(row.id)===Number(id));if(!channel)return;
  const update=mode==='update',name=channel.provider_label||channel.name,guide=channel.provider==='codex'?'https://developers.openai.com/codex/cli/':'https://code.claude.com/docs/en/setup';
- const instructions=update?modelChannelText('updateHelp','按官方说明，使用原来的安装方式更新 CLI。完成后返回这里检查版本和连接。'):modelChannelText('installHelp','按官方说明安装并登录，再返回这里检查连接。');
+ const instructions=update?modelChannelText('updateHelp','按官方说明用原方式更新 CLI，再回来检查版本和连接。'):modelChannelText('installHelp','按官方说明安装并登录，再返回这里检查连接。');
  const link=update?modelChannelText('updateInstructions','查看更新说明'):modelChannelText('installInstructions','查看安装说明');
  const title=update?`更新 ${name} CLI`:`安装并登录 ${name}`,titleKey=update?'updateTitle':'installTitle';
  openChildDialog({manageFocus:true,className:'channel-instructions-dialog',title,titleKey:'modelChannel.'+titleKey,titleVars:{name},closeLabelKey:'modelChannel.close',attrs:`role="dialog" aria-modal="true" aria-label="${esc(title)}"${modelChannelAttrs(titleKey,{name},'-aria-label')}`,body:`<p>${instructions}</p><a class="btn" href="${guide}" target="_blank" rel="noopener noreferrer">${link}</a>`,footer:`<button class="btn" data-app-i18n="modelChannel.close" onclick="closeChildDialog()">关闭</button><button class="btn" data-app-i18n="modelChannel.checkAgain" onclick="closeChildDialog();checkChannelLogin(${Number(id)})">重新检测</button>`});
@@ -1129,7 +1129,7 @@ async function accountConnectChannel(id){
 function accountChannelLoginHelp(id){
  const channel=S.channels.find(row=>Number(row.id)===Number(id));if(!channel?.loginPending)return;
  const name=agentChannelLabel(channel);
- openChildDialog({manageFocus:true,className:'channel-login-dialog',title:'登录 '+name,titleKey:'modelChannel.signInTitle',titleVars:{name},closeLabelKey:'modelChannel.close',attrs:`role="dialog" aria-modal="true" aria-label="${esc('登录 '+name)}"${modelChannelAttrs('signInTitle',{name},'-aria-label')} data-channel-login="${Number(id)}"`,body:`<p data-app-i18n="modelChannel.signInHelp">在终端登录。返回 RunTeams 后会自动检测。</p><div class="channel-login-command"><code>${esc(channel.login_command||'')}</code><button type="button" class="btn" data-app-i18n="modelChannel.copyCommand" onclick="copyChannelLoginCommand(${Number(id)})">复制命令</button></div>`,footer:`<button class="btn" data-app-i18n="modelChannel.close" onclick="closeChildDialog()">关闭</button><button class="btn" data-app-i18n="modelChannel.checkAgain" onclick="closeChildDialog();checkChannelLogin(${Number(id)})">重新检测</button>`});
+ openChildDialog({manageFocus:true,className:'channel-login-dialog',title:'登录 '+name,titleKey:'modelChannel.signInTitle',titleVars:{name},closeLabelKey:'modelChannel.close',attrs:`role="dialog" aria-modal="true" aria-label="${esc('登录 '+name)}"${modelChannelAttrs('signInTitle',{name},'-aria-label')} data-channel-login="${Number(id)}"`,body:`<p data-app-i18n="modelChannel.signInHelp">在终端登录，返回 RunTeams 后自动检测。</p><div class="channel-login-command"><code>${esc(channel.login_command||'')}</code><button type="button" class="btn" data-app-i18n="modelChannel.copyCommand" onclick="copyChannelLoginCommand(${Number(id)})">复制命令</button></div>`,footer:`<button class="btn" data-app-i18n="modelChannel.close" onclick="closeChildDialog()">关闭</button><button class="btn" data-app-i18n="modelChannel.checkAgain" onclick="closeChildDialog();checkChannelLogin(${Number(id)})">重新检测</button>`});
 }
 
 /* module-function:accountChannelReconcile */
@@ -1360,7 +1360,7 @@ function accountComposioContent(state){
  if(state.loading)return `<p class="settings-footnote" role="status">${toolsCopy('composioLoading','正在读取 Composio')}</p>`;
  if(state.statusError)return `${settingsPageHead('Composio')}${accountComposioReadFailure('composioStatusFailed','无法读取 Composio 连接',composioReload)}`;
  if(state.detail)return accountComposioDetail(state);
- const setup=`<form class="settings-mcp-connection-form" onsubmit="accountComposioSave(event)"><label>Composio API Key<input name="key" type="password" required autocomplete="off" maxlength="8192" placeholder="${state.configured?'••••••••':'API Key'}"></label><p class="settings-footnote">${toolsCopy('composioKeyHint','Key 保存在本机凭据库，应用授权和工具执行由 Composio 云端处理。')}</p><div class="settings-composio-actions"><a class="btn" href="https://dashboard.composio.dev/" target="_blank" rel="noopener noreferrer">${toolsCopy('composioGetKey','获取 API Key')}</a><button class="btn pri" type="submit">${toolsCopy('composioSaveKey','验证并保存')}</button>${state.configured?`<button class="btn" type="button" onclick="accountComposioEdit(false)">${toolsCopy('composioCancel','取消')}</button>`:''}</div><p role="status" data-composio-key-status class="settings-footnote"></p></form>`;
+ const setup=`<form class="settings-mcp-connection-form" onsubmit="accountComposioSave(event)"><label>Composio API Key<input name="key" type="password" required autocomplete="off" maxlength="8192" placeholder="${state.configured?'••••••••':'API Key'}"></label><p class="settings-footnote">${toolsCopy('composioKeyHint','密钥存于本机。应用授权和工具调用由 Composio 云端处理。')}</p><div class="settings-composio-actions"><a class="btn" href="https://dashboard.composio.dev/" target="_blank" rel="noopener noreferrer">${toolsCopy('composioGetKey','获取 API Key')}</a><button class="btn pri" type="submit">${toolsCopy('composioSaveKey','验证并保存')}</button>${state.configured?`<button class="btn" type="button" onclick="accountComposioEdit(false)">${toolsCopy('composioCancel','取消')}</button>`:''}</div><p role="status" data-composio-key-status class="settings-footnote"></p></form>`;
  return `<div class="settings-tools-heading">${settingsPageHead('Composio')}${state.configured?`<button class="btn" onclick="accountComposioEdit(true)">${toolsCopy('composioChangeKey','更换 API Key')}</button>`:''}</div>
  ${!state.configured||state.editKey?setup:''}
  ${state.error?`<p class="settings-tools-notice" role="alert">${esc(state.error)} <button class="btn" onclick="accountComposioInitialize(accountToolsView().mcpTests.composio)">${toolsCopy('reload','重新读取')}</button></p>`:''}
@@ -1477,7 +1477,7 @@ async function accountComposioRun(event,index){
  const fields={toolkit:item.slug,tool:row.name,version:row.version,account:row.no_auth?'':item.account,arguments:args};
  const fingerprint=JSON.stringify(fields);
  // A lost browser response reuses the same admission instead of resending a write.
- if(form.composioUnknown){host.innerHTML=toolsCopy('composioUnknown','结果尚未确认，请先到原应用核对。返回应用列表后重新进入，才会创建新的调用。');globalThis.RunTeamsLocale?.apply(host);return;}
+ if(form.composioUnknown){host.innerHTML=toolsCopy('composioUnknown','结果待确认。请先在原应用中核对。重新进入应用会发起新的调用。');globalThis.RunTeamsLocale?.apply(host);return;}
  if(form.composioFingerprint!==fingerprint||!form.composioOperation){form.composioOperation=crypto.randomUUID();form.composioFingerprint=fingerprint;}
  button.disabled=true;host.innerHTML=toolsCopy('mcpTesting','正在测试');globalThis.RunTeamsLocale?.apply(host);
  try{const {result}=await accountComposioRequest(state,'test',{...fields,operation_id:form.composioOperation});

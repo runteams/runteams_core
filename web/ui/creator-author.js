@@ -323,7 +323,7 @@ function recoveryMarkup(s){
   }else{
    const open=`<button class="btn sm" onclick="RunTeamsCreatorAuthor.openRecoveryChat(${id})" ${disabled} data-app-i18n="employeeResource.openRecoveryChat">打开原对话</button>`;
    if(item.error){
-    body=`<p data-app-i18n="employeeResource.repairRequired">请在原对话修正源码后再恢复。未提交的文件仍保留在工作目录中。</p><p class="rt-error-detail" translate="no">${esc(item.error)}</p>${open}`;
+    body=`<p data-app-i18n="employeeResource.repairRequired">请在原对话中修正源码。未提交的文件仍在工作目录中。</p><p class="rt-error-detail" translate="no">${esc(item.error)}</p>${open}`;
    }else{
     const changes=(item.changes||[]).map(change=>`<li>${historyFileChangeMarkup(change.kind==='deleted'?'removed':change.kind==='added'?'added':'modified',change.path)}</li>`).join('');
     body=`<p data-app-i18n="employeeResource.recoverDetails">恢复会创建新修订。当前版本会保留。</p><ul>${changes||'<li data-app-i18n="employeeResource.noDifferences">文件没有变化。</li>'}</ul><button class="btn sm" onclick="RunTeamsCreatorAuthor.recoverAuthoring(${id})" ${disabled} data-app-i18n="employeeResource.recoverEdits">恢复这些修改</button> ${open}`;
