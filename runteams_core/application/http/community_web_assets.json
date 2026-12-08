@@ -963,6 +963,10 @@
     "web/worker-avatars/presets.json",
     "application/json"
   ],
+  "/provider-icons/antigravity.png": [
+    "web/provider-icons/antigravity.png",
+    "image/png"
+  ],
   "/provider-icons/claude.svg": [
     "web/provider-icons/claude.svg",
     "image/svg+xml"
