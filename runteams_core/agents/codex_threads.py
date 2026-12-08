@@ -571,8 +571,14 @@ def run_turn(channel, thread_id, message, developer_instructions, *, model="", e
             # Use the official user's/organization's effective approval and
             # sandbox configuration. Never apply the legacy all-access profile.
             thread_params.pop('approvalPolicy'); thread_params.pop('sandbox')
-        thread_signature = json.dumps([thread_params, list(tool_names or [])], sort_keys=True)
+        current_tools = list(tool_names or [])
+        thread_signature = json.dumps([thread_params, current_tools], sort_keys=True)
         phase_started = time.monotonic()
+        if (reused and connection.thread_id == active_thread_id
+                and connection.thread_tools is not None
+                and connection.thread_tools != current_tools):
+            # Codex dynamicTools are fixed at thread/start and cannot be mutated by thread/resume.
+            active_thread_id = ""
         if reused and connection.thread_id == active_thread_id and connection.thread_signature == thread_signature:
             thread_result = {'thread': {'id': active_thread_id}}
         elif active_thread_id:
@@ -586,10 +592,11 @@ def run_turn(channel, thread_id, message, developer_instructions, *, model="", e
                 tool_names)
             thread_result = wait_response(request("thread/start", thread_params))
         thread = thread_result.get("thread") or {}
-        active_thread_id = str(thread.get("id") or active_thread_id).strip()
+        active_thread_id = str(thread.get("id") or (active_thread_id if active_thread_id else "")).strip()
         if not active_thread_id:
             raise CodexThreadError("Codex App Server 没有返回会话 ID")
         connection.thread_id = active_thread_id
+        connection.thread_tools = current_tools
         connection.thread_signature = thread_signature
         timings['thread_setup_ms'] = round((time.monotonic()-phase_started)*1000)
         official_title = str(thread.get("name") or "").strip()

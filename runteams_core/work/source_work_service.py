@@ -155,20 +155,8 @@ class SourceWorkService:
 
 
     def _revision_was_handed_off(self,connection,artifact):
-        # Inputs store portable device refs; rows expose resolved file paths.
-        # Compare the same identity so an already consumed human revision is
-        # never overwritten or unlinked by the next autosave.
-        if not artifact['employee_run_id']:return False
-        refs={str(artifact['ref']),self.repository.storage.canonical_data(artifact['ref'])}
-        for row in connection.execute('SELECT input_json FROM employee_runs WHERE workflow_run_id=('
-                'SELECT workflow_run_id FROM employee_runs WHERE id=?)',(int(artifact['employee_run_id']),)):
-            values=[json.loads(row['input_json'] or '{}')]
-            while values:
-                value=values.pop()
-                if isinstance(value,dict):values.extend(value.values())
-                elif isinstance(value,list):values.extend(value)
-                elif isinstance(value,str) and any(ref in value for ref in refs):return True
-        return False
+        from runteams_core.documents.document_service import Documents
+        return Documents._revision_was_handed_off(self,connection,artifact)
 
 
     def recover_source_workflows(self):

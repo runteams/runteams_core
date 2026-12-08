@@ -469,14 +469,35 @@ class Documents(RepositoryService):
         """这一版是否已经交给过下游岗位。交出去了就不能再原地改。"""
         if not artifact["employee_run_id"]:
             return False
+        raw_ref = str(artifact["ref"] or "")
+        if not raw_ref:
+            return False
+        refs = {raw_ref}
+        storage = getattr(self.repository, "storage", None)
+        if storage is not None and hasattr(storage, "canonical_data"):
+            from runteams_core.storage.host_storage import HostStorage
+            if not isinstance(storage, HostStorage):
+                canonical_ref = str(storage.canonical_data(raw_ref) or "")
+                if canonical_ref:
+                    refs.add(canonical_ref)
         rows = connection.execute(
             "SELECT er.input_json FROM employee_runs er WHERE er.workflow_run_id=("
             "SELECT workflow_run_id FROM employee_runs WHERE id=?)",
             (int(artifact["employee_run_id"]),)).fetchall()
-        ref = str(artifact["ref"])
         for row in rows:
-            if ref and ref in str(row["input_json"] or ""):
-                return True
+            raw_input = row["input_json"] or "{}"
+            try:
+                values = [json.loads(raw_input)]
+            except (TypeError, ValueError):
+                values = [str(raw_input)]
+            while values:
+                value = values.pop()
+                if isinstance(value, dict):
+                    values.extend(value.values())
+                elif isinstance(value, list):
+                    values.extend(value)
+                elif isinstance(value, str) and any(ref in value for ref in refs):
+                    return True
         return False
 
     def save_document_edit(self, artifact_id, content):

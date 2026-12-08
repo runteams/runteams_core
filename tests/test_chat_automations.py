@@ -32,7 +32,8 @@ class ChatAutomationTest(unittest.TestCase):
                           return_value={'work': {'input_schema': PARAMETER_SCHEMA}}):
                 reference = source_reference('a' * 64, kind, 'asset.json')
                 elsewhere = source_reference('b' * 64, kind, 'asset.json')
-                employee.side_effect = lambda identifier, ref: {'active_release': {'digest': 'sha'},
+                current_digest = 'sha'
+                employee.side_effect = lambda identifier, ref: {'active_release': {'digest': current_digest},
                     'native_asset': {'employee_reference': ref},
                     'runtime_source': {'asset': {'skill_bundles': [{'package_key': 'review'}]}}}
                 core = LocalWorkCore()
@@ -102,6 +103,7 @@ class ChatAutomationTest(unittest.TestCase):
                 edit = {**target, 'changes': {'objective': 'Use the updated notes.', 'parameters': {'topic': 'New'}}}
                 with self.assertRaisesRegex(ValueError, '已变化'):
                     execute('other-asset', 'edit', edit, elsewhere)
+                current_digest = 'sha-v2'
                 first_edit = execute('edit', 'edit', edit)
                 self.assertEqual(execute('edit', 'edit', edit), first_edit)
                 with self.assertRaises(ValueError):
@@ -109,10 +111,12 @@ class ChatAutomationTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, '已变化'):
                     execute('stale-edit', 'edit', edit)
                 after_edit = saved_record()
+                expected_digest = 'sha-v2' if kind == 'employee' else before_edit['release_digest']
+                self.assertEqual(after_edit['release_digest'], expected_digest)
                 self.assertEqual(after_edit['payload'], {**before_edit['payload'],
                     'objective': 'Use the updated notes.', 'parameters': {'topic': 'New', 'limit': 4}})
-                self.assertEqual({k: v for k, v in after_edit.items() if k not in ('payload', 'revision')},
-                                 {k: v for k, v in before_edit.items() if k not in ('payload', 'revision')})
+                self.assertEqual({k: v for k, v in after_edit.items() if k not in ('payload', 'revision', 'release_digest')},
+                                 {k: v for k, v in before_edit.items() if k not in ('payload', 'revision', 'release_digest')})
                 target['expected_revision'] += 1
                 with patch('runteams_core.automation.source_pipeline_schedules.control.read',
                            return_value={'status': 'running'}):

@@ -293,9 +293,14 @@ class EmployeeSchedules:
             payload[selection_key] = value[selection_key]
         return name, payload
 
-    def save_payload_edit(self, connection, identifier, name, payload):
-        connection.execute('UPDATE schedules SET revision=revision+1,name=?,payload=? WHERE id=?',
-                           (name, canonical(payload), identifier))
+    def save_payload_edit(self, connection, identifier, name, payload, release_digest=None):
+        if release_digest is None:
+            connection.execute('UPDATE schedules SET revision=revision+1,name=?,payload=? WHERE id=?',
+                               (name, canonical(payload), identifier))
+        else:
+            connection.execute(
+                'UPDATE schedules SET revision=revision+1,release_digest=?,name=?,payload=? WHERE id=?',
+                (release_digest, name, canonical(payload), identifier))
         self.cancel_rows(connection, identifier)
 
     def edit_employee(self, connection, row, value, asset):
@@ -311,7 +316,9 @@ class EmployeeSchedules:
         if payload.get('skill_key'):
             validate_definition('task_payload', payload)
             self.validate_skill_parameters(asset, payload['skill_key'], payload['parameters'])
-        self.save_payload_edit(connection, row['id'], name, payload)
+        active_release = asset.get('active_release') if isinstance(asset, dict) else None
+        release_digest = active_release['digest'] if isinstance(active_release, dict) and 'digest' in active_release else None
+        self.save_payload_edit(connection, row['id'], name, payload, release_digest=release_digest)
 
     def command(self, data):
         if not isinstance(data, dict) or set(data) != {'operation_id', 'action', 'reference', 'id', 'expected_revision', 'value'}:
@@ -570,7 +577,7 @@ class EmployeeSchedules:
                     source={'kind': 'sdk_employee_schedule', 'schedule_id': job['schedule_id'], 'operation_id': job['operation_id']})
                 core.repository.event('employee-schedule:' + job['operation_id'], 'employee_schedule.admitted', result, connection=c)
         with self.connection(write=True) as c:
-            c.execute("UPDATE occurrences SET status='waiting',workflow_id=? WHERE id=? AND status<>'canceled'", (result['workflow_id'], job['id']))
+            c.execute("UPDATE occurrences SET status='waiting',workflow_id=? WHERE id=? AND status NOT IN ('cancelled','canceled')", (result['workflow_id'], job['id']))
         controller.wake()
 
     def reconcile(self):
