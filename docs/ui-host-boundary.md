@@ -81,6 +81,12 @@ short title and any available actions. Inline failures can explain what
 happened to existing content. The iOS artwork renderer uses the same
 SVG geometry and palette mixes, with colors resolved for its local appearance.
 
+Use `RunTeamsLoadFailure.sectionStatus` for sidebar section reads. Place one
+skeleton or an icon-only reload action at the right edge of the heading. The
+reload tooltip and accessible name identify the failed read and explain any
+recovery steps. Keep the heading control accessible when the section is collapsed
+and keep the body available for the section's items.
+
 ## Boundary checks
 
 Run `python -B -m runteams_core.devtools.check_ui_boundary` for all UI source,

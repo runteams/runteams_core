@@ -51,17 +51,7 @@
 .rail-work-row>.rt-failure-retry .rt-failure-retry-icon{width:12px;height:12px}
 .rt-resource-read-failure{width:100%;min-width:0}
 .rt-resource-pane-body>.rt-resource-read-failure{margin:auto}
-.rail-command-results>.rt-load-failure,.bot-list-shell>.rt-load-failure,.rail-pipeline-tree>.rt-load-failure,.bot-list>.rt-load-failure{padding:12px}
-/* Dense navigation uses the shared local failure, composed as one quiet row. */
-.rail-pipeline-tree>.rt-load-failure--rail,#rail-recent-list>.rt-load-failure--rail{min-height:32px;padding:4px 12px;gap:8px;flex-wrap:nowrap}
-.rt-load-failure--rail>.rt-failure-copy{flex:1 1 auto}
-.rt-load-failure--rail>.rt-failure-copy>b{font-size:calc(13px * var(--interface-font-scale,1));line-height:calc(20px * var(--interface-font-scale,1))}
-.rt-load-failure--rail>.rt-failure-retry{height:24px;width:calc(64px * var(--interface-font-scale,1));min-width:calc(64px * var(--interface-font-scale,1));max-width:calc(64px * var(--interface-font-scale,1));padding:0 4px;gap:4px;border:0;border-radius:5px;background:transparent;color:var(--text-secondary);font-weight:400}
-.rt-load-failure--rail>.rt-failure-retry:hover:not(:disabled){background:var(--surface-hover);color:var(--text-primary)}
-.rt-load-failure--rail>.rt-failure-retry:focus-visible{outline:2px solid var(--text-secondary);outline-offset:1px}
-.rt-load-failure--rail>.rt-failure-retry:disabled{opacity:1;color:var(--text-muted)}
-.rt-load-failure--rail .rt-failure-retry-label{white-space:nowrap}
-
+.rail-command-results>.rt-load-failure{padding:12px}
 .core-package-resource-viewer-host:has(>.rt-load-failure),.rt-resource-pane-body:has(>.rt-resource-read-failure){display:flex;align-items:center;justify-content:center}
 .result-evidence-preview-content.is-empty .rt-failure-copy>b{font-size:calc(16px * var(--interface-font-scale,1));line-height:calc(24px * var(--interface-font-scale,1));color:var(--text-primary);font-weight:500}
 

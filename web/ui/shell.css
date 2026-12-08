@@ -148,6 +148,8 @@
 .product-shell .rail-pipelines-navigation:is(:hover,:focus-within,.is-active)>.rail-pipeline-add { opacity:1; pointer-events:auto; }
 .product-shell .rail-pipeline-add .i { width:15px; height:15px; }
 .product-shell .rail-pipeline-add:hover { background:var(--rail-active); color:var(--text-secondary); }
+.product-shell .rail-pipelines-navigation:has(>.rail-section-status)>.rail-pipeline-add { inset-inline-end:29px; }
+.product-shell .rail-pipelines-navigation:has(>.rail-section-status)>.rail-pipelines { padding-inline-end:64px; }
 .product-shell .rail-pipeline-tree { display:flex; flex-direction:column; gap:2px; }
 .product-shell .rail-pipeline-tree[hidden] { display:none; }
 .product-shell .rail-pipeline-tree>.rl>a.pl { padding-inline-start:8px; }
@@ -214,9 +216,30 @@
 .rail-pending-copy { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
 .rail-pending-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:calc(14px * var(--interface-font-scale,1)); line-height:21px; }
 .rail-pending-copy small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); font-size:calc(12px * var(--interface-font-scale,1)); line-height:18px; }
-.product-shell .rail-section-hint,.product-shell .rail-pending-error { padding:8px; color:var(--text-muted); font-size:calc(12px * var(--interface-font-scale,1)); }
-.product-shell .rail-pending-error { display:flex; align-items:center; gap:8px; }
-.rail-pending-error>span { flex:1; min-width:0; }
+.product-shell .rail-section-hint { padding:8px; color:var(--text-muted); font-size:calc(12px * var(--interface-font-scale,1)); }
+.product-shell :is(.rail-recent,[data-sidebar-pending],.rail-mode-top) { position:relative; }
+.rail-section-status {
+  position:absolute; inset-block-start:0; inset-inline-end:3px; z-index:1;
+  display:grid; place-items:center; width:26px; height:26px;
+}
+.rail-pipelines-navigation>.rail-section-status { height:var(--rail-row-h); }
+.rail-mode-top>.rail-section-status { inset-block-start:11px; inset-inline-end:6px; }
+.rail-mode-top:has(>.rail-section-status) [data-rail-tab="bots"] { padding-inline-end:30px; }
+.rail-section-status>.rt-failure-retry {
+  display:grid; place-items:center; width:24px; min-width:24px; height:24px; min-height:24px;
+  padding:0; border:0; border-radius:5px; background:transparent; color:var(--text-muted);
+  -webkit-app-region:no-drag;
+}
+.rail-section-status>.rt-failure-retry:hover:not(:disabled) { background:var(--surface-hover); color:var(--text-primary); }
+.rail-section-status>.rt-failure-retry:focus-visible { outline:2px solid var(--control-focus); outline-offset:-1px; }
+.rail-section-status .rt-failure-retry-icon { width:15px; height:15px; }
+.rail-section-status :is(.rt-failure-retry-label,button:disabled .rt-failure-retry-icon) { display:none; }
+.rail-section-status>.rail-section-loading-mark {
+  --sk-base:var(--border-control); --sk-shine:var(--surface);
+  width:16px; height:6px; border-radius:3px; pointer-events:none;
+}
+.rail-section-status>button:not(:disabled)+.rail-section-loading-mark { display:none; }
+.rail-section-status>button+.rail-section-loading-mark { position:absolute; }
 .product-shell .rail-common-heading { justify-content:space-between; color:var(--text-muted); }
 .product-shell .rail-view-row { position:relative; }
 .product-shell .rail-view-link { padding-right:30px; }
@@ -247,10 +270,6 @@
 .product-shell .rail-section-more { display:block; width:100%; height:32px; padding:0 8px; border-radius:7px; text-align:left; color:var(--text-secondary); font-size:calc(13px * var(--interface-font-scale,1)); line-height:20px; font-weight:400; }
 .product-shell .rail-section-more:hover { background:var(--surface-hover); }
 .product-shell :is(.rail-recent-link,.rail-section-more):focus-visible { outline:2px solid var(--control-focus); outline-offset:-2px; }
-.product-shell .rail-recent-skeleton { pointer-events:none; user-select:none; }
-.product-shell .rail-recent-skeleton>div { height:32px; display:flex; align-items:center; padding:0 8px; }
-.product-shell .rail-recent-skeleton .skeleton-block { width:76%; height:10px; border-radius:4px; }
-.product-shell .rail-recent-skeleton>div:nth-child(2n) .skeleton-block { width:58%; }
 .product-shell .rail-view-remove { position:absolute; right:3px; top:3px; display:grid; place-items:center; width:26px; height:26px; opacity:0; border-radius:5px; color:var(--text-muted); }
 .product-shell .rail-view-remove .i { width:12px; height:12px; }
 .product-shell .rail-source-pipeline-more>.i { width:15px; height:15px; }

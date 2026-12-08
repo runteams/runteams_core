@@ -6,39 +6,41 @@ function fixture(){
  vm.runInNewContext(fs.readFileSync('web/ui/load-failure.js','utf8'),c);
  Object.assign(c,{RunTeamsLoadFailure:host.RunTeamsLoadFailure,S:{chats:[{id:1,title:'Keep original conversation'}],booting:false},_workspaceBusinessGeneration:1,
   workspaceAccountCacheToken:()=> 'same-scope',RunTeamsHost:{session:{workspace:()=>false},lifecycle:{}},updateWorkspaceNavigationError:()=>{},render:()=>{},railRecentChats:()=>c.S.chats,
-  api:async()=>({error:'private internal path',code:'local_storage_full'})});
- vm.runInNewContext(['refreshChatDirectory','railSectionReadFailure','railPipelineFailure','railRecentFailure'].map(fn).join('\n'),c);return c;
+  RunTeamsSourcePipelines:{catalogState:()=>({loading:false})},api:async()=>({error:'private internal path',code:'local_storage_full'})});
+ vm.runInNewContext(['refreshChatDirectory','railPipelineReadStatus','railRecentReadStatus'].map(fn).join('\n'),c);return c;
 }
 test('storage-full failures retain known chats and show the actionable cause without raw internals',async()=>{
  const c=fixture(),original=c.S.chats;await assert.rejects(c.refreshChatDirectory());
  assert.equal(c.S.chats,original);assert.equal(c.S.chatDirectoryErrorCode,'local_storage_full');
- const html=c.railRecentFailure(true);assert.match(html,/磁盘空间不足/);assert.match(html,/仍显示上次读取的对话/);assert.doesNotMatch(html,/private internal/);
+ const html=c.railRecentReadStatus(true);assert.match(html,/磁盘空间不足/);assert.match(html,/仍显示上次读取的对话/);assert.doesNotMatch(html,/private internal/);
  assert.equal((html.match(/data-read-retry=/g)||[]).length,1);
 });
 test('each sidebar section holds its own failure and retry regardless of the other read',()=>{
  const c=fixture();
  const catalog={title:'无法读取智能体团队。',titleKey:'pipelineBoard.catalogUnavailable'};
  c.S.chatDirectoryError='offline';
- const recent=c.railRecentFailure(true),teams=c.railPipelineFailure(catalog);
- assert.match(recent,/最近对话暂未更新/);
+ const recent=c.railRecentReadStatus(true),teams=c.railPipelineReadStatus(catalog);
+ assert.match(recent,/title="重新加载 · 最近对话暂未更新/);
  assert.match(recent,/data-read-retry="rail-recent".+refreshChatDirectory\(\)/);
  assert.doesNotMatch(recent,/refreshPipelineAssets|智能体团队/);
- assert.match(teams,/无法读取智能体团队/);
+ assert.match(teams,/title="重新加载 · 无法读取智能体团队/);
  assert.match(teams,/data-read-retry="rail-pipelines".+refreshPipelineAssets\(\{force:true\}\)/);
  assert.doesNotMatch(teams,/refreshChatDirectory|最近对话/);
- assert.match(c.railRecentFailure(false),/无法读取最近对话/);
- assert.doesNotMatch(c.railRecentFailure(false),/仍显示上次读取的对话/);
+ assert.match(c.railRecentReadStatus(false),/无法读取最近对话/);
+ assert.doesNotMatch(c.railRecentReadStatus(false),/仍显示上次读取的对话/);
  c.S.chatDirectoryError='';
- assert.equal(c.railRecentFailure(true),'');
- assert.equal(c.railPipelineFailure(catalog),teams);
- assert.equal(c.railPipelineFailure(null),'');
+ assert.equal(c.railRecentReadStatus(true),'');
+ assert.equal(c.railPipelineReadStatus(catalog),teams);
+ assert.equal(c.railPipelineReadStatus(null),'');
 });
 test('a successful original read clears the cause and replaces the list with confirmed data',async()=>{
  const c=fixture();await assert.rejects(c.refreshChatDirectory());const confirmed=[{id:2,title:'Confirmed conversation'}];c.api=async()=>({chats:confirmed});
- await c.refreshChatDirectory();assert.equal(c.S.chats,confirmed);assert.equal(c.S.chatDirectoryErrorCode,'');assert.equal(c.S.chatDirectoryError,'');assert.equal(c.railRecentFailure(true),'');
+ await c.refreshChatDirectory();assert.equal(c.S.chats,confirmed);assert.equal(c.S.chatDirectoryErrorCode,'');assert.equal(c.S.chatDirectoryError,'');assert.equal(c.railRecentReadStatus(true),'');
 });
 test('an obsolete scope cannot project a storage failure into the next workspace',async()=>{
- const c=fixture();let finish;c.api=()=>new Promise(resolve=>finish=resolve);const pending=c.refreshChatDirectory();c._workspaceBusinessGeneration++;
+ const c=fixture();let finish;c.api=()=>new Promise(resolve=>finish=resolve);const pending=c.refreshChatDirectory();
+ const loading=c.railRecentReadStatus(true);assert.match(loading,/rail-section-loading-mark/);assert.doesNotMatch(loading,/data-read-retry/);
+ c._workspaceBusinessGeneration++;assert.equal(c.railRecentReadStatus(true),'');
  finish({error:'full',code:'local_storage_full'});await pending;assert.notEqual(c.S.chatDirectoryErrorCode,'local_storage_full');assert.equal(c.S.chats[0].id,1);
 });
 
@@ -169,7 +171,7 @@ test('confirmed storage errors on a cached background refresh remain immediately
  const {c,refresh,attempts,delays,pipelines}=await sidebarFixture();
  await refresh();attempts.clear();c.storageFull=true;await refresh();
  assert.deepEqual([...attempts.values()],[1,1]);assert.equal(delays.length,0);
- assert.match(c.railRecentFailure(true),/磁盘空间不足/);assert.equal(pipelines.catalogState().failed,true);
+ assert.match(c.railRecentReadStatus(true),/磁盘空间不足/);assert.equal(pipelines.catalogState().failed,true);
 });
 test('a workspace reset cancels delayed retries and write requests never retry a disconnect',async()=>{
  const {c,refresh,attempts,delays,transport}=await sidebarFixture();

@@ -1651,7 +1651,10 @@ function closeRailSearch(restoreFocus=false){
   host?.remove();document.body.classList.remove("rail-command-open");S.railSearchOpen=false;S.railQuery="";S.railDocumentSearch=null;++_railDocumentSearchSequence;clearTimeout(_railDocumentSearchTimer);
   if(restoreFocus)(returnFocus?.isConnected?returnFocus:document.querySelector(".rail-top-search:not(:disabled), .rail-reopen"))?.focus({preventScroll:true});
 }
-window.addEventListener('runteams:pipeline-catalog-changed',()=>{if(S.railSearchOpen)railSearchRenderResults(false);});
+window.addEventListener('runteams:pipeline-catalog-changed',()=>{
+  if(!S.booting&&S.railNavTab!=='bots'&&RunTeamsSourcePipelines.catalogState().loading)render();
+  if(S.railSearchOpen)railSearchRenderResults(false);
+});
 RunTeamsLocale.onChange(()=>{if(S.railSearchOpen)railSearchRenderResults(false);});
 function railSearchInput(input){
   if(S.railQuery===input.value)return;
@@ -1870,9 +1873,13 @@ async function refreshChatDirectory(options={},indexReady){
   S.chats=result.chats;S.chatDirectoryLoaded=true;S.chatDirectoryError='';S.chatDirectoryErrorCode='';
   if(typeof syncRailQuestionActivity==='function')void syncRailQuestionActivity();
  }catch(error){if(indexReady&&!await indexReady)return;if(current()){S.chatDirectoryError=error.message||'本机对话列表没有载入';S.chatDirectoryErrorCode=error.code||'';}throw error;}
- finally{if(current()){updateWorkspaceNavigationError();if(!S.booting)render();if(S.railSearchOpen)railSearchRenderResults(false);}}})();
+ })();
  pending.scope=scope;refreshChatDirectory.pending=pending;
- try{return await pending;}finally{if(refreshChatDirectory.pending===pending)refreshChatDirectory.pending=null;}
+ if(!S.booting)render();
+ try{return await pending;}finally{
+  if(refreshChatDirectory.pending===pending)refreshChatDirectory.pending=null;
+  if(current()){updateWorkspaceNavigationError();if(!S.booting)render();if(S.railSearchOpen)railSearchRenderResults(false);}
+ }
 }
 async function refreshPipelineAssets(options={}){return RunTeamsSourcePipelines.refreshCatalog(options);}
 async function refreshWorkspaceNavigation(options={}){
@@ -8370,10 +8377,13 @@ function botListStartupError(){
   return startup?.pending&&["account","profile"].includes(startup.errorStage)?startup.error:"";
 }
 async function retryBotList(){if(botListStartupError())return boot();const pending=refreshCoreTeam();refreshBotList();try{await pending;}catch(error){}finally{refreshBotList();}}
-function railListSkeleton(kind="team"){
-  const line=className=>`<span class="skeleton-block ${className}"></span>`;
-  const rows=kind==="bots"?Array.from({length:6},()=>`<div class="bot-list-row boot-bot-row" data-skeleton-row inert><span class="boot-bot-avatar">${line("sk-bot-avatar")}</span><span class="bot-list-copy skeleton-card-copy"><span class="bot-list-head">${line("sk-name")}${line("sk-bot-time")}</span>${line("sk-copy wide")}</span></div>`).join(""):Array.from({length:4},()=>`<div class="rail-primary-action boot-rail-row boot-rail-list-row" data-skeleton-row inert>${line("sk-rail-copy")}</div>`).join("");
-  return `<div class="rail-list-skeleton" role="status" aria-label="${kind==="bots"?"正在载入员工列表":"正在载入团队与会话"}" data-app-i18n-aria-label="shell.${kind==="bots"?"employeesLoading":"pipelineConversationsLoading"}" aria-busy="true"><div inert aria-hidden="true">${rows}</div></div>`;
+function botListReadState(hasEmployees){
+  const startupError=botListStartupError(),error=startupError||S.coreTeamError;
+  const loading=!startupError&&(RunTeamsEmployeeDirectory.isLoading()||(!S.coreTeamLoaded&&!error));
+  return {loading,loadingLabel:'正在读取员工列表',loadingKey:'shell.employeesLoading',key:'rail-employees',
+    title:error?(hasEmployees?'无法刷新员工列表':'无法读取员工列表'):'',
+    titleKey:hasEmployees?'shell.employeesStale':'shell.employeesFailed',
+    retry:'retryBotList()',focusFallback:'[data-rail-tab="bots"]'};
 }
 function botListRowsMarkup(){
   const pinned=RunTeamsEmployeeDirectory.pinnedKeys();
@@ -8382,11 +8392,8 @@ function botListRowsMarkup(){
   if(rows)return rows;
   const query=botListSearchQuery(),all=RunTeamsEmployeeDirectory.current().length;
   if(!all){
-    const pending=RunTeamsLoadFailure.pending('retryBotList()');if(pending)return pending;
-    const startupError=botListStartupError(),error=startupError||S.coreTeamError;
-    // The page can render before its first directory request starts.
-    if(!S.coreTeamLoaded&&!startupError&&(!error||RunTeamsEmployeeDirectory.isLoading()||S.workspaceStartup?.accountPending||S.booting))return railListSkeleton("bots");
-    if(error)return RunTeamsLoadFailure.markup({variant:'modal',title:'员工暂时无法加载',titleKey:'shell.employeesFailed',labelKey:'trash.retry',busyLabelKey:'shell.employeesLoading',retry:'retryBotList()',error});
+    const {loading,title}=botListReadState(false);
+    if(loading||title)return '';
   }
   if(!query&&!all)return RunTeamsEmptyStates.markup("railEmployees",{titleKey:"shell.employeesEmpty"});
   const empty=query?`<span data-app-i18n="shell.employeesNoMatches">没有匹配的员工</span><br><small data-app-i18n="shell.employeesNoMatchesHint">试试其他名字。</small>`:`<span data-app-i18n="shell.employeesNoChats">还没有对话</span><br><small data-app-i18n="shell.employeesNoChatsHint">搜索员工，开始单独交办。</small>`;
@@ -8395,27 +8402,26 @@ function botListRowsMarkup(){
 function botListMarkup(){
   const query=esc(_botListQuery||"");
   const hasEmployees=RunTeamsEmployeeDirectory.current().length>0||!!RunTeamsHost.assets?.marketRows?.('employee');
-  const listError=S.coreTeamError,error=listError&&hasEmployees?RunTeamsLoadFailure.markup({variant:'local',title:'员工列表暂未更新',titleKey:'shell.employeesStale',labelKey:'trash.retry',busyLabelKey:'shell.employeesLoading',retry:'retryBotList()',error:listError,compact:true}):'';
   const search=hasEmployees?`<label class="bot-list-search rt-search-field rt-search-field--compact">${ICON("search")}<input type="search" id="bot_list_search" onfocus="this.closest('.bot-list-scroll').scrollTop=0" value="${query}" placeholder="搜索员工" autocomplete="off" spellcheck="false" aria-label="搜索全部员工" data-app-i18n-aria-label="shell.employeeSearchLabel" data-app-i18n-placeholder="shell.employeeSearch" onkeydown="botListSearchKeydown(event)"></label>`:"";
-  return `<div class="bot-list-shell"><div class="bot-list-scroll" onscroll="botListUpdateFade(this)">${search}<div class="bot-list-content">${error}<div class="bot-list">${botListRowsMarkup()}</div></div></div></div>`;
+  return `<div class="bot-list-shell"><div class="bot-list-scroll" onscroll="botListUpdateFade(this)">${search}<div class="bot-list-content"><div class="bot-list">${botListRowsMarkup()}</div></div></div></div>`;
 }
 
-function railSectionReadFailure(options){
- return RunTeamsLoadFailure.markup({variant:'local',compact:true,className:'rt-load-failure--rail',
-  label:'重试',labelKey:'shell.navigationRetry',busyLabelKey:'shell.navigationRetrying',...options});
+function railPipelineReadStatus(failure){
+  return RunTeamsLoadFailure.sectionStatus({...failure,loading:RunTeamsSourcePipelines.catalogState().loading,
+    loadingLabel:'正在读取团队目录',loadingKey:'globalSearch.pipelinesLoading',key:'rail-pipelines',
+    retry:'refreshPipelineAssets({force:true})',focusFallback:'.rail-pipelines'});
 }
-function railPipelineFailure(failure){
- if(!failure)return '';
- return railSectionReadFailure({...failure,key:'rail-pipelines',
-  retry:'refreshPipelineAssets({force:true}).catch(()=>{})',focusFallback:'.rail-pipelines'});
-}
-function railRecentFailure(cached){
- if(!S.chatDirectoryError)return '';
- const storageFull=S.chatDirectoryErrorCode==='local_storage_full';
- return railSectionReadFailure({key:'rail-recent',
-  title:cached?'最近对话暂未更新':'无法读取最近对话',titleKey:cached?'shell.recentRefreshFailed':'shell.recentReadFailed',
-  note:storageFull?(cached?'本机磁盘空间不足，请释放空间后重试。仍显示上次读取的对话。':'本机磁盘空间不足，请释放空间后重试。'):(cached?'仍显示上次读取的对话。':''),noteKey:storageFull?(cached?'shell.recentStorageFullCached':'shell.recentStorageFull'):(cached?'shell.recentCached':undefined),
-  retry:'refreshChatDirectory().catch(()=>{})',focusFallback:'[data-rail-section="recent"] > summary'});
+
+function railRecentReadStatus(cached){
+  const loading=refreshChatDirectory.pending?.scope===`${_workspaceBusinessGeneration}:${workspaceAccountCacheToken()}`||
+    (!cached&&!S.chatDirectoryLoaded&&!S.chatDirectoryError);
+  const storageFull=S.chatDirectoryErrorCode==='local_storage_full';
+  return RunTeamsLoadFailure.sectionStatus({loading,loadingLabel:'正在读取最近对话',loadingKey:'shell.recentLoading',key:'rail-recent',
+    title:S.chatDirectoryError?(cached?'最近对话暂未更新':'无法读取最近对话'):'',
+    titleKey:cached?'shell.recentRefreshFailed':'shell.recentReadFailed',
+    note:storageFull?(cached?'本机磁盘空间不足，请释放空间后重试。仍显示上次读取的对话。':'本机磁盘空间不足，请释放空间后重试。'):(cached?'仍显示上次读取的对话。':''),
+    noteKey:storageFull?(cached?'shell.recentStorageFullCached':'shell.recentStorageFull'):(cached?'shell.recentCached':undefined),
+    retry:'refreshChatDirectory().catch(()=>{})',focusFallback:'[data-rail-section="recent"] > summary'});
 }
 
 function railRecentChats(){
@@ -8434,10 +8440,9 @@ function railRecentMarkup(){
   if(!S.localLibrary&&!RunTeamsHost.session.ready(S))return '';
   if(typeof syncRailChatActivity==='function')syncRailChatActivity();
   const chats=railRecentChats(),expanded=!!S.railRecentExpanded,shown=expanded?chats:chats.slice(0,RAIL_INITIAL_SIZE);
-  const loading=!chats.length&&!S.chatDirectoryLoaded&&!S.chatDirectoryError,activeId=activeRailMode()==="assistant"&&railConversationIsVisible(S.conversationPanel)?Number(S.conversationPanel.id):S.surface==="chat"?Number(S.chatId):0;
+  const activeId=activeRailMode()==="assistant"&&railConversationIsVisible(S.conversationPanel)?Number(S.conversationPanel.id):S.surface==="chat"?Number(S.chatId):0;
   const rows=shown.map(chat=>{const selected=activeId===chat.id,title=chat.title||'未命名对话',titleKey=isDefaultChatTitle(chat)?'shell.newChat':chat.title?'':'globalSearch.untitledChat';return `<div class="rail-view-row rail-recent-row" onmouseenter="railMarqueeStart(this)" onmouseleave="railMarqueeStop(this)"><button class="rail-primary-action rail-recent-link${selected?' on':''}" type="button" data-chat-id="${chat.id}" data-recent-focus="chat-${chat.id}" aria-keyshortcuts="Shift+F10" title="${esc(title)}"${titleKey?` data-app-i18n-title="${titleKey}"`:''} aria-current="${selected?'page':'false'}" onclick="openConversationSession(${chat.id},'${esc(chat.kind||'general')}')" oncontextmenu="event.preventDefault();event.stopPropagation();chatMenu(event,${chat.id})" onkeydown="if(event.key==='ContextMenu'||(event.key==='F10'&&event.shiftKey)){event.preventDefault();event.stopPropagation();chatMenu(event,${chat.id})}"><span class="rail-recent-title rail-marquee"><span class="rail-marquee-text"${titleKey?` data-app-i18n="${titleKey}"`:''}>${esc(title)}</span></span>${typeof RunTeamsChatActivity!=='undefined'?`<span class="rail-recent-status">${RunTeamsChatActivity.markup(S,chat)}</span>`:''}</button></div>`;}).join('');
-  const body=rows||(loading?`<div class="rail-recent-skeleton" role="status" aria-label="正在读取最近对话" data-app-i18n-aria-label="shell.recentLoading">${Array.from({length:RAIL_INITIAL_SIZE},()=>'<div aria-hidden="true"><span class="skeleton-block"></span></div>').join('')}</div>`:'');
-  return `<section class="rail-recent" aria-label="最近对话" data-app-i18n-aria-label="shell.recentConversations" aria-busy="${loading}"><details class="rail-recent-section" data-rail-section="recent" ${S.railSections?.recent===true?'open':''}><summary class="rail-section-toggle" data-recent-focus="section" tabindex="0" onclick="toggleRailRecentSection(event)"><span data-app-i18n="shell.recent">最近</span><span class="rail-section-chevron" aria-hidden="true">${ICON('chev')}</span></summary><div id="rail-recent-list">${railRecentFailure(chats.length>0)}${body}</div>${chats.length>RAIL_INITIAL_SIZE?`<button class="rail-section-more" data-recent-toggle data-recent-focus="toggle" type="button" aria-expanded="${expanded}" aria-controls="rail-recent-list" onclick="toggleRailRecent()" data-app-i18n="shell.${expanded?'recentShowLess':'showMore'}">${expanded?'显示更少':'显示更多'}</button>`:''}</details></section>`;
+  return `<section class="rail-recent" aria-label="最近对话" data-app-i18n-aria-label="shell.recentConversations"><details class="rail-recent-section" data-rail-section="recent" ${S.railSections?.recent===true?'open':''}><summary class="rail-section-toggle" data-recent-focus="section" tabindex="0" onclick="toggleRailRecentSection(event)"><span data-app-i18n="shell.recent">最近</span><span class="rail-section-chevron" aria-hidden="true">${ICON('chev')}</span></summary><div id="rail-recent-list">${rows}</div>${chats.length>RAIL_INITIAL_SIZE?`<button class="rail-section-more" data-recent-toggle data-recent-focus="toggle" type="button" aria-expanded="${expanded}" aria-controls="rail-recent-list" onclick="toggleRailRecent()" data-app-i18n="shell.${expanded?'recentShowLess':'showMore'}">${expanded?'显示更少':'显示更多'}</button>`:''}</details>${railRecentReadStatus(chats.length>0)}</section>`;
 }
 function rail(){
   const chatRow=(ch)=>`<a class="pl ${railChatPinned(ch.id)?"pinned":""}" tabindex="0" data-chat-id="${ch.id}" aria-haspopup="menu" onclick="openConversationSession(${ch.id},'${esc(ch.kind||"general")}')" oncontextmenu="event.preventDefault();event.stopPropagation();chatMenu(event,${ch.id})" onmouseenter="railMarqueeStart(this)" onmouseleave="railMarqueeStop(this)"><span class="rail-chat-main"><span class="nm rail-marquee"><span class="rail-marquee-text">${esc(ch.title)}</span></span>${railChatStatus(ch)}</span><button data-menu-trigger="quiet" class="rail-item-more" type="button" title="更多操作" aria-label="${esc(ch.title)}的更多操作" aria-haspopup="menu" aria-expanded="false" onpointerdown="event.stopPropagation()" onclick="event.preventDefault();event.stopPropagation();chatMenu(event,${ch.id})">${ICON("more")}</button></a>`;
@@ -8445,16 +8450,18 @@ function rail(){
   const pipelinesExpanded=S.railSections.pipelines;
   const pipelineActive=railSelectedSurface==="source-pipeline";
   const pipelineTree=RunTeamsSourcePipelines.sidebar({active:pipelineActive&&pipelinesExpanded});
+  const pipelineStatus=railPipelineReadStatus(pipelineTree.failure);
   const pipelineSectionSelected=pipelineActive&&!pipelineTree.selected&&(!pipelinesExpanded||!RunTeamsSourcePipelines.current()?.loading);
   const mode=activeRailMode(),navTab=S.railNavTab||"team",modeSwitch=RunTeamsShell.modeTabs(navTab,ICON),botCreateAction=navTab==="bots"?`<button type="button" class="rail-bot-create" title="创建员工" aria-label="创建员工" data-app-i18n-title="shell.createEmployee" data-app-i18n-aria-label="shell.createEmployee" onclick="newEmployeeConversation()">${ICON("plus")}</button>`:"";
 
+  const employeeStatus=navTab==='bots'?RunTeamsLoadFailure.sectionStatus(botListReadState(RunTeamsEmployeeDirectory.current().length>0)):'';
   const primaryNavigation=`<div class="rail-nav-primary">${[
     ["文档",ICON(workspaceIconForKey("docs:list")),"openDocs()","docs","rail-docs"],
     ...RunTeamsHost.shell.navigation(railSelectedSurface).map(item=>[item.label,item.markup,item.action,item.surface,item.className,item.selected,item.labelKey,item.disclosure])
-  ].map(([label,icon,action,surface,className,selected,labelKey,disclosure])=>RunTeamsShell.navigationItem({label,labelKey:labelKey??(surface==="docs"?"shell.documents":undefined),icon,action,selected:selected??railSelectedSurface===surface,className,disclosure})).join("")}${RunTeamsHost.shell.secondaryNavigation?.(railSelectedSurface)||""}${RunTeamsShell.trashEntry({surface:railSelectedSurface,icon:ICON})}<div class="rail-pipelines-navigation${pipelineActive?" is-active":""}">${RunTeamsShell.navigationItem({label:"团队",labelKey:"shell.pipelines",icon:ICON("flow"),action:"toggleRailPipelines()",selected:pipelineSectionSelected,className:"rail-pipelines",disclosure:{expanded:pipelinesExpanded,controls:"rail-section-pipelines"}})}<button class="rail-pipeline-add" type="button" title="新建团队" aria-label="新建团队" data-app-i18n-aria-label="shell.newPipeline" data-app-i18n-title="shell.newPipeline" onclick="RunTeamsSourcePipelines.newPipeline()">${ICON("plus")}</button></div></div>`;
+  ].map(([label,icon,action,surface,className,selected,labelKey,disclosure])=>RunTeamsShell.navigationItem({label,labelKey:labelKey??(surface==="docs"?"shell.documents":undefined),icon,action,selected:selected??railSelectedSurface===surface,className,disclosure})).join("")}${RunTeamsHost.shell.secondaryNavigation?.(railSelectedSurface)||""}${RunTeamsShell.trashEntry({surface:railSelectedSurface,icon:ICON})}<div class="rail-pipelines-navigation${pipelineActive?" is-active":""}">${RunTeamsShell.navigationItem({label:"团队",labelKey:"shell.pipelines",icon:ICON("flow"),action:"toggleRailPipelines()",selected:pipelineSectionSelected,className:"rail-pipelines",disclosure:{expanded:pipelinesExpanded,controls:"rail-section-pipelines"}})}<button class="rail-pipeline-add" type="button" title="新建团队" aria-label="新建团队" data-app-i18n-aria-label="shell.newPipeline" data-app-i18n-title="shell.newPipeline" onclick="RunTeamsSourcePipelines.newPipeline()">${ICON("plus")}</button>${pipelineStatus}</div></div>`;
   const navigationBody=`<div class="railmid-shell"><div class="railmid" onscroll="syncRailScrollState(this)">
       ${primaryNavigation}
-      <section class="rail-section pipeline-sec" aria-label="团队" data-app-i18n-aria-label="shell.pipelines"><div id="rail-section-pipelines" class="rail-pipeline-tree"${pipelinesExpanded?"":" hidden"}>${railPipelineFailure(pipelineTree.failure)}${pipelineTree.markup}</div></section>
+      <section class="rail-section pipeline-sec" aria-label="团队" data-app-i18n-aria-label="shell.pipelines"><div id="rail-section-pipelines" class="rail-pipeline-tree"${pipelinesExpanded?"":" hidden"}>${pipelineTree.markup}</div></section>
       <div class="rail-personal-sections">${RunTeamsHost.shell.shortcuts()}${RunTeamsSidebar.markup()}${railRecentMarkup()}</div>
     </div></div>`;
   const accountFooter=RunTeamsShell.accountEntry({icon:ICON});
@@ -8465,7 +8472,7 @@ function rail(){
   return `<aside class="rail" data-mode="${mode}"${S.railCollapsed?' inert aria-hidden="true"':""}>
     ${windowActions}
     <div class="rail-fixed">
-      <div class="railtop rail-mode-top ${modeSwitch?"":"rail-mode-empty"}">${modeSwitch}</div>
+      <div class="railtop rail-mode-top ${modeSwitch?"":"rail-mode-empty"}">${modeSwitch}${employeeStatus}</div>
     </div>
     <div class="rail-content-viewport"><div class="rail-content-track">${navigationPane}</div></div>
   </aside>`;

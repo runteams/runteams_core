@@ -115,7 +115,7 @@
 
 /* Shared loading contract. Pure placeholders never accept input. Keep known
    controls outside these scopes; aria-busy alone does not disable a surface. */
-:is(.skeleton-block,.route-sk-region,.route-sk-shapes,[data-skeleton-list],[data-skeleton-row],[data-settings-skeleton],.rail-list-skeleton,.rail-recent-skeleton),:is(.route-sk-region,.route-sk-shapes,[data-skeleton-list],[data-skeleton-row],[data-settings-skeleton],.rail-list-skeleton,.rail-recent-skeleton) *{pointer-events:none!important;user-select:none;cursor:default!important}
+:is(.skeleton-block,.route-sk-region,.route-sk-shapes,[data-skeleton-list],[data-skeleton-row],[data-settings-skeleton]),:is(.route-sk-region,.route-sk-shapes,[data-skeleton-list],[data-skeleton-row],[data-settings-skeleton]) *{pointer-events:none!important;user-select:none;cursor:default!important}
 
 /* Explicit list/row scopes also cover table cells and future custom list rows.
    Transparent borders preserve dimensions; card and panel frames stay intact. */

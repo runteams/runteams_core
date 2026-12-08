@@ -169,30 +169,34 @@ test('installation labels require a directory that includes downloads for this a
 
 test('employee sidebar waits for a confirmed directory outcome', () => {
  const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
- const start = html.indexOf('function botListRowsMarkup()');
- const render = html.slice(start, html.indexOf('\n}', start) + 2);
+ const render = html.slice(html.indexOf('function botListReadState('), html.indexOf('function botListMarkup()'));
  const startup = html.slice(html.indexOf('function botListStartupError()'), html.indexOf('async function retryBotList()'));
  let reading = false;
  const context = {
   S: {coreTeamLoaded: false, coreTeamError: ''},
   RunTeamsEmployeeDirectory: {current: () => [], pinnedKeys: () => [], isLoading: () => reading},
   RunTeamsHost: {}, botListVisibleEmployees: () => [], botListEmployeeRows: () => '',
-  botListSearchQuery: () => '', railListSkeleton: () => 'loading',
-  RunTeamsLoadFailure: {pending: () => '', markup: ({error}) => error},
+  botListSearchQuery: () => '',
   RunTeamsEmptyStates: {markup: () => 'empty'},
  };
  vm.runInNewContext(startup + render, context);
- assert.equal(context.botListRowsMarkup(), 'loading');
+ assert.equal(context.botListReadState(false).loading, true);
+ assert.equal(context.botListRowsMarkup(), '');
  reading = true;
- assert.equal(context.botListRowsMarkup(), 'loading');
+ assert.equal(context.botListReadState(false).loading, true);
+ assert.equal(context.botListRowsMarkup(), '');
  reading = false;
  context.S.coreTeamError = 'offline';
- assert.equal(context.botListRowsMarkup(), 'offline');
+ assert.equal(context.botListReadState(false).loading, false);
+ assert.equal(context.botListReadState(false).titleKey, 'shell.employeesFailed');
+ assert.equal(context.botListRowsMarkup(), '');
  context.S.coreTeamError = '';
  context.S.workspaceStartup = {pending: true, errorStage: 'account', error: 'session unavailable'};
- assert.equal(context.botListRowsMarkup(), 'session unavailable');
+ assert.equal(context.botListReadState(false).title, '无法读取员工列表');
+ assert.equal(context.botListRowsMarkup(), '');
  context.S.workspaceStartup = null;
  context.S.coreTeamLoaded = true;
+ assert.equal(context.botListReadState(false).title, '');
  assert.equal(context.botListRowsMarkup(), 'empty');
 });
 
