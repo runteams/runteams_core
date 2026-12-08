@@ -2283,7 +2283,12 @@ function conversationSessionMenu(event){event.stopPropagation();return RunTeamsE
 /* module-function:conversationCreateAlternatives */
 function conversationCreateAlternatives(event){
   event.preventDefault();event.stopPropagation();
-  openMenu(event.currentTarget,[{head:true,label:"其他创建方式"},{label:"从空白开始",description:"直接进入团队搭建",icon:"plus",fn:()=>beginCorePipelineDraft()},{divider:true},{empty:true,label:"模板与配置导入即将提供"}],{variant:"pipelineCreate"});
+  openMenu(event.currentTarget,[
+    {head:true,label:"其他创建方式",labelKey:"conversationStarter.otherOptions"},
+    {label:"从空白开始",labelKey:"conversationStarter.blankTeam",description:"直接进入团队搭建",descriptionKey:"conversationStarter.blankTeamHint",icon:"plus",fn:()=>beginCorePipelineDraft()},
+    {divider:true},
+    {empty:true,label:"模板与配置导入即将提供",labelKey:"conversationStarter.importAvailability"},
+  ],{variant:"pipelineCreate"});
 }
 
 /* module-function:conversationPanelStarterItems */
@@ -2291,52 +2296,52 @@ function conversationPanelStarterItems(panel=S.conversationPanel){
   if(conversationEmployeeCreation(panel))return conversationHomeItems(panel).map(([,label,prompt,description,icon])=>[label,prompt,description,icon]);
   const type=conversationContextType(panel),intent=conversationIntent(panel);
   if(type==="card"&&intent==="repair")return [
-    ["查看阻塞","告诉我这项任务卡在哪里","查看任务卡住的原因","search"],
-    ["尝试修复","尝试修复问题并从已有进度继续","保留已有进度并继续","shield"],
-    ["调整任务","调整任务要求，让它可以继续推进","修改要求后继续推进","edit"],
+    ["查看阻塞","告诉我这项任务卡在哪里","查看任务卡住的原因","search","inspectTaskBlock"],
+    ["尝试修复","尝试修复问题并从已有进度继续","保留已有进度并继续","shield","repairTask"],
+    ["调整任务","调整任务要求，让它可以继续推进","修改要求后继续推进","edit","adjustTask"],
   ];
   if(type==="card")return [
-    ["查看进展","总结这项任务目前的进展","查看已有成果和剩余工作","search"],
-    ["补充要求","帮我补充这项任务的要求","补充目标、约束或交付","edit"],
-    ["解决阻塞","检查这项任务为什么没有继续推进","找出任务没有推进的原因","shield"],
+    ["查看进展","总结这项任务目前的进展","查看已有成果和剩余工作","search","taskProgress"],
+    ["补充要求","帮我补充这项任务的要求","补充目标、约束或交付","edit","addTaskRequirements"],
+    ["解决阻塞","检查这项任务为什么没有继续推进","找出任务没有推进的原因","shield","unblockTask"],
   ];
   if(type==="worker"&&intent==="repair")return [
-    ["查找原因","检查这个员工为什么无法完成工作","找出员工无法工作的原因","search"],
-    ["修复问题","修复这个员工当前的问题","只修复出问题的部分","shield"],
-    ["重新验证","用失败的任务重新验证","确认员工已经恢复工作","play"],
+    ["查找原因","检查这个员工为什么无法完成工作","找出员工无法工作的原因","search","inspectEmployee"],
+    ["修复问题","修复这个员工当前的问题","只修复出问题的部分","shield","repairEmployee"],
+    ["重新验证","用失败的任务重新验证","确认员工已经恢复工作","play","retestEmployee"],
   ];
   if(type==="worker")return [
-    ["调整职责","调整这个员工的职责","改变员工负责的工作","user"],
-    ["增加技能","给这个员工增加一项工作","增加一项可独立交办的技能","spark"],
-    ["优化流程","优化这个员工的工作流程","调整输入、步骤或交付","flow"],
-    ["验证改动","验证这次调整是否有效","用真实任务检查改动","play"],
+    ["调整职责","调整这个员工的职责","改变员工负责的工作","user","adjustResponsibilities"],
+    ["增加技能","给这个员工增加一项工作","增加一项可独立交办的技能","spark","addSkill"],
+    ["优化流程","优化这个员工的工作流程","调整输入、步骤或交付","flow","improveEmployee"],
+    ["验证改动","验证这次调整是否有效","用真实任务检查改动","play","verifyEmployeeChange"],
   ];
   if(type==="standard"&&intent==="create")return [
-    ["整理共同规则","帮我把团队共同遵守的规则整理成规范","明确规则与例外","doc"],
-    ["限定适用员工","创建一条只适用于部分员工的专业规范","选择规范影响的员工","user"],
-    ["从现有做法提炼","把我描述的工作习惯提炼成工作规范","减少重复说明","spark"],
+    ["整理共同规则","帮我把团队共同遵守的规则整理成规范","明确规则与例外","doc","draftRules"],
+    ["限定适用员工","创建一条只适用于部分员工的专业规范","选择规范影响的员工","user","chooseEmployees"],
+    ["从现有做法提炼","把我描述的工作习惯提炼成工作规范","减少重复说明","spark","deriveStandard"],
   ];
   if(type==="standard")return [
-    ["优化规范内容","把这条规范改得更清晰可执行","调整规则和例外","edit"],
-    ["调整适用范围","帮我判断应该应用到哪些员工","更新影响范围","user"],
-    ["检查冲突","检查这条规范是否过度约束或互相冲突","识别执行风险","search"],
+    ["优化规范内容","把这条规范改得更清晰可执行","调整规则和例外","edit","improveStandard"],
+    ["调整适用范围","帮我判断应该应用到哪些员工","更新影响范围","user","changeStandardScope"],
+    ["检查冲突","检查这条规范是否过度约束或互相冲突","识别执行风险","search","checkStandardConflicts"],
   ];
   if(type==="pipeline"&&intent==="create")return [
-    ["从零搭建","从目标开始帮我搭建这个团队","从目标设计流程","spark"],
-    ["迁移现有流程","把我现有的工作流程迁移到这里","把已有工作变成团队","import"],
-    ["先做简单版本","先帮我搭建一个可以运行的简单版本","先搭建最小可用流程","flow"],
+    ["从零搭建","从目标开始帮我搭建这个团队","从目标设计流程","spark","buildTeam"],
+    ["迁移现有流程","把我现有的工作流程迁移到这里","把已有工作变成团队","import","moveWorkflow"],
+    ["先做简单版本","先帮我搭建一个可以运行的简单版本","先搭建最小可用流程","flow","simpleTeam"],
   ];
   if(type==="general")return [
-    ["创建员工","帮我创建一名员工","定义一名能独立工作的员工","user"],
-    ["组建团队","帮我组建一个团队","把持续工作变成流程","flow"],
-    ["开始一项工作","我想开始一项工作","直接研究、分析、创作或执行","spark"],
-    ["优化现有团队","检查并优化现有团队","调整员工分工和流转","edit"],
+    ["创建员工","帮我创建一名员工","定义一名能独立工作的员工","user","createEmployee"],
+    ["组建团队","帮我组建一个团队","把持续工作变成流程","flow","createTeam"],
+    ["开始一项工作","我想开始一项工作","直接研究、分析、创作或执行","spark","newWork"],
+    ["优化现有团队","检查并优化现有团队","调整员工分工和流转","edit","improveTeam"],
   ];
   
   return [
-    ["检查问题","检查这个团队为什么没有顺利推进","找出流程中的问题","search"],
-    ["调整流程","帮我调整这个团队的工作流程","优化员工和流转","flow"],
-    ["创建任务","在这个团队里创建一项任务","把新工作放进团队","plus"],
+    ["检查问题","检查这个团队为什么没有顺利推进","找出流程中的问题","search","checkTeamIssue"],
+    ["调整流程","帮我调整这个团队的工作流程","优化员工和流转","flow","adjustTeamWorkflow"],
+    ["创建任务","在这个团队里创建一项任务","把新工作放进团队","plus","addTeamTask"],
   ];
 }
 
@@ -2376,27 +2381,44 @@ function conversationPanelEmpty(panel=S.conversationPanel,composer=''){
   const items=conversationPanelStarterItems(panel);
   const actions=items.map(([label,prompt,description,icon,key],index)=>{
     const encoded=encodeURIComponent(prompt).replace(/'/g,'%27');
-    const copy=key?{title:`employeeChat.${key}Title`,detail:`employeeChat.${key}Detail`}:{};
-    const args=key?`,null,'employeeChat.${key}Prompt'`:'';
+    const copy=key?{title:`conversationStarter.${key}Title`,detail:`conversationStarter.${key}Detail`}:{};
+    const args=key?`,null,'conversationStarter.${key}Prompt'`:'';
     return conversationNewAction(label,`conversationPanelStarter(decodeURIComponent('${encoded}')${args})`,icon,description,index,copy);
   }).join('');
-  const extra=conversationIs(panel,'pipeline','create')?`<button type="button" class="conversation-create-alternatives" aria-haspopup="menu" onclick="conversationCreateAlternatives(event)">其他创建方式${ICON('chev')}</button>`:'';
+  const extra=conversationIs(panel,'pipeline','create')?`<button type="button" class="conversation-create-alternatives" aria-haspopup="menu" onclick="conversationCreateAlternatives(event)"><span data-app-i18n="conversationStarter.otherOptions">其他创建方式</span>${ICON('chev')}</button>`:'';
   return conversationNewEmpty({actions,extra,composer});
 }
 
 /* module-function:conversationPanelPlaceholder */
 function conversationPanelPlaceholderCopy(panel){
-  if(!panel)return null;
+  const fallback={key:'composer.prompt',text:'说说你想做什么'};
+  if(!panel)return fallback;
   if(panel.context?.source_pipeline_workspace)return {key:'pipelineBoard.chatPrompt',text:'交办任务，或询问团队进展'};
   if(typeof conversationEmployeeAssetMissing==='function'&&conversationEmployeeAssetMissing(panel))return {key:'employeeChat.unavailable',text:'员工暂不可用。你仍可以查看已保存的工作。'};
   if(panel.kind==='employee_design'&&panel.context?.creator_local_source_id&&panel.identity?.name)return {key:'employeeChat.design',text:'交办工作，或调整员工'};
-  if(conversationContextType(panel)!=='worker'||!['chat','work'].includes(conversationIntent(panel)))return null;
-  const name=(typeof RunTeamsEmployeeDirectory==='undefined'?null:RunTeamsEmployeeDirectory.forPanel(panel)?.record?.name)||panel.context?.worker_name||panel.context?.label;
-  return name?{key:'employeeChat.assignNamed',text:`给${name}交办工作`,vars:{name}}:{key:'employeeChat.assign',text:'交办工作'};
+  if(conversationEmployeeCreation(panel)||conversationIs(panel,'worker','create'))return {key:'employeeCreate.prompt',text:'描述员工要负责的工作'};
+  const type=conversationContextType(panel),intent=conversationIntent(panel);
+  if(type==='worker'&&['chat','work'].includes(intent)){
+    const name=(typeof RunTeamsEmployeeDirectory==='undefined'?null:RunTeamsEmployeeDirectory.forPanel(panel)?.record?.name)||panel.context?.worker_name||panel.context?.label;
+    return name?{key:'employeeChat.assignNamed',text:`给${name}交办工作`,vars:{name}}:{key:'employeeChat.assign',text:'交办工作'};
+  }
+  if(type==='card')return intent==='repair'
+    ?{key:'conversationStarter.cardRepairPrompt',text:'描述任务遇到的问题'}
+    :{key:'conversationStarter.cardPrompt',text:'告诉助手接下来怎么做'};
+  if(type==='worker')return intent==='repair'
+    ?{key:'conversationStarter.workerRepairPrompt',text:'描述遇到的问题'}
+    :{key:'conversationStarter.workerPrompt',text:'描述你想改变的地方'};
+  if(type==='standard')return intent==='create'
+    ?{key:'conversationStarter.standardCreatePrompt',text:'描述团队要共同遵守的规则'}
+    :{key:'conversationStarter.standardPrompt',text:'描述规范内容或适用范围的变化'};
+  if(type==='pipeline')return intent==='create'
+    ?{key:'conversationStarter.pipelineCreatePrompt',text:'描述一项持续发生的工作'}
+    :{key:'conversationStarter.pipelinePrompt',text:'描述你想调整的地方'};
+  return fallback;
 }
-function conversationPanelPlaceholder(panel=S.conversationPanel,copy=conversationPanelPlaceholderCopy(panel)){if(copy)return globalThis.RunTeamsLocale?.t(copy.key,copy.vars,copy.text)??copy.text;if(conversationEmployeeCreation(panel))return "描述员工要负责的工作";const type=conversationContextType(panel),intent=conversationIntent(panel);if(type==="card")return intent==="repair"?"描述任务遇到的问题":"告诉助手接下来怎么做";if(type==="worker")return intent==="create"?"描述员工要负责的工作":intent==="repair"?"描述遇到的问题":"描述你想改变的地方";if(type==="standard")return intent==="create"?"描述团队要共同遵守的规则":"描述规范内容或适用范围的变化";if(type==="pipeline")return intent==="create"?"描述一项持续发生的工作":"描述你想调整的地方";return "说说你想做什么";}
-
-
+function conversationPanelPlaceholder(panel=S.conversationPanel,copy=conversationPanelPlaceholderCopy(panel)){
+  return globalThis.RunTeamsLocale?.t(copy.key,copy.vars,copy.text)??copy.text;
+}
 
 /* module-function:adoptCreatedEmployeeConversation */
 function adoptCreatedEmployeeConversation(panel,session,expectedGeneration){
