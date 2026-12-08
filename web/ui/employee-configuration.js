@@ -558,7 +558,7 @@ function applicationDialog(s,title,body,className,headerHtml){
  return {host,current:()=>host.isConnected&&S.sel===selection&&displayed(s)};
 }
 function applicationStatus(node,value,error=false){
- node.textContent=value;node.setAttribute('role',error?'alert':'status');
+ node.textContent=error?(globalThis.RunTeamsLocale?.errorText?.(value)??value):value;node.setAttribute('role',error?'alert':'status');
 }
 function openApplicationPicker(s,initialTab='apps'){
  const label=(key,fallback)=>messageMarkup(message(key,fallback));
@@ -1284,7 +1284,7 @@ async function showOnboarding(panel){
   let status,list;
   const current=()=>currentPanel()&&!!status?.isConnected;
   const buttons=()=>list?list.querySelectorAll('button'):[host.querySelector('[data-guide-application]')];
-  function showError(error){status.textContent=error;status.setAttribute('role','alert');}
+  function showError(error){applicationStatus(status,error,true);}
   async function bind(row,account){
    const controls=buttons();
    if(!current())return;

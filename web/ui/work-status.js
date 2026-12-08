@@ -59,7 +59,7 @@
    return `<span class="rail-task-slide" data-rail-status-id="${esc(id)}"${description}${label?` role="img" title="${esc(label)}" aria-label="${esc(label)}"${name}`:' aria-hidden="true"'}${index?' hidden':''}>${icon(state,{key:`${owner}:${id}`})}</span>`;
   }).join('');
  }
- const dots=[3,8,13].flatMap(y=>[3,8,13].map(x=>`<circle cx="${x}" cy="${y}" r="1.65"/>`)).join('');
+ const dots=[4.5,11.5].flatMap(y=>[4.5,11.5].map(x=>`<circle cx="${x}" cy="${y}" r="1.65"/>`)).join('');
 
  function icon(state,{animated=false,key=''}={}){
   if(state==='attention')state='needs_human';
