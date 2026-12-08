@@ -357,6 +357,7 @@
     "runteams_core/work/__init__.py",
     "runteams_core/work/chat_repeat_order.py",
     "runteams_core/work/device_activity.py",
+    "runteams_core/work/delivery_thumbnails.py",
     "runteams_core/work/device_work.py",
     "runteams_core/work/device_work_services.py",
     "runteams_core/work/mobile_avatars.py",

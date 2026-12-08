@@ -141,6 +141,22 @@ def worker_entrypoints(root, selected):
     return result
 
 
+def check_desktop_runtime(root, contract):
+    """Check the files copied into the app, independently of build-time inputs."""
+    runtime = set(contract['runtime_sources']) | set(contract['runtime_assets'])
+    missing = {
+        (name, edge['target'])
+        for name in runtime if name.endswith('.py')
+        for edge in python_edges(root, name) if edge['target'] not in runtime
+    }
+    for worker in worker_entrypoints(root, runtime):
+        if not worker['included']:
+            missing.add(('creator worker registry', worker['path']))
+    if missing:
+        details = '\n'.join(f'{caller} -> {target}' for caller, target in sorted(missing))
+        raise ValueError('Missing desktop runtime inputs:\n' + details)
+
+
 def audit(root=ROOT,contract=None):
     root=Path(root);contract=contract or load_contract(root);selected=set(inputs(contract));edges=[]
     workers=worker_entrypoints(root,selected)

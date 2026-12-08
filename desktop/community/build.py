@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT))
 from desktop.macos_signing import Signer, macho, executable_macho, sign_runtime, verify_release_app
 
 BUNDLE_ID = 'ai.runteams.community'
-from runteams_core.devtools.community_source import load_contract
+from runteams_core.devtools.community_source import check_desktop_runtime, load_contract
 
 
 def dependency_plan(python):
@@ -88,6 +88,7 @@ def plan(output=None, build_python=None, data_directory=None, python_runtime=Non
     subprocess.run([sys.executable,str(ROOT/'runteams_core/devtools/build_community_web_manifest.py'),'--check'],
                    check=True,capture_output=True,timeout=20)
     contract=load_contract(ROOT)
+    check_desktop_runtime(ROOT, contract)
     inputs=contract['runtime_sources']+contract['runtime_assets']
     files=[]
     for relative in inputs:
