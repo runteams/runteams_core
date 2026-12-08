@@ -368,7 +368,9 @@ function syncOperationDialog(){
  const kind=s.operationView;if(!kind){if(operationOwner)closeOperation();if(s.error&&s.noticeError!==s.error){s.noticeError=s.error;if(typeof toast==='function')toast(s.error,'err',typeof errorKey==='string'?errorKey:undefined);}return;}
  const extra=extension()?.dialog(s,kind),titles={build:'构建作品',edit:s.editing?.newFile?'添加文件':'编辑文件',recovery:'未完成的修改',resource:'资源操作'};
  const content=extra?extra.body:kind==='build'?buildSummary(s):kind==='edit'?editorMarkup(s)+resourceReceiptMarkup(s):kind==='recovery'?recoveryMarkup(s):resourceReceiptMarkup(s)||resourceActions(s);
- const body=content+(s.error?`<p role="alert"${typeof errorKey==='string'?` data-app-i18n="${errorKey}"`:""}>${esc(s.error)}</p>`:'');
+ const key=typeof errorKey==='string'?errorKey:window.RunTeamsLocale?.errorKey?.(s.error);
+ const label=key?(window.RunTeamsLocale?.t(key,{},s.error)??s.error):s.error;
+ const body=content+(s.error?`<p role="alert"${key?` data-app-i18n="${esc(key)}"`:""}>${esc(label)}</p>`:'');
  const signature=kind+body;if(operationOwner===s&&operationMarkup===signature&&document.querySelector?.('.creator-operation-dialog'))return;
  const titleKey=extra?.titleKey||({build:'employeeResource.buildProject',edit:s.editing?.newFile?'employeeResource.add':'employeeResource.edit',recovery:'employeeResource.unfinishedEdits',resource:'employeeResource.actions'})[kind];
  const opts={className:'creator-operation-dialog',title:extra?.title||titles[kind],titleKey,closeLabelKey:'employeeSettings.closeDialog',body,closeAction:'RunTeamsCreatorAuthor.closeOperation()',attrs:`role="dialog" aria-label="${esc(extra?.title||titles[kind])}"${titleKey?` data-app-i18n-aria-label="${esc(titleKey)}"`:""}`};

@@ -277,7 +277,7 @@ function drawer(){const s=current();if(!s)return '';const p=state(s),positionKey
  }
  else if(/^(pipelineEditor|pipelineSettings|employeeHistory)\./.test(p.error))body+=`<p class="field-error" role="alert" data-app-i18n="${esc(p.error)}">${esc(RunTeamsLocale.t(p.error))}</p>`;
  else if(p.error)body+=RunTeamsLoadFailure.markup({variant:asset?'local':'section',title:'无法读取团队设置',titleKey:'pipelineSettings.failed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineSettings.loading',error:p.error,retry:'RunTeamsSourcePipelinePanels.read()'});
- if(p.validationError)body+=`<p class="field-error" role="alert">${esc(p.validationError)}</p>`;
+ if(p.validationError)body+=`<p class="field-error" role="alert">${RunTeamsConfigurationFields.errorMarkup(p.validationError)}</p>`;
  body+=settingsActions(p);
  if(!positionKey){
   const overview=RunTeamsAssetOverview,sel=S.sel,pipeline=asset?.pipeline||s.data.pipeline||{};
@@ -567,9 +567,10 @@ async function addStageMenu(trigger){
    menu.removeAttribute('aria-busy');
    spinner.remove();actionButton?.classList.remove('stage-save-active');
    menu.querySelector('.stage-save-feedback')?.remove();
-   const reason=p.validationError||stageCopy(p.error||'pipelineEditor.saveRejected','修改未生效。请检查后重试。');
+   const reason=p.validationError?RunTeamsConfigurationFields.errorMarkup(p.validationError):
+    esc(stageCopy(p.error||'pipelineEditor.saveRejected','修改未生效。请检查后重试。'));
    const retry=p.draft&&!p.pending&&!p.conflict?'<button class="btn sm" type="button" data-stage-save-retry data-app-i18n="employeeHistory.retry">重试</button>':'';
-   menu.insertAdjacentHTML('beforeend',`<div class="stage-save-feedback"><p role="alert">${esc(reason)}</p>${retry}<button class="btn sm" type="button" data-stage-settings data-app-i18n="pipelineSettings.title">团队设置</button></div>`);
+   menu.insertAdjacentHTML('beforeend',`<div class="stage-save-feedback"><p role="alert">${reason}</p>${retry}<button class="btn sm" type="button" data-stage-settings data-app-i18n="pipelineSettings.title">团队设置</button></div>`);
    RunTeamsLocale.apply(menu.lastElementChild);
    menu.querySelector('[data-stage-save-retry],[data-stage-settings]')?.focus({preventScroll:true});return;
   }
@@ -1993,7 +1994,7 @@ function pipelineTaskSections(selection,w,definition,names,interaction,currentEx
  let currentBody=(sourceLabel?`<p class="source-work-muted">${sourceLabel}</p>`:'')+
   (labelChoicesWithSummary?`<div id="source_pipeline_question">${description}</div>`:description);
  if(!primary&&!handoff.to&&!wait.kind)currentBody+=stopDescription(stop);
- const diagnostic=detail=>detail?`<p class="source-work-muted">${esc(detail)}</p>`:'';
+ const diagnostic=detail=>detail?`<p class="source-work-muted">${RunTeamsConfigurationFields.errorMarkup(detail)}</p>`:'';
  if(configuredApproval){
   if(!attention)currentBody=`<p>${workLabel('configuredApproval','流程审批')}</p><p>${workLabel('approvalNoBrief','没有审批说明。请先查看上一步的成果。')}</p>`;
   if(wait.source_run_id)currentBody+=attemptLink(wait.source_run_id,'viewHandoffExecution','查看上一步的运行记录');

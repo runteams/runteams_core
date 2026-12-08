@@ -880,7 +880,8 @@ class LocalRuntime:
                     turn['cancel'].questions.close()
                     with self.scope():
                         # Persist a recoverable failure; never rerun a user turn automatically.
-                        error_text = str(error)[:4000] or system_text('failed', policy)
+                        from runteams_core.foundation.contracts import ContractError
+                        error_text = str(error)[:4000] if isinstance(error, ContractError) else system_text('turn_failure', policy)
                         notice = {'kind': 'error', 'text': error_text}
                         if sqlite_busy(error):
                             notice = {'kind': 'runtime_interrupted', 'code': 'local_storage_busy',

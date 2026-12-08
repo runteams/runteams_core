@@ -1747,11 +1747,12 @@
  };
  function operationError(error,{inline=false}={}){
   if(!error)return '';
-  if(inline&&error.detail){
-   const translated=error.detailKey?RunTeamsLocale.t(error.detailKey,error.detailVars||{},error.detail):error.detail;
-   return `<p role="alert">${esc(translated)}</p>`;
-  }
-  const details=error.detail?`<p class="help" ${error.detailKey?`data-app-i18n="${esc(error.detailKey)}" data-app-i18n-vars="${esc(JSON.stringify(error.detailVars||{}))}"`:''}>${esc(error.detail)}</p>`:'';
+  const detailKey=error.detailKey||RunTeamsLocale.errorKey?.(error.detail);
+  const detailVars=error.detailVars||{};
+  const translated=detailKey?RunTeamsLocale.t(detailKey,detailVars,error.detail):error.detail;
+  const marker=detailKey?` data-app-i18n="${esc(detailKey)}" data-app-i18n-vars="${esc(JSON.stringify(detailVars))}"`:'';
+  if(inline&&translated)return `<p role="alert"${marker}>${esc(translated)}</p>`;
+  const details=translated?`<p class="help"${marker}>${esc(translated)}</p>`:'';
   return `<p role="alert" data-app-i18n="pipelineBoard.${error.key}">${operationErrorFallback[error.key]}</p>${details}`;
  }
  function drawer(){

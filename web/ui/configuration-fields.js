@@ -32,7 +32,12 @@ const fieldErrors=new Map([
  ["请选择有效且不重复的选项。",message("fieldError.invalidSelections","请从可用选项中选择，每项只选一次。")],
  ["请至少选择一项。",message("fieldError.selectionRequired","请至少选择一项。")],
 ]);
-const fieldErrorMarkup=value=>{const translated=fieldErrors.get(value)||value;return typeof translated==='string'?esc(translated):labelError(translated);};
+const fieldErrorMarkup=value=>{
+ const translated=fieldErrors.get(value)||value;
+ if(typeof translated!=='string')return labelError(translated);
+ const locale=window.RunTeamsLocale,key=locale?.errorKey?.(translated);
+ return key?'<span data-app-i18n="'+esc(key)+'">'+esc(locale.t(key,{},translated))+'</span>':esc(translated);
+};
 
 window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon: ICON, singleSelect: csel, idPrefix="employee_config_",errorMarkup,requiredLabel}) {
  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));

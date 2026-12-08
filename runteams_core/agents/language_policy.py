@@ -54,6 +54,7 @@ _SYSTEM_TEXT = {
     'reply_stopped': ('回复已停止。', 'Reply stopped.'),
     'interrupted': ('消息已保存，上次处理已中断。', 'Message saved. The previous execution was interrupted.'),
     'failed': ('模型未能完成回复，请检查渠道后重试。', 'The model could not finish the reply. Check the channel and try again.'),
+    'turn_failure': ('回复中断。请核对对话后再试。', 'Reply interrupted. Check the conversation before retrying.'),
     'save_failed': ('回复保存失败，请重新打开对话确认。', 'The reply could not be saved. Reopen the conversation to check.'),
     'unconfirmed': ('工作回复尚未确认，请查看原对话。', 'The work reply has not been confirmed. Check the original conversation.'),
     'check_work': ('请查看原工作对话。', 'Check the original work conversation.'),

@@ -81,7 +81,7 @@
     if(S.docReader===state&&account===workspaceAccountCacheToken()){
      const rejected=error.status>=400&&error.status<500&&error.status!==408&&error.code!=='mutation_outcome_unknown';
      state.saveStatus='error';state.saveError=error.message||'保存失败，请重试。';
-     post(frame,'saved',{request_id:data.request_id,error:state.saveError,unconfirmed:awaitingReceipt&&!rejected});
+     post(frame,'saved',{request_id:data.request_id,error:window.RunTeamsLocale?.errorText?.(state.saveError)??state.saveError,unconfirmed:awaitingReceipt&&!rejected});
     }
    }
    finally{const wait=pending.get(state.richToken);if(wait&&(!ok||state.richProtocol!==2)){pending.delete(state.richToken);wait.done(ok);}}
@@ -269,7 +269,12 @@
    if(operation==='asset-download'){const raw=atob(response.data.split(',')[1]),blob=new Blob([Uint8Array.from(raw,c=>c.charCodeAt(0))],{type:response.type});download(blob,response.name);response={download:true};}
    if(operation==='export-download'){if(data.document?.schema!=='runteams.rich-document/1')throw Error('导出内容不完整。');const blob=new Blob([JSON.stringify(data.document,null,2)],{type:'application/json'});if(blob.size>128*1024*1024)throw Object.assign(Error('导出内容过大，请单独下载附件。'),{code:'export-too-large'});download(blob,(data.name||target.doc.name)+'.json');}
    post(frame,'resource-result',{request_id:data.request_id,result:response});
-  }catch(error){if(account===workspaceAccountCacheToken()&&frame.isConnected&&(!state||S.docReader===state))post(frame,'resource-result',{request_id:data.request_id,error:error.message||'操作未完成，请重试。',code:error.code});}
+  }catch(error){
+   if(account===workspaceAccountCacheToken()&&frame.isConnected&&(!state||S.docReader===state)){
+    const message=error.message||'操作未完成，请重试。';
+    post(frame,'resource-result',{request_id:data.request_id,error:window.RunTeamsLocale?.errorText?.(message)??message,code:error.code});
+   }
+  }
  }
 
  function loaded(frame){if(readyFrames.has(frame))return;setTimeout(()=>{if(!frame.isConnected||readyFrames.has(frame))return;const label=frame.closest('.rich-frame-shell')?.querySelector('.rich-frame-loading');if(label){label.classList.add('is-error');label.setAttribute('role','alert');label.innerHTML='<span data-app-i18n="documentReader.editorLoadFailed">无法打开编辑器。已保存的内容仍在。</span><button type="button" class="btn" data-app-i18n="employeeHistory.retry" onclick="RunTeamsRichDocuments.retry(this)">重试</button>';}},15000);}

@@ -228,7 +228,7 @@
     reference:frozen.pipeline_work?.reference||frozen.employee_reference,visit:frozen.pipeline_visit??null,
     attempt:frozen.employee_run_id??null,revision:frozen.task_control_revision??null});
    if(!result||result.error)throw Error(result?.error||RunTeamsLocale.t('workflowDetail.controlFailed'));
-  }catch(error){if(current())toast(error.message);}
+  }catch(error){if(current())toast(error.message,'err');}
   finally{
    if(current()){
     if(workspace)await RunTeamsSourcePipelines.refreshOpenWork(workspace,selection,{force:true});
