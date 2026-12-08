@@ -2869,7 +2869,6 @@ globalThis.RUNTEAMS_LOCALES = {
   "modelChannel.accounts": "渠道账户",
   "modelChannel.defaults": "新对话默认设置",
   "modelChannel.listLoading": "正在读取渠道状态…",
-  "modelChannel.listRefreshing": "正在刷新渠道状态…",
   "modelChannel.listStale": "无法刷新渠道状态，仍显示上次读取的信息。",
   "modelChannel.listFailed": "暂时无法读取渠道状态。",
   "modelChannel.listEmpty": "暂无可用的模型渠道",

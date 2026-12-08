@@ -469,8 +469,6 @@
 .account-settings-page .settings-row-group{overflow:hidden;border:1px solid color-mix(in srgb,var(--overlay-scrim) 6%,transparent);border-radius:14px;background:var(--surface)}
 .account-settings-page .settings-row{position:relative;min-height:52px;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:24px}
 .account-settings-page .settings-row+.settings-row:before{content:'';position:absolute;top:0;left:16px;right:16px;height:1px;background:color-mix(in srgb,var(--overlay-scrim) 7.5%,transparent)}
-:is(.account-settings-page,.model-channel-guide) .channel-card.linked:is(:hover,:focus-within){background:none}
-:is(.account-settings-page,.model-channel-guide) .channel-card+.channel-card:before{content:'';position:absolute;top:0;left:16px;right:16px;height:1px;background:color-mix(in srgb,var(--overlay-scrim) 7.5%,transparent)}
 .account-settings-page .settings-row-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
 .account-settings-page .settings-row-copy b,.account-settings-page .settings-link b{font-size:calc(13px * var(--interface-font-scale));line-height:calc(20px * var(--interface-font-scale));font-weight:400;overflow-wrap:anywhere}
 .account-settings-page .settings-row-copy small{font-size:calc(12px * var(--interface-font-scale));line-height:calc(18px * var(--interface-font-scale));font-weight:400;color:var(--text-muted);overflow-wrap:anywhere}
@@ -534,12 +532,13 @@
 :is(.account-settings-page,.model-channel-guide) .channel-list{display:block;margin:0;border:0;background:none;padding:0 16px;container-type:inline-size}
 /* The same channel rows can sit in a settings group or directly in a dialog. */
 :is(.account-settings-page,.model-channel-guide) .channel-list.channel-list-plain{padding:0;border:0;border-radius:0;background:none}
-.channel-list.channel-list-plain .channel-card::before,.channel-list.channel-list-plain .channel-card::after{content:none}
 :is(.account-settings-page,.model-channel-guide) .channel-card{position:relative;display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;min-height:56px;gap:8px;padding:0;margin:0;border:0;border-radius:0;background:none;box-shadow:none}
 :is(.account-settings-page,.model-channel-guide) .channel-card.linked:is(:hover,:focus-within){background:none}
-:is(.account-settings-page,.model-channel-guide) .channel-card+.channel-card:before{left:0;right:0;background:var(--border-default)}
+/* Keep group dividers visible when the skeleton styles clear row borders. */
+:is(.account-settings-page,.model-channel-guide) .channel-list:not(.channel-list-plain)>.channel-card+.channel-card{border-top:1px solid var(--border-default)!important}
 :is(.account-settings-page,.model-channel-guide) .channel-logo{align-self:center;margin:0;width:24px;height:24px;min-width:24px;display:grid;place-items:center;border:0;padding:0;background:none}
 :is(.account-settings-page,.model-channel-guide) .channel-logo :is(img,svg){width:16px;height:16px;max-height:16px;object-fit:contain}
+:is(.account-settings-page,.model-channel-guide) .channel-logo.antigravity img{width:19px;height:19px;max-height:19px}
 :is(.account-settings-page,.model-channel-guide) .channel-logo:is(.minimax,.kimi) img{width:22px;height:22px;max-height:22px}
 :is(.account-settings-page,.model-channel-guide) .channel-main{min-width:0;min-height:0;align-self:center;display:block}
 :is(.account-settings-page,.model-channel-guide) .channel-name{min-width:0;display:flex;flex-wrap:nowrap;align-items:baseline;gap:8px;font-size:calc(14px * var(--interface-font-scale));line-height:20px;font-weight:500}
@@ -565,6 +564,8 @@
 .account-settings-page #settingsModelDefaults .settings-row:before{left:16px;right:16px;background:var(--border-default)}
 :is(.account-settings-page,.model-channel-guide) .channel-default-skeleton{display:block;width:96px;height:32px;border-radius:8px}
 .account-settings-page #settingsModelDefaults .csel{width:max-content;min-width:64px;max-width:100%;border-radius:8px}
+.account-settings-page :is(#settingsChannelConnections .channel-connect,#settingsModelDefaults .csel){padding-inline:12px;font-weight:500;color:var(--text-secondary)}
+.account-settings-page #settingsChannelConnections .channel-connect:not(:disabled){border-color:var(--field-border-rest)}
 .account-settings-page #settingsModelDefaults .csel .cv{max-width:380px}
 .account-settings-page #settingsModelDefaults .settings-row-control{max-width:70%}
 .channel-login-command{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -595,6 +596,7 @@
 .menu.settings-select-menu a:is(:hover,.selected,.active){background:var(--surface-hover);color:var(--text-primary)}
 .menu.settings-select-menu .menu-check .i{width:14px;height:14px}
 .menu.settings-select-menu .menu-check{background:none}
+body>.menu.channel-account-menu{width:max-content;min-width:0;max-width:calc(100vw - 16px)}
 .nested-scrim:has(> .settings-extension-dialog){grid-template-columns:minmax(0,1fr)}
 .settings-extension-dialog .install-command{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 .settings-extension-dialog > .mf{flex-wrap:wrap}
@@ -624,7 +626,7 @@
 
 /* Settings surfaces follow the approved lightweight groups in both themes. */
 :root[data-theme="dark"] .account-settings-page .settings-row-group{border-color:color-mix(in srgb,var(--text-primary) 12%,transparent)}
-:root[data-theme="dark"] :is(.account-settings-page,.model-channel-guide) :is(.settings-row+.settings-row,.channel-card+.channel-card):before{background:color-mix(in srgb,var(--text-primary) 12%,transparent)}
+:root[data-theme="dark"] .account-settings-page .settings-row+.settings-row:before{background:color-mix(in srgb,var(--text-primary) 12%,transparent)}
 :root[data-theme="dark"] :is(.account-settings-page,:where(.model-channel-guide .channel-list)) :is(.btn,.csel):not(.appearance-option):not(.settings-switch):not(.settings-link):not(.channel-unlink):not(.channel-quota-retry):not(.pri){border-color:color-mix(in srgb,var(--text-primary) 8%,transparent)}
 .account-settings-page .btn.pri{background:var(--action-primary);color:var(--action-on-primary);border-color:var(--action-primary)}
 .account-settings-page .btn.pri:hover{background:color-mix(in srgb,var(--action-primary) 90%,var(--surface));border-color:color-mix(in srgb,var(--action-primary) 90%,var(--surface))}
@@ -676,7 +678,7 @@ body:has(#settingsWorkspace #accountLanguage[aria-expanded="true"])>.menu.settin
 :root:not([data-theme]) .account-settings-page .settings-switch[aria-checked="true"]{background:var(--accent-default)}
 :root:not([data-theme]) .account-settings-page .settings-switch[aria-checked="true"] span{background:var(--action-on-primary)}
 :root:not([data-theme]) .account-settings-page .settings-row-group{border-color:color-mix(in srgb,var(--text-primary) 12%,transparent)}
-:root:not([data-theme]) :is(.account-settings-page,.model-channel-guide) :is(.settings-row+.settings-row,.channel-card+.channel-card):before{background:color-mix(in srgb,var(--text-primary) 12%,transparent)}
+:root:not([data-theme]) .account-settings-page .settings-row+.settings-row:before{background:color-mix(in srgb,var(--text-primary) 12%,transparent)}
 :root:not([data-theme]) :is(.account-settings-page,:where(.model-channel-guide .channel-list)) :is(.btn,.csel):not(.appearance-option):not(.settings-switch):not(.settings-link):not(.channel-unlink):not(.channel-quota-retry):not(.pri){border-color:color-mix(in srgb,var(--text-primary) 8%,transparent)}
 :root:not([data-theme]) #settingsWorkspace button.csel[data-menu-trigger]{border-color:color-mix(in srgb,var(--text-primary) 8%,transparent)}
 }

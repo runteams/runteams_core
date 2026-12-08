@@ -164,14 +164,13 @@ function normalizeSettingsTab(tab){const panels=settingsPanels();return Object.h
 function settingsChannelContents(loading=false,idPrefix="settingsChannel"){
  const cards=channelCardsMarkup(loading,idPrefix);
  const refreshing=S.channelSettingsRefreshing,cached=!!(cards&&S.channels?.length);
- const status=refreshing?`<div class="settings-preferences-loading" role="status">${cached?modelChannelText('listRefreshing','正在刷新渠道状态…'):modelChannelText('listLoading','正在读取渠道状态…')}</div>`:'';
  const failed=RunTeamsModelChannels.definitionError(S)||S.channelSettingsError;
  const failure=failed?RunTeamsLoadFailure.markup({variant:cached?'local':'section',
   title:cached?'无法刷新渠道状态，仍显示上次读取的信息。':'暂时无法读取渠道状态。',
   titleKey:cached?'modelChannel.listStale':'modelChannel.listFailed',
   label:'重新读取',labelKey:'modelChannel.reload',retry:'accountRefreshChannels(this)'}):'';
- if(cards)return cards+(status||failure);
- if(status||S.environmentLoading)return status||'<div class="settings-preferences-loading" role="status" data-app-i18n="modelChannel.listLoading">正在读取渠道状态…</div>';
+ if(cards)return cards+(refreshing?'':failure);
+ if(refreshing||S.environmentLoading)return '<div class="settings-preferences-loading" role="status" data-app-i18n="modelChannel.listLoading">正在读取渠道状态…</div>';
  return failure||'<div class="empty" data-app-i18n="modelChannel.listEmpty">暂无可用的模型渠道</div>';
 }
 function channelListMarkup(id='channel_list',{appearance='grouped'}={}){return `<div class="settings-channels channel-list${appearance==='plain'?' channel-list-plain':''}" id="${esc(id)}" tabindex="-1" role="group" aria-label="渠道账户" data-app-i18n-aria-label="modelChannel.accounts">${settingsChannelContents(false,id==='channel_list'?'settingsChannel':'guideChannel')}</div>`;}
@@ -1106,7 +1105,7 @@ function accountChannelMenu(event,id){
  const needsSummary=connected&&channel.probe?.account_summary_pending;
  const items=[];
  if(connected){if(needsSummary||identity.email||identity.plan){items.push({head:true,account:true,loading:needsSummary,label:identity.email,plan:identity.plan},{divider:true});}items.push({label:'断开连接',labelKey:'modelChannel.disconnect',icon:'unlink',danger:true,fn:()=>{if(current()&&channel.enabled)removeChannel(id);}});}
- items.push({label:'更新 CLI',labelKey:'modelChannel.update',icon:'refresh',fn:()=>{if(current())accountSettingsChannelInstall(id,'update');}});
+ items.push({label:'更新 CLI',labelKey:'modelChannel.update',icon:'refresh-cycle',fn:()=>{if(current())accountSettingsChannelInstall(id,'update');}});
  openMenu(anchor,items,{variant:'channelAccount',align:'right'});
  const menu=document.getElementById('popmenu');if(menu?.classList.contains('channel-account-menu')){menu.dataset.channelId=String(channel.id);menu.dataset.identity=JSON.stringify([connected,identity]);const name=agentChannelLabel(channel);menu.setAttribute('aria-label',`“${name}”的更多操作`);menu.dataset.appI18nAriaLabel='modelChannel.more';menu.dataset.appI18nVars=JSON.stringify({name});(event.type==='keydown'?menu.querySelector('a[data-i]'):menu)?.focus({preventScroll:true});
   if(needsSummary)void readAccountSummary();

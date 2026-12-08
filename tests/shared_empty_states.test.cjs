@@ -42,3 +42,5 @@ assert.match(context.settingsChannelContents(), /role="alert"/);
 context.channelCardsMarkup = () => '<button>channel</button>';
 context.S.channels = [{id: 1}];
 assert.match(context.settingsChannelContents(), /<button>channel/);
+context.S.channelSettingsRefreshing = true;
+assert.equal(context.settingsChannelContents(), '<button>channel</button>');
