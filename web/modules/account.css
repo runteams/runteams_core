@@ -531,9 +531,9 @@
 
 /* Model channels share the same rows, controls and states in settings and setup. */
 .account-settings-page #settingsChannelConnections .settings-row-group,.account-settings-page #settingsModelDefaults .settings-row-group{border:1px solid var(--border-default);border-radius:14px;background:var(--surface)}
-:is(.account-settings-page,.model-channel-guide) .channel-list{display:block;margin:0;border:0;background:none;padding:0 16px}
+:is(.account-settings-page,.model-channel-guide) .channel-list{display:block;margin:0;border:0;background:none;padding:0 16px;container-type:inline-size}
 /* The same channel rows can sit in a settings group or directly in a dialog. */
-:is(.account-settings-page,.model-channel-guide) .channel-list.channel-list-plain{padding:0;border:0;border-radius:0;background:none;container-type:inline-size}
+:is(.account-settings-page,.model-channel-guide) .channel-list.channel-list-plain{padding:0;border:0;border-radius:0;background:none}
 .channel-list.channel-list-plain .channel-card::before,.channel-list.channel-list-plain .channel-card::after{content:none}
 :is(.account-settings-page,.model-channel-guide) .channel-card{position:relative;display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;min-height:56px;gap:10px;padding:0;margin:0;border:0;border-radius:0;background:none;box-shadow:none}
 :is(.account-settings-page,.model-channel-guide) .channel-card.linked:is(:hover,:focus-within){background:none}
@@ -575,14 +575,15 @@
  :is(.account-settings-page,.model-channel-guide) .channel-name{flex-direction:column;align-items:flex-start;gap:0}
  :is(.account-settings-page,.model-channel-guide) .channel-actions{gap:6px}
  :is(.account-settings-page,.model-channel-guide) .channel-more.btn{flex:0 0 32px}
- .account-settings-page .channel-card:has(.channel-usage-inline){row-gap:2px;padding-block:8px}
- .account-settings-page .channel-card:has(.channel-usage-inline) .channel-actions{grid-column:2/-1}
  :is(.account-settings-page,.model-channel-guide) .channel-control-skeleton{gap:6px}
  :is(.account-settings-page,.model-channel-guide) .channel-usage-inline{gap:6px;flex-direction:column;align-items:flex-end}
  .account-settings-page #settingsModelDefaults .settings-row{flex-wrap:nowrap;gap:8px}
  .account-settings-page #settingsModelDefaults .settings-row-copy{flex-basis:auto}
 }
 @container(max-width:460px){
+ .account-settings-page .channel-card:has(.channel-usage-inline){row-gap:2px;padding-block:8px}
+ .account-settings-page .channel-card:has(.channel-usage-inline) .channel-main{grid-column:2/-1}
+ .account-settings-page .channel-card:has(.channel-usage-inline) .channel-actions{grid-column:2/-1;justify-content:space-between}
  .channel-list-plain .channel-name{flex-direction:column;align-items:flex-start;gap:0}
  .channel-list-plain .channel-actions{gap:8px}
  .channel-list-plain .channel-usage-inline{flex-direction:column;align-items:flex-end;gap:2px}
