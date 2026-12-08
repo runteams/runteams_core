@@ -94,7 +94,7 @@ test('choosing a valid file only previews until the existing confirmation accept
  };
  await h.ui.selected({files:[file],value:'fixture'});
  assert.deepEqual(uploads,[[file,op,'preview']]);assert.equal(h.c.confirm[0],'从备份恢复？');
- assert.ok(h.c.confirm[1].includes('先保留一份备份'));await h.c.confirm[2]();
+ assert.ok(h.c.confirm[1].includes('恢复前会先备份'));await h.c.confirm[2]();
  assert.deepEqual(uploads[1],[file,op,'restore',sha256]);assert.deepEqual(h.locations,['/?settings=general']);
 });
 test('a file selection and a restore confirmation survive an overlapping summary read',async()=>{

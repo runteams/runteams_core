@@ -238,7 +238,7 @@ test('overview lists finalized documents and files directly, with overflow only 
     {key:'two',state:'completed',contributions:[{artifacts:[file,file,{id:44,name:'Evidence',purpose:'evidence'}]}]},
   ];
   const sections=()=>[...render().matchAll(/<section class="drawer-settings-section overview-section[^"]*">.*?<\/section>/gs)].map(match=>match[0]);
-  assert.match(sections()[0],/data-app-i18n="workRecordDetail\.deliverables">交付物<\/span>.*aria-label="交付物" data-app-i18n-aria-label="workRecordDetail\.deliverables"/s);
+  assert.match(sections()[0],/data-app-i18n="workRecordDetail\.deliverables">成果<\/span>.*aria-label="成果" data-app-i18n-aria-label="workRecordDetail\.deliverables"/s);
   assert.match(sections()[0],/class="work-deliverable-title".*Final document.*>任务报告<.*final.pdf.*>PDF</s);
   assert.doesNotMatch(sections()[0],/Progress only|Draft|Evidence|settings-section-footer-action/);
   const actionRows=[...sections()[0].matchAll(/<div class="work-delivery-file-row[^"]*" role="listitem">([\s\S]*?)<\/div>/g)];
