@@ -238,7 +238,7 @@
    if(reason==='该员工已被移入垃圾箱，本次未创建工作。')return copy('scheduledAutomation.employeeInTrash','员工已在垃圾箱，本次未创建工作。');
    if(reason==='该员工所属团队均在垃圾箱，本次未创建工作。')return copy('scheduledAutomation.employeeTeamsInTrash',reason);
   }
-  const key=window.RunTeamsLocale?.errorKey?.(reason);
+  const key=globalThis.RunTeamsLocale?.errorKey?.(reason);
   return key?copy(key,esc(reason)):esc(reason);
  }
  const copy=(key,fallback)=>`<span data-app-i18n="${key}">${fallback}</span>`;
