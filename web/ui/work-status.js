@@ -31,7 +31,7 @@
   }
   return selected;
  }
- const dots=[3,8,13].flatMap(y=>[3,8,13].map(x=>`<circle cx="${x}" cy="${y}" r="1.65"/>`)).join('');
+ const dots=[4.5,11.5].flatMap(y=>[4.5,11.5].map(x=>`<circle cx="${x}" cy="${y}" r="1.65"/>`)).join('');
 
  function icon(state,{animated=false,key=''}={}){
   if(state==='attention')state='needs_human';

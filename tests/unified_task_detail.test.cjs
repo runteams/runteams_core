@@ -145,7 +145,8 @@ test('task headers and drawers share the status icon rules', () => {
   const header = context.window.RunTeamsHeaderStatus;
   const status = context.window.RunTeamsWorkStatus;
   const indicator = status.icon('running',{animated:true});
-  assert.equal((indicator.match(/<circle /g) || []).length, 9);
+  assert.deepEqual(Array.from(indicator.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="1\.65"\/>/g),
+    ([, x, y]) => [Number(x), Number(y)]), [[4.5, 4.5], [11.5, 4.5], [4.5, 11.5], [11.5, 11.5]]);
   assert.match(indicator, /aria-hidden="true"/);
   for (const [state, glyph] of Object.entries({needs_approval:'bell', needs_human:'bell', blocked:'alert',
     interrupted:'alert', failed:'octagon-alert', ready:'clock', paused:'pause'})) {
@@ -825,7 +826,7 @@ test('a pipeline task shows Continue or progress feedback in place of a stale ba
     const badge = body.match(/<div class="source-work-execution-actions">([^]*?)<\/div>/)?.[1] || '';
     assert.match(badge, /role="status"/);
     assert.ok(badge.includes(label+'</span><svg'), badge);
-    assert.equal((badge.match(/<circle /g) || []).length,9);
+    assert.equal((badge.match(/<circle /g) || []).length,4);
     assert.match(badge,/data-work-status-animated/);
     assert.doesNotMatch(badge,/<button|data-work-state=/);
     assert.doesNotMatch(body,/class="btn task-action/);
