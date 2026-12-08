@@ -48,6 +48,7 @@
     "runteams_core/agents/adapters/__init__.py",
     "runteams_core/agents/adapters/acp.py",
     "runteams_core/agents/adapters/acp_turn.py",
+    "runteams_core/agents/adapters/adapter_antigravity.py",
     "runteams_core/agents/adapters/adapter_base.py",
     "runteams_core/agents/adapters/adapter_claude.py",
     "runteams_core/agents/adapters/adapter_codex.py",
