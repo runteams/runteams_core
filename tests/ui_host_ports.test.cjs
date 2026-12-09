@@ -69,6 +69,30 @@ function context(platform){
  assert.equal(stale.S.settingsPreferences.allow_supplement,false);assert.equal(stale.S.settingsPreferences.send_mode,undefined);
  // A save without an exact acknowledgement must retain the confirmed settings.
  const rejected=context();rejected.S.settingsPreferences={allow_supplement:true};rejected.RunTeamsHost.configure({settings:{save:async()=>({ok:true,settings:{allow_supplement:true}})}});
- await rejected.accountSettingsSave('allow_supplement',false);assert.equal(rejected.S.settingsPreferences.allow_supplement,true);assert.match(rejected.S.settingsPreferenceError,/未能保存/);
+ await rejected.accountSettingsSave('allow_supplement',false);
+ assert.equal(rejected.S.settingsPreferences.allow_supplement,true);
+ assert.equal(rejected.accountSettingsFailure('allow_supplement').readOnly,false);
+
+ // Only the section with an unknown receipt must wait for readback.
+ const scoped=context(),settings={allow_supplement:true,completion:true},sent=[];
+ scoped.S.settingsPreferences={...settings};
+ scoped.RunTeamsHost.configure({settings:{
+  read:async()=>({settings:{...settings}}),
+  save:async patch=>{
+   sent.push({...patch});
+   if('allow_supplement' in patch)throw Object.assign(Error('Lost reply'),{code:'mutation_outcome_unknown'});
+   Object.assign(settings,patch);
+   return {ok:true,settings:{...settings}};
+  }
+ }});
+ await scoped.accountSettingsSave('allow_supplement',false);
+ assert.equal(scoped.accountSettingsFailure('allow_supplement').readOnly,true);
+ await scoped.accountSettingsSave('allow_supplement',false);
+ await scoped.accountSettingsSave('completion',false);
+ await scoped.accountSettingsRetrySave('interaction');
+ assert.deepEqual(sent,[{allow_supplement:false},{completion:false}]);
+ assert.equal(scoped.S.settingsPreferences.allow_supplement,true);
+ assert.equal(scoped.S.settingsPreferences.completion,false);
+ assert.equal(scoped.accountSettingsFailure('allow_supplement'),undefined);
  console.log('PASS host ports: local IO, registered panels, unknown/prototype routes, adapter isolation, stale reads and confirmed writes');
 })().catch(error=>{console.error(error);process.exitCode=1});
