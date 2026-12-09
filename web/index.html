@@ -335,6 +335,7 @@ window.RunTeamsBoot=(()=>{
     if(key.startsWith('pipeline:'))return key==='pipeline:draft'?{title:'新建团队',icon:'flow'}:{title:'团队',titleKey:'pipelineBoard.pipeline',icon:'flow'};
     if(key.startsWith('document:'))return {title:'文档',titleKey:'documentReader.tabFallback',icon:'doc'};
     if(key==='docs:list')return {title:'文档',titleKey:'documentList.title',icon:'doc'};
+    if(key==='chat:new:create-employee')return {title:'创建员工',titleKey:'shell.createEmployee',icon:'square-pen'};
     if(key.startsWith('chat:'))return {title:key.startsWith('chat:new')?'新对话':'对话',icon:'square-pen'};
     return ({trash:{title:'垃圾箱',icon:'trash'},'design-system':{title:'设计系统',icon:'spark'}})[key]||{title:'工作区',icon:'square-pen'};
   }
@@ -715,6 +716,7 @@ function workspaceUpsertWindow(descriptor){
 }
 function workspaceFallbackWindowTitle(key,existing){const contributed=RunTeamsHost.shell.windowDisplay(key);if(contributed)return {title:contributed.title};
   const text=String(key||""),title=value=>typeof value==='string'&&value.trim()?value:'',saved=title(existing?.title);
+  if(text==="chat:new:create-employee")return {title:"创建员工",titleKey:"shell.createEmployee"};
   if(text.startsWith("chat:new")){const panel=S.conversationPanel;return {title:panel?.id==null&&!panel?.loading&&!panel?.error?title(panel?.title)||saved||"新对话":saved||"新对话"};}
   if(/^chat:\d+$/.test(text)){
     const employee=workspaceEmployeeWindowIdentity(text);if(employee)return {title:employee.name||'员工',titleKey:''};

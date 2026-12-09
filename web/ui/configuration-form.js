@@ -13,10 +13,10 @@ function draft(fields,values,base,bindings={},baseBindings={}){
  }
  return canonical(next)!==canonical(base)||canonical(bindings)!==canonical(baseBindings)?next:null;
 }
-function groups({groups,idFor,renderField,collapsedSections,action,heading='h3'}){
- return groups.filter(group=>group.fields.length).map(group=>RunTeamsEmployeeDrawerHeader.section({
+function groups({groups,idFor,renderField,collapsedSections,action,heading='h3',headerActions=()=>''}){
+ return groups.filter(group=>group.fields.length).map((group,index)=>RunTeamsEmployeeDrawerHeader.section({
   id:idFor(group),title:esc(group.label),body:group.fields.map(renderField).join(''),
-  collapsedSections,action,heading,className:'group'
+  collapsedSections,action,heading,className:'group',headerActions:headerActions(group,index)
  })).join('');
 }
 function markup({id,body,attrs=''}){

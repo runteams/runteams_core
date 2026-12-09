@@ -1,6 +1,17 @@
 /* Employee composition only; form controls consume the public configuration fields. */
 .employee-configuration-body{min-height:0;overflow:auto;padding:0 20px 20px}
 .employee-configuration-body:not(.settings-section-stack){display:block}
+.configuration-section-status{display:flex;align-items:center;flex:0 0 auto;max-width:62%;padding-inline-end:6px;min-width:0}
+.configuration-section-status>.rail-section-status{position:relative;inset:auto}
+.configuration-empty-heading{align-items:center;min-height:32px}
+.configuration-empty-heading>.settings-section-label{margin:0}
+.configuration-status-label{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-secondary);font-size:12px}
+.configuration-section-status>.configuration-status-action{padding-inline:8px;min-height:26px;white-space:nowrap}
+.configuration-conflict{position:relative;padding:0;margin-top:12px;background:none;min-height:28px}
+.configuration-conflict summary{display:block;padding-inline-end:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:28px}
+.configuration-conflict summary::-webkit-details-marker{display:none}
+.configuration-conflict summary:hover{text-decoration:underline}
+.configuration-conflict>[data-config-merge]{position:absolute;inset-block-start:0;inset-inline-end:0;white-space:nowrap}
 .employee-configuration-drawer:not(.core-position-detail-drawer) .work-authorization-settings>.employee-sdk-connection-heading{
  align-items:center;margin-bottom:8px;
 }

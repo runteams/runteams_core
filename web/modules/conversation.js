@@ -1697,6 +1697,22 @@ function conversationRuntimeControl(surface,disabled=false,pendingMarkup){
     return {models:chatModelItems(cfg),value:chatRouteValue(cfg),modelLabel:view.label,modelLabelKey:!view.label&&S.settingsPreferencesState==='error'?'runtimeSelector.modelSettingsFailed':'',preview:view.selected,loading:!view.selected&&view.loading,saving:!!cfg.runtimeSaving,effort,efforts,effortLabel:EFFORT_LABELS[effort]||'模型默认',defaultEffort:defaultEffort(channel,cfg.model),disabled:disabled||!origin||current!==origin||!!(cfg.busy||cfg.loading||cfg.saving)||view.displayOnly&&!RunTeamsModelChannels.hasSelectableModels(S),failed:view.failed||!!startup?.channelsError,status:view.status};
   };
   const view=state();
+  if(conversationEmployeeCreation(origin)&&(!view.models.length||view.failed)){
+    const catalogUnavailable=S.channels.some(channel=>{
+      if(!RunTeamsModelChannels.connection(S,channel).ready)return false;
+      const catalog=channelCatalog(channel);
+      return catalog.status==='error'||!!catalog.error||!!catalog.refresh_error||S.modelCatalogReadState==='error';
+    });
+    if(catalogUnavailable||S.modelCatalogLoading){
+      const feedback=RunTeamsLoadFailure.sectionStatus({
+        loading:S.modelCatalogLoading,loadingLabel:'正在读取模型目录',loadingKey:'composer.runtimeLoading',
+        title:'模型目录读取失败',titleKey:'employeeCreate.catalogFailed',key:'employee-create-catalog',
+        retry:'retryEmployeeCreationCatalog()',focusFallback:'#conversation_runtime'
+      });
+      return '<span class="conversation-runtime-control employee-create-runtime-status">'+feedback+
+        '<span data-app-i18n="employeeCreate.modelLabel">模型</span></span>';
+    }
+  }
   if(!view.preview&&(!origin?.model&&S.settingsPreferencesState==='error'||!S.modelCatalogReady&&S.modelCatalogReadState==='error'))return RunTeamsLoadFailure.button({variant:'local',compact:true,label:'无法更新模型状态。重试',labelKey:'runtimeSelector.refreshRetry',busyLabelKey:'composer.runtimeLoading',retry:'conversationRefreshRuntime()',buttonClassName:'csel runtime-csel'});
   if(startup?.channelsPending&&!view.preview)return pendingMarkup??RunTeamsStaticPages.runtimePending();
   if(startup?.channelsError&&!view.preview)return RunTeamsLoadFailure.button({variant:'local',compact:true,label:'无法读取模型渠道，输入已保留。重试',labelKey:'runtimeSelector.channelRetry',busyLabelKey:'composer.runtimeLoading',retry:'conversationRefreshRuntime()',buttonClassName:'csel runtime-csel'});
@@ -1706,6 +1722,15 @@ function conversationRuntimeControl(surface,disabled=false,pendingMarkup){
     onEffort:value=>{if(state().disabled||state().status!=='ready')return;return conversationPanelEffortChanged(value);}
   });
   return view.failed?`<span class="conversation-runtime-control">${control}<button type="button" class="conversation-runtime-retry" data-app-i18n="runtimeSelector.refreshRetry" onclick="conversationRefreshRuntime()">无法更新模型状态。重试</button></span>`:control;
+}
+
+async function retryEmployeeCreationCatalog(){
+  const panel=S.conversationPanel,scope=workspaceAccountCacheToken();
+  try{
+    await refreshModelCatalog(true,{wait:true});
+    if(panel===S.conversationPanel&&scope===workspaceAccountCacheToken()&&!panel.model)initializeNewConversationModel(panel);
+  }catch(error){}
+  finally{if(panel===S.conversationPanel&&scope===workspaceAccountCacheToken())render();}
 }
 
 /* module-function:conversationRefreshRuntime */

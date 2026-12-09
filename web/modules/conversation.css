@@ -2037,3 +2037,5 @@ html[data-theme="dark"] .agent-question-docked { background:var(--surface-hover)
 .conversation-main .conversation-runtime-control { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; min-width:0; }
 .conversation-main .conversation-runtime-retry { padding:0; color:var(--text-secondary); font-size:calc(12px * var(--interface-font-scale,1)); line-height:20px; }
 .conversation-main .conversation-runtime-retry:hover { color:var(--text-primary); }
+.conversation-main .employee-create-runtime-status { gap:4px; flex-wrap:nowrap; padding-inline:4px; color:var(--text-secondary); font-size:12px; }
+.conversation-main .employee-create-runtime-status > .rail-section-status { position:relative; inset:auto; order:1; }

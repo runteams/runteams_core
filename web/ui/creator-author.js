@@ -48,7 +48,7 @@ async function exportSource(){
 }
 
 function validDraft(r){return r?.schema==='runteams.local-source-draft/1'&&r.scope==='device-source-draft'&&r.published===false&&r.cloud_verified===false&&/^[a-f0-9]{64}$/.test(r.id)&&r.source?.sha256===r.id&&Array.isArray(r.source.files)&&r.source.files.length<=500&&r.source.files.every(f=>typeof f.path==='string'&&typeof f.sha256==='string')&&typeof r.project?.name==='string'&&typeof r.project?.version==='string';}
-function acceptLocal(s,r){if(!validDraft(r))throw Error('本机源码回执无效');extension()?.reset(s,r);if(s.buildPoll&&typeof clearTimeout==='function')clearTimeout(s.buildPoll);s.buildPoll=null;s.buildRequest=null;s.build=null;s.buildError='';s.localDraft=r;s.files=r.source.files;s.activeFile='';s.file=null;s.resourceFolders=[];s.error='';s.request=null;}
+function acceptLocal(s,r){if(!validDraft(r))throw Error('本机源码回执无效');extension()?.reset(s,r);if(s.buildPoll&&typeof clearTimeout==='function')clearTimeout(s.buildPoll);s.buildPoll=null;s.buildRequest=null;s.build=null;s.buildError='';s.localDraft=r;s.files=r.source.files;s.activeFile='';s.file=null;s.fileError='';s.fileRevisionChanged=false;s.fileRemoved=false;s.resourceFolders=[];s.error='';s.request=null;}
 
 async function defaultSoulPath(s){
  const read=async path=>{
@@ -65,18 +65,19 @@ async function defaultSoulPath(s){
  return path;
 }
 
-async function openLocal(id){
+async function openLocal(id,{retryPath}={}){
  const s=current();if(!s||busy(s)||!/^[a-f0-9]{64}$/.test(id))return;
  const known=s.treeSource===id&&s.localDraft?.id===id;let directoryAccepted=false;
  if(!known){s.treeSource=null;s.files=[];s.activeFile='';s.file=null;s.fileError='';s.resourceFolders=[];s.resourceFocus='';}
  extension()?.beforeRead(s,known);
  s.loading=true;s.error='';repaint();
- try{const r=await localCall(s,'/'+id);const workspace=await localCall(s,'/'+id+'/workspace');if(valid(s)){if(r.id!==id)throw Error('员工源码已改变，请重新打开资源。');if(typeof workspace?.revision!=='string'||!workspace.revision||!Array.isArray(workspace.source?.files)||workspace.source.files.length>500||!workspace.source.files.every(file=>typeof file?.path==='string'&&typeof file.sha256==='string'))throw Error('员工资源目录回执无效，请重试。');const previous={path:s.activeFile,file:s.file,folders:s.resourceFolders||[],focus:s.resourceFocus},activeFile=known?previous.path:'';acceptLocal(s,r);s.revision=workspace.revision;s.files=workspace.source.files;directoryAccepted=true;if(!known)s.history=null;s.pendingAuthoring=workspace.pending_authoring||[];s.build=workspace.build||null;s.buildError='';scheduleBuild(s);
+ try{const r=await localCall(s,'/'+id);const workspace=await localCall(s,'/'+id+'/workspace');if(valid(s)){if(r.id!==id)throw Error('员工源码已改变，请重新打开资源。');if(typeof workspace?.revision!=='string'||!workspace.revision||!Array.isArray(workspace.source?.files)||workspace.source.files.length>500||!workspace.source.files.every(file=>typeof file?.path==='string'&&typeof file.sha256==='string'))throw Error('员工资源目录回执无效，请重试。');const previous={path:s.activeFile,file:s.file,folders:s.resourceFolders||[],focus:s.resourceFocus},activeFile=retryPath||(known?previous.path:'');acceptLocal(s,r);s.revision=workspace.revision;s.files=workspace.source.files;directoryAccepted=true;if(!known)s.history=null;s.pendingAuthoring=workspace.pending_authoring||[];s.build=workspace.build||null;s.buildError='';scheduleBuild(s);
   if(known){s.resourceFolders=previous.folders.filter(path=>s.files.some(file=>file.path.startsWith(path+'/')));s.resourceFocus=s.files.some(file=>file.path===previous.focus||file.path.startsWith(previous.focus+'/'))?previous.focus:'';
    if(activeFile&&previous.file?.sha256===s.files.find(file=>file.path===activeFile)?.sha256){s.activeFile=activeFile;s.file=previous.file;}}
   try{const draft=JSON.parse(window.RunTeamsBusinessStorage?.getItem(draftKey(s))||'null');if(draft){s.editing=draft.editing;s.pending=draft.pending;s.buildRequest=draft.buildRequest;}}catch(e){}
   if(s.editing){if(!s.settingsEntry)s.activeFile=s.editing.path;}
   else if(activeFile&&s.files.some(f=>f.path===activeFile))await select(activeFile,false,true);
+  else if(retryPath){s.activeFile=retryPath;s.fileRemoved=true;}
   else if(!s.settingsEntry){const path=await defaultSoulPath(s);if(valid(s)&&s.localDraft?.id===id&&s.revision===workspace.revision&&!s.activeFile&&!s.editing&&path)await select(path,false);}
   if(extension()?.readHistory)void readHistory(s).then(()=>{if(current()===s)repaint();});
   else await readHistory(s);
@@ -155,13 +156,18 @@ async function open(){
  await openLocal(p.context.creator_local_source_id);
 }
 async function select(path,paint=true,keepTree=false){
- const s=current();if(!s||s.editing||!s.files.some(f=>f.path===path))return;
+ const s=current();if(!s||s.editing||paint&&s.loading||!s.files.some(f=>f.path===path))return;
  if(s.settingsEntry&&!s.activeFile)RunTeamsEmployeeConfiguration.leave();
- const request={};s.request=request;const keepFile=keepTree&&s.activeFile===path&&s.file?.sha256===s.files.find(file=>file.path===path)?.sha256;s.activeFile=path;if(!keepFile)s.file=null;s.fileError='';if(!keepTree)skillsResourceRevealPath(s,path);if(paint)repaint();
+ const request={};s.request=request;const keepFile=keepTree&&s.activeFile===path&&s.file?.sha256===s.files.find(file=>file.path===path)?.sha256;s.activeFile=path;if(!keepFile)s.file=null;s.fileError='';s.fileRevisionChanged=false;s.fileRemoved=false;if(!keepTree)skillsResourceRevealPath(s,path);if(paint)repaint();
  try{const r=await localCall(s,'/'+s.localDraft.id+'/file?path='+encodeURIComponent(path));if(!valid(s)||s.request!==request)return;
-  const expected=s.files.find(f=>f.path===path);if(r.sha256!==expected?.sha256)throw Error('文件已有更新，请重新打开资源后再查看。');s.file=r;
+  const expected=s.files.find(f=>f.path===path);if(r.sha256!==expected?.sha256){s.fileRevisionChanged=true;throw Error('文件已有更新');}s.file=r;
  }catch(e){if(valid(s)&&s.request===request)s.fileError=e.message;}
  if(paint&&valid(s))repaint();
+}
+function retryFile(path){
+ const s=current();if(!s||s.loading||s.activeFile!==path)return;
+ if(s.fileRevisionChanged)return openLocal(s.localDraft.id,{retryPath:path});
+ return select(path);
 }
 function edit(){const s=current();if(!s||busy(s)||s.file?.kind!=='text')return;s.editing={path:s.activeFile,content:s.file.content,newFile:false,base_revision:s.revision};if(s.localDraft)s.operationView='edit';persist(s);repaint();}
 function add(){const s=current();if(!s||busy(s)||s.editing)return;s.editing={path:'',content:'',newFile:true,base_revision:s.revision};if(s.localDraft)s.operationView='edit';persist(s);repaint();}
@@ -460,7 +466,7 @@ function mount(s,path,file){let host=document.getElementById('creator_asset_prev
  mountedPreview={owner:s,source:s.localDraft?.id,path,file:{kind:file.kind,sha256:file.sha256,content:file.content,data_url:file.data_url,size:file.size},host};
 }
 function clearFile(s){
- s.activeFile='';s.file=null;s.fileError='';s.request=null;
+ s.activeFile='';s.file=null;s.fileError='';s.fileRevisionChanged=false;s.fileRemoved=false;s.request=null;
  releasePreview();
 }
 function showSettings(s){
@@ -476,12 +482,13 @@ function drawer(){
  const recovery=s.error?RunTeamsLoadFailure.markup({variant:known?'local':'section',
   title:'无法读取资源',titleKey:'employeeResource.resourcesUnavailable',retry:'RunTeamsCreatorAuthor.sync()'}):'';
  let preview='';
- if(s.settingsEntry&&!s.activeFile)preview=RunTeamsEmployeeConfiguration.embeddedSettings();
+ if(s.fileRemoved)preview='<p class="creator-asset-note" data-app-i18n="employeeResource.fileRemoved">文件已移除</p>';
+ else if(s.settingsEntry&&!s.activeFile)preview=RunTeamsEmployeeConfiguration.embeddedSettings();
  else if(s.file){const path=s.activeFile,file=s.file;preview='<div id="creator_asset_preview"></div>';requestAnimationFrame(()=>mount(s,path,file));}
  else preview=s.fileError?'':s.error?'':s.activeFile||s.loading?RunTeamsSkeletons.region('creator-file',undefined,'employeeResource.loadingFile'):'<p class="creator-asset-note" data-app-i18n="employeeResource.chooseFile">选择文件以查看内容。</p>';
- if(s.activeFile&&s.fileError)preview=RunTeamsLoadFailure.markup({variant:s.file?'local':'section',
+ if(s.activeFile&&s.fileError&&!s.error)preview=RunTeamsLoadFailure.markup({variant:s.file?'local':'section',
   title:'无法读取文件',titleKey:'employeeResource.fileUnavailable',
-  retry:'RunTeamsCreatorAuthor.select('+JSON.stringify(s.activeFile)+')'})+preview;
+  retry:'RunTeamsCreatorAuthor.retryFile('+JSON.stringify(s.activeFile)+')'})+preview;
  const body=`<div class="creator-asset-tree skills-resource-files">${recovery}${known?(tree||'<p class="creator-asset-note" data-app-i18n="employeeResource.noFiles">此作品没有文件。</p>'):s.loading?RunTeamsSkeletons.region('creator-files',undefined,'employeeResource.loadingFiles'):''}</div><div class="creator-asset-file">${preview}</div>`;
  return detailDrawerShell({className:'creator-author-drawer creator-resources-drawer',header,body,bodyClass:'creator-author-body',attrs:'aria-label="资源" data-app-i18n-aria-label="employeeSettings.resources"'});
 }
@@ -507,5 +514,5 @@ function decorateHeader(){
   collapseLabel:s.configurationReturn?'返回员工设置':'关闭详情',collapseLabelKey:s.configurationReturn?'employeeHistory.backToSettings':undefined,extras:{text:'资源',textKey:'employeeSettings.resources',back,actions}});
 }
 for(const event of ['runteams:business-scope-will-change','runteams:business-scope-changed'])window.addEventListener(event,()=>{state?.exportRequest?.abort();if(operationOwner)closeOperation();releasePreview();state=null;});
-window.RunTeamsCreatorAuthor={attachKnowledge,historyList,leave,decorateHeader,openSource,openEmployee,close,exportSource,current,open,sync,select,edit,add,cancel,changed,pathChanged,save,remove,upload,receipt,retryLocalSave,drawer,capture,openLocal,history,closeHistory,retryHistory,confirmRestore,attachSourceActions,openOperation,closeOperation,restore,continueWithAgent,openRecoveryChat,recoverAuthoring,buildLocal,readBuild,cancelBuild};
+window.RunTeamsCreatorAuthor={attachKnowledge,historyList,leave,decorateHeader,openSource,openEmployee,close,exportSource,current,open,sync,select,retryFile,edit,add,cancel,changed,pathChanged,save,remove,upload,receipt,retryLocalSave,drawer,capture,openLocal,history,closeHistory,retryHistory,confirmRestore,attachSourceActions,openOperation,closeOperation,restore,continueWithAgent,openRecoveryChat,recoverAuthoring,buildLocal,readBuild,cancelBuild};
 })();
