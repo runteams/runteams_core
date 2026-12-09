@@ -67,17 +67,18 @@ async function defaultSoulPath(s){
 
 async function openLocal(id,{retryPath}={}){
  const s=current();if(!s||busy(s)||!/^[a-f0-9]{64}$/.test(id))return;
- const known=s.treeSource===id&&s.localDraft?.id===id;let directoryAccepted=false;
+ const known=s.treeSource===id&&s.localDraft?.id===id;
+ const requestedFile=s.request;let directoryAccepted=false;
  if(!known){s.treeSource=null;s.files=[];s.activeFile='';s.file=null;s.fileError='';s.resourceFolders=[];s.resourceFocus='';}
  extension()?.beforeRead(s,known);
  s.loading=true;s.error='';repaint();
- try{const r=await localCall(s,'/'+id);const workspace=await localCall(s,'/'+id+'/workspace');if(valid(s)){if(r.id!==id)throw Error('员工源码已改变，请重新打开资源。');if(typeof workspace?.revision!=='string'||!workspace.revision||!Array.isArray(workspace.source?.files)||workspace.source.files.length>500||!workspace.source.files.every(file=>typeof file?.path==='string'&&typeof file.sha256==='string'))throw Error('员工资源目录回执无效，请重试。');const previous={path:s.activeFile,file:s.file,folders:s.resourceFolders||[],focus:s.resourceFocus},activeFile=retryPath||(known?previous.path:'');acceptLocal(s,r);s.revision=workspace.revision;s.files=workspace.source.files;directoryAccepted=true;if(!known)s.history=null;s.pendingAuthoring=workspace.pending_authoring||[];s.build=workspace.build||null;s.buildError='';scheduleBuild(s);
+ try{const r=await localCall(s,'/'+id);const workspace=await localCall(s,'/'+id+'/workspace');if(valid(s)){if(r.id!==id)throw Error('员工源码已改变，请重新打开资源。');if(typeof workspace?.revision!=='string'||!workspace.revision||!Array.isArray(workspace.source?.files)||workspace.source.files.length>500||!workspace.source.files.every(file=>typeof file?.path==='string'&&typeof file.sha256==='string'))throw Error('员工资源目录回执无效，请重试。');const previous={path:s.activeFile,file:s.file,folders:s.resourceFolders||[],focus:s.resourceFocus},activeFile=(s.request===requestedFile&&retryPath)||(known?previous.path:'');acceptLocal(s,r);s.revision=workspace.revision;s.files=workspace.source.files;directoryAccepted=true;if(!known)s.history=null;s.pendingAuthoring=workspace.pending_authoring||[];s.build=workspace.build||null;s.buildError='';scheduleBuild(s);
   if(known){s.resourceFolders=previous.folders.filter(path=>s.files.some(file=>file.path.startsWith(path+'/')));s.resourceFocus=s.files.some(file=>file.path===previous.focus||file.path.startsWith(previous.focus+'/'))?previous.focus:'';
    if(activeFile&&previous.file?.sha256===s.files.find(file=>file.path===activeFile)?.sha256){s.activeFile=activeFile;s.file=previous.file;}}
   try{const draft=JSON.parse(window.RunTeamsBusinessStorage?.getItem(draftKey(s))||'null');if(draft){s.editing=draft.editing;s.pending=draft.pending;s.buildRequest=draft.buildRequest;}}catch(e){}
   if(s.editing){if(!s.settingsEntry)s.activeFile=s.editing.path;}
   else if(activeFile&&s.files.some(f=>f.path===activeFile))await select(activeFile,false,true);
-  else if(retryPath){s.activeFile=retryPath;s.fileRemoved=true;}
+  else if(activeFile){s.activeFile=activeFile;s.fileRemoved=true;}
   else if(!s.settingsEntry){const path=await defaultSoulPath(s);if(valid(s)&&s.localDraft?.id===id&&s.revision===workspace.revision&&!s.activeFile&&!s.editing&&path)await select(path,false);}
   if(extension()?.readHistory)void readHistory(s).then(()=>{if(current()===s)repaint();});
   else await readHistory(s);
@@ -156,7 +157,7 @@ async function open(){
  await openLocal(p.context.creator_local_source_id);
 }
 async function select(path,paint=true,keepTree=false){
- const s=current();if(!s||s.editing||paint&&s.loading||!s.files.some(f=>f.path===path))return;
+ const s=current();if(!s||s.editing||paint&&s.loading&&s.treeSource!==s.localDraft?.id||!s.files.some(f=>f.path===path))return;
  if(s.settingsEntry&&!s.activeFile)RunTeamsEmployeeConfiguration.leave();
  const request={};s.request=request;const keepFile=keepTree&&s.activeFile===path&&s.file?.sha256===s.files.find(file=>file.path===path)?.sha256;s.activeFile=path;if(!keepFile)s.file=null;s.fileError='';s.fileRevisionChanged=false;s.fileRemoved=false;if(!keepTree)skillsResourceRevealPath(s,path);if(paint)repaint();
  try{const r=await localCall(s,'/'+s.localDraft.id+'/file?path='+encodeURIComponent(path));if(!valid(s)||s.request!==request)return;
