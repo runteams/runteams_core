@@ -36,7 +36,7 @@ function markup(options={}){
  const note=['local','section'].includes(variant)?options.note:'';
  const noteKey=options.noteKey||global.RunTeamsLocale?.errorKey?.(note);
  const art=variant==='local'?`<span class="rt-failure-info">${info}</span>`:`<div class="rt-failure-art">${ART}</div>`;
- return `<div class="rt-load-failure rt-load-failure--${variant}${options.compact?' rt-load-failure--compact':''}${options.className?' '+esc(options.className):''}" data-load-failure="${variant}" data-read-state="${esc(key)}" role="alert">${art}<div class="rt-failure-copy"><b${titleKey?` data-app-i18n="${esc(titleKey)}"`:""}>${esc(title)}</b>${note?`<p${noteKey?` data-app-i18n="${esc(noteKey)}"`:""}>${esc(note)}</p>`:''}</div>${button({...options,key,variant:variant==='section'?'local':variant})}</div>`;
+ return `<div class="rt-load-failure rt-load-failure--${variant}${options.compact?' rt-load-failure--compact':''}${options.className?' '+esc(options.className):''}" data-load-failure="${variant}" data-read-state="${esc(key)}" role="alert">${art}<div class="rt-failure-copy"><b${titleKey?` data-app-i18n="${esc(titleKey)}"`:""}>${esc(title)}</b>${note?` <span aria-hidden="true">·&nbsp;</span><span class="rt-failure-note"${noteKey?` data-app-i18n="${esc(noteKey)}"`:""}>${esc(note)}</span>`:''}</div>${button({...options,key,variant:variant==='section'?'local':variant})}</div>`;
 }
 function showBusy(button,busy){
  if(!button?.isConnected)return;button.disabled=busy;button.setAttribute('aria-busy',String(busy));

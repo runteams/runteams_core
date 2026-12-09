@@ -112,8 +112,8 @@ function generalSettingsPanel(){
 /* module-function:accountGeneralDisplayNotice */
 function accountGeneralDisplayNotice(){
  const failed=S.appearanceDisplayReadFailed,failure=S.appearanceSaveFailures?.restore_windows;if(!failed&&!failure)return '';
- const [key,message]=failure?.readOnly?['restoreSaveUnknown','标签页设置保存待确认。请重新加载。']:
-  failed?['restoreReadFailed','无法读取标签页恢复设置。请重新读取后再修改。']:['restoreSaveFailed','未能保存标签页恢复设置。'];
+ const [key,message]=failure?.readOnly?['restoreSaveUnknown','标签页恢复设置保存待确认']:
+  failed?['restoreReadFailed','无法读取标签页恢复设置']:['restoreSaveFailed','未能保存标签页恢复设置。'];
  const reread=failed||failure?.readOnly;
  return `<div class="settings-inline-error" role="alert"><span data-app-i18n="general.${key}">${message}</span><button class="btn" data-app-i18n="general.${reread?'reread':'retry'}" onclick="accountGeneralRetryDisplay()">${reread?'重新读取':'重试'}</button></div>`;
 }
@@ -458,9 +458,9 @@ function accountNativeSettingsNotice(){
  if(general){
   const unknown=error==='本机设置未能保存，请重试。',readFailed=error==='本机设置暂时无法读取',runtime=!!S.nativeSettings?.runtime_error&&!S.nativeSettingsError;
   if(unknown||readFailed||runtime){
-   const title=unknown?'本机运行设置保存结果待确认':readFailed?'本机运行设置暂时无法读取':'本机运行状态暂时无法确认',note=unknown?'请先重新读取，核对设置是否已更新。':readFailed?'请重新读取后，再修改启动、休眠和关闭窗口选项。':'防止自动休眠可能未生效，请重新读取。';
+   const message=unknown?'本机运行设置保存待确认':readFailed?'无法读取本机运行设置':'防止自动休眠可能未生效';
    const key=unknown?'nativeSaveUnknown':readFailed?'nativeReadFailed':'runtimeUnknown';
-   return `<div class="settings-inline-error" role="alert"><span><span data-app-i18n="general.${key}">${title}</span><br><span data-app-i18n="general.${key}Hint">${note}</span></span><button class="btn" data-app-i18n="general.reread" onclick="accountReadNativeSettings()">重新读取</button></div>`;
+   return `<div class="settings-inline-error" role="alert"><span data-app-i18n="general.${key}">${message}</span><button class="btn" data-app-i18n="general.reread" onclick="accountReadNativeSettings()">重新读取</button></div>`;
   }
  }
  return `<div class="settings-inline-error" role="alert">${esc(error)} <button class="btn" onclick="accountRetryNativeSetting()">重试</button></div>`;
@@ -501,7 +501,7 @@ async function accountPersistDesktopAppearance(key,value){
  catch{
   const current=key==='theme'?S.account.theme:accountDeviceDisplayPrefs()[key];
   if(current!==value)return;
-  const message=key==='theme'?'主题已应用，但未能保存。':key==='restore_windows'?'未能保存标签页恢复设置。':'字号未能保存。请重新选择字号。';
+  const message=key==='theme'?'主题已应用，保存失败':key==='restore_windows'?'未能保存标签页恢复设置。':'字号未能保存。请重新选择字号。';
   S.appearanceSaveFailures={...S.appearanceSaveFailures,[key]:{value,readOnly:false,message}};
   accountSettingsPaint();
  }
@@ -512,20 +512,20 @@ function accountSaveDisplaySetting(key,value){
  const previous=accountDeviceDisplayPrefs();if(S.appearanceDisplayReadFailed){accountSettingsPaint();return;}
  const next={...previous,[key]:value};let written=false;
  try{localStorage.setItem('runteams_device_display_v1',JSON.stringify(next));written=true;const saved=accountDeviceDisplayPrefs();if(S.appearanceDisplayReadFailed||saved[key]!==value)throw Error('设置未确认');if(S.appearanceSaveFailures)delete S.appearanceSaveFailures[key];accountApplyDisplayPrefs();void accountPersistDesktopAppearance(key,value);}
- catch(error){S.appearanceSaveFailures={...S.appearanceSaveFailures,[key]:{value,readOnly:written,message:key==='restore_windows'?(written?'暂时无法确认标签页恢复设置是否已保存。请重新读取以核对。':'未能保存标签页恢复设置。'):(written?'字号保存结果待确认。请核对当前字号后再修改。':'字号未能保存。请重新选择字号。')}};if(key==='restore_windows')toast(S.appearanceSaveFailures[key].message,'err',written?'general.restoreSaveUnknown':'general.restoreSaveFailed');}
+ catch(error){S.appearanceSaveFailures={...S.appearanceSaveFailures,[key]:{value,readOnly:written,message:key==='restore_windows'?(written?'标签页恢复设置保存待确认':'未能保存标签页恢复设置。'):(written?'字号保存待确认':'字号未能保存。请重新选择字号。')}};if(key==='restore_windows')toast(S.appearanceSaveFailures[key].message,'err',written?'general.restoreSaveUnknown':'general.restoreSaveFailed');}
  accountSettingsPaint();
 }
 function accountAppearanceLabel(key,fallback){return `<span data-app-i18n="${key}">${esc(globalThis.RunTeamsLocale?.t(key,{},fallback)??fallback)}</span>`;}
 function accountAppearanceNotice(){
  const failures=Object.entries(S.appearanceSaveFailures||{}),readFailed=S.appearanceDisplayReadFailed;
  if(!readFailed&&!failures.length)return '';
- const copy=readFailed?[['appearance.fontReadFailed','暂时无法读取字号。'],['appearance.fontReadHint','请重新读取后再调整。']]:failures.map(([field,item])=>{
-  if(field==='theme')return item.readOnly?['appearance.themeSaveUnknown','主题已应用。请重新读取，确认是否已保存。']:['appearance.themeSaveFailed','主题已应用，但未能保存。'];
+ const copy=readFailed?[['appearance.fontReadFailed','无法读取字号']]:failures.map(([field,item])=>{
+  if(field==='theme')return item.readOnly?['appearance.themeSaveUnknown','主题已应用，保存待确认']:['appearance.themeSaveFailed','主题已应用，保存失败'];
   if(field==='restore_windows')return [item.readOnly?'general.restoreSaveUnknown':'general.restoreSaveFailed',item.message];
-  return item.readOnly?['appearance.fontSaveUnknown','请重新读取，确认字号是否已保存。']:['appearance.fontSaveFailed','未能保存字号。'];
+  return item.readOnly?['appearance.fontSaveUnknown','字号保存待确认']:['appearance.fontSaveFailed','未能保存字号。'];
  });
  const reload=readFailed||failures.some(([,item])=>item.readOnly),action=reload?accountAppearanceLabel('general.reread','重新读取'):accountAppearanceLabel('appearance.retry','重试');
- const messages=[...new Set(copy.map(([key,fallback])=>accountAppearanceLabel(key,fallback)))].join(readFailed?'<br>':' ');
+ const messages=[...new Set(copy.map(([key,fallback])=>accountAppearanceLabel(key,fallback)))].join(' ');
  return `<div class="settings-inline-error" role="alert"><span>${messages}</span><button class="btn" onclick="accountAppearanceRetry()">${action}</button></div>`;
 }
 function accountAppearanceSaveNotice(){const node=document.getElementById('appearanceSaveNotice');if(node)node.innerHTML=accountAppearanceNotice();}
@@ -1388,7 +1388,7 @@ const composioState='accountToolsView().mcpTests.composio';
 const composioReload=`accountComposioInitialize(${composioState})`;
 function accountComposioListFailure(error,key,title,retry,retained){
  const changed=['stale_connection','not_configured'].includes(error.code);
- return accountComposioReadFailure(key,title,changed?composioReload:retry,retained,changed?'API Key 已变化。请重新读取连接。':'');
+ return accountComposioReadFailure(key,title,changed?composioReload:retry,retained,changed?'API Key 已变化':'');
 }
 function accountComposioContent(state){
  if(state.loading)return `<p class="settings-footnote" role="status">${toolsCopy('composioLoading','正在读取 Composio')}</p>`;

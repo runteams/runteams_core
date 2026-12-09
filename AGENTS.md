@@ -34,3 +34,7 @@ task's temporary files when the task is finished and they are no longer in use.
 Keep long-lived materials in the owning repository's existing evidence
 directory or an existing archive under
 `/Users/mac/solo/runteams-repositories/operations`.
+
+## RunTeams 界面改动
+
+修改用户可见的界面、交互或文案前，先在对话中直接贴出 mock 截图，展示受影响的页面和相关状态。等用户确认后再实现改动。

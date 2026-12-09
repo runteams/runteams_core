@@ -4510,7 +4510,7 @@ function contextResultsDrawer(){
   const empty=!!selection.data&&!failed&&!selected&&!results.length;
   const attemptId=selection.attemptContext?.runId;
   const focusFallback=execution?`#rgDrawer button[data-attempt-focus="back-${Number(attemptId)}"]`:'.context-results-drawer .run-back, .asset-overview-trigger';
-  const failure=failed?RunTeamsLoadFailure.markup({variant:stale?'local':'modal',title:stale?'无法读取最新工作记录':'无法读取工作记录',titleKey:stale?'workRecords.refreshFailed':'workRecords.readFailed',note:staleEmpty?'上次加载时，这里还没有工作记录。':stale?'这里显示的是上次载入的结果。':'',noteKey:staleEmpty?'workRecords.cachedEmpty':stale?'workRecords.cachedNote':undefined,label:'重试',labelKey:'employeeHistory.retry',busyLabelKey:stale?'workRecords.refreshing':'workRecords.loading',key:execution?'execution-read-'+attemptId:undefined,retry:execution?'RunTeamsWorkRecords.retryAttempt()':'refreshContextResults(true)',focusFallback,error:selection.error}):'';
+  const failure=failed?RunTeamsLoadFailure.markup({variant:stale?'local':'modal',title:stale?'刷新工作记录失败':'无法读取工作记录',titleKey:stale?'workRecords.refreshFailed':'workRecords.readFailed',note:staleEmpty?'上次无记录':stale?'显示上次记录':'',noteKey:staleEmpty?'workRecords.cachedEmpty':stale?'workRecords.cachedNote':undefined,label:'重试',labelKey:'employeeHistory.retry',busyLabelKey:stale?'workRecords.refreshing':'workRecords.loading',key:execution?'execution-read-'+attemptId:undefined,retry:execution?'RunTeamsWorkRecords.retryAttempt()':'refreshContextResults(true)',focusFallback,error:selection.error}):'';
   const content=selected?contextResultDetailMarkup(selected,selection):results.length?`<div class="work-record-list" role="list" aria-label="${listTitle}" data-app-i18n-aria-label="${listTitleKey}">${results.map(contextResultDeliveryMarkup).join('')}</div>`:RunTeamsEmptyStates.markup('records',{titleKey:'workRecords.empty'});
   const refreshing=selection.status==='loading'&&!!selection.data?`<p class="${selected?'sr-only':'work-record-report-loading'}" role="status" data-app-i18n="workRecords.refreshing">正在更新工作记录</p>`:'';
   const body=pending?RunTeamsSkeletons.region(execution?'detail':'work-records',undefined,'workRecords.loading'):refreshing+failure+(failed&&!results.length?'':content);
@@ -4523,11 +4523,9 @@ function contextResultsDrawer(){
   const labelKey=selected?(execution&&selected.titleKey||(!selected.title?'workRecords.untitled':'')):execution?'workRecords.executionDetail':listTitleKey;
   const runtime=execution?RunTeamsWorkRecords.runtimeMarkup(selected?.contributions?.[0]):'';
   const actions=runtime+(selected?RunTeamsWorkRecords.reportActionMarkup(selected,selection):'');
-  const description=selected||execution?'':'打开记录可查看工作进度、结果和下一步。';
-  const heading=pending?RunTeamsSkeletons.drawerHeading(execution?{meta:3}:{description:true}):
-    detailDrawerHeading(title,description,metadata,'',{titleKey:labelKey,descriptionKey:selected?undefined:'workRecords.description'});
+  const heading=pending?RunTeamsSkeletons.drawerHeading(execution?{meta:3}:{}):
+    detailDrawerHeading(title,'',metadata,'',{titleKey:labelKey});
   const header=detailDrawerHeader(heading,'',actions,back||RunTeamsAssetOverview.backMarkup(selection));
-  if(empty&&!execution)header.intro='';
   return detailDrawerShell({className:'card-detail-drawer context-results-drawer'+(execution?' work-record-execution-drawer':''),header,body,bodyClass:'context-results-body'+(empty?' rt-empty-region':''),introClass:'detail-drawer-summary',attrs:`aria-label="${esc(title)}"${labelKey?` data-app-i18n-aria-label="${labelKey}"` : ''}`});
 }
 async function openRelatedResult(workflowId){
@@ -8843,7 +8841,7 @@ function botListRowsMarkup(){
     if(loading||title)return '';
   }
   if(!query&&!all)return RunTeamsEmptyStates.markup("railEmployees",{titleKey:"shell.employeesEmpty"});
-  const empty=query?`<span data-app-i18n="shell.employeesNoMatches">没有匹配的员工</span><br><small data-app-i18n="shell.employeesNoMatchesHint">试试其他名字。</small>`:`<span data-app-i18n="shell.employeesNoChats">还没有对话</span><br><small data-app-i18n="shell.employeesNoChatsHint">搜索员工，开始单独交办。</small>`;
+  const empty=query?`<span data-app-i18n="shell.employeesNoMatches">没有匹配的员工</span>`:`<span data-app-i18n="shell.employeesNoChats">还没有对话</span>`;
   return `<div class="bot-list-empty">${empty}</div>`;
 }
 function botListMarkup(){

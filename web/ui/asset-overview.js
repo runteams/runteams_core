@@ -386,7 +386,7 @@ const RunTeamsEnvironment = (() => {
   const readOptions={
    loading:S.sel.overviewLoading||!S.sel.overviewRecords&&!S.sel.overviewError,
    loadingLabel:'正在加载运行记录',loadingKey:'workRecords.loading',
-   title:S.sel.overviewError?(list?'无法读取最新工作记录':'无法读取工作记录'):'',
+   title:S.sel.overviewError?(list?'刷新工作记录失败':'无法读取工作记录'):'',
    titleKey:list?'workRecords.refreshFailed':'workRecords.readFailed',
    retry:'RunTeamsAssetOverview.load()',focusFallback:'.overview-activity .settings-section-toggle'
   };

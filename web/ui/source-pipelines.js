@@ -1749,14 +1749,14 @@
  }
  const operationErrorFallback={
    "controlNotSent": "无法在这台电脑上保存操作。请重试。",
-   "controlRetryHint": "暂时查不到操作结果，可以重试。",
+   "controlRetryHint": "暂未查到操作结果",
    "flowReadFailed": "无法读取上次的任务操作。",
    "flowMoved": "任务已更新，已显示最新进度。",
    "flowMovedRefresh": "任务已更新。请重新打开任务查看最新进度。",
    "flowInputInvalid": "请检查输入后重试。",
    "flowDraftFailed": "无法在本机保存输入。请保留此页并重试。",
-   "controlCheckHint": "结果待确认。请先核对操作状态，再决定是否重试。",
-   "controlReadFailed": "无法检查操作状态。请再次检查。",
+   "controlCheckHint": "操作结果待确认",
+   "controlReadFailed": "无法检查操作状态",
    "controlFailed": "无法完成操作。请查看当前状态后重试。",
    "taskNotSent": "无法准备任务。草稿仍在，请检查输入后重试。",
    "taskRetryHint": "尚未确认任务是否已创建。重试不会重复创建任务。",

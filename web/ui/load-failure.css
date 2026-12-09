@@ -4,10 +4,12 @@
 .rt-load-failure--page{max-width:560px}
 .rt-failure-art{width:224px;height:147.2px;max-width:100%;flex:none}
 .rt-failure-art>svg{display:block;width:100%;height:auto}
-.rt-failure-copy{min-width:0;max-width:100%}
+.rt-failure-copy{min-width:0;max-width:100%;overflow-wrap:anywhere}
 .rt-failure-copy>b{display:block;font-size:calc(20px * var(--interface-font-scale,1));font-weight:500;line-height:calc(28px * var(--interface-font-scale,1));overflow-wrap:anywhere}
 .rt-load-failure--page>.rt-failure-copy{margin-top:16px}
-:is(.rt-load-failure--local,.rt-load-failure--section) .rt-failure-copy>p{margin:8px 0 0;font-size:calc(13px * var(--interface-font-scale,1));font-weight:400;line-height:calc(20px * var(--interface-font-scale,1));color:var(--text-secondary);overflow-wrap:anywhere}
+.rt-failure-copy:has(>.rt-failure-note){line-height:calc(20px * var(--interface-font-scale,1))}
+.rt-failure-copy:has(>.rt-failure-note)>b{display:inline}
+.rt-failure-note{font-size:calc(13px * var(--interface-font-scale,1));color:var(--text-secondary)}
 .rt-load-failure--modal{max-width:480px;min-height:270px;padding:28px 20px}
 .rt-load-failure--modal>.rt-failure-art{width:168px;height:110.4px}
 .rt-load-failure--modal>.rt-failure-copy{margin-top:12px}
@@ -73,13 +75,13 @@
   line-height:calc(20px * var(--interface-font-scale,1));
 }
 .rt-load-failure--section > .rt-failure-retry {
-  margin:2px 0 0;min-width:0;max-width:100%;min-height:32px;height:auto;
-  padding-block:5px;white-space:normal
+  margin:2px 0 0;width:max-content;min-width:min(96px,100%);max-width:100%;min-height:32px;height:auto;
+  padding-block:5px;white-space:normal;overflow-wrap:anywhere
 }
-.rt-load-failure--section > .rt-failure-retry--compact {min-height:28px;padding-block:3px}
+.rt-load-failure--section > .rt-failure-retry--compact {min-width:min(80px,100%);min-height:28px;padding-block:3px}
 .rt-load-failure--section.rt-load-failure--compact {padding:8px;gap:6px}
 .rt-load-failure--section.rt-load-failure--compact > .rt-failure-art {width:56px}
 .rt-load-failure--section.rt-load-failure--compact > .rt-failure-copy {flex:none}
-#settingsPanel .rt-load-failure--compact > .rt-failure-retry--compact {
+#settingsPanel .rt-load-failure--local.rt-load-failure--compact > .rt-failure-retry--compact {
   width:max-content;min-width:min(80px,100%);max-width:100%;
 }

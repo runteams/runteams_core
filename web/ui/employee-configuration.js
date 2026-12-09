@@ -648,8 +648,8 @@ function openApplicationPicker(s,initialTab='apps'){
      const connection=await accountComposioRequest({},'status');
      if(!owns())return;
      if(!connection.configured){
-      loadStatus('<div class="employee-app-picker-notice"><strong>'+label('appsSetupTitle','先配置 Composio')+'</strong><p>'+
-       label('appsSetupHint','配置 Composio 后可搜索应用。已有服务器可在「MCP 服务器」中添加。')+'</p><button type="button" class="btn" data-composio-setup>'+
+      loadStatus('<div class="employee-app-picker-notice"><p>'+
+       label('appsSetupHint','搜索应用需要 Composio')+'</p><button type="button" class="btn" data-composio-setup>'+
        label('appsSetup','配置 Composio')+'</button></div>');
       return;
      }
@@ -660,8 +660,9 @@ function openApplicationPicker(s,initialTab='apps'){
      if(cursor)seenCursors.add(cursor);
     }
     if(rows.size)loadStatus();
-    else loadStatus('<div class="employee-app-picker-empty"><strong>'+label(selected==='mcp'?'appsNoMcp':'appsNoResults',selected==='mcp'?'未找到 MCP':'未找到应用')+'</strong>'+
-     (term?'<p>'+label('appsTrySearch','换个名称试试。')+'</p><button type="button" class="btn" data-app-clear>'+label('appsClearSearch','清除搜索')+'</button>':'')+'</div>');
+    else loadStatus('<div class="employee-app-picker-empty"><p>'+
+     label(selected==='mcp'?'appsNoMcp':'appsNoResults',selected==='mcp'?'未找到 MCP 服务器':'未找到应用')+'</p>'+
+     (term?'<button type="button" class="btn" data-app-clear>'+label('appsClearSearch','清除搜索')+'</button>':'')+'</div>');
    }catch(error){
     if(!owns())return;
     failed=true;
