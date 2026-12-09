@@ -132,19 +132,14 @@ test('automation row waits for the updated revision before enabling actions',()=
 
 function historyDialog(){
  const owner={pipeline:true,owner:{data:{workflows:[{id:9,state:'completed'},{id:10,state:'failed'}]}}};
- const item={id:2,name:'Daily review',runs:[]};
- let body;
- const records=vm.runInNewContext(
+ const render=vm.runInNewContext(
   script.slice(script.indexOf(' const runStates='),script.indexOf(' const copy='))+
-  script.slice(script.indexOf(' async function records(id)'),script.indexOf(' function closeRecords(id)'))+'\nrecords',
-  {current:()=>owner,refresh:async()=>{},document:{getElementById:()=>null},find:()=>item,
-   copy:key=>key,esc:s=>s,vars:()=>'',automationRunTimeMarkup:()=>'',
-   openDialog:options=>{body=options.body;return {querySelector:()=>null}}}
+  script.slice(script.indexOf(' function historyContent('),script.indexOf(' async function records(id)'))+'\nhistoryContent',
+  {copy:key=>key,esc:s=>s,automationRunTimeMarkup:()=>''}
  );
- return async(pipeline,run)=>{
-  owner.pipeline=pipeline;item.runs=[run];
-  await records(item.id);
-  return body;
+ return (pipeline,run)=>{
+  owner.pipeline=pipeline;
+  return render(owner,{id:2,name:'Daily review',runs:[run]},false);
  };
 }
 

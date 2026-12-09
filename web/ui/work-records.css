@@ -102,6 +102,8 @@
  padding-inline:var(--detail-space-4);
 }
 .work-record-execution-drawer .detail-drawer-summary{padding-bottom:14px}
+.work-record-report-status{flex:0 0 28px;min-height:26px}
+.work-record-report-status>.rail-section-status{position:relative;inset:auto}
 .work-record-execution-page .work-record-feedback{margin:0}
 .work-record-section-label,.work-record-execution-page .work-record-feedback>h4{margin:0 0 6px;color:var(--text-secondary);font-size:calc(12px * var(--interface-font-scale,1));line-height:1.5;font-weight:600}
 .work-record-execution-page .work-record-lead{color:var(--text-primary);font-size:calc(14px * var(--interface-font-scale,1));line-height:1.65}

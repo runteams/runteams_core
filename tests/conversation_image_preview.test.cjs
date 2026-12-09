@@ -12,10 +12,12 @@ const url = '/api/chat/1/attachment/' + issue.id;
 const esc = value => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 test('the Windows desktop opens a dialog for a sent image and browsers keep the attachment link', () => {
-  const host = vm.createContext({esc, S: {chatId: 1}});
+  const host = vm.createContext({esc, ICON: () => "", S: {chatId: 1}});
   vm.runInContext(handlers, host);
   const link = host.chatMessageAttachments([issue], 1);
   assert.ok(link.includes('href="' + url + '" target="_blank"'));
+  assert.match(link, /<img[^>]+ hidden onload=[^>]+onerror=/);
+  assert.match(link, /data-chat-image-unavailable hidden[^>]*>.*无法读取文件/);
   host.chrome = {webview: {}};
   const desktop = host.chatMessageAttachments([issue], 1);
   assert.match(desktop, /<button[^>]+aria-haspopup="dialog"[^>]+previewChatImageAttachment/);

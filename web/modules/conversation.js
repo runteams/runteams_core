@@ -623,13 +623,15 @@ function conversationDockCard(message,index,surface,request){
   const optionRows=(q,page)=>{
     const options=q.options||[],selected=state.selected[q.id]||[];
     return options.map((option,oi)=>{
-      const checked=selected.includes(oi),semantics=immediate?'':`role="${q.multiSelect?'checkbox':'radio'}" aria-checked="${checked}"`;
-      return `<button type="button" class="agent-question-option${q.multiSelect?'':' is-single-option'}${checked?' selected':''}" ${semantics} ${locked?'disabled':''} onclick="conversationQuestionSelect('${surface}',${index},${oi},${page},this.closest('[data-question-id]').dataset.questionId)"><span class="agent-question-number" aria-hidden="true">${oi+1}</span><span class="agent-question-option-copy"><b>${esc(option.label)}</b>${option.description?`<small>${esc(option.description)}</small>`:''}</span><span class="agent-question-check" aria-hidden="true">${checked||immediate?ICON(q.multiSelect?'check':'arrow'):''}</span></button>`;
+      const checked=selected.includes(oi),semantics=immediate?`aria-pressed="${checked}"`:`role="${q.multiSelect?'checkbox':'radio'}" aria-checked="${checked}"`;
+      return `<button type="button" class="agent-question-option${q.multiSelect?'':' is-single-option'}${checked?' selected':''}" ${semantics} ${locked?'disabled':''} onclick="conversationQuestionSelect('${surface}',${index},${oi},${page},this.closest('[data-question-id]').dataset.questionId)"><span class="agent-question-number" aria-hidden="true">${oi+1}</span><span class="agent-question-option-copy"><b>${esc(option.label)}</b>${option.description?`<small>${esc(option.description)}</small>`:''}</span><span class="agent-question-check" aria-hidden="true">${checked||immediate?ICON(q.multiSelect||immediate&&checked?'check':'arrow'):''}</span></button>`;
     }).join('');
   };
   const groupRole=q=>q.multiSelect||immediate?'group':'radiogroup';
   const rows=optionRows(q,page);
-  const errorMarkup=state.error?`<p class="agent-question-error" role="alert"${state.error.key?` data-app-i18n="conversationQuestion.${state.error.key}"`:""}>${esc(state.error.key?state.error.text:window.RunTeamsLocale?.errorText?.(state.error.text)??state.error.text)}</p>`:"";
+  const retry=state.error?.retry&&immediate&&selected.length
+    ?`<button type="button" class="agent-question-back" onclick="conversationQuestionSubmit('${surface}',${index},this.closest('[data-question-id]').dataset.questionId)" data-app-i18n="shell.retry">重试</button>`:'';
+  const errorMarkup=state.error?`<div class="agent-question-error-row"><p class="agent-question-error" role="alert"${state.error.key?` data-app-i18n="conversationQuestion.${state.error.key}"`:""}>${esc(state.error.key?state.error.text:window.RunTeamsLocale?.errorText?.(state.error.text)??state.error.text)}</p>${retry}</div>`:"";
   if(overview){
     const groups=request.questions.map((question,i)=>{
       const options=optionRows(question,i);
@@ -753,12 +755,13 @@ function conversationQuestionCustom(surface,index,value,page){
   if(send)send.disabled=immediate?!filled:!(page===undefined
     ?state.selected[q.id]?.length||filled
     :request.questions.every(item=>state.selected[item.id]?.length||String(state.custom[item.id]||'').trim()));
-  mounted?.querySelector('.agent-question-error')?.remove();
+  mounted?.querySelector('.agent-question-error-row')?.remove();
   if(q.multiSelect||immediate&&!filled)return;
   const group=page===undefined?mounted:mounted?.querySelector(`[data-answer-index="${page}"]`);
   group?.querySelectorAll('.agent-question-option').forEach(option=>{
     option.classList.remove('selected');
-    if(!immediate){option.setAttribute('aria-checked','false');option.querySelector('.agent-question-check').innerHTML='';}
+    option.setAttribute(immediate?'aria-pressed':'aria-checked','false');
+    option.querySelector('.agent-question-check').innerHTML=immediate?ICON('arrow'):'';
   });
 }
 
@@ -769,16 +772,17 @@ function conversationQuestionRefresh(message,surface,panel=null){if(surface==='p
 function conversationQuestionPage(surface,index,page){const message=_conversationMsg(surface,index),request=message&&conversationQuestionRequest(message,index);if(!request)return;const state=conversationQuestionState(message,request);if(state.sending)return;state.page=Math.max(0,Math.min(request.questions.length-1,page));state.error='';conversationQuestionRefresh(message,surface);}
 
 /* module-function:conversationQuestionSubmit */
-async function conversationQuestionSubmit(surface,index){
-  const panel=surface==='panel'?S.conversationPanel:null,message=_conversationMsg(surface,index),request=message&&conversationQuestionRequest(message,index);if(!request)return;
+async function conversationQuestionSubmit(surface,index,requestId){
+  const panel=surface==='panel'?S.conversationPanel:null,message=_conversationMsg(surface,index),request=message&&conversationQuestionRequest(message,index);
+  if(!request||requestId&&request.id!==requestId)return;
   const state=conversationQuestionState(message,request);if(state.sending||message.stopping)return;
   const values=q=>{const custom=String(state.custom[q.id]||'').trim(),selected=(state.selected[q.id]||[]).map(oi=>q.options[oi]?.label).filter(Boolean);return custom?(q.multiSelect?[...selected,custom]:[custom]):selected;};
   if(!values(request.questions[state.page]).length){state.error={key:'required',text:'请先选择或填写答案'};conversationQuestionRefresh(message,surface);return;}
   if(!conversationQuestionInOverview(surface,state)&&state.page<request.questions.length-1){conversationQuestionPage(surface,index,state.page+1);return;}
   const missing=request.questions.findIndex(q=>!values(q).length);if(missing>=0){state.page=missing;state.error={key:'missing',text:'请回答这个问题'};conversationQuestionRefresh(message,surface);return;}
   const chatId=surface==='panel'?panel?.id:S.chatId,answers=Object.fromEntries(request.questions.map(q=>[q.id,{answers:values(q)}]));state.sending=true;state.error='';conversationQuestionRefresh(message,surface);
-  try{let result=await api(`/api/chat/${chatId}/interaction`,'POST',{request_id:request.id,answers});for(let attempt=0;result.pending&&attempt<12;attempt++){if(request.status==='answered'){state.sending=false;return;}await new Promise(resolve=>setTimeout(resolve,500));result=await api(`/api/chat/${chatId}/interaction`,'POST',{request_id:request.id,answers});}if(result.error)throw Error(result.error);if(!result.accepted){state.sending=false;state.error={key:'unknown',text:'暂时无法确认答案是否已提交，可原样重试。'};if(surface==='panel'||S.chatId===chatId)conversationQuestionRefresh(message,surface,panel);return;}request.status='answered';request.answers=Object.fromEntries(request.questions.map(q=>[q.id,{answers:q.isSecret?['已填写']:values(q)}]));state.sending=false;setAgentTraceCurrent(message.trace,'正在继续处理','conversationDetail.continuing');if(surface==='panel'||S.chatId===chatId)conversationQuestionAnswerMessage(surface,result.message,panel,result.prefix_message);if(surface==='panel'||S.chatId===chatId)conversationQuestionRefresh(message,surface,panel);}
-  catch(error){state.sending=false;state.error=error.message?{text:error.message}:{key:'unknown',text:'暂时无法确认答案是否已提交，可原样重试。'};if(surface==='panel'||S.chatId===chatId)conversationQuestionRefresh(message,surface,panel);}
+  try{let result=await api(`/api/chat/${chatId}/interaction`,'POST',{request_id:request.id,answers});for(let attempt=0;result.pending&&attempt<12;attempt++){if(request.status==='answered'){state.sending=false;return;}await new Promise(resolve=>setTimeout(resolve,500));result=await api(`/api/chat/${chatId}/interaction`,'POST',{request_id:request.id,answers});}if(result.error)throw Error(result.error);if(!result.accepted){state.sending=false;state.error={key:'unknown',text:'暂时无法确认答案是否已提交，可原样重试。',retry:true};if(surface==='panel'||S.chatId===chatId)conversationQuestionRefresh(message,surface,panel);return;}request.status='answered';request.answers=Object.fromEntries(request.questions.map(q=>[q.id,{answers:q.isSecret?['已填写']:values(q)}]));state.sending=false;setAgentTraceCurrent(message.trace,'正在继续处理','conversationDetail.continuing');if(surface==='panel'||S.chatId===chatId)conversationQuestionAnswerMessage(surface,result.message,panel,result.prefix_message);if(surface==='panel'||S.chatId===chatId)conversationQuestionRefresh(message,surface,panel);}
+  catch(error){state.sending=false;state.error=error.message?{text:error.message,retry:true}:{key:'unknown',text:'暂时无法确认答案是否已提交，可原样重试。',retry:true};if(surface==='panel'||S.chatId===chatId)conversationQuestionRefresh(message,surface,panel);}
 }
 
 /* module-function:conversationQuestionKeydown */
@@ -856,7 +860,8 @@ function conversationMessageFailure(message,index,surface,chatId=null){
   const provider=conversationProviderError(message);
   if(provider){
     const messages=surface==='panel'?S.conversationPanel?.messages:S.chatMsgs;
-    if(provider.code==='usageLimitExceeded'&&messages?.[messages.length-1]===message)return '';
+    // The displayed row may be projected from the session message. Its index still points to the source.
+    if(provider.code==='usageLimitExceeded'&&(surface==='panel'||surface==='chat')&&messages?.length&&index===messages.length-1)return '';
     return conversationProviderNotice(message);
   }
   if(['plan_cancelled','work_state','action_result'].includes(kind))return '';
@@ -1044,8 +1049,47 @@ function conversationFailureCopy(text,copyOverride=''){
   return `${esc(copy)}${raw&&raw!==copy?`<span class="cerror-details"><code translate="no">${esc(raw)}</code></span>`:""}`;
 }
 
-/* module-function:conversationHasConfirmedReply */
-function conversationHasConfirmedReply(messages,userMessageId){const index=(messages||[]).findIndex(message=>message.role==='user'&&userMessageId!=null&&String(message.id)===String(userMessageId));if(index<0)return false;for(const message of messages.slice(index+1)){if(message.role==='user'){if(message.metadata?.question_request_id)continue;break;}if(message.id&&(message.metadata?.trace?.complete===true||message.trace?.complete===true))return true;}return false;}
+function conversationConfirmedReply(messages,sent,turnMessages=[]){
+  const index=messages.findIndex(message=>message.role==='user'&&sent.id!=null&&String(message.id)===String(sent.id));
+  if(index<0)return null;
+  const turnUsers=new Set(turnMessages.filter(message=>message.role==='user').map(message=>String(message.id)));
+  for(const message of messages.slice(index+1)){
+    if(message.role==='user'){
+      if(message.metadata?.question_request_id||turnUsers.has(String(message.id)))continue;
+      break;
+    }
+    if(message.id&&(message.trace?.complete===true||message.metadata?.trace?.complete===true||
+      message.systemNotice?.kind==='runtime_interrupted'||message.stopped))return message;
+  }
+  return null;
+}
+
+function finalizeInterruptedAgentReply(message){
+  if(!message.text?.trim())return false;
+  message.streaming=false;
+  message.stopping=false;
+  message.systemNotice={kind:'runtime_interrupted',code:'reply_stream_interrupted'};
+  Object.assign(message.trace,{complete:true,failed:true,finishedAt:Date.now()});
+  return true;
+}
+
+function conversationRetainInterruptedReply(messages,live,reply){
+  if(live?.systemNotice?.code!=='reply_stream_interrupted')return;
+  if(!reply){messages.push(live);return;}
+  if(!reply.stopped&&(reply.trace?.failed||reply.systemNotice?.kind==='runtime_interrupted')){
+    if(!reply.text||live.text.startsWith(reply.text))reply.text=live.text;
+    reply.systemNotice=live.systemNotice;
+  }
+}
+
+function conversationReadAfterTurnFailure(saved,current,sent,live){
+  if(saved.error||!Array.isArray(saved.messages)||sent.id!=null&&!saved.messages.some(message=>message.role==='user'&&String(message.id)===String(sent.id)))
+    throw Error(saved.error||'Conversation history unavailable');
+  const messages=saved.messages.map(storedConversationMessage);
+  const turnMessages=current.slice(current.indexOf(sent),current.indexOf(live));
+  conversationRetainInterruptedReply(messages,live,conversationConfirmedReply(messages,sent,turnMessages));
+  return messages;
+}
 
 /* module-function:conversationLocalTurnMarkup */
 function conversationLocalTurnMarkup(recovery){
@@ -1102,7 +1146,9 @@ async function checkConversationLocalTurn(button){
       const user=saved.messages.find(message=>message.role==="user"&&matches(message));
       const reply=saved.messages.find(message=>message.role==="bot"&&matches(message));
       if(!user&&(recovery.accepted||saved.active_turn.active))return;
+      const partial=recovery.interruptedReply&&panel.messages.find(message=>message.localId===recovery.interruptedReply);
       panel.messages=saved.messages.map(storedConversationMessage);
+      if(user)conversationRetainInterruptedReply(panel.messages,partial,panel.messages.find(message=>message.id===reply?.id));
       panel.draft=saved.draft||panel.draft;
       panel.identity=saved.context?.identity||panel.identity;
       panel.status=saved.status||panel.status;
@@ -1409,9 +1455,12 @@ function chatMessageAttachments(items,chatId=S.chatId,pending=false){
     }
     const url=pending?(item.preview||""):chatAttachmentUrl(item,chatId);
     if(item.kind==="image"&&url){
-      const thumbnail=`<img src="${esc(url)}" alt="${esc(item.name)}">`;
-      if(globalThis.chrome?.webview)return `<button type="button" class="cmessage-image" aria-haspopup="dialog" onclick="previewChatImageAttachment(this)">${thumbnail}</button>`;
-      return `<a class="cmessage-image" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${thumbnail}</a>`;
+      const name=esc(item.name||''),imageUrl=esc(url);
+      const thumbnail=`<img src="${imageUrl}" alt="${name}" hidden onload="this.hidden=false" onerror="this.parentElement.hidden=true;this.parentElement.nextElementSibling.hidden=false">`;
+      const preview=globalThis.chrome?.webview
+        ?`<button type="button" class="cmessage-image" aria-label="${name}" aria-haspopup="dialog" onclick="previewChatImageAttachment(this)">${thumbnail}</button>`
+        :`<a class="cmessage-image" aria-label="${name}" href="${imageUrl}" target="_blank" rel="noopener noreferrer">${thumbnail}</a>`;
+      return `${preview}<span class="cmessage-file unavailable" data-chat-image-unavailable hidden title="${name}">${ICON('image')}<span><b>${name}</b><small data-app-i18n="workRecordDetail.fileFailed">无法读取文件</small></span></span>`;
     }
     const folder=item.kind==="folder",copy=folder?conversationAttachmentFolderCopy(item):null;
     const detail=copy?`<small data-app-i18n="${copy.key}" data-app-i18n-vars="${esc(JSON.stringify(copy.vars))}">${esc(copy.text)}</small>`
@@ -2129,13 +2178,19 @@ async function sendChat(options={}){
     if(!ownsChat())return {accepted,attempted,completed:false};
     const errorText=(e&&e.message)||String(e);
     configurationRequired=e?.configurationRequired===true;const guided=configurationRequired||handleAgentChannelError(errorText,{channelId:S.chatCfg.channel_id,model:S.chatCfg.model,continuation:accepted||queued?null:()=>sendChat()});
+    const interrupted=accepted&&finalizeInterruptedAgentReply(live);
+    if(interrupted)refreshLiveAgentMessage(live,"chat");
     if(accepted&&S.chatId!=="new"){
-      try{const saved=await api("/api/chat/"+S.chatId);S.chatMsgs=(saved.messages||[]).map(storedConversationMessage);}catch(ignore){}
+      try{
+        const saved=await api("/api/chat/"+S.chatId,"GET",undefined,{readCurrent:true});
+        if(!ownsChat())return {accepted,attempted,completed:false};
+        S.chatMsgs=conversationReadAfterTurnFailure(saved,S.chatMsgs,sent,live);
+      }catch(ignore){}
     }else{
       if(createdSession&&S.chatId!=="new"){try{await api(`/api/chat/${S.chatId}/delete`,"POST");}catch(ignore){}S.chatId="new";if(location.pathname.startsWith("/chats/"))setAppUrl(routeWithRailState("/chat/new","new"),true);}
       S.chatMsgs=S.chatMsgs.filter(m=>m!==sent&&m!==live);if(!queued)restoreConversationSendDraft("chat",null,{},{text:rawDraft,attachments:pending,capabilities:pendingCapabilities});
     }
-    if(!guided&&!e.creatorPending&&!conversationHasConfirmedReply(S.chatMsgs,sent.id)&&!S.chatMsgs.some(message=>message.ephemeral&&message.text===errorText))S.chatMsgs.push({role:"bot",text:errorText,applied:[],ephemeral:true,errorLocaleKey:e?.messageKey,retryAccepted:accepted,...(!accepted?{retryDraft:{text:rawDraft,capabilities:pendingCapabilities,attachments:pending}}:{})});
+    if(!interrupted&&!guided&&!e.creatorPending&&!conversationConfirmedReply(S.chatMsgs,sent)&&!S.chatMsgs.some(message=>message.ephemeral&&message.text===errorText))S.chatMsgs.push({role:"bot",text:errorText,applied:[],ephemeral:true,errorLocaleKey:e?.messageKey,retryAccepted:accepted,...(!accepted?{retryDraft:{text:rawDraft,capabilities:pendingCapabilities,attachments:pending}}:{})});
     try{const cl=await conversationChatDirectory();S.chats=cl.chats;if(accepted)expandRailSection("recent");}catch(ignore){}
   }
   completed=completed&&!cancelled&&!S.chatStopRequested;conversationQueueFinished("chat",queueOwner,completed);S.chatBusy=false;S.chatCanSteer=false;S.chatStopping=false;S.chatStopRequested=false;S.chatTurn=null;S.chatActivity="";render();if(completed)queueMicrotask(()=>void conversationQueueDrain("chat",queueOwner));requestAnimationFrame(()=>{scrollChat();if(configurationRequired){document.querySelector('#employee_configuration_form [aria-invalid="true"]')?.focus();}else if(!accepted&&!queued){const draft=document.getElementById("cbox");if(draft){setConversationInputValue(draft,rawDraft,S.chatCapabilities);syncChatEmptyState(draft);draft.focus();restoreConversationSelection("chat",rawDraft.length);}}});return {accepted,attempted,completed};
@@ -2244,30 +2299,57 @@ function conversationPanelFromSession(session,options={}){
 
 function conversationHistoryControls(panel){
   if(!panel.id||!panel.historyPage?.has_more&&!panel.historyError)return '';
-  if(panel.historyError)return `<div class="read-list-more conversation-history-more">${RunTeamsLoadFailure.markup({variant:'local',title:panel.historyReset?'需要重新载入对话':'无法载入较早的消息',titleKey:panel.historyReset?'conversationDetail.historyReset':'conversationDetail.historyFailed',note:panel.historyReset?'':'已显示的消息会保留。你可以重试载入较早的消息。',noteKey:'conversationDetail.historyHint',error:panel.historyError,retry:'loadOlderConversationMessages()',busy:panel.historyLoading,label:panel.historyReset?'重新载入对话':'重试',labelKey:panel.historyReset?'conversationDetail.reload':'conversationDetail.retry',busyLabelKey:panel.historyReset?'conversationDetail.loading':'conversationDetail.olderLoading'})}</div>`;
+  if(panel.historyError)return `<div class="read-list-more conversation-history-more">${RunTeamsLoadFailure.markup({
+    variant:'local',
+    title:'无法载入较早的消息',
+    titleKey:'conversationDetail.historyFailed',
+    error:panel.historyError,retry:'loadOlderConversationMessages()',busy:panel.historyLoading,
+    label:panel.historyReset?'重新载入对话':'重试',labelKey:panel.historyReset?'conversationDetail.reload':'conversationDetail.retry',
+    busyLabelKey:panel.historyReset?'conversationDetail.loading':'conversationDetail.olderLoading'
+  })}</div>`;
   return `<div class="read-list-more conversation-history-more" aria-busy="${!!panel.historyLoading}"><button class="btn ghost" type="button" onclick="loadOlderConversationMessages()" ${panel.historyLoading?'disabled':''} data-app-i18n="conversationDetail.${panel.historyLoading?'olderLoading':'older'}">${panel.historyLoading?'正在载入较早的消息':'载入较早的消息'}</button></div>`;
 }
+
 async function loadOlderConversationMessages(){
-  const panel=S.conversationPanel;if(!panel?.id||panel.historyLoading)return;
-  if(panel.historyReset){captureConversationPanelDraft();return loadConversationPanelSession(panel.id,{refresh:true});}
-  const cursor=panel.historyPage?.next_cursor;if(!cursor)return;
-  panel.historyLoading=true;panel.historyError='';render();
+  const panel=S.conversationPanel;
+  if(!panel?.id||panel.historyLoading)return;
+  const reset=panel.historyReset,cursor=panel.historyPage?.next_cursor,messagesAtRead=panel.messages;
+  if(!reset&&!cursor)return;
+  panel.historyLoading=true;render();
   try{
-    const result=await api(`/api/chat/${panel.id}?messages_limit=30&cursor=${encodeURIComponent(cursor)}`);
-    if(S.conversationPanel!==panel)return;
+    const result=reset?await readConversationSession(panel.id,true):
+      await api(`/api/chat/${panel.id}?messages_limit=30&cursor=${encodeURIComponent(cursor)}`);
+    if(S.conversationPanel!==panel||panel.messages!==messagesAtRead)return;
     if(result.error)throw Object.assign(new Error(result.error),{code:result.code});
-    if(!Array.isArray(result.messages)||typeof result.messages_page?.has_more!=='boolean'||result.messages_page.has_more!==!!result.messages_page.next_cursor||result.messages_page.next_cursor===cursor)throw new Error('较早的消息没有载入');
+    const page=result.messages_page;
+    if(!Array.isArray(result.messages)||typeof page?.has_more!=='boolean'||page.has_more!==!!page.next_cursor||
+      (!reset&&page.next_cursor===cursor)||(reset&&String(result.id)!==String(panel.id)))throw new Error('较早的消息没有载入');
     const ids=new Set(panel.messages.map(item=>Number(item.id)));
     const editId=panel.editRewind?.messageId;
-    const earlier=result.messages.filter(item=>!ids.has(Number(item.id))&&(!editId||Number(item.id)<editId));
-    panel.messages=[...earlier.map(storedConversationMessage),...panel.messages];
-    panel.historyPage=result.messages_page;panel.historyReset=false;
-  }catch(error){if(S.conversationPanel===panel){panel.historyError=error.message||'较早的消息没有载入';panel.historyReset=error.code==='invalid_cursor';}}
-  finally{panel.historyLoading=false;if(S.conversationPanel===panel)render();}
+    const fresh=result.messages.filter(item=>!ids.has(Number(item.id))&&(!editId||Number(item.id)<editId)).map(storedConversationMessage);
+    if(reset){
+      // The new cursor starts at the latest page. Keep older pages and draft
+      // ownership in place, and merge any newly read messages by their saved IDs.
+      const merged=panel.messages.slice();
+      for(const message of fresh){
+        const next=merged.findIndex(item=>item.id!=null&&Number(item.id)>Number(message.id));
+        merged.splice(next<0?merged.length:next,0,message);
+      }
+      panel.messages=merged;
+    }else{
+      panel.messages=[...fresh,...panel.messages];
+    }
+    panel.historyPage=page;panel.historyError='';panel.historyReset=false;
+  }catch(error){
+    if(S.conversationPanel===panel){
+      panel.historyError=error.message||'较早的消息没有载入';
+      panel.historyReset=!!reset||error.code==='invalid_cursor';
+    }
+  }finally{
+    panel.historyLoading=false;
+    if(S.conversationPanel===panel)render();
+  }
 }
-
-
-
 
 /* module-function:conversationPanelWorkspaceKey */
 function conversationPanelWorkspaceKey(panel=S.conversationPanel){if(panel?.id!=null)return `chat:${panel.id}`;const entry=RunTeamsEmployeeDirectory.forPanel(panel);return entry?`employee:${entry.key}`:panel?.context?.purpose==='create-employee'?'global:create-employee':'global';}
@@ -2613,7 +2695,9 @@ function conversationWaitingMarkup(label='',startedAt=Date.now(),key=''){
 }
 /* module-function:conversationProviderError */
 function conversationProviderError(message){
-  const trace=message?.trace;if(message?.streaming||message?.stopped||trace?.cancelled||trace?.providerError?.willRetry===true||!(trace?.failed||message?.ephemeral||message?.systemNotice))return null;
+  const trace=message?.trace;
+  if(message?.streaming||message?.stopped||message?.systemNotice?.code==='reply_stream_interrupted'||trace?.cancelled||
+    trace?.providerError?.willRetry===true||!(trace?.failed||message?.ephemeral||message?.systemNotice))return null;
   return ['serverOverloaded','usageLimitExceeded'].includes(trace?.providerError?.code)?trace.providerError:null;
 }
 /* module-function:conversationQuotaReset */

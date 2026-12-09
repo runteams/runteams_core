@@ -9,7 +9,7 @@ function fixture(){
  const state={reference:{},data:{ui:{mode:'installed'},runtime:{status:'running'},workflows:[]}};
  const context=vm.createContext({S:{sel:null},current:()=>state,captureComposer(){},
   RunTeamsSourcePipelinePanels:{columns:()=>columns,columnAvatar:()=>'',flowPhase:()=>''},
-  boardWorkflows:()=>state.data.workflows,boardEmpty:()=>'',esc:String,ICON:kind=>`<svg data-icon="${kind}"></svg>`,coreWorkflowCard:()=>'<article class="card"></article>',
+  boardWorkflows:()=>state.data.workflows,esc:String,ICON:kind=>`<svg data-icon="${kind}"></svg>`,coreWorkflowCard:()=>'<article class="card"></article>',
   composeCard:(_s,c)=>`<section data-compose="${c.key}"></section>`,queuedComposeCard:()=>''});
  vm.runInContext(recovery+source.slice(source.indexOf(' function boardStatusRows('),source.indexOf(' function boardWorkflows('))+
   source.slice(source.indexOf(' function board(){'),source.indexOf(' function workspace(){')),context);
@@ -35,6 +35,15 @@ test('the compact role status appears only in columns without a task, draft or r
  delete state.pending;
  state.composer={position:'employee'};
  assert.equal(count(),0);
+});
+test('hidden columns keep the group action without a board-wide empty message',()=>{
+ const {context,state,columns}=fixture();
+ state.data.workflows=[{cursor_key:'employee'}];
+ context.RunTeamsSourcePipelinePanels.columns=(_state,all)=>all?columns:[];
+ const html=context.board();
+ assert.match(html,/source-pipeline-group-tools/);
+ assert.match(html,/pipelineEditor\.editGroup/);
+ assert.doesNotMatch(html,/source-pipeline-empty|pipelineBoard\.emptyHiddenTasks/);
 });
 test('pending state admission keeps one recovery action on the original column while paused',()=>{
  const {context,state}=fixture();state.data.runtime.status='paused';

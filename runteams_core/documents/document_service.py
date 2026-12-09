@@ -543,13 +543,31 @@ class Documents(RepositoryService):
             self._delete_artifact_files([str(previous)])
         return {"id": int(latest["id"]), "created_revision": False}
 
-    def revert_document(self, artifact_id, *, expected_current_revision=None, expected_current_token=None):
+    def _document_restore_result(self, chain, artifact_id, operation_id):
+        for item in chain:
+            receipt = self._decode_meta(item['meta_json']).get('document_restore')
+            if isinstance(receipt, dict) and receipt.get('operation_id') == operation_id:
+                if receipt.get('source_id') != int(artifact_id):
+                    raise ContractError('请沿原恢复操作核对。')
+                return int(item['id'])
+        return None
+
+    def document_restore_result(self, artifact_id, operation_id):
+        with self.repository.connect() as connection:
+            chain = self._document_chain(connection, artifact_id, metadata_only=True)
+        return self._document_restore_result(chain, artifact_id, operation_id)
+
+    def revert_document(self, artifact_id, *, expected_current_revision=None, expected_current_token=None, operation_id=None):
         """Read the chosen version from storage and append its content to the same chain."""
         with self.repository.definition_lock(), self.repository.connect() as connection:
             chain = self._document_chain(connection, artifact_id)
             row = next((item for item in chain if int(item['id']) == int(artifact_id)), None)
             if row is None:
                 raise ContractError("文档不存在")
+            if operation_id:
+                previous = self._document_restore_result(chain, artifact_id, operation_id)
+                if previous is not None:
+                    return previous
             latest = chain[-1]
             current = self._decode_meta(latest['meta_json'])
             if expected_current_token is not None and expected_current_token != revision_token(latest, current):
@@ -568,10 +586,12 @@ class Documents(RepositoryService):
                 raise ContractError('原修订的内容校验无法通过，请核对文档文件。')
             created_at = str(row["created_at"] or "")
             note = "恢复自 {}".format(created_at) if created_at else "恢复历史版本"
+            receipt = {'operation_id': operation_id, 'source_id': int(artifact_id)} if operation_id else None
             return self.create_document_revision(artifact_id, text, note=note,
-                                                 force_new=expected_current_revision is not None)
+                                                 force_new=expected_current_revision is not None or receipt is not None,
+                                                 restore_receipt=receipt)
 
-    def create_document_revision(self, artifact_id, content, note="", *, force_new=False):
+    def create_document_revision(self, artifact_id, content, note="", *, force_new=False, restore_receipt=None):
         """Save a human edit as a new revision; the earlier bytes stay readable."""
         with self.repository.connect() as c:
             rich_chain=self._document_chain(c,artifact_id)
@@ -580,7 +600,8 @@ class Documents(RepositoryService):
             latest=rich_chain[-1];m=self._decode_meta(latest['meta_json'])
             value=rich_documents.validate(content)
             result=rich_documents.write(self,name=latest['name'],document=value,
-                document_id=artifact_id,base_revision=int(m.get('revision') or 1),note=note,force_new=force_new)
+                document_id=artifact_id,base_revision=int(m.get('revision') or 1),note=note,
+                force_new=force_new,restore_receipt=restore_receipt)
             if result.get('conflict'):raise ContractError(result['error'])
             return result['id']
         if not isinstance(content, str):
@@ -625,6 +646,8 @@ class Documents(RepositoryService):
                     "sha256": digest_value, "size": len(body),
                     "revision": revision, "revision_of": root,
                     "author": "human", "note": note, "purpose": "document"}
+            if restore_receipt:
+                meta['document_restore'] = restore_receipt
             if latest_meta.get("source") == "agent_chat":
                 meta.update({"path": "{}.md".format(key),
                              "document_key": key, "source": "agent_chat",

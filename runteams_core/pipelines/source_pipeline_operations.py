@@ -23,8 +23,11 @@ def dispatch(core,action,data,active_ids=(),wake=lambda:None):
         return trash.change(core, data['reference'], restore_id=data['id']), 200
     trash.check_available(core, data.get('reference'))
     if action == 'external-delivery':
-        from runteams_core.pipelines.external_deliveries import command
-        return command(core, data), 200
+        from runteams_core.pipelines.external_deliveries import ExternalDeliveryRelocationRequired, command
+        try:
+            return command(core, data), 200
+        except ExternalDeliveryRelocationRequired as error:
+            return {'error': str(error), 'code': 'external_delivery_relocation_required'}, 409
     if action == 'asset-knowledge':
         from runteams_core.conversations.asset_sources import drawer
         from runteams_core.authoring.creator_contracts import CreatorContractError
@@ -112,11 +115,13 @@ def dispatch(core,action,data,active_ids=(),wake=lambda:None):
     if action in ('flow','flow-operation'):
         from runteams_core.conversations.conversation_folders import InvalidWorkDirectory
         from runteams_core.employees.employee_work_contracts import WorkPreparationRequired
-        from runteams_core.pipelines.source_pipeline_flow import WorkflowVisitChanged, command
+        from runteams_core.pipelines.source_pipeline_flow import WorkflowFeedbackOptionStale, WorkflowVisitChanged, command
         try:
             result=command(core,data,active_ids,read_only=action=='flow-operation')
         except WorkflowVisitChanged as error:
             return {'error':str(error), 'code':'workflow_visit_changed'},409
+        except WorkflowFeedbackOptionStale as error:
+            return {'error':str(error), 'code':'workflow_feedback_option_stale'},409
         except WorkPreparationRequired as error:
             return {'error':str(error), 'code':'work_preparation_required', 'reason':error.reason},409
         except InvalidWorkDirectory as error:

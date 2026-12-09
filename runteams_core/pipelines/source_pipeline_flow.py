@@ -570,6 +570,10 @@ class WorkflowVisitChanged(ContractError):
     pass
 
 
+class WorkflowFeedbackOptionStale(ContractError):
+    pass
+
+
 def _rejected_completed_submission(core,connection,frozen):
     """Require a completed turn and a reproducible result or handoff rejection.
 
@@ -1766,7 +1770,7 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
                     if choice:
                         option = next((item for item in (existing or {}).get('options', []) if item['label'] == choice), None)
                         if not option:
-                            raise ContractError('所选选项已失效，请重新查看当前问题。')
+                            raise WorkflowFeedbackOptionStale('所选选项已失效，请重新查看当前问题。')
                         mode = option['input_mode']
                         if mode in TEXT_INPUT_MODES and not response:
                             raise ContractError('请填写：' + option['response_prompt'])

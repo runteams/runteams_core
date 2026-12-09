@@ -257,8 +257,9 @@
    namePlaceholder:loading?RunTeamsSkeletons.shapes.line('name'):'',
    descriptionDetails:description+placeholder});
   const failure=!loading&&selection.error?RunTeamsLoadFailure.markup({variant:selection.workflow?'local':'section',
-   title:'无法读取任务',titleKey:'pipelineWork.failed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineWork.loading',
-   error:selection.error,retry}):'';
+   ...(selection.accessDenied?{title:'当前工作区无法查看此任务',titleKey:'pipelineWork.accessDenied',
+    label:'返回',labelKey:'documentReader.backToSource',retry:'closeDetailWorkspace()',directRetry:true,buttonIcon:ICON('back')}:
+    {title:'无法读取任务',titleKey:'pipelineWork.failed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineWork.loading',retry})}):'';
   const body=loading?RunTeamsSkeletons.region('task-detail',undefined,'pipelineWork.loading'):
    failure+(sections?taskDetailContent(selection,sections):'');
   const previous=inputId&&document.getElementById(inputId),focused=previous&&document.activeElement===previous;
@@ -516,10 +517,22 @@
   return file.available&&['table','html'].includes(resultEvidencePreviewKind(file));
  }
  function externalDeliveryPreview(file,reference,workflowId){
+  const selection=S.sel;
   const request=action=>RunTeamsSourcePipelines.request('external-delivery',{
    reference,workflow_id:workflowId,delivery_key:file.key,action,
   },{retryOnDisconnect:false});
-  return {...file,readExternalPreview:()=>request('preview'),downloadExternal:()=>request('download')};
+  return {...file,readExternalPreview:()=>request('preview'),downloadExternal:()=>request('download'),
+   async locateExternal(){
+    const result=await request('locate');
+    if(result?.cancelled)return false;
+    if(!result?.ok)throw Error(result?.error);
+    if(S.sel===selection){
+     window.RunTeamsAssetOverview?.invalidateDeliveries();
+     if(selection?.type==='source-pipeline'&&selection.id==='work')void refreshTaskDeliveries(selection);
+     else render();
+    }
+    return true;
+   }};
  }
  function taskFileMenu(button){
   const entry=taskFileSelection(button);
@@ -1105,7 +1118,7 @@
    if(silent&&JSON.stringify(result)===JSON.stringify(selectedResult(selection)))return;
    selection.data={results:[result]};selection.resultKey=result.key;selection.status='ready';
    position(selection);render();restore(selection);
-   if(result.report_document)await loadReport(selection);
+   if(result.report_document)void loadReport(selection);
   }catch(error){
    if(!silent&&attemptCurrent(selection)){selection.status='error';selection.error=error.message;render();}
   }finally{selection.readingAttempt=false;}
@@ -1150,10 +1163,31 @@
   control.click();
  }
  function retryAttempt(){if(S.sel?.attemptContext)return readAttempt(S.sel);}
- function attemptSection(selection,key,title,body){
-  if(!body)return '';
-  return RunTeamsEmployeeDrawerHeader.section({id:'work-attempt-'+selection.attemptContext.runId+'-'+key,stateKey:key,title,body,
+ function attemptSection(selection,key,title,body,headerActions=''){
+  if(!body&&!headerActions)return '';
+  return RunTeamsEmployeeDrawerHeader.section({id:'work-attempt-'+selection.attemptContext.runId+'-'+key,stateKey:key,title,body,headerActions,
    collapsedSections:selection.collapsedAttemptSections,action:'RunTeamsWorkRecords.toggleAttemptSection',className:'source-work-group work-record-detail-section'});
+ }
+ function attemptFiles(result){
+  const artifacts=result?.attempts?.[0]?.artifacts||[];
+  return uniqueArtifacts(artifacts).filter(item=>Number(item.id)>0&&
+   (!isTaskDocument(item)||Number(item.meta_json?.revision_of||item.id)!==result.report_document?.id))
+   .map(item=>({...item,name:item.name||item.filename||window.RunTeamsLocale?.t('pipelineWork.deliveryUntitled',{},'未命名交付物')||'未命名交付物'}));
+ }
+ function attemptFilesMarkup(result){
+  const files=attemptFiles(result);
+  if(!files.length)return '';
+  const {listAttrs}=sectionCopy('deliveries');
+  const rows=files.map(file=>fileDeliveryRowMarkup(file,{key:'execution-file-'+file.id,
+   action:'RunTeamsWorkRecords.openAttemptFile(this)'})).join('');
+  return `<div class="work-deliverable-list" role="list" ${listAttrs}>${rows}</div>`;
+ }
+ function openAttemptFile(button){
+  const selection=S.sel;
+  if(!selection?.attemptContext||!attemptCurrent(selection)||!button.isConnected)return;
+  const key=selection.resultKey,files=attemptFiles(selectedResult(selection));
+  const file=files.find(item=>'execution-file-'+item.id===button.dataset.resultKey);
+  if(file)openResultEvidenceFile(file.id,files,{trigger:button,isCurrent:()=>attemptCurrent(selection)&&selection.resultKey===key});
  }
  function toggleAttemptSection(button){
   const selection=S.sel;
@@ -1293,14 +1327,19 @@
   if(S.sel!==selection||selection?.type!=='core-results'||!ref)return;
   const account=workspaceAccountCacheToken(),reportId=ref.id;selection.reportDocuments||={};
   const saved=reportState(selection,ref);
-  if(saved?.status==='loading'&&saved.refRevision>=ref.revision||!force&&saved?.status==='ready'&&saved.doc?.revision>=ref.revision)return;
+  if(saved?.status==='loading'&&saved.refRevision===ref.revision||!force&&saved?.status==='ready'&&saved.doc?.revision>=ref.revision)return;
   const state={status:'loading',documentKey:ref.document_key||'',refRevision:ref.revision,doc:saved?.doc||null,error:''};selection.reportDocuments[reportId]=state;
   const current=()=>{
    if(S.sel!==selection||selection.resultKey!==result.key||workspaceAccountCacheToken()!==account||selection.reportDocuments[reportId]!==state)return false;
    const latest=selection.data?.results?.find(item=>item.key===result.key)?.report_document;
    return latest?.id===reportId&&(latest.document_key||'')===state.documentKey&&latest.revision===state.refRevision;
   };
-  render();
+  const paint=()=>{
+   if(selection.attemptContext)position(selection);
+   render();
+   if(selection.attemptContext)restore(selection);
+  };
+  paint();
   try{
    const doc=await api('/api/core/documents/'+Number(reportId));
    if(!current()){if(selection.reportDocuments[reportId]===state)state.status='idle';return;}
@@ -1310,12 +1349,30 @@
    if(minimumRevision&&(!Number.isSafeInteger(doc.revision)||doc.revision<minimumRevision))throw Error('最新汇报版本尚不可用');
    state.doc=doc;state.status='ready';
   }catch(error){if(current()){state.status='error';state.error=error.message||'汇报暂时无法读取';}else if(selection.reportDocuments[reportId]===state)state.status='idle';}
-  if(current())render();
+  if(current())paint();
+ }
+ function reportSectionStatus(result,selection){
+  const ref=result.report_document;
+  if(!ref)return '';
+  const state=reportState(selection,ref);
+  const loadingKey=state?.doc?'workRecordDetail.reportRefreshing':'workRecordDetail.reportLoading';
+  const loadingLabel=state?.doc?'正在更新汇报':'正在读取汇报';
+  const loading=state?.refRevision!==ref.revision||state.status==='idle'||state.status==='loading';
+  const status=loading?RunTeamsLoadFailure.sectionStatus({loading,loadingKey,loadingLabel}):
+   state.status==='error'?RunTeamsLoadFailure.sectionStatus({
+    title:state.doc?'无法读取最新汇报':'无法读取汇报',
+    titleKey:state.doc?'workRecordDetail.reportRefreshFailed':'workRecordDetail.reportFailed',
+    loadingKey,key:'execution-report-'+selection.attemptContext.runId,
+    retry:'RunTeamsWorkRecords.loadReport(S.sel,true)',
+    focusFallback:'.work-record-execution-drawer [data-settings-section-key="report"]',
+   }):'';
+  return `<span class="work-record-report-status">${status}</span>`;
  }
  function reportMarkup(result,selection){
   const state=reportState(selection,result.report_document);
-  if(!state?.doc&&state?.status!=='error')return documentReaderSkeletonMarkup(true,false,'workRecordDetail.reportLoading');
+  if(!selection.attemptContext&&!state?.doc&&state?.status!=='error')return documentReaderSkeletonMarkup(true,false,'workRecordDetail.reportLoading');
   const body=state?.doc?(typeof RunTeamsRichDocuments!=='undefined'&&RunTeamsRichDocuments.supported(state.doc)?RunTeamsRichDocuments.reportMarkup(state.doc,result.report_document.id):renderMarkdown(state.doc.content,{imageUrls:state.doc.native?.image_urls})):result.summary?`<section><h3 data-app-i18n="workRecordDetail.reportSummary">工作摘要</h3><p>${esc(result.summary)}</p></section>`:'';
+  if(selection.attemptContext)return body;
   const retry='RunTeamsWorkRecords.loadReport(S.sel,true)';
   const [busyLabelKey,busyLabel]=state?.doc?
    ['workRecordDetail.reportRefreshing','正在更新汇报']:['workRecordDetail.reportLoading','正在读取汇报'];
@@ -1393,7 +1450,7 @@
  },true);
  window.setInterval?.(()=>refreshVisibleTask(),2000);
  window.addEventListener('focus',()=>refreshVisibleTask(true));
- window.RunTeamsWorkRecords=Object.freeze({controlTask,taskPhase,taskDetailState,taskNotice,taskStatus,taskNeedsRecovery,taskRepairNeeded,taskExecutionDescription,taskExecutionOutcome,taskHistory,taskButton,taskConfirmButton,taskRecoveryActions,openTaskRepair,sectionCopy,taskSection,toggleTaskSection,taskControlMarkup,taskDetail,taskActivityMarkup,refreshEmployeeTask,continueEmployeeTask,employeeTaskRecord,openEmployeeTask,readResults,listTime,timeMarkup,stateMarkup,prose,failureReasonMarkup,systemFailureText,rowMarkup,deliveryFileRowMarkup,deliveryMoreMarkup,taskFileMetadata,taskFileMetadataMarkup,overviewDeliveryRowMarkup,deliveryMenu,revealDelivery,canPreviewExternalDelivery,externalDeliveryPreview,externalTaskAction,trashDelivery,refreshTaskDeliveries,taskRowMarkup,taskResults,activityPreviews,taskDeliveries,taskDeliveriesMarkup,openTaskFile,taskFileMenu,attemptsMarkup,executionPosition,overviewExecutionRole,executionSummary,currentExecutionOutsideHistory,hasFailureReason,missingFailureReason,executionSectionMarkup,toggleExecutionSection,toggleEarlierExecutions,runtimeMarkup,focusAttemptControl,openAttempt,openAttemptFromDescription,retryAttempt,refreshOpenAttempt,attemptSection,toggleAttemptSection,returnFromAttempt,returnToTasks,openCurrentTask,scopeForPanel,activeForPanel,workbenchReturn,openFromWorkbench,returnToWorkbench,toggle,refreshForPanel,capture,position,restore,loadReport,reportMarkup,reportActionMarkup,openReport,openOrigin,originTaskPending,returnFromOrigin,liveActivityMarkup});
+ window.RunTeamsWorkRecords=Object.freeze({controlTask,taskPhase,taskDetailState,taskNotice,taskStatus,taskNeedsRecovery,taskRepairNeeded,taskExecutionDescription,taskExecutionOutcome,taskHistory,taskButton,taskConfirmButton,taskRecoveryActions,openTaskRepair,sectionCopy,taskSection,toggleTaskSection,taskControlMarkup,taskDetail,taskActivityMarkup,refreshEmployeeTask,continueEmployeeTask,employeeTaskRecord,openEmployeeTask,readResults,listTime,timeMarkup,stateMarkup,prose,failureReasonMarkup,systemFailureText,rowMarkup,deliveryFileRowMarkup,deliveryMoreMarkup,taskFileMetadata,taskFileMetadataMarkup,overviewDeliveryRowMarkup,deliveryMenu,revealDelivery,canPreviewExternalDelivery,externalDeliveryPreview,externalTaskAction,trashDelivery,refreshTaskDeliveries,taskRowMarkup,taskResults,activityPreviews,taskDeliveries,taskDeliveriesMarkup,openTaskFile,taskFileMenu,attemptsMarkup,executionPosition,overviewExecutionRole,executionSummary,currentExecutionOutsideHistory,hasFailureReason,missingFailureReason,executionSectionMarkup,toggleExecutionSection,toggleEarlierExecutions,runtimeMarkup,focusAttemptControl,openAttempt,openAttemptFromDescription,retryAttempt,refreshOpenAttempt,attemptSection,attemptFilesMarkup,openAttemptFile,toggleAttemptSection,returnFromAttempt,returnToTasks,openCurrentTask,scopeForPanel,activeForPanel,workbenchReturn,openFromWorkbench,returnToWorkbench,toggle,refreshForPanel,capture,position,restore,loadReport,reportSectionStatus,reportMarkup,reportActionMarkup,openReport,openOrigin,originTaskPending,returnFromOrigin,liveActivityMarkup});
  window.addEventListener('runteams:business-scope-will-change',()=>saved.clear());
  window.addEventListener('runteams:languagechange',()=>{
   for(const time of document.querySelectorAll('time[data-work-record-time]')){

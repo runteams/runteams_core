@@ -99,7 +99,8 @@
 }
 .source-pipeline-card-fragment{position:absolute;inset:0;will-change:transform,opacity}
 .source-pipeline-card-fragment>.card{width:100%;height:100%;margin:0;animation:none;transition:none;box-shadow:none}
-.source-pipeline-empty{margin:28px;color:var(--text-muted);font-size:13px}
+.source-pipeline-group-tools{display:flex;flex:none;padding:12px 24px 4px}
+.source-pipeline-input-loading{display:block;flex:none;width:28px;height:8px;border-radius:4px}
 .source-pipeline-drawer .db{padding:20px;overflow:auto;min-height:0}
 .source-pipeline-drawer .input{width:100%;margin:6px 0 18px}
 .source-pipeline-drawer textarea.input{min-height:90px;resize:vertical}
@@ -130,6 +131,9 @@
 .source-pipeline-recovery-tooltip{visibility:hidden;position:absolute;z-index:12;inset-block-start:100%;inset-inline-end:0;display:grid;gap:4px;width:max-content;max-width:min(246px,calc(100vw - 132px));padding:8px 10px;border:1px solid var(--border-default);border-radius:6px;background:var(--surface);box-shadow:0 4px 16px rgb(0 0 0/.12);color:var(--text-secondary);font-size:12px;line-height:18px;text-align:start;overflow-wrap:anywhere}
 .source-pipeline-recovery-tooltip>strong{color:var(--text-primary);font-weight:500}
 .source-pipeline-recovery:not([data-dismissed]):is(:hover,:focus-within) .source-pipeline-recovery-tooltip{visibility:visible}
+.source-pipeline-layout #rgPipelineHead .conversation-panel-heading:has(.source-pipeline-refresh){overflow:visible}
+.source-pipeline-layout #rgPipelineHead .conversation-panel-title-wrap:has(>.source-pipeline-refresh)>.pipeline-title{flex-shrink:1!important}
+.source-pipeline-refresh .source-pipeline-recovery-tooltip{inset-inline:0 auto;white-space:nowrap}
 @media(prefers-reduced-motion:reduce){:is(.source-pipeline-runtime-action,.source-pipeline-creation-track,.source-pipeline-recovery-trigger)>.pipeline-run-spinner{animation:none}}
 #rgWorkspaceContent:has(>.source-pipeline-workspace-feedback){flex-direction:column}
 .source-pipeline-workspace-feedback{
@@ -154,7 +158,7 @@
 .source-pipeline-settings-drawer .configuration-surface textarea.inp{min-height:100px;resize:vertical;width:100%}
 .source-pipeline-settings-drawer .configuration-surface .inp{width:100%;min-width:0}
 .source-pipeline-field-actions{display:flex;justify-content:flex-end;gap:8px;margin-block-start:8px}
-.source-pipeline-add-role{margin:16px 24px}
+.source-pipeline-add-role{margin:0}
 .source-pipeline-add-stage{width:50%;color:var(--ink)}
 .source-pipeline-add-picker{position:fixed;max-height:calc(100dvh - 16px);overflow:auto;z-index:60;background:var(--floating-bg);border-color:var(--border-strong);border-radius:11px;box-shadow:var(--floating-shadow)}
 .source-pipeline-add-picker>header b{color:var(--text-primary)}

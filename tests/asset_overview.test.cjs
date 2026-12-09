@@ -8,6 +8,8 @@ function bindDrawerSections(context) {
   context.ResizeObserver = class {};
   vm.runInContext(fs.readFileSync('web/ui/employee-drawer-header.js', 'utf8'), context);
   context.RunTeamsEmployeeDrawerHeader = context.window.RunTeamsEmployeeDrawerHeader;
+  vm.runInContext(fs.readFileSync('web/ui/load-failure.js', 'utf8'), context);
+  context.RunTeamsLoadFailure = context.window.RunTeamsLoadFailure;
   vm.runInContext(fs.readFileSync('web/ui/work-records.js', 'utf8'), context);
   context.RunTeamsWorkRecords = {...context.window.RunTeamsWorkRecords,...context.RunTeamsWorkRecords};
 }
@@ -196,8 +198,6 @@ test('overview lists finalized documents and files directly, with overflow only 
     RunTeamsWorkRecords: {rowMarkup: row => `<button>${row.key}</button>`},
   });
   bindDrawerSections(context);
-  vm.runInContext(fs.readFileSync('web/ui/load-failure.js','utf8'),context);
-  context.RunTeamsLoadFailure=context.window.RunTeamsLoadFailure;
   vm.runInContext(fs.readFileSync('web/ui/asset-overview.js', 'utf8'), context);
   const opened=[];
   context.api=async route=>({id:Number(route.split('/').at(-1)),device_page_ids:[{resource:'documents',id:'10'}]});
@@ -213,13 +213,13 @@ test('overview lists finalized documents and files directly, with overflow only 
   }
   const render = () => context.window.RunTeamsAssetOverview.shell({title:'Employee',avatar:''});
   assert.match(render(), /overview-loading-bar/);
-  assert.doesNotMatch(render(), /workRecords\.executions|settings-section-footer-action|<figure/);
+  assert.match(render(), /settings-section-bar.*workRecords\.executions.*rail-section-loading-mark.*overview-activity-section/s);
+  assert.doesNotMatch(render(), /settings-section-footer-action|<figure/);
   assert.doesNotMatch(render(), /overview-delivery-section/);
   selection.overviewLoading = false;
   selection.overviewError = true;
-  assert.match(render(), /data-load-failure="section"/);
-  assert.match(render(), /rt-failure-art/);
-  assert.doesNotMatch(render(), /<figure/);
+  assert.match(render(), /settings-section-bar.*data-read-retry="RunTeamsAssetOverview.load\(\)".*title="重新加载 · 无法读取工作记录"/s);
+  assert.doesNotMatch(render(), /data-load-failure|<figure/);
   selection.overviewError = false;
   selection.overviewRecords = [];
   assert.match(render(), /<figure data-kind="records"/);
@@ -304,6 +304,7 @@ test('overview restores module choices before layout without requesting manual m
     const state = {surface: kind === 'pipeline' ? 'source-pipeline' : 'team', conversationPanel: panel};
     const context = vm.createContext({
       window: {innerWidth: width}, S: state, location: url, URL,
+      activeRailWidth: () => 280, activeRightDetailWidth: () => 360, RIGHT_DETAIL_MAIN_MIN: 360,
       appRouteLocation: () => url, detailWorkspaceContext: () => kind,
       RunTeamsSourcePipelines: {current: () => kind === 'pipeline' ? workspace : null},
       RunTeamsEmployeeDirectory: {employeePanel: value => value === panel},
@@ -326,7 +327,10 @@ test('overview restores module choices before layout without requesting manual m
   stored.clear();
   assert.equal(visit(1440, 'pipeline', '?workflow=9').state.sel, undefined);
   assert.equal(visit(1440, 'pipeline').overview.pipeline(), true);
-  assert.equal(visit(820, 'pipeline').overview.pipeline(), true);
+  stored.set('runteams.overview.open.pipeline', 'open');
+  assert.equal(visit(820, 'pipeline').overview.pipeline(), false);
+  assert.equal(stored.get('runteams.overview.open.pipeline'), 'open');
+  assert.equal(visit(1440, 'pipeline').overview.pipeline(), true);
 });
 
 test('the header toggle closes a nested drawer and reopens the overview', () => {
@@ -360,6 +364,7 @@ test('open drawers reserve description and employee shortcuts in both startup re
     const context = vm.createContext({
       window:{innerWidth:1440,RunTeamsHost:{pages:{}}}, location:url, URL, S:{surface:'team'},
       appRouteLocation:()=>url, loadRightDetailWidth:()=>360,
+      activeRailWidth:()=>280, activeRightDetailWidth:()=>360, RIGHT_DETAIL_MAIN_MIN:360,
       RunTeamsSourcePipelines:{current:()=>null},
       RunTeamsRoutes:{preview:()=>({kind:kind==='employee'?'bot':'source-pipeline'})},
       RunTeamsLocale:{t:key=>key},esc:String,

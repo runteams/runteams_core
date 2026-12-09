@@ -11,7 +11,7 @@ from runteams_core.conversations import chat_attachments
 from runteams_core.employees import employee_context
 from runteams_core.foundation import file_manager
 from runteams_core.foundation.contracts import ContractError
-from runteams_core.pipelines import external_deliveries, pipeline_intermediates, pipeline_task_delivery, pipeline_task_report, source_pipeline_flow as flow
+from runteams_core.pipelines import external_deliveries, pipeline_intermediates, pipeline_task_delivery, pipeline_task_report, source_pipeline_flow as flow, source_pipeline_operations
 from runteams_core.storage import device_data
 from runteams_core.storage.repository import Repository, utc_now
 from runteams_core.work import device_work
@@ -133,8 +133,18 @@ class ExternalDeliveryTests(TestCase):
             self.assertTrue(next(item for item in files if item['key'] == 'ranking')['available'])
         self.assertEqual(self.command('preview', 'ranking')['text'], originals['ranking'][1])
         ranking.write_bytes(original.replace(b'0001', b'0002'))
-        with self.assertRaisesRegex(ContractError, '重新定位'):
+        with self.assertRaisesRegex(external_deliveries.ExternalDeliveryRelocationRequired, '重新定位'):
             self.command('preview', 'ranking')
+        ranking.write_bytes(original)
+        moved = ranking.rename(self.root / ranking.name)
+        payload = {'reference': self.ref, 'workflow_id': self.workflow, 'delivery_key': 'ranking', 'action': 'preview'}
+        reply, status = source_pipeline_operations.dispatch(self.core, 'external-delivery', payload)
+        self.assertEqual((status, reply['code']), (409, 'external_delivery_relocation_required'))
+        with patch.object(chat_attachments, 'choose_location', return_value=None):
+            self.assertEqual(self.command('locate', 'ranking'), {'cancelled': True})
+        with patch.object(chat_attachments, 'choose_location', return_value=str(moved)):
+            self.assertEqual(self.command('locate', 'ranking'), {'ok': True})
+        self.assertEqual(self.command('preview', 'ranking')['text'], originals['ranking'][1])
         with self.assertRaisesRegex(ContractError, '不支持预览'):
             self.command('preview', 'bilibili')
         with self.assertRaisesRegex(ContractError, '未登记'):

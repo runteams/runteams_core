@@ -20,6 +20,10 @@ PREVIEW_SUFFIXES = {'.html', '.htm', '.csv', '.tsv'}
 PREVIEW_LIMIT = 2 * 1024 * 1024
 
 
+class ExternalDeliveryRelocationRequired(ContractError):
+    """The registered file can no longer be read from its original location."""
+
+
 def requirements(frozen):
     graph = (frozen.get('pipeline_work') or {}).get('asset', {}).get('pipeline', {})
     policy = graph.get('delivery')
@@ -248,14 +252,17 @@ def command(core, data):
     if action == 'preview':
         if not _previewable(current):
             raise ContractError('此格式暂不支持预览。')
-        if current['identity'][2] > PREVIEW_LIMIT:
-            return {'ok': True, 'too_large': True}
-        with _file(current['root'], current['parts']) as (stream, info):
-            if info.st_size != current['identity'][2]:
-                raise ContractError('原文件已移动或变化，请重新定位。')
-            value = stream.read(PREVIEW_LIMIT + 1)
-            if hashlib.sha256(value).hexdigest() != current['sha256']:
-                raise ContractError('原文件已移动或变化，请重新定位。')
+        try:
+            with _file(current['root'], current['parts']) as (stream, info):
+                if info.st_size != current['identity'][2]:
+                    raise ContractError('交付文件大小已变化。')
+                if info.st_size > PREVIEW_LIMIT:
+                    return {'ok': True, 'too_large': True}
+                value = stream.read(PREVIEW_LIMIT + 1)
+                if hashlib.sha256(value).hexdigest() != current['sha256']:
+                    raise ContractError('交付文件内容已变化。')
+        except ContractError as error:
+            raise ExternalDeliveryRelocationRequired('原文件已移动或变化，请重新定位。') from error
         return {'ok': True, 'text': value.decode('utf-8-sig', errors='replace')}
 
     if action in ('open', 'download', 'reveal'):

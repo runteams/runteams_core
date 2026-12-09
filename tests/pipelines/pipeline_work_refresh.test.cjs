@@ -601,7 +601,7 @@ test('pipeline task details return to the overview only when opened from its wor
 
 const poll = workspace.slice(workspace.indexOf(' async function pollWorkspace('),
   workspace.indexOf(' setInterval(()=>void pollWorkspace()'));
-const refresh = workspace.slice(workspace.indexOf(' async function refresh('),
+const refresh = workspace.slice(workspace.indexOf(' function paintBoardRefresh('),
   workspace.indexOf(' // The board uses the same immutable workspace chat'));
 
 test('board polling keeps running with task, records and settings drawers open', async () => {
@@ -667,27 +667,30 @@ test('a settled drawer does not stop later board synchronization', async () => {
   assert.equal(owner.workflow, blocked);
 });
 
-test('background workspace reads preserve the board on failure and skip unchanged paints', async () => {
+test('background workspace reads retain cards, report failures and clear the warning on recovery', async () => {
   const {context, pipeline} = fixture();
   context.reading = false;
   context.window = {RunTeamsWorkRecords: {updateTaskList() {}}};
   pipeline.data = {runtime: {status: 'running'}, workflows: [{id: 42, state: 'running'}]};
   let paints = 0;
-  context.render = () => { paints++; };
+  const observed = [];
+  context.recoveryBlocked = state => !!state.errorKey;
+  context.render = () => { paints++; observed.push([pipeline.error, pipeline.refreshReading]); };
   context.reply = () => { throw Error('temporary read failure'); };
   vm.runInContext(refresh, context);
   await context.refresh({silent: true});
   assert.equal(pipeline.data.workflows[0].state, 'running');
-  assert.equal(pipeline.error, undefined);
-  assert.equal(paints, 0);
+  assert.deepEqual(observed, [['temporary read failure', false]]);
 
   context.reply = () => structuredClone(pipeline.data);
   await context.refresh({silent: true});
-  assert.equal(paints, 0);
+  assert.deepEqual(observed, [['temporary read failure', false], ['temporary read failure', true], ['', false]]);
+  await context.refresh({silent: true});
+  assert.equal(paints, 3);
   context.reply = () => ({runtime: {status: 'running'}, workflows: [{id: 42, state: 'needs_human'}]});
   await context.refresh({silent: true});
   assert.equal(pipeline.data.workflows[0].state, 'needs_human');
-  assert.equal(paints, 1);
+  assert.equal(paints, 4);
 });
 
 test('only the current pipeline visit can restore a tagged feedback draft', () => {

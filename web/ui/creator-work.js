@@ -147,6 +147,7 @@
       const choice=automaticView();
       if(!openRequest&&active?.empty&&!active.reopenRequired&&visibleWork()&&choice&&!opening)await open(choice.work,choice.view);
       void layout();
+      return true;
     }catch(e){if(current()){
       readError=e.code==='work_runtime_changed'?'runtimeChanged':'readFailed';
       if(readError==='runtimeChanged')discoveryVersion=observed;
@@ -219,7 +220,7 @@
       await sync(true);
       if(!stillRequested())return;
       const choice=automaticView();
-      if(!active?.id&&choice)return await open(choice.work,choice.view);
+      if(!active?.id&&!active?.retryView&&choice)return await open(choice.work,choice.view);
     }catch{
       if(stillRequested())readError='openFailed';
     }finally{
@@ -296,11 +297,12 @@
       }
       active=mounted;readError='';lastFrame='';repaint();return true;
     }catch(e){
+      const failed={...retention,...emptyPanel(p),reopenRequired:true,retryView:{owner,installation:work.installation_id,view:view.id}};
       const cached=pipelineSlots.get(retention.slotKey);
-      if(cached?.active===openingEntry){cached.active={...retention,...emptyPanel(p),reopenRequired:true};cached.readError=failure;}
+      if(cached?.active===openingEntry){cached.active=failed;cached.readError=failure;}
       if(epoch===generation||active===openingEntry){
         readError=replacingWorkbench&&currentIntent()?'':failure;
-        active=replacingWorkbench&&currentIntent()?previous:employeePanel(p)?{...retention,...emptyPanel(p),reopenRequired:true}:null;
+        active=replacingWorkbench&&currentIntent()?previous:employeePanel(p)?failed:null;
         if(active===previous)workNotice('openFailed','无法打开工作台');
         repaint();
       }
@@ -346,18 +348,38 @@
       (viewport.querySelector(retryControl)||viewport).focus({preventScroll:true});
   }
   async function retryPanel(trigger){
-    const owner=generation;if(retrying===owner)return;
+    const epoch=generation;if(retrying===epoch)return;
+    const selection=S.sel,sequence=_detailOpenSequence,target=active?.retryView,previousError=readError;
+    const current=()=>generation===epoch&&S.sel===selection&&_detailOpenSequence===sequence&&!!visibleWork();
     trigger?.focus({preventScroll:true});
-    lastRead=0;retrying=owner;
-    if(active?.reopenRequired)active.reopenRequired=false;
+    lastRead=0;retrying=epoch;
+    if(active?.reopenRequired&&!target)active.reopenRequired=false;
     repaint();
     try{
       const p=context();
-      if(p&&employeeWorkbenchTarget(p)&&!await prepareWorkbench(p,()=>generation===owner&&!!visibleWork(),true))return;
-      if(active?.summary)return;
-      await sync(true);
-    }catch{if(generation===owner)readError='openFailed';}
-    finally{if(retrying===owner)retrying=null;if(generation===owner)repaint();}
+      if(p&&employeeWorkbenchTarget(p)&&!await prepareWorkbench(p,current,true))return;
+      if(!current()||active?.summary)return;
+      const verified=await sync(true);
+      if(!target||!current()||!active?.empty||active.retryView!==target)return;
+      if(!verified){readError=readError||previousError;return;}
+      let available=workId(p)===target.owner?items:[];
+      if(p.kind==='general'&&target.owner===Number(p.id)&&workId(p)!==target.owner){
+        // Older favorites can refer to an installation owned by the conversation.
+        const result=checked(await call({action:'discover',workspace_id:workspace(),chat_id:target.owner}));
+        if(!current()||active?.retryView!==target)return;
+        if(!Array.isArray(result.items))throw Error('work_discovery_unavailable');
+        available=result.items.map(item=>({...item,mcp:result.authority==='device-owned-mcp-work'}));
+      }
+      const work=available.find(item=>item.installation_id===target.installation);
+      const view=work?.views.find(item=>item.id===target.view);
+      if(view){
+        readError=readError||previousError;
+        await open(work,view,target.owner);
+        return;
+      }
+      readError='';delete active.retryView;
+    }catch{if(current())readError='openFailed';}
+    finally{if(retrying===epoch)retrying=null;if(generation===epoch)repaint();}
   }
   const evaCategories={reply:'需要回复',action:'需要行动',waiting:'等待跟进',reference:'仅供参考',archived:'已归档',drafts:'已留存草稿'};
   const evaServices={gmail:'Gmail',outlook:'Outlook',googlecalendar:'Google Calendar',googlemeet:'Google Meet'};

@@ -256,9 +256,15 @@ class PipelineFeedbackTests(TestCase):
             flow.command(self.core, self.request('suggest_responses', human_request=DECISIONS))
 
     def test_select_and_continue_only_accepts_a_current_offered_choice(self):
+        from runteams_core.pipelines.source_pipeline_operations import dispatch
+
         flow.command(self.core, self.request('suggest_responses', human_request=DECISIONS))
-        with self.assertRaisesRegex(ContractError, '选项已失效'):
-            flow.command(self.core, self.request('respond', response='', choice='其他选项'))
+        stale = self.request('respond', response='', choice='其他选项')
+        response, status = dispatch(self.core, 'flow', stale)
+        self.assertEqual((status, response['code']), (409, 'workflow_feedback_option_stale'))
+        self.assertEqual(self.read()['snapshot']['pipeline_visit'], 4)
+        operation, status = dispatch(self.core, 'flow-operation', stale)
+        self.assertEqual((status, operation['status']), (200, 'unknown'))
         command = self.request('respond', response='', choice='已解锁，继续验收')
         self.assertEqual(flow.command(self.core, command), flow.command(self.core, command))
         self.assertEqual(self.read()['snapshot']['pipeline_response'], '选择：已解锁，继续验收')

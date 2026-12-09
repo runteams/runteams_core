@@ -1509,40 +1509,12 @@ function railSearchEmptyHtml(query){
   if(!query)return `<div class="rail-command-empty">${ICON("search")}<b data-app-i18n="globalSearch.prompt">输入关键词开始搜索</b></div>`;
   return `<div class="rail-command-empty">${RunTeamsEmptyStates.markup('globalSearch',{titleKey:'globalSearch.noResults'})}</div>`;
 }
-function railSearchDocumentStatusHtml(){
-  const state=S.railDocumentSearch;
-  if(state?.unavailable)return '<div class="rail-command-empty" role="status" data-app-i18n="globalSearch.personal">登录后即可搜索本机文档。</div>';
-  if(state?.error||!state&&S.documentsError)return RunTeamsLoadFailure.markup({
-    variant:'local',compact:true,title:'无法搜索文档',titleKey:'globalSearch.failed',
-    label:'重新搜索文档',labelKey:'globalSearch.retryDocuments',busyLabelKey:'globalSearch.loading',retry:'searchRailDocuments(true)',focusFallback:'#rail_search_input'
+
+function railSearchSectionStatus(id,loading,failed,loadingKey,loadingLabel,failureKey,failureLabel,retry){
+  return RunTeamsLoadFailure.sectionStatus({
+    key:'rail-search-'+id,loading,loadingKey,loadingLabel,
+    title:failed?failureLabel:'',titleKey:failureKey,retry,focusFallback:'#rail_search_input'
   });
-  if(state?.loading||!state&&S.documentsLoading)return '<div class="rail-command-empty" role="status" data-app-i18n="globalSearch.loading">正在搜索文档</div>';
-  return '';
-}
-function railSearchConversationStatusHtml(){
-  if(!documentsLocalAvailable())return '';
-  if(S.chatDirectoryError){
-    const cached=railOrderedChats().length>0;
-    return RunTeamsLoadFailure.markup({
-      variant:'local',compact:true,key:'search-conversations',
-      title:cached?'无法更新对话列表':'无法读取对话',
-      titleKey:cached?'globalSearch.chatsRefreshFailed':'globalSearch.chatsFailed',
-      note:cached?'正在搜索上次读取的对话。':'',noteKey:cached?'globalSearch.chatsCached':undefined,
-      label:'重新读取对话',labelKey:'globalSearch.retryChats',busyLabelKey:'globalSearch.chatsLoading',
-      retry:'refreshChatDirectory().catch(()=>{})',focusFallback:'#rail_search_input'
-    });
-  }
-  if(!S.chatDirectoryLoaded)return '<div class="rail-command-empty" role="status" data-app-i18n="globalSearch.chatsLoading">正在读取对话</div>';
-  return '';
-}
-function railSearchPipelineStatusHtml(){
-  const state=RunTeamsSourcePipelines.catalogState();
-  if(state.loading)return '<div class="rail-command-empty" role="status" data-app-i18n="globalSearch.pipelinesLoading">正在读取团队目录</div>';
-  if(state.failed)return RunTeamsLoadFailure.markup({
-    variant:'local',compact:true,title:'暂时无法读取完整的团队目录',titleKey:'globalSearch.pipelinesFailed',
-    label:'重新读取团队',labelKey:'globalSearch.retryPipelines',busyLabelKey:'globalSearch.pipelinesLoading',retry:'RunTeamsSourcePipelines.refreshCatalog()',focusFallback:'#rail_search_input'
-  });
-  return '';
 }
 
 let _railDocumentSearchSequence=0,_railDocumentSearchTimer=null;
@@ -1550,15 +1522,18 @@ function searchRailDocuments(immediate=false){
   clearTimeout(_railDocumentSearchTimer);
   const query=String(S.railQuery||'').trim(),sequence=++_railDocumentSearchSequence,binding=documentsBinding();
   const unavailable=!!query&&!documentsLocalAvailable();
-  const queryChanged=query!==S.railDocumentSearch?.query;
-  const state={query,rows:[],loading:!!query&&!unavailable,error:false,has_more:false,unavailable};S.railDocumentSearch=state;
+  const previous=S.railDocumentSearch,queryChanged=query!==previous?.query;
+  const state={query,rows:queryChanged?[]:previous.rows,loading:!!query&&!unavailable,error:false,
+    has_more:!queryChanged&&previous.has_more,unavailable,removed:queryChanged?new Set():previous.removed};
+  S.railDocumentSearch=state;
   railSearchRenderResults(queryChanged);if(!query||unavailable)return Promise.resolve();
   const read=async()=>{
     try{
       const result=await api('/api/device/work/documents?paged=1&limit=8&q='+encodeURIComponent(query),undefined,undefined,{readGroup:'global-documents',readSequence:sequence});
       if(sequence!==_railDocumentSearchSequence||binding!==documentsBinding()||!S.railSearchOpen)return;
       if(result.error||!Array.isArray(result.documents)||typeof result.has_more!=='boolean')throw Error('Document search failed');
-      deviceChatRemember(result);state.rows=result.documents.map(row=>({...row,storage_scope:'device'}));state.has_more=result.has_more;
+      deviceChatRemember(result);state.rows=result.documents.filter(row=>!state.removed.has(Number(row.id)))
+        .map(row=>({...row,storage_scope:'device'}));state.has_more=result.has_more;
     }catch{
       if(sequence===_railDocumentSearchSequence&&binding===documentsBinding())state.error=true;
     }finally{
@@ -1569,48 +1544,157 @@ function searchRailDocuments(immediate=false){
 }
 function railSearchOpenDocuments(){S.docsQuery=S.railQuery;closeRailSearch();return openDocs();}
 
-function railSearchResultsHtml(){
-  const query=S.railQuery.trim().normalize("NFKC").toLowerCase(),state=S.railDocumentSearch;
-  const row=(icon,name,action,typeKey,type,pin=false)=>`<button class="rail-command-item" type="button" role="option" tabindex="-1" data-command-item onclick="${action}"><span class="rail-command-icon">${ICON(icon)}</span><span class="rail-command-copy"><b>${name}</b></span>${pin?`<span class="rail-command-pin" title="已置顶" data-app-i18n-title="globalSearch.pinned">${ICON("pin")}</span>`:''}<em data-app-i18n="${typeKey}">${type}</em></button>`;
-  const defaultChatTitle=RunTeamsLocale.t("shell.newChat");
-  const chats=railOrderedChats().filter(item=>railSearchMatches(item,query)||
-    (isDefaultChatTitle(item)&&railSearchMatches({title:defaultChatTitle},query))).slice(0,query?14:8);
-  const chatRows=chats.map(item=>row('chat',isDefaultChatTitle(item)?railSearchText('shell.newChat','新对话'):
-    item.title?esc(item.title):railSearchText('globalSearch.untitledChat','未命名对话'),`railSearchChoose('chat',${Number(item.id)})`,'globalSearch.chat','对话',railChatPinned(item.id))).join('');
-  const docs=state?(state.query.trim().normalize("NFKC").toLowerCase()===query?state.rows:[]):(S.documents||[]).filter(item=>query&&String(item.name||"").normalize("NFKC").toLowerCase().includes(query)).slice(0,8);
-  const docRows=docs.map(item=>row('file',item.name?esc(item.name):railSearchText('globalSearch.untitledDocument','未命名文档'),`railSearchChoose('document',${Number(item.id)})`,'globalSearch.document','文档')).join('');
-  const pipelineRows=RunTeamsSourcePipelines.items().filter(item=>railSearchMatches(item,query)).slice(0,query?10:6).map(item=>row('flow',esc(item.name),`closeRailSearch();RunTeamsSourcePipelines.openFromLink('${esc(RunTeamsSourcePipelines.pageRoute(item.reference))}')`,'globalSearch.pipeline','团队')).join('');
-  const group=(id,key,title,rows)=>rows?`<section class="rail-command-section" role="group" aria-labelledby="rail_search_${id}"><h3 id="rail_search_${id}" data-app-i18n="${key}">${title}</h3>${rows}</section>`:'';
-  const groups=group('pipelines','shell.pipelines','团队',pipelineRows)+group('chats','globalSearch.chats','对话',chatRows)+group('documents','shell.documents','文档',docRows);
-  const status=RunTeamsHost.session.workspace(S)
-    ?'<div class="rail-command-empty" role="status" data-app-i18n="globalSearch.workspace">切换到个人工作区，即可搜索这台设备上的内容。</div>'
-    :(query?railSearchPipelineStatusHtml()+railSearchConversationStatusHtml()+railSearchDocumentStatusHtml():'')||(!groups?railSearchEmptyHtml(query):'');
-  return `<div id="rail_search_options" role="listbox" aria-label="搜索结果" data-app-i18n-aria-label="globalSearch.results"${groups?'':' hidden'}>${groups}</div>${status}${state?.has_more?'<button class="btn" onclick="railSearchOpenDocuments()" data-app-i18n="globalSearch.allDocuments">查看所有匹配文档</button>':''}`;
+function railSearchTitle(title,query){
+  const normalized=title.normalize('NFKC').toLowerCase(),start=query?normalized.indexOf(query):-1;
+  if(start<0)return esc(title);
+  const end=start+query.length;
+  const glyphs=railSearchGraphemes(title);
+  let offset=0,first=-1,last=glyphs.length;
+  for(let i=0;i<glyphs.length;i++){
+    offset+=glyphs[i].normalize('NFKC').toLowerCase().length;
+    if(first<0&&offset>start)first=i;
+    if(offset>=end){last=i+1;break;}
+  }
+  if(first<0)return esc(title);
+  const prefix=esc(glyphs.slice(0,first).join('')),match=esc(glyphs.slice(first,last).join(''));
+  return `<span class="rail-command-match-before" data-full-prefix="${prefix}">${prefix}</span><mark>${match}</mark>${esc(glyphs.slice(last).join(''))}`;
 }
+
+const railSearchSegmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
+function railSearchGraphemes(value){return Array.from(railSearchSegmenter.segment(value),({segment})=>segment);}
+function railSearchFitTitles(){
+  for(const prefix of document.querySelectorAll('#rail_search_results [data-full-prefix]')){
+    prefix.textContent=prefix.dataset.fullPrefix;
+    const title=prefix.parentElement,mark=title.querySelector('mark');
+    if(!title.clientWidth||mark.getBoundingClientRect().right<=title.getBoundingClientRect().right)continue;
+    const glyphs=railSearchGraphemes(prefix.dataset.fullPrefix);
+    for(let count=Math.min(8,glyphs.length);count>=0;count--){
+      prefix.textContent='…'+(count?glyphs.slice(-count).join(''):'');
+      if(mark.getBoundingClientRect().right<=title.getBoundingClientRect().right)break;
+    }
+  }
+}
+window.addEventListener('resize',railSearchFitTitles);
+
+function railSearchResultsHtml(){
+  const query=S.railQuery.trim().normalize('NFKC').toLowerCase(),state=S.railDocumentSearch;
+  const workspace=RunTeamsHost.session.workspace(S),pipelineState=RunTeamsSourcePipelines.catalogState();
+  const row=(icon,name,action,typeKey,type,pin=false)=>{
+    const kind=RunTeamsLocale.t(typeKey,{},type);
+    return `<button class="rail-command-item" type="button" role="option" tabindex="-1" data-command-item onclick="${action}" title="${esc(name)}" aria-label="${esc(name+', '+kind)}"><span class="rail-command-icon">${ICON(icon)}</span><span class="rail-command-copy"><b>${railSearchTitle(name,query)}</b></span>${pin?`<span class="rail-command-pin" title="已置顶" data-app-i18n-title="globalSearch.pinned">${ICON('pin')}</span>`:''}<em data-app-i18n="${typeKey}">${type}</em></button>`;
+  };
+  const limit=(id,items,count,renderRow)=>{
+    const capped=query&&!S.railSearchExpanded?.[id]&&items.length>count;
+    const shown=capped||!query?items.slice(0,count):items;
+    const label=capped?RunTeamsLocale.t('globalSearch.allSourceResults',{count:items.length},`查看全部 ${items.length} 条`):'';
+    return shown.map(renderRow).join('')+(label?`<button class="rail-command-item rail-command-more" type="button" role="option" tabindex="-1" data-command-item data-rail-search-expand="${id}" onclick="railSearchExpand('${id}')">${esc(label)}</button>`:'');
+  };
+  const heading=(id,key,title,status='')=>`<div class="rail-command-heading"><h3 id="rail_search_${id}" data-app-i18n="${key}">${title}</h3>${status}</div>`;
+  const group=(id,key,title,rows,status='')=>rows?`<section class="rail-command-section" role="group" aria-labelledby="rail_search_${id}">${status?'':heading(id,key,title)}${rows}</section>`:'';
+  const defaultTitle=RunTeamsLocale.t('shell.newChat',{},'新对话');
+  const chatTitle=item=>isDefaultChatTitle(item)?defaultTitle:item.title||RunTeamsLocale.t('globalSearch.untitledChat',{},'未命名对话');
+  const chats=railOrderedChats().filter(item=>railSearchMatches(item,query)||
+    (isDefaultChatTitle(item)&&railSearchMatches({title:defaultTitle},query)));
+  const teams=RunTeamsSourcePipelines.items().filter(item=>railSearchMatches(item,query));
+  const docs=state?.rows||[];
+  const teamStatus=query&&!workspace?railSearchSectionStatus('pipelines',pipelineState.loading,pipelineState.failed,
+    'globalSearch.pipelinesLoading','正在读取团队目录','globalSearch.pipelinesFailed','团队目录读取失败','RunTeamsSourcePipelines.refreshCatalog()'):'';
+  const chatStatus=query&&!workspace&&documentsLocalAvailable()?railSearchSectionStatus('chats',!!refreshChatDirectory.pending||!S.chatDirectoryLoaded&&!S.chatDirectoryError,
+    !!S.chatDirectoryError,'globalSearch.chatsLoading','正在读取对话','globalSearch.chatsFailed','对话读取失败','railSearchRefreshChats()'):'';
+  const docStatus=query&&!workspace?railSearchSectionStatus('documents',state?.loading||!!state?.opening,state?.error,
+    'globalSearch.loading','正在读取文档','globalSearch.failed','文档搜索失败','searchRailDocuments(true)'):'';
+  const docNotice=state?.notice==='removed'?railSearchText('globalSearch.documentRemoved','文档已移除'):
+    state?.unavailable?railSearchText('globalSearch.personal','登录后搜索文档'):'';
+  const stableHeaders=[
+    ['pipelines','shell.pipelines','团队',teamStatus],['chats','globalSearch.chats','对话',chatStatus],
+    ['documents','shell.documents','文档',docStatus,docNotice]
+  ].filter(([, , ,status,notice])=>status||notice);
+  const headers=stableHeaders.map(([id,key,title,status,notice])=>heading(id,key,title,
+    `${notice?`<span class="rail-search-notice" role="status">${notice}</span>`:''}${status}`)).join('');
+
+  const chatsHtml=limit('chats',chats,query?14:8,item=>row('chat',chatTitle(item),
+    `railSearchChoose('chat',${Number(item.id)})`,'globalSearch.chat','对话',railChatPinned(item.id)));
+  const teamsHtml=limit('pipelines',teams,query?10:6,item=>row('flow',item.name,
+    `closeRailSearch();RunTeamsSourcePipelines.openFromLink('${esc(RunTeamsSourcePipelines.pageRoute(item.reference))}')`,'globalSearch.pipeline','团队'));
+  const docsHtml=docs.map(item=>{
+    const id=Number(item.id),name=item.name||RunTeamsLocale.t('globalSearch.untitledDocument',{},'未命名文档');
+    const result=row('file',name,`railSearchChoose('document',${id})`,'globalSearch.document','文档');
+    if(state?.openError!==id)return result;
+    const retry=railSearchSectionStatus('open-document-'+id,false,true,'globalSearch.openingDocument','正在打开文档',
+      'globalSearch.openFailed','无法打开文档',`railSearchChoose('document',${id})`);
+    return `<div class="rail-command-item-recovery">${result}${retry}</div>`;
+  }).join('');
+  const groups=group('pipelines','shell.pipelines','团队',teamsHtml,teamStatus)+group('chats','globalSearch.chats','对话',chatsHtml,chatStatus)
+    +group('documents','shell.documents','文档',docsHtml,docStatus||docNotice);
+  const status=workspace
+    ?'<div class="rail-search-notice" role="status" data-app-i18n="globalSearch.workspace">切换到个人工作区搜索</div>'
+    :!groups&&!headers?railSearchEmptyHtml(query):'';
+  return `${headers?`<div class="rail-search-source-status">${headers}</div>`:''}
+    <div id="rail_search_list" class="rail-command-list" ${!groups&&!status&&!state?.has_more?'hidden':''}>
+    <div id="rail_search_options" role="listbox" aria-label="搜索结果" data-app-i18n-aria-label="globalSearch.results"${groups?'':' hidden'}>${groups}</div>
+    ${status}${state?.has_more?'<button class="btn rail-command-doc-more" onclick="railSearchOpenDocuments()" data-app-i18n="globalSearch.allDocuments">查看所有匹配文档</button>':''}</div>`;
+}
+
+function railSearchExpand(id){
+  const options=[...document.querySelectorAll('#rail_search_results [data-command-item]')];
+  const index=options.findIndex(option=>option.dataset.railSearchExpand===id);
+  if(index<0)return;
+  S.railSearchIndex=index;railSearchSyncActive(false);
+  S.railSearchExpanded={...S.railSearchExpanded,[id]:true};
+  document.getElementById('rail_search_input')?.focus({preventScroll:true});
+  railSearchRenderResults(false);railSearchSyncActive();
+}
+async function railSearchRefreshChats(){
+  const read=refreshChatDirectory();
+  railSearchRenderResults(false);
+  try{await read;}catch{/* The section reflects the read error. */}
+}
+
 function railSearchSyncActive(scroll=true){
   const input=document.getElementById("rail_search_input"),items=[...document.querySelectorAll("#rail_search_results [data-command-item]")];
+  const host=document.getElementById('railSearchHost'),fullTitle=host?.querySelector('.rail-command-full-title');
   input?.setAttribute('aria-expanded',String(!!items.length));
-  if(!items.length){S.railSearchIndex=0;input?.removeAttribute('aria-activedescendant');return;}
+  if(!items.length){
+    if(fullTitle)fullTitle.hidden=true;
+    S.railSearchIndex=0;input?.removeAttribute('aria-activedescendant');return;
+  }
   S.railSearchIndex=Math.max(0,Math.min(S.railSearchIndex,items.length-1));
   items.forEach((item,index)=>{
     const active=index===S.railSearchIndex;item.id=`rail_search_option_${index}`;item.classList.toggle("active",active);item.setAttribute("aria-selected",String(active));
   });
   const active=items[S.railSearchIndex];input?.setAttribute('aria-activedescendant',active.id);
+  if(fullTitle){
+    const title=active.querySelector('.rail-command-copy b');
+    const reveal=host.dataset.keyboard==='true'&&title&&active.title&&
+      (title.scrollWidth>title.clientWidth||title.textContent!==active.title);
+    fullTitle.hidden=!reveal;
+    if(reveal&&fullTitle.textContent!==active.title){
+      fullTitle.textContent=active.title;fullTitle.title=active.title;
+      fullTitle.scrollLeft=title.textContent===active.title?0:fullTitle.scrollWidth;
+    }
+  }
   if(scroll)active.scrollIntoView({block:"nearest"});
 }
 function railSearchRenderResults(reset=true){
   const results=document.getElementById("rail_search_results");if(!results)return;
   const focused=results.contains(document.activeElement),action=focused?document.activeElement.getAttribute('onclick'):'';
-  const selection=reset?null:results.querySelector('[data-command-item].active')?.getAttribute('onclick');
+  const previous=reset?null:results.querySelector('[data-command-item].active');
+  const selection=previous?.getAttribute('onclick');
+  const previousList=document.getElementById('rail_search_list');
+  const scrollTop=reset?0:previousList?.scrollTop;
+  const bounds=previous?.getBoundingClientRect(),viewport=previousList?.getBoundingClientRect();
+  const keepVisible=!!bounds&&!!viewport&&bounds.top>=viewport.top-1&&bounds.bottom<=viewport.bottom+1;
   if(reset)S.railSearchIndex=0;
   results.innerHTML=railSearchResultsHtml();RunTeamsLocale.apply(results);
+  const list=document.getElementById('rail_search_list');if(list)list.scrollTop=scrollTop||0;
+  railSearchFitTitles();
   const options=[...results.querySelectorAll('[data-command-item]')];
   if(selection){
     const retained=options.findIndex(option=>option.getAttribute('onclick')===selection);
     if(retained>=0)S.railSearchIndex=retained;
   }
   const hint=document.querySelector("#railSearchHost footer small");if(hint)hint.hidden=!options.length;
-  railSearchSyncActive(false);
+  railSearchSyncActive(keepVisible&&document.activeElement===document.getElementById("rail_search_input"));
   if(focused){
     const target=action&&[...results.querySelectorAll('button:not(:disabled)')].find(button=>button.getAttribute('onclick')===action);
     (target||document.getElementById("rail_search_input"))?.focus({preventScroll:true});
@@ -1631,10 +1715,14 @@ function searchKeyComposing(event){
 function openRailSearch(trigger){
   const newChatShortcut=RunTeamsShell.commandShortcut('N');
   const existing=document.getElementById("railSearchHost");if(existing){existing.querySelector("#rail_search_input")?.focus();return;}
-  S.railSearchOpen=true;S.railQuery="";S.railSearchIndex=0;
+  S.railSearchOpen=true;S.railQuery="";S.railSearchIndex=0;S.railSearchExpanded={};
   const host=document.createElement("div");host.id="railSearchHost";host._returnFocus=trigger||(document.activeElement===document.body?document.querySelector(".rail-top-search"):document.activeElement);
   RunTeamsWorkspaceTheme.themeOverlay(host,host._returnFocus||undefined);
-  host.innerHTML=`<div class="rail-command-scrim" onclick="if(event.target===this)closeRailSearch(true)"><section class="rail-command" role="dialog" aria-modal="true" aria-label="搜索对话、团队和文档" data-app-i18n-aria-label="shell.searchLabel"><div class="rail-command-search"><label class="rt-search-field rt-search-field--command">${ICON("search")}<input id="rail_search_input" role="combobox" aria-controls="rail_search_options" aria-autocomplete="list" aria-expanded="false" autocomplete="off" spellcheck="false" placeholder="搜索关键词" data-app-i18n-placeholder="shell.searchPlaceholder" aria-label="搜索对话、团队和文档" data-app-i18n-aria-label="shell.searchLabel" onkeydown="railSearchKeydown(event)"></label><kbd>Esc</kbd></div><div class="rail-command-results" id="rail_search_results"></div><footer><button type="button" aria-keyshortcuts="${newChatShortcut.aria}" onclick="railSearchNewChat()">${ICON("square-pen")}<span data-app-i18n="shell.newChat">新对话</span><kbd>${newChatShortcut.label}</kbd></button><small data-app-i18n="globalSearch.keyboard">↑↓ 选择 ↵ 打开</small></footer></section></div>`;
+  host.innerHTML=`<div class="rail-command-scrim" onclick="if(event.target===this)closeRailSearch(true)"><section class="rail-command" role="dialog" aria-modal="true" aria-label="搜索对话、团队和文档" data-app-i18n-aria-label="shell.searchLabel"><div class="rail-command-search"><label class="rt-search-field rt-search-field--command">${ICON("search")}<input id="rail_search_input" role="combobox" aria-controls="rail_search_options" aria-autocomplete="list" aria-expanded="false" autocomplete="off" spellcheck="false" placeholder="搜索关键词" data-app-i18n-placeholder="shell.searchPlaceholder" aria-label="搜索对话、团队和文档" data-app-i18n-aria-label="shell.searchLabel" onkeydown="railSearchKeydown(event)"></label><kbd>Esc</kbd></div><div class="rail-command-results" id="rail_search_results"></div><footer><button type="button" aria-keyshortcuts="${newChatShortcut.aria}" onclick="railSearchNewChat()">${ICON("square-pen")}<span data-app-i18n="shell.newChat">新对话</span><kbd>${newChatShortcut.label}</kbd></button><small data-app-i18n="globalSearch.keyboard">↑↓ 选择 ↵ 打开</small><span class="rail-command-full-title" tabindex="0" hidden></span></footer></section></div>`;
+  host.addEventListener('pointerdown',()=>{
+    if(host.dataset.keyboard!=='true')return;
+    delete host.dataset.keyboard;railSearchSyncActive(false);
+  });
   host.addEventListener('keydown',event=>{
     if(searchKeyComposing(event))return;
     if(event.key==='Escape'){event.preventDefault();closeRailSearch(true);return;}
@@ -1647,6 +1735,7 @@ function openRailSearch(trigger){
   document.body.appendChild(host);document.body.classList.add("rail-command-open");S.railDocumentSearch=null;railSearchRenderResults();
   const input=host.querySelector("#rail_search_input");
   bindSearchInput(input,railSearchInput);RunTeamsLocale.apply(host);input.focus();
+  document.fonts?.ready.then(railSearchFitTitles);
 }
 function closeRailSearch(restoreFocus=false){
   const host=document.getElementById("railSearchHost"),returnFocus=host?._returnFocus;
@@ -1660,16 +1749,51 @@ window.addEventListener('runteams:pipeline-catalog-changed',()=>{
 RunTeamsLocale.onChange(()=>{if(S.railSearchOpen)railSearchRenderResults(false);});
 function railSearchInput(input){
   if(S.railQuery===input.value)return;
-  S.railQuery=input.value;searchRailDocuments();
+  S.railQuery=input.value;S.railSearchExpanded={};searchRailDocuments();
 }
 function railSearchKeydown(event){
   if(searchKeyComposing(event))return;
   const items=[...document.querySelectorAll("#rail_search_results [data-command-item]")];if(!items.length)return;
-  if(event.key==="ArrowDown"){event.preventDefault();S.railSearchIndex=(S.railSearchIndex+1)%items.length;railSearchSyncActive();}
-  else if(event.key==="ArrowUp"){event.preventDefault();S.railSearchIndex=(S.railSearchIndex-1+items.length)%items.length;railSearchSyncActive();}
+  if(event.key==="ArrowDown"||event.key==="ArrowUp"){
+    event.preventDefault();
+    document.getElementById('railSearchHost').dataset.keyboard='true';
+    const step=event.key==="ArrowDown"?1:-1;
+    S.railSearchIndex=(S.railSearchIndex+step+items.length)%items.length;railSearchSyncActive();
+  }
   else if(event.key==="Enter"){event.preventDefault();items[S.railSearchIndex].click();}
 }
-function railSearchChoose(kind,id){closeRailSearch();if(kind==="document")openDocumentReaderById(id);else{const chat=S.chats.find(item=>Number(item.id)===Number(id));openConversationSession(id,chat?.kind||"general",{readCurrent:true});}}
+async function railSearchChoose(kind,id){
+  if(kind!=='document'){
+    closeRailSearch();const chat=S.chats.find(item=>Number(item.id)===Number(id));
+    return openConversationSession(id,chat?.kind||'general',{readCurrent:true});
+  }
+  const state=S.railDocumentSearch,doc=state?.rows.find(item=>Number(item.id)===id);
+  if(!doc||state.opening===id)return;
+  const binding=documentsBinding(),route=location.href;
+  const current=()=>S.railSearchOpen&&state===S.railDocumentSearch&&state.opening===id&&binding===documentsBinding();
+  const errorFocus=document.getElementById('rail_search_results')?.contains(document.activeElement);
+  state.opening=id;state.openError=null;state.notice='';railSearchRenderResults(false);
+  try{
+    const detail=await readDocumentReaderDetail(id,{doc});
+    if(!current()||route!==location.href)return;
+    const detailId=Number(detail.id);
+    if(!Number.isSafeInteger(detailId)||detailId<=0||
+       RunTeamsRoutes.documentRootId(detailId)!==RunTeamsRoutes.documentRootId(id))throw Error('Document identity changed');
+    documentInternalLinkHref(id);
+    const opened=await openDocumentReaderById(id,{detail,isCurrent:current});
+    if(current()){
+      if(opened)closeRailSearch();
+      else state.openError=id;
+    }
+  }catch(error){if(current()&&route===location.href){
+    if(error.status===404){
+      state.removed.add(id);state.rows=state.rows.filter(item=>Number(item.id)!==id);state.notice='removed';
+    }else state.openError=id;
+  }}finally{if(current()){
+    state.opening=null;railSearchRenderResults(false);
+    if(errorFocus&&document.activeElement===document.body)document.getElementById('rail_search_input')?.focus({preventScroll:true});
+  }}
+}
 function railSearchNewChat(){closeRailSearch();newRailChat();}
 
 function activeRailMode(){return S.railMode==="assistant"?"assistant":"navigation";}
@@ -2259,6 +2383,14 @@ function trashSources(){
   return S.trashSources;
 }
 function trashItemsSignature(items){return (items||[]).map(item=>[item.storage_scope,item.kind||item.type,item.id,item.title,item.location,item.location_key,item.count,item.document_count,item.trashed_at,item.expires_at,item.can_delete,item.stale].join(":")).join("|");}
+function pruneProcessedTrash(source,batch){
+  if(!source||!batch?.processedTrash?.size)return;
+  const keep=item=>{
+    const key=trashSelectionKey(batch.scope,'device',item.kind||item.type||'automation',item.id);
+    return !batch.processedTrash.has(key)||batch.processedTrash.get(key)!==item.trashed_at;
+  };
+  for(const key of ['items','workItems','pipelineItems'])if(source[key])source[key]=source[key].filter(keep);
+}
 async function refreshTrash(options={}){
   const sources=trashSources(),source=sources.device;
   ++_trashRefreshSequence;
@@ -2303,6 +2435,7 @@ async function refreshTrash(options={}){
     const scopedItems=(items,loaded)=>(items||[]).map(item=>({...item,storage_scope:'device',stale:!loaded}));
     source.items=[...scopedItems(source.workItems,deviceLoaded),...scopedItems(source.pipelineItems,pipelinesLoaded)]
       .sort((a,b)=>String(b.trashed_at).localeCompare(String(a.trashed_at)));
+    if(listBatch?.scope===sources.binding)pruneProcessedTrash(source,listBatch);
     source.loaded=source.loaded||deviceLoaded||pipelinesLoaded;
     source.error=deviceLoaded||pipelinesLoaded?'':issues.join('；');
     source.incomplete=source.error?'':issues.join('；');
@@ -2389,8 +2522,18 @@ function trashMain(){
       <span class="docs-cell" role="columnheader"${attrs('columnStatus')}>自动删除</span>
     </div>${rows}</div></section>`;
   const source=trashSources().device;
-  const body=!source?`<p data-app-i18n="trash.deviceUnavailable">请切换到本机工作区查看垃圾箱。</p>`:items.length?table:S.trashError?'':S.trashLoading||!S.trashLoaded||source.pending?RunTeamsSkeletons.region('trash',undefined,'trash.loading'):`<section class="trash-empty-state">${RunTeamsEmptyStates.markup('trash',{titleKey:'trash.empty'})}</section>`;
-  return `<main class="trash-page list-page list-page--fixed-header" data-list-selection="trash"><div class="trash-content list-page-content"><header class="trash-head docs-head environment-title environment-extension-header list-page-header"><div class="environment-extension-heading list-page-heading"><h1 tabindex="-1" data-app-i18n="trash.title">垃圾箱</h1><p data-app-i18n="trash.retention">通常 30 天后删除。有关联文档的任务会保留，单独移入的文档另计 30 天。</p></div></header><div class="list-page-scroll">${body}${S.trashError?RunTeamsLoadFailure.markup({variant:items.length?'local':'page',title:partial?'部分项目暂时无法加载':'垃圾箱暂时无法加载',titleKey:partial?'trash.partial':'trash.failed',note:items.length?'已加载的项目仍可查看。':partial?'已读取的来源中没有项目。':'',noteKey:items.length?'trash.partialHint':partial?'trash.partialEmpty':undefined,labelKey:'trash.retry',busyLabelKey:'trash.loading',retry:'openTrash({route:false})',focusFallback:'.trash-head h1',error:S.trashError}):''}</div>${listSelectionToolbar()}</div></main>`;
+  const readAction={key:'trash:'+binding,retry:'openTrash({route:false})',focusFallback:'.trash-head h1'};
+  const headerStatus=source&&items.length?RunTeamsLoadFailure.sectionStatus({
+    ...readAction,loading:S.trashLoading,loadingLabel:'正在读取垃圾箱',loadingKey:'trash.loading',
+    title:S.trashError?'部分项目暂时无法加载':'',titleKey:'trash.partial',
+  }):'';
+  const failure=source&&!items.length&&S.trashError?RunTeamsLoadFailure.markup({
+    ...readAction,variant:'page',title:partial?'部分项目暂时无法加载':'垃圾箱暂时无法加载',
+    titleKey:partial?'trash.partial':'trash.failed',labelKey:'trash.retry',busyLabelKey:'trash.loading',
+  }):'';
+  const body=!source?`<p data-app-i18n="trash.deviceUnavailable">请切换到本机工作区查看垃圾箱。</p>`:items.length?table:failure||
+    (S.trashLoading||!S.trashLoaded||source.pending?RunTeamsSkeletons.region('trash',undefined,'trash.loading'):`<section class="trash-empty-state">${RunTeamsEmptyStates.markup('trash',{titleKey:'trash.empty'})}</section>`);
+  return `<main class="trash-page list-page list-page--fixed-header" data-list-selection="trash"><div class="trash-content list-page-content"><header class="trash-head docs-head environment-title environment-extension-header list-page-header"><div class="environment-extension-heading list-page-heading"><div class="environment-extension-title-row"><h1 tabindex="-1" data-app-i18n="trash.title">垃圾箱</h1>${headerStatus}</div><p data-app-i18n="trash.retention">通常 30 天后删除。有关联文档的任务会保留，单独移入的文档另计 30 天。</p></div></header><div class="list-page-scroll">${body}</div>${listSelectionToolbar()}</div></main>`;
 }
 function trashActionPath(kind,id,action,scope='device'){
   if(scope!=='device'||!trashSources().device||!['task','document'].includes(kind))throw Error('请重新选择本机垃圾箱中的项目。');
@@ -2503,7 +2646,8 @@ async function refreshDocuments(options={}){
         const result=await readDocumentsPage(folder,{query,cursor,request:{readGroup:'documents:'+name,readSequence:sequence}});
         if(!current())return;
         deviceChatRemember(result);
-        const items=result.documents.map(item=>({...item,storage_scope:name==='device'?'device':'platform'}));
+        const trashed=listBatch?.documentBinding===binding?listBatch.trashed:null;
+        const items=result.documents.filter(item=>!trashed?.has(Number(item.id))).map(item=>({...item,storage_scope:name==='device'?'device':'platform'}));
         source.items=cursor?[...source.items,...items.filter(item=>!source.items.some(old=>Number(old.id)===Number(item.id)))]:items;
         Object.assign(source,{loaded:true,restart:false,cursor:result.next_cursor,more:result.has_more,error:'',
           folders:Array.isArray(result.folders)?result.folders:[],folderMissing:result.folder_missing===true});
@@ -2515,7 +2659,7 @@ async function refreshDocuments(options={}){
   return S.documents;
 }
 async function loadMoreDocuments(){
-  if(S.documentsLoading||S.documentsAppendLoading)return;const pending=refreshDocuments({append:!S.documentsAppendReset});docsRenderList();
+  if(S.documentsLoading||S.documentsError||S.documentsAppendLoading)return;const pending=refreshDocuments({append:!S.documentsAppendReset});docsRenderList();
   try{await pending;}catch(error){}finally{if(S.surface==='docs')docsRenderList();}
 }
 async function retryDocumentList(){
@@ -2762,7 +2906,9 @@ function docsMoveTargets(move){
   return move.documents.filter(doc=>doc.folder!==move.folder).map(doc=>doc.id);
 }
 function docsCanConfirmMove(move){
-  return !move.busy&&!move.destination?.missing&&docsMoveTargets(move).length>0&&(!move.folder||docsFolders().some(folder=>folder.id===move.folder));
+  const destination=move.destination;
+  return !move.busy&&(!destination||destination.page&&!destination.missing)&&
+    docsMoveTargets(move).length>0&&(!move.folder||docsFolders().some(folder=>folder.id===move.folder));
 }
 async function docsConfirmMove(){
   const move=activeDocsMove();
@@ -2777,26 +2923,39 @@ async function docsConfirmMove(){
     }
   }catch(error){
     if(activeDocsMove()!==move)return;
-    move.busy=false;move.error=docsFolderErrorKey(error);
+    move.busy=false;
+    if(error.code==='folder_missing'&&move.destination){
+      move.destination.missing=true;
+      render();
+      docsFocusMovePath();
+      return;
+    }
+    move.error=docsFolderErrorKey(error);
     render();
     document.querySelector('.docs-move-error')?.focus({preventScroll:true});
   }
 }
 function docsMoveListMarkup(move){
   const destination=move.destination;
+  const body=html=>`<div class="docs-body" id="docs_list">${docsBreadcrumbMarkup(move.folder,move)}${html}</div>`;
+  if(destination?.missing)return body(RunTeamsEmptyStates.markup('documents',{titleKey:'documentList.folderMissing'}));
   const query=move.query.trim(),folders=docsListedFolders(move.folder,query);
   const items=destination?destination.items:docsSortedVisible();
-  const loading=destination?destination.pending:S.documentsLoading||S.documentsAppendLoading;
-  const error=destination?destination.error:S.documentsError||S.documentsAppendError;
-  const page=destination?destination.page:S.documentsPage;
-  const action=destination?'docsLoadMovePage()':S.documentsError?'retryDocumentList()':'loadMoreDocuments()';
-  const titleKey=destination?.missing?'documentList.folderMissing':query?'documentList.noMatches':move.folder?'documentList.folderEmpty':'documentList.empty';
-  const content=items.length||folders.length?docsTableMarkup(folders,items,move):
-    loading||error?'':RunTeamsEmptyStates.markup(query?'documentsSearch':'documents',{titleKey});
   const hasRows=!!(items.length||folders.length);
-  const tail=loading&&!hasRows?RunTeamsStaticPages.documentSkeleton():
-    docsPaginationMarkup(page,loading,error,action,destination?'destination':'source');
-  return `<div class="docs-body" id="docs_list">${docsBreadcrumbMarkup(move.folder,move)}${content}${tail}</div>`;
+  const pendingFirst=destination?.pending&&!destination.page;
+  const failedFirst=destination?.error&&!destination.page;
+  const failureKey='docs-move-folder:'+move.folder;
+  const readFailure=failedFirst?RunTeamsLoadFailure.markup({
+    variant:hasRows?'local':'page',title:'无法读取目标文件夹',titleKey:'documentList.moveReadFailed',
+    labelKey:'employeeHistory.retry',busyLabelKey:'documentList.loading',retry:'docsLoadMovePage()',key:failureKey,focusFallback:'#docs_search',
+  }):'';
+  const titleKey=query?'documentList.noMatches':move.folder?'documentList.folderEmpty':'documentList.empty';
+  const content=hasRows?docsTableMarkup(folders,items,move):
+    pendingFirst||readFailure?'':RunTeamsEmptyStates.markup(query?'documentsSearch':'documents',{titleKey});
+  const tail=readFailure?'':pendingFirst?RunTeamsStaticPages.documentSkeleton({header:!hasRows}):
+    destination?docsPaginationMarkup(destination.page,destination.pending,destination.error,'docsLoadMovePage()','destination'):
+    S.documentsError||S.documentsLoading?'':docsPaginationMarkup(S.documentsPage,S.documentsAppendLoading,S.documentsAppendError,'loadMoreDocuments()');
+  return body(readFailure+content+tail);
 }
 function docsMoveToolbar(move){
   const disabled=move.busy?' disabled':'';
@@ -2805,7 +2964,7 @@ function docsMoveToolbar(move){
       ${move.error?`<small class="docs-move-error" role="alert" tabindex="-1" data-app-i18n="${move.error}">${esc(RunTeamsLocale.t(move.error))}</small>`:''}</div>
     <div class="list-selection-actions">
       <button type="button" class="btn"${disabled} onclick="docsCancelMove()" data-app-i18n="documentList.cancelFolder">取消</button>
-      <button type="button" class="btn pri"${docsCanConfirmMove(move)?'':' disabled'} onclick="docsConfirmMove()" data-app-i18n="documentList.${move.busy?'movePending':'moveHere'}">${move.busy?'正在移动':'移到此处'}</button>
+      <button type="button" class="btn pri" data-docs-confirm-move${docsCanConfirmMove(move)?'':' disabled'} onclick="docsConfirmMove()" data-app-i18n="documentList.${move.busy?'movePending':'moveHere'}">${move.busy?'正在移动':'移到此处'}</button>
     </div>
   </div>`;
 }
@@ -2830,6 +2989,10 @@ function docsSearchInput(el){
   },320);
 }
 function docsRenderList(){
+  const status=document.getElementById('docs_read_status');
+  if(status){const markup=docsReadStatusMarkup();if(status.innerHTML!==markup)status.innerHTML=markup;}
+  const move=activeDocsMove(),confirm=document.querySelector('[data-docs-confirm-move]');
+  if(move&&confirm)confirm.disabled=!docsCanConfirmMove(move);
   const list=document.getElementById("docs_list");
   if(list){
     const html=docsListMarkup(),active=document.activeElement;
@@ -2949,8 +3112,14 @@ function docsRowMenu(event,id){
 async function requestDocumentTrash(id){
   try{
     const result=await api(`/api/core/artifacts/${Number(id)}/trash`,"POST",{});
-    return result?.error?'failed':result?'confirmed':'unconfirmed';
+    return result?.error?'failed':result?.ok===true?'confirmed':'unconfirmed';
   }catch{return 'unconfirmed';}
+}
+function removeTrashedDocument(id){
+  const keep=item=>Number(item.id)!==Number(id);
+  S.documents=(S.documents||[]).filter(keep);
+  const device=S.documentSources?.device;
+  if(device)device.items=device.items.filter(keep);
 }
 function documentTrashError(status){
   const unconfirmed=status==='unconfirmed';
@@ -3139,30 +3308,44 @@ async function runListBatch(kind,action,entries,scope){
   const binding=kind==='trash'?trashBinding():documentsBinding();
   const current=()=>binding===(kind==='trash'?trashBinding():documentsBinding());
   if(listBatch||!current())return;
-  const batch={scope};
+  const batch={scope,...(kind==='trash'?{processedTrash:new Map()}:{documentBinding:binding,trashed:new Set()})};
   listBatch=batch;syncListSelection();
   const items=action==='delete'?[...entries].sort((a,b)=>Number(b.kind==='document')-Number(a.kind==='document')):entries;
   const documentsOnly=kind==='trash'&&action==='restore'&&items.every(item=>item.kind==='document');
-  let completed=0,failed=false,refreshFailed=false,knowledgeError='';
+  let completed=0,failed=false,refreshFailed=false,operationError='';
   try{
     for(const {key,item,kind:itemKind,scope:itemScope} of items){
       if(!current())return;
       if(action==='trash'){
         if(await requestDocumentTrash(item.id)!=='confirmed')throw Error('document_trash_unconfirmed');
+        if(!current())return;
+        batch.trashed.add(Number(item.id));
+        removeTrashedDocument(item.id);
       }else{
         const out=action==='restore'?await requestTrashRestore(item,itemKind,itemScope):itemKind==='knowledge'?
           await RunTeamsSourcePipelines.request('knowledge-trash',{id:item.id,action:'delete'}):
           await api(trashActionPath(itemKind,item.id,'delete',itemScope),'POST',
             item.document_count?{acknowledged_documents:Number(item.document_count)}:{});
-        if(!out||out.error||out.requires_confirmation)throw Error('trash_action_unconfirmed');
+        if(out?.error)throw Error(out.error);
+        const confirmed=out?.ok===true||action==='restore'&&(out?.trashed===false||out?.status==='committed');
+        if(!confirmed||out.requires_confirmation)throw Error('trash_action_unconfirmed');
+        if(!current())return;
+        batch.processedTrash.set(key,item.trashed_at);
+        const source=trashSources().device;
+        if(source){
+          pruneProcessedTrash(source,batch);
+          S.trashItems=source.items;
+        }
         if(action==='restore'&&itemKind==='document')RunTeamsAssetOverview.invalidateDeliveries();
       }
       completed++;
       if(listSelection.scope===scope)listSelection.keys.delete(key);
+      if(action==='trash'&&S.surface==='docs'&&!S.docReader)docsRenderList();
+      if(kind==='trash'&&S.surface==='trash')render();
     }
   }catch(error){
     failed=true;
-    if(items.length===1&&items[0].kind==='knowledge')knowledgeError=error.message;
+    if(kind==='trash'&&(RunTeamsLocale.errorKey(error.message)||items.length===1&&items[0].kind==='knowledge'))operationError=error.message;
   }
   finally{
     try{
@@ -3170,15 +3353,14 @@ async function runListBatch(kind,action,entries,scope){
         if(kind==='trash'){
           await refreshTrashAfterMutation({documentsOnly,employeesChanged:action==='restore'&&items.some(entry=>['employee','pipeline'].includes(entry.kind)),
             pipelinesChanged:action==='restore'&&items.some(entry=>entry.kind==='pipeline')});
-          refreshFailed=!!S.trashError||(documentsOnly&&!!S.documentsError);
         }
         else if(S.surface==='docs'&&!S.docReader){await refreshDocuments();refreshFailed=!!S.documentsError;}
       }
     }catch{refreshFailed=true;}
     if(listBatch===batch)listBatch=null;
     syncListSelection();
-    if(current()&&(failed||refreshFailed)){
-      if(knowledgeError)toast(knowledgeError,'err');
+    if(current()&&(failed||kind==='docs'&&refreshFailed)){
+      if(operationError)toast(operationError,'err');
       else toast(`已处理 ${completed} 项。请核对列表中的剩余项目。`,'err','listSelection.partial',{count:completed});
     }else if(current()&&kind==='trash'){
       const key=action==='restore'?(completed===1?'trash.restoredOne':'trash.restoredMany'):
@@ -3197,10 +3379,7 @@ async function trashDocument(id){
   const status=await requestDocumentTrash(id);
   if(binding!==documentsBinding())return;
   if(status!=='confirmed')return documentTrashError(status);
-  const keep=item=>Number(item.id)!==Number(id);
-  S.documents=(S.documents||[]).filter(keep);
-  const device=S.documentSources?.device;
-  if(device)device.items=device.items.filter(keep);
+  removeTrashedDocument(id);
   toast("已移到垃圾箱。30 天内可以恢复。","ok","documentList.trashed");
   await refreshDocuments();
 }
@@ -3259,25 +3438,31 @@ function docsListMarkup(){
   if(sameRead&&S.documentSources&&!documentsLocalAvailable()){
     return body(RunTeamsEmptyStates.markup('documents',{title:'本机文档暂不可用',titleKey:'documentList.localUnavailable'}));
   }
-  const recovery=RunTeamsLoadFailure.pending(recoveryKey)||(S.documentsError?RunTeamsLoadFailure.markup({
-    variant:items.length?'local':'page',
-    title:confirmed?'无法更新文档列表':query?'无法搜索文档':'无法加载文档',
-    titleKey:confirmed?'documentList.refreshFailed':query?'documentList.searchFailed':'documentList.failure',
-    note:confirmed?(items.length?'正在显示上次加载的文档。':'上次加载时，列表为空。'):'',
-    noteKey:confirmed?(items.length?'documentList.cached':'documentList.cachedEmpty'):undefined,
-    labelKey:'employeeHistory.retry',busyLabelKey:confirmed?'documentList.updating':'documentList.loading',
+  const recovery=!confirmed&&(RunTeamsLoadFailure.pending(recoveryKey)||(S.documentsError?RunTeamsLoadFailure.markup({
+    variant:'page',title:query?'无法搜索文档':'无法加载文档',
+    titleKey:query?'documentList.searchFailed':'documentList.failure',
+    labelKey:'employeeHistory.retry',busyLabelKey:'documentList.loading',
     error:S.documentsError,retry:'retryDocumentList()',key:recoveryKey,focusFallback:'#docs_search'
-  }):'');
-  const refreshing=confirmed&&S.documentsLoading&&!recovery?'<p role="status" class="read-list-more" data-app-i18n="documentList.updating">正在更新文档列表</p>':'';
+  }):''));
   if(S.documentsLoading&&!items.length&&!confirmed)return body(recovery||RunTeamsStaticPages.documentSkeleton());
   if(sameRead&&S.documentSources?.device?.folderMissing)
     return body(RunTeamsEmptyStates.markup('documents',{titleKey:'documentList.folderMissing'}));
   if(!items.length&&!folderRows.length){
-    if(recovery||refreshing)return body(recovery||refreshing);
+    if(recovery)return body(recovery);
     const titleKey=query?'documentList.noMatches':S.docsFolder?'documentList.folderEmpty':'documentList.empty';
     return body(RunTeamsEmptyStates.markup(query?'documentsSearch':'documents',{titleKey}));
   }
-  return body(docsTableMarkup(folderRows,items)+`${recovery||refreshing}${!S.documentsLoading?docsPaginationMarkup(S.documentsPage,S.documentsAppendLoading,S.documentsAppendError,"loadMoreDocuments()"):""}`);
+  const pagination=S.documentsError||S.documentsLoading?'':docsPaginationMarkup(S.documentsPage,S.documentsAppendLoading,S.documentsAppendError,'loadMoreDocuments()');
+  return body(docsTableMarkup(folderRows,items)+(recovery||'')+pagination);
+}
+function docsReadStatusMarkup(){
+  const key=documentsReadKey();
+  if(activeDocsMove()?.destination||S.documentSources?.key!==key||S.documentSources?.device?.loaded!==true)return '';
+  return RunTeamsLoadFailure.sectionStatus({
+    loading:S.documentsLoading,loadingKey:'documentList.updating',loadingLabel:'正在更新文档列表',
+    title:S.documentsError?'无法更新文档列表':'',titleKey:'documentList.refreshFailed',
+    key:'documents:'+key,retry:'retryDocumentList()',focusFallback:'#docs_search',
+  });
 }
 function docsCreateActions(){
   const actions=[];
@@ -3291,7 +3476,7 @@ function docsOpenMoreMenu(event){
 }
 function docsMain(){
   const move=activeDocsMove(),actions=docsCreateActions();
-  const header=RunTeamsStaticPages.documentHeader(move?move.query:S.docsQuery||'',{more:!!actions.length,disabled:!!move?.busy});
+  const header=RunTeamsStaticPages.documentHeader(move?move.query:S.docsQuery||'',{more:!!actions.length,disabled:!!move?.busy,readStatus:docsReadStatusMarkup()});
   return `<main class="environment-page docs-page list-page list-page--fixed-header" data-list-selection="docs"${move?' data-docs-moving':''}><div class="environment-content docs-content list-page-content">${header}<div class="list-page-scroll">${docsListMarkup()}</div>${move?docsMoveToolbar(move):listSelectionToolbar()}</div></main>`;
 }
 async function docsOpenRun(workflowId){return openCoreWorkflow(Number(workflowId));}
@@ -3317,6 +3502,19 @@ function documentReaderUsesDevice(id,doc){
   const path='/api/core/documents/'+id;
   return deviceWorkPath(path)!==path;
 }
+async function readDocumentReaderDetail(id,{historical=false,doc}={}){
+  const device=documentReaderUsesDevice(id,doc);
+  const path=`/api/${device?'device/work':'core'}/documents/${id}${historical?'?historical=1':''}`;
+  let detail;
+  if(device)detail=await api(path,undefined,undefined,{readCurrent:true,errorStatus:true});
+  else{
+    const response=await fetch(path,{cache:'no-store'});
+    if(!response.ok)throw Object.assign(Error('文档内容没有取到'),{status:response.status});
+    detail=await response.json();
+  }
+  if(!detail||detail.error)throw Object.assign(Error(detail?.error||'文档内容没有取到'),{status:detail?.status});
+  return detail;
+}
 async function openDocumentReaderById(id,options={}){
   const numericId=RunTeamsRoutes.documentRootId(id);
   if(!Number.isInteger(numericId)||numericId<=0)return false;
@@ -3341,13 +3539,7 @@ async function openDocumentReaderById(id,options={}){
     let detail=options.detail||null;
     let doc=detail||(revisionId?null:docsById(numericId));
     if(!doc){
-      const deviceRoot=documentReaderUsesDevice(numericId);
-      const path=`/api/${deviceRoot?"device/work":"core"}/documents/${revisionId||numericId}${revisionId?"?historical=1":""}`;
-      if(deviceRoot)detail=await api(path);
-      else{const response=await fetch(path,{cache:"no-store"});
-        if(!response.ok)throw new Error("文档不存在或已移到垃圾箱");
-        detail=await response.json();}
-      if(detail?.error)throw new Error(detail.error);
+      detail=await readDocumentReaderDetail(revisionId||numericId,{historical:!!revisionId});
       if(revisionId&&(Number(detail.id)!==revisionId||Number(detail.document_root_id)!==numericId))throw new Error("文档版本不存在或已移到垃圾箱");
       if(revisionId)detail={...detail,editable:false,viewing_revision:detail.revision};
       doc=detail;
@@ -3380,7 +3572,7 @@ async function openDocumentReader(doc,options={}){
   if(S.docReader&&Number(S.docReader.doc?.id)!==Number(doc.id))teardownDocumentReader();
   releaseDocumentImage(S.docReader);
   S.pageTransition=null;
-  S.docReader={doc,workspaceDocumentId:Number(options.workspaceDocumentId)||Number(doc.id),revisionId:options.revisionId||0,text:"",revisions:[],editing:doc.task_input?false:docEditable(doc)&&doc.is_current_revision!==false,status:"loading",saveStatus:"saved",saveError:"",anchor:String(options.anchor||""),taskReturn:options.taskReturn};
+  S.docReader={doc,workspaceDocumentId:Number(options.workspaceDocumentId)||Number(doc.document_root_id)||Number(doc.id),revisionId:options.revisionId||0,text:"",revisions:options.revisions||[],revisionsLoaded:!!options.revisionsLoaded,editing:doc.task_input?false:docEditable(doc)&&doc.is_current_revision!==false,status:"loading",saveStatus:"saved",saveError:"",anchor:String(options.anchor||""),taskReturn:options.taskReturn};
   render();
   S.docReader.readPending=loadDocumentReader(doc,openSequence,options.detail);
   return true;
@@ -3411,7 +3603,7 @@ function pdfPreviewMarkup(url,name){
     <img data-pdf-page hidden alt="">
   </section>`;
 }
-function mountPdfPreview(host,current=()=>host.isConnected,startPage=1,didLoad){
+function mountPdfPreview(host,current=()=>host.isConnected,startPage=1,didLoad,onMissing){
   if(!host||host.dataset.pdfMounted)return;
   host.dataset.pdfMounted='true';
   const controls=host.querySelector('.pdf-preview-controls'),label=host.querySelector('.pdf-preview-page');
@@ -3438,9 +3630,9 @@ function mountPdfPreview(host,current=()=>host.isConnected,startPage=1,didLoad){
       const url=new URL(host.dataset.pdfUrl,location.origin);
       if(url.origin!==location.origin)throw Error('unavailable');
       url.searchParams.set('pdf_page',String(number));
-      const value=await api(url.pathname+url.search);
+      const value=await api(url.pathname+url.search,'GET',undefined,{errorStatus:true});
       if(!current())return;
-      if(value?.error)throw Error(value.error);
+      if(value?.error)throw Object.assign(Error(value.error),{status:value.status});
       if(value?.page!==number||!Number.isSafeInteger(value.count)||value.count<number||
          typeof value.png!=='string'||!value.png.startsWith('iVBORw0KGgo')||typeof value.text!=='string')throw Error('unavailable');
       page=number;count=value.count;didLoad?.(page);
@@ -3462,8 +3654,10 @@ function mountPdfPreview(host,current=()=>host.isConnected,startPage=1,didLoad){
       RunTeamsLocale.apply(host);
     }catch(error){
       if(!current())return;
-      const known=['password','tooLarge'].includes(error.message);
-      show(known?error.message:'failed','alert');
+      if(onMissing&&error.status===404){onMissing();return;}
+      const reason=error.status===413?'tooLarge':error.message;
+      const known=['password','tooLarge'].includes(reason);
+      show(known?reason:'failed','alert');
       retry.hidden=known;
     }finally{
       busy=false;
@@ -3790,7 +3984,7 @@ function contextResultDetailMarkup(result,selection){
     return item?{...output,item}:null;
   }).filter(Boolean);
   const documents=new Map();
-  for(const run of contributions)for(const a of run.artifacts||[])if(a.purpose==='document')documents.set(Number(a.id),a);
+  if(!pipelineAttempt)for(const run of contributions)for(const a of run.artifacts||[])if(a.purpose==='document')documents.set(Number(a.id),a);
   const fields=outputs.filter(o=>!pipelineAttempt&&o.kind==='field'&&!['question','context','options','scope','reason','recovery'].includes(o.item.key));
   const textFields=fields.filter(o=>typeof o.item.value==='string'&&o.item.value.trim()&&!summary.includes(o.item.value.trim()));
   const primaryText=[summary,feedback,...textFields.map(o=>o.item.value)].join('\n');
@@ -3830,12 +4024,14 @@ function contextResultDetailMarkup(result,selection){
     const conclusion=lead?`<div>${label}<div class="doc-reader-prose work-record-lead">${result.state==='failed'?RunTeamsWorkRecords.failureReasonMarkup(lead):md(lead)}</div></div>`:'';
     const route=destination?`<p class="work-record-route">${destination}</p>`:'';
     const multipleHandoffFields=handoff?.fields?.length>1;
-    const section=(key,label,title,body)=>RunTeamsWorkRecords.attemptSection(selection,key,`<span data-app-i18n="workRecordDetail.${label}">${title}</span>`,body);
+    const section=(key,label,title,body,headerActions)=>RunTeamsWorkRecords.attemptSection(selection,key,`<span data-app-i18n="workRecordDetail.${label}">${title}</span>`,body,headerActions);
     const overview=section('overview','executionOverview','执行概况',conclusion+route+feedbackMarkup+(multipleHandoffFields?'':handoffFields));
     const activity=section('activity','liveActivity','执行进展',result.liveActivity?`<div class="doc-reader-prose work-record-report" data-pipeline-activity="${Number(selection.attemptContext.runId)}">${result.liveActivity}</div>`:'');
-    const reportSection=section('report',result.reportDraft?'reportDraft':'executionReport',result.reportDraft?'汇报草稿':'执行汇报',report?`<article class="doc-reader-prose work-record-report">${report}</article>`:'');
+    const reportSection=section('report',result.reportDraft?'reportDraft':'executionReport',result.reportDraft?'汇报草稿':'执行汇报',
+      report?`<article class="doc-reader-prose work-record-report">${report}</article>`:'',RunTeamsWorkRecords.reportSectionStatus(result,selection));
+    const filesSection=section('files','deliverables','成果',RunTeamsWorkRecords.attemptFilesMarkup(result));
     const handoffSection=section('handoff','handoffContent','交接内容',multipleHandoffFields?handoffFields:'');
-    return `<div class="work-record-page work-record-execution-page settings-section-stack">${activity+overview+reportSection+handoffSection+actionMarkup||noReport}</div>`;
+    return `<div class="work-record-page work-record-execution-page settings-section-stack">${activity+overview+reportSection+filesSection+handoffSection+actionMarkup||noReport}</div>`;
   }
   const handoffMarkup=destination?`<section class="work-record-handoff"><h4>${destination}</h4>${handoffFields}</section>`:'';
   return `<div class="work-record-page">${pendingMarkup}${feedbackMarkup}${report||!feedback?`<article class="doc-reader-prose work-record-report">${report||noReport}</article>`:''}${handoffMarkup}${actionMarkup}</div>`;
@@ -3868,6 +4064,8 @@ function resultEvidenceStaticHtml(value){
   const page=window.DOMPurify.sanitize(value,{WHOLE_DOCUMENT:true,RETURN_DOM:true,USE_PROFILES:{html:true},
     FORBID_TAGS:['base','meta','link','iframe','frame','frameset','object','embed','form','input','select','textarea','button','template'],
     FORBID_ATTR:['srcset','ping','download','background','action','formaction','usemap']});
+  const body=page.querySelector('body');
+  if(!body||!body.childElementCount&&!body.textContent.trim())return '';
   for(const link of page.querySelectorAll('a[href],area[href]')){
     const href=link.getAttribute('href').trim();
     if(href.startsWith('#')){link.removeAttribute('target');continue;}
@@ -3889,11 +4087,19 @@ function renderResultEvidenceText(host,kind,item,value){
   if(kind==='table'){
     host.innerHTML=documentTableMarkup(value,/\.tsv$/i.test(path)||item.mime==='text/tab-separated-values'?'\t':',');
   }else if(kind==='html'){
-    const frame=document.createElement('iframe');
-    frame.title=item.name||RunTeamsLocale.t('documentReader.webPreview');
-    frame.setAttribute('sandbox','allow-popups allow-popups-to-escape-sandbox');
-    frame.srcdoc=resultEvidenceStaticHtml(value);
-    host.append(frame);
+    const html=resultEvidenceStaticHtml(value);
+    if(html){
+      const frame=document.createElement('iframe');
+      frame.title=item.name||RunTeamsLocale.t('documentReader.webPreview');
+      frame.setAttribute('sandbox','allow-popups allow-popups-to-escape-sandbox');
+      frame.srcdoc=html;
+      host.append(frame);
+    }else{
+      host.classList.replace('is-html','is-empty');
+      const empty=resultEvidenceCopyNode('span','emptyFile','文件没有内容');
+      empty.setAttribute('role','status');
+      host.append(empty);
+    }
   }else showResultEvidenceText(host,path,value);
   window.RunTeamsLocale?.apply(host);
 }
@@ -3949,7 +4155,7 @@ function openResultEvidenceFile(id,files=resultEvidenceFiles(),{trigger,isCurren
     title,titleKey,closeLabelKey:'workRecordDetail.closePreview',
     headerActions:`<button type="button" class="doc-reader-download" id="result_evidence_download" aria-label="下载" data-app-i18n-aria-label="documentReader.download" hidden>${ICON('download')}</button>`,
     body:resultEvidenceBrowserMarkup(files,id),bodyClass:'mb core-package-resources-modal-body',
-    manageFocus:true,returnFocus:resultKey?()=>isCurrent()?document.querySelector(`.unified-task-detail-drawer [data-result-key="${CSS.escape(resultKey)}"]`):null:undefined,
+    manageFocus:true,returnFocus:resultKey?()=>isCurrent()?document.querySelector(`:is(.unified-task-detail-drawer,.work-record-execution-drawer) [data-result-key="${CSS.escape(resultKey)}"]`):null:undefined,
     attrs:`role="dialog" aria-modal="true" aria-label="${esc(title)}"${translatedLabel}`
   });
   if(single&&item.name)modal.querySelector('.mh .tt').title=item.name;
@@ -3965,35 +4171,46 @@ function resultEvidenceCopyNode(tag,key,fallback,parameters={}){
   node.textContent=window.RunTeamsLocale?.t(node.dataset.appI18n,parameters,fallback)??fallback;
   return node;
 }
-function resultEvidenceDownload(id,archive=false){
+function resultEvidenceDownload(item,current,archive=false){
   const link=resultEvidenceCopyNode('a',archive?'downloadArchive':'download',archive?'下载压缩包':'下载文件');
-  link.href=deviceWorkPath(`/api/core/artifacts/${Number(id)}/content?download=1`);
+  link.href=deviceWorkPath(`/api/core/artifacts/${Number(item.id)}/content?download=1`);
   link.setAttribute('download','');
+  link.onclick=event=>{event.preventDefault();void downloadResultEvidenceFile(item,current);};
   return link;
 }
 async function readResultEvidenceAttachment(item){
   const documentId=Number(item.document_id),assetId=String(item.asset_id||'');
   if(!Number.isSafeInteger(documentId)||documentId<=0||!/^[a-f0-9]{64}$/.test(assetId))throw Error('Invalid attachment');
-  const file=await api('/api/device/work/documents/'+documentId+'/assets/'+assetId);
-  if(!file||file.error||typeof file.data!=='string'||!file.data.startsWith('data:'))throw Error('Attachment unavailable');
+  const file=await api('/api/device/work/documents/'+documentId+'/assets/'+assetId,'GET',undefined,{errorStatus:true});
+  if(file?.error)throw Object.assign(Error(file.error),{status:file.status});
+  if(typeof file?.data!=='string'||!file.data.startsWith('data:'))throw Error('Attachment unavailable');
   return file;
 }
 async function downloadResultEvidenceFile(item,isCurrent=()=>true){
   const scope=resultEvidenceScope();
+  const current=()=>scope===resultEvidenceScope()&&isCurrent();
+  if(!current())return;
   try{
-    if(item.downloadExternal){await item.downloadExternal();return;}
-    const link=item.asset_id?document.createElement('a'):resultEvidenceDownload(item.id);
-    if(item.asset_id){
-      const file=await readResultEvidenceAttachment(item);
-      link.href=file.data;
-      link.download=String(file.name||item.name).replace(/[\\/]/g,'_');
+    if(item.downloadExternal){
+      const result=await item.downloadExternal();
+      if(!result?.ok&&!result?.cancelled)throw Error('Download unavailable');
+      return;
     }
-    if(scope!==resultEvidenceScope()||!isCurrent())return;
+    if(!item.asset_id){
+      return RunTeamsRichDocuments.downloadSaved(deviceWorkPath(`/api/core/artifacts/${Number(item.id)}/content?download=1`),{
+        fallbackName:item.filename||item.name||'download',isCurrent:current,
+      });
+    }
+    const file=await readResultEvidenceAttachment(item);
+    if(!current())return;
+    const link=document.createElement('a');
+    link.href=file.data;
+    link.download=String(file.name||item.name).replace(/[\\/]/g,'_');
     document.body.append(link);
     link.click();
     link.remove();
   }catch{
-    if(scope===resultEvidenceScope()&&isCurrent())toast('无法导出文件。请重试。','err','fileBrowser.exportFailed');
+    if(current())toast('下载失败，请重试。','err','workRecordDetail.downloadFailed');
   }
 }
 async function showResultEvidenceDocument(content,item,current){
@@ -4051,15 +4268,25 @@ async function selectResultEvidenceFile(id){
     if(!reason){
       const [title,titleKey]=kind==='document'?['无法打开文档','documentReader.openFailed']:kind==='archive'?['无法读取压缩包目录','fileBrowser.archiveFailed']:['无法读取文件','workRecordDetail.fileFailed'];
       content.innerHTML=RunTeamsLoadFailure.markup({variant:'modal',title,titleKey,labelKey:'workRecords.reload',busyLabelKey:'workRecordDetail.loading',retry:`selectResultEvidenceFile(${JSON.stringify(String(id))})`});
-    }
-    else content.append(resultEvidenceCopyNode('b','unavailable','无法预览文件'),resultEvidenceCopyNode('span',reason,reason==='tooLarge'?'文件过大，无法预览。':'下载文件后，可用其他应用打开。'));
+    }else if(reason==='tooLarge'){
+      const limit=resultEvidenceCopyNode('b','tooLarge','文件过大，无法预览。');
+      limit.setAttribute('role','status');
+      content.append(limit);
+    }else content.append(resultEvidenceCopyNode('b','unavailable','无法预览文件'),resultEvidenceCopyNode('span',reason,'下载文件后，可用其他应用打开。'));
     if(kind==='document'){window.RunTeamsLocale?.apply(content);return;}
     if(item.asset_id||item.downloadExternal){
       const download=resultEvidenceCopyNode('button','download','下载文件');
       download.type='button';download.className='btn sm';
       download.onclick=()=>downloadResultEvidenceFile(item,current);
       content.append(download);
-    }else content.append(resultEvidenceDownload(id,kind==='archive'));
+    }else content.append(resultEvidenceDownload(item,current,kind==='archive'));
+  };
+  const showMissingFile=()=>{
+    if(!current())return;
+    if(download)download.hidden=true;
+    content.className='result-evidence-preview-content is-empty';
+    content.innerHTML=RunTeamsEmptyStates.markup('missingAsset',{title:'文件已不可用。',titleKey:'serviceError.fileGone'});
+    window.RunTeamsLocale?.apply(content);
   };
   if(kind==='document'){
     try{await showResultEvidenceDocument(content,item,current);}catch{showError();}
@@ -4073,14 +4300,37 @@ async function selectResultEvidenceFile(id){
       if(typeof result.text!=='string')throw Error('File unavailable');
       content.className='result-evidence-preview-content';content.replaceChildren();
       renderResultEvidenceText(content,kind,item,result.text);
-    }catch{showError();}
+    }catch(error){
+      if(error.status===413){showError('tooLarge');return;}
+      if(error.code!=='external_delivery_relocation_required'||!item.locateExternal){showError();return;}
+      showMissingFile();
+      if(!current())return;
+      const locate=document.createElement('button');
+      locate.type='button';locate.className='btn sm';locate.dataset.appI18n='pipelineWork.deliveryRelocate';
+      locate.textContent='重新定位';
+      locate.onclick=async()=>{
+        if(!current()||locate.disabled)return;
+        locate.disabled=true;
+        try{
+          if(await item.locateExternal()&&current())void selectResultEvidenceFile(id);
+        }catch(error){
+          if(current())toast(error.message||RunTeamsLocale.t('pipelineWork.deliveryActionFailed'),'err');
+        }finally{locate.disabled=false;}
+      };
+      content.querySelector('.rt-empty-state-copy').append(locate);
+      window.RunTeamsLocale?.apply(locate);
+    }
     return;
   }
   if(kind==='unsupported'||item.asset_id&&kind==='archive'){showError('unsupported');return;}
   let url;
   try{
     url=item.asset_id?(await readResultEvidenceAttachment(item)).data:deviceWorkPath(`/api/core/artifacts/${Number(id)}/content`);
-  }catch{showError();return;}
+  }catch(error){
+    if(error.status===404&&['image','table','pdf'].includes(kind))showMissingFile();
+    else showError(error.status===413?'tooLarge':undefined);
+    return;
+  }
   if(!current())return;
   if(kind==='archive'){
     try{
@@ -4100,29 +4350,56 @@ async function selectResultEvidenceFile(id){
   }
   if(kind==='audio'||kind==='video'){
     const player=document.createElement(kind);
-    player.controls=true;player.preload='metadata';player.playsInline=true;player.tabIndex=0;
+    player.preload='metadata';player.playsInline=true;player.tabIndex=0;
     player.setAttribute('aria-label',item.name||kind);
     player.setAttribute('controlslist','nodownload');
     player.onerror=()=>showError();
+    const showPlayer=()=>{
+      if(!current())return;
+      content.className='result-evidence-preview-content is-media';
+      spinner.remove();loading.remove();
+      player.hidden=false;player.controls=true;
+    };
+    player.hidden=kind==='audio';
+    content.append(player);
+    if(kind==='audio')player.addEventListener('loadedmetadata',showPlayer,{once:true});
+    else showPlayer();
     player.src=url;
-    content.className='result-evidence-preview-content is-media';
-    content.replaceChildren(player);
     return;
   }
   if(kind==='image'){
-    const image=document.createElement('img');image.src=url;image.alt=item.name||'图片预览';if(!item.name)image.dataset.appI18nAlt='workRecordDetail.imagePreview';
-    image.onerror=()=>showError();
-    content.className='result-evidence-preview-content is-image';content.replaceChildren(image);return;
+    const image=document.createElement('img');image.alt=item.name||'图片预览';if(!item.name)image.dataset.appI18nAlt='workRecordDetail.imagePreview';
+    image.onload=()=>{
+      if(!current())return;
+      content.className='result-evidence-preview-content is-image';
+      content.replaceChildren(image);
+    };
+    image.onerror=async()=>{
+      if(!current())return;
+      if(!item.asset_id){
+        try{
+          const response=await fetch(url);
+          void response.body?.cancel().catch(()=>{});
+          if(response.status===404){showMissingFile();return;}
+          if(response.status===413){showError('tooLarge');return;}
+        }catch{/* The file may become readable on retry. */}
+      }
+      showError();
+    };
+    image.src=url;
+    return;
   }
   if(kind==='pdf'){
     content.className='result-evidence-preview-content is-pdf';
     content.innerHTML=pdfPreviewMarkup(url,item.name);
-    mountPdfPreview(content.querySelector('[data-pdf-preview]'),current);
-    content.prepend(resultEvidenceDownload(id));
+    mountPdfPreview(content.querySelector('[data-pdf-preview]'),current,1,undefined,showMissingFile);
+    content.prepend(resultEvidenceDownload(item,current));
     return;
   }
   try{
     const response=await fetch(url);
+    if(kind==='table'&&response.status===404){showMissingFile();return;}
+    if(response.status===413)return showError('tooLarge');
     if(!response.ok)throw new Error('文件读取失败');
     const limit=2*1024*1024,size=Number(response.headers.get('Content-Length'))||Number(item.size||item.meta_json?.size)||0;
     if(size>limit)return showError('tooLarge');
@@ -4141,7 +4418,8 @@ async function selectResultEvidenceFile(id){
 async function openResultEvidenceArchiveEntry(archiveId,path,size){
   const host=document.querySelector('.result-evidence-modal'),content=host?.querySelector('#result_evidence_content');
   const session=host?.closest('#childModalHost')?._resultEvidence;
-  if(!content||!session||session.scope!==resultEvidenceScope())return;
+  const archive=session?.files.find(item=>String(item.id)===String(archiveId));
+  if(!content||!archive||session.scope!==resultEvidenceScope()||!session.isCurrent())return;
   const sequence=++_resultEvidenceLoadSequence,kind=resultEvidencePreviewKind({filename:path}),url=deviceWorkPath(`/api/core/artifacts/${Number(archiveId)}/archive/content?path=${encodeURIComponent(path)}`);
   host.querySelector('#result_evidence_name').textContent=path;
   host.querySelector('#result_evidence_size').textContent=formatFileSize(size);
@@ -4161,7 +4439,7 @@ async function openResultEvidenceArchiveEntry(archiveId,path,size){
   unmountResultEvidenceCode(content);content.className='result-evidence-preview-content is-archive-entry';
   content.innerHTML='<div class="result-evidence-archive-body" id="result_evidence_archive_body"></div>';
   if(fromEntry)back.focus({preventScroll:true});
-  const body=content.querySelector('#result_evidence_archive_body'),current=()=>sequence===_resultEvidenceLoadSequence&&host.isConnected&&session.scope===resultEvidenceScope();
+  const body=content.querySelector('#result_evidence_archive_body'),current=()=>sequence===_resultEvidenceLoadSequence&&host.isConnected&&session.scope===resultEvidenceScope()&&session.isCurrent();
   const showError=reason=>{
     if(!current())return;
     body.className='result-evidence-archive-body is-empty';
@@ -4172,7 +4450,7 @@ async function openResultEvidenceArchiveEntry(archiveId,path,size){
     }else{
       body.innerHTML=RunTeamsLoadFailure.markup({variant:'modal',title:'无法读取文件',titleKey:'workRecordDetail.fileFailed',labelKey:'workRecords.reload',busyLabelKey:'workRecordDetail.loading',retry:`openResultEvidenceArchiveEntry(${Number(archiveId)},${JSON.stringify(path)},${Number(size)||0})`});
     }
-    body.append(resultEvidenceDownload(archiveId,true));
+    body.append(resultEvidenceDownload(archive,current,true));
   };
   if(kind==='unsupported'||kind==='archive'){showError('unsupported');return;}
   if((kind==='image'||kind==='pdf')&&size>1024*1024){showError('tooLarge');return;}
@@ -4180,7 +4458,7 @@ async function openResultEvidenceArchiveEntry(archiveId,path,size){
     body.className='result-evidence-archive-body is-pdf';
     body.innerHTML=pdfPreviewMarkup(url,path);
     mountPdfPreview(body.querySelector('[data-pdf-preview]'),current);
-    body.prepend(resultEvidenceDownload(archiveId,true));
+    body.prepend(resultEvidenceDownload(archive,current,true));
     return;
   }
   if(kind==='image'){
@@ -4195,6 +4473,7 @@ async function openResultEvidenceArchiveEntry(archiveId,path,size){
     const loading=resultEvidenceCopyNode('span','loading','正在读取文件');loading.setAttribute('role','status');
     body.replaceChildren(loading);
     const response=await fetch(url);
+    if(response.status===413)return showError('tooLarge');
     if(!response.ok)throw new Error('文件读取失败');
     const value=await response.text();
     if(!current())return;
@@ -4204,7 +4483,7 @@ async function openResultEvidenceArchiveEntry(archiveId,path,size){
     if(size>1024*1024){
       const note=document.createElement('div');
       note.className='result-evidence-truncated';
-      note.append(resultEvidenceCopyNode('span','truncated','仅显示文件的前 1 MB。'), ' ', resultEvidenceDownload(archiveId,true));
+      note.append(resultEvidenceCopyNode('span','truncated','仅显示文件的前 1 MB。'), ' ', resultEvidenceDownload(archive,current,true));
       body.prepend(note);
     }
   }catch{showError();}
@@ -4534,6 +4813,7 @@ function documentReaderMain(){
 async function toggleRichDocumentVersions(){
   setDocumentVersionsOpen(!S.docVersionsOpen);
   if(S.docVersionsOpen&&S.docReader)await loadDocumentRevisions(S.docReader.doc);
+  else documentReaderSyncRevisionUI();
 }
 async function retryOpenDocument(){
   const state=S.docReader,doc=state?.doc;if(!doc)return;
@@ -4864,12 +5144,7 @@ async function loadDocumentReader(doc,openSequence=_documentOpenSequence,preload
   }
   if(doc.task_input||doc.work_artifact)return loadDocumentFilePreview(state,openSequence,kind,false);
   try{
-    const local=!preloaded&&documentReaderUsesDevice(Number(doc.id),doc);
-    const path=`/api/${local?"device/work":"core"}/documents/${Number(doc.id)}${state.revisionId||doc.is_current_revision===false?"?historical=1":""}`;
-    const response=preloaded||local?null:await fetch(path,{cache:"no-store"});
-    if(response&&!response.ok)throw new Error("文档内容没有取到");
-    const detail=preloaded||(local?await api(path):await response.json());
-    if(detail?.error)throw new Error(detail.error);
+    const detail=preloaded||await readDocumentReaderDetail(Number(doc.id),{doc,historical:!!state.revisionId||doc.is_current_revision===false});
     if(!S.docReader||openSequence!==_documentOpenSequence||Number(S.docReader.doc.id)!==Number(doc.id))return;
     S.docReader.doc={...S.docReader.doc,...detail};
     if(detail.storage_scope==='device')S.docReader.editing=docEditable(S.docReader.doc)&&S.docReader.doc.is_current_revision!==false;
@@ -4966,7 +5241,9 @@ function setDocumentVersionsOpen(open){
 }
 function toggleDocumentVersions(){
   setDocumentVersionsOpen(!S.docVersionsOpen);
-  documentReaderSyncRevisionUI();
+  const reader=S.docReader;
+  if(S.docVersionsOpen&&reader?.status==='ready'&&!reader.revisionsLoaded&&!reader.revisionsLoading&&!reader.revisionsError)void loadDocumentRevisions(reader.doc);
+  else documentReaderSyncRevisionUI();
 }
 function toggleDocumentOutline(){
   S.docOutlineCollapsed=!S.docOutlineCollapsed;
@@ -5015,37 +5292,53 @@ function docEditable(doc){return doc?.editable===true&&DOC_EDITABLE_KINDS.includ
 function documentReaderRevisions(){return S.docReader?.revisions||[];}
 async function loadDocumentRevisions(doc,openSequence=_documentOpenSequence){
   if(doc?.task_input)return;
-  const reader=S.docReader;
+  const reader=S.docReader,id=Number(doc?.id),request={};
   if(!reader)return;
-  reader.revisionsLoading=true;reader.revisionsError="";
+  const current=()=>S.docReader===reader&&openSequence===_documentOpenSequence&&reader.revisionsLoading===request&&Number(reader.doc.id)===id;
+  reader.revisionsLoading=request;reader.revisionsError="";
   if(S.docVersionsOpen)documentReaderSyncRevisionUI();
   try{
-    const result=await api(`/api/core/artifacts/${Number(doc.id)}/revisions`);
-    if(result.error)throw new Error(result.error);
-    if(!S.docReader||openSequence!==_documentOpenSequence||Number(S.docReader.doc.id)!==Number(doc.id))return;
+    const result=await api(`/api/core/artifacts/${id}/revisions`,undefined,undefined,{readCurrent:true});
+    if(result.error||!Array.isArray(result.revisions))throw Error('文档版本未能读取');
+    if(!current())return;
     if(result.device_page_ids)deviceChatRemember({device_page_ids:result.device_page_ids});
-    S.docReader.revisions=result.revisions||[];
-    documentReaderSyncRevisionUI();
+    reader.revisions=result.revisions;reader.revisionsLoaded=true;
+    return true;
   }catch(error){
-    if(S.docReader===reader&&openSequence===_documentOpenSequence)reader.revisionsError="历史版本没有读到，请重试。";
+    if(current())reader.revisionsError=true;
+    return false;
   }finally{
-    if(S.docReader===reader&&openSequence===_documentOpenSequence){reader.revisionsLoading=false;if(S.docVersionsOpen)documentReaderSyncRevisionUI();}
+    if(S.docReader===reader&&reader.revisionsLoading===request){reader.revisionsLoading=false;documentReaderSyncRevisionUI();}
   }
 }
 function documentReaderSyncRevisionUI(){
   const stale=document.getElementById("doc_reader_stale");
   if(stale)stale.innerHTML=documentReaderStaleMarkup();
   const host=document.getElementById("doc_reader_versions");
-  if(host)host.innerHTML=documentReaderVersionsMarkup();
+  if(host){
+    const active=document.activeElement,focus=host.contains(active)&&active.dataset.docRevisionId;
+    host.innerHTML=documentReaderVersionsMarkup();
+    if(focus)host.querySelector(`[data-doc-revision-id="${CSS.escape(focus)}"]`)?.focus({preventScroll:true});
+  }
+}
+function documentRevisionSwitchStatus(state){
+  const request=state?.revisionSelection;
+  if(!request)return '';
+  return RunTeamsLoadFailure.sectionStatus({loading:!request.failed,loadingKey:'documentReader.opening',loadingLabel:'正在打开文档',
+    title:request.failed?'无法打开所选版本':'',titleKey:'documentReader.revisionOpenFailed',key:'document-revision:'+state.workspaceDocumentId,
+    retry:'retryDocumentRevision()',focusFallback:S.docVersionsOpen?'#doc_reader_versions .doc-version-link[aria-current=true]':'.doc-reader-more'});
 }
 /* 右栏的历史版本：只有一版时不占位置，"历史"要有两版才谈得上 */
 function documentReaderVersionsMarkup(){
-  const revisions=documentReaderRevisions();
+  const revisions=documentReaderRevisions(),reader=S.docReader;
   const toggle=`<div class="doc-outline-top doc-versions-top"><button type="button" class="detail-panel-collapse" title="收起历史版本" aria-label="收起历史版本" data-app-i18n-aria-label="documentReader.closeHistory" data-app-i18n-title="documentReader.closeHistory" onclick="toggleDocumentVersions()">${ICON("panel-right-open")}</button></div>`;
-  const header=`${toggle}<div class="doc-side-head" data-app-i18n="employeeHistory.title">历史版本</div>`;
-  const recovery=RunTeamsLoadFailure.pending('loadDocumentRevisions(S.docReader.doc)')||(S.docReader?.revisionsError?RunTeamsLoadFailure.markup({variant:'local',compact:true,title:'无法加载历史版本',titleKey:'documentReader.historyFailed',labelKey:'employeeHistory.retry',busyLabelKey:'documentReader.historyLoading',error:S.docReader.revisionsError,retry:'loadDocumentRevisions(S.docReader.doc)'}):'');
-  if(!revisions.length&&recovery)return `${header}${recovery}`;
-  if(!revisions.length)return `${header}${S.docReader?.revisionsLoading?RunTeamsSkeletons.region('history',undefined,'documentReader.historyLoading'):'<div class="doc-history-notice" data-app-i18n="documentReader.historyEmpty">暂无历史版本</div>'}`;
+  const status=documentRevisionSwitchStatus(reader)||RunTeamsLoadFailure.sectionStatus({
+    loading:!!reader?.revisionsLoading||!reader?.revisionsLoaded&&!reader?.revisionsError&&reader?.status!=='error',
+    loadingKey:'documentReader.historyLoading',loadingLabel:'正在加载历史版本',
+    title:reader?.revisionsError?'无法加载历史版本':'',titleKey:'documentReader.historyFailed',key:'document-history:'+reader?.workspaceDocumentId,
+    retry:'loadDocumentRevisions(S.docReader.doc)',focusFallback:'#doc_reader_versions .detail-panel-collapse'});
+  const header=`${toggle}<div class="doc-history-header"><div class="doc-side-head" data-app-i18n="employeeHistory.title">历史版本</div>${status}</div>`;
+  if(!revisions.length)return header+(reader?.revisionsLoaded?'<div class="doc-history-notice" data-app-i18n="documentReader.historyEmpty">暂无历史版本</div>':'');
   const doc=S.docReader?.doc||{},viewing=Number(doc.id);
   const record=RunTeamsEmployeeDirectory.assets().find(item=>Number(item.id)===Number(doc.employee_id));
   // 有真头像才显示，没有就只留名字——摆个默认占位图标反而是噪声
@@ -5055,9 +5348,9 @@ function documentReaderVersionsMarkup(){
     const bucket=docTimeBucket(item.created_at),head=bucket===group?"":`<div class="doc-version-group" data-app-i18n="documentReader.${bucket}">${esc(RunTeamsLocale.t("documentReader."+bucket))}</div>`;
     group=bucket;
     const human=item.author==="human";
-    return `${head}<button type="button" class="doc-version-link ${Number(item.id)===viewing?"on":""}" ${Number(item.id)===viewing?'aria-current="true"':""} onclick="openDocumentRevision(${Number(item.id)})"><b class="doc-version-time" data-document-date="${esc(item.created_at||"")}" data-document-date-bucket="${bucket}">${esc(docVersionStamp(item.created_at,bucket))}</b><span class="doc-version-who">${human?"":avatar}${documentVersionAuthor(human,doc)}</span></button>`;
+    return `${head}<button type="button" class="doc-version-link ${Number(item.id)===viewing?"on":""}" data-doc-revision-id="${Number(item.id)}" ${Number(item.id)===viewing?'aria-current="true"':""} onclick="openDocumentRevision(${Number(item.id)})"><b class="doc-version-time" data-document-date="${esc(item.created_at||"")}" data-document-date-bucket="${bucket}">${esc(docVersionStamp(item.created_at,bucket))}</b><span class="doc-version-who">${human?"":avatar}${documentVersionAuthor(human,doc)}</span></button>`;
   }).join("");
-  return `${header}${rows}${recovery}`;
+  return `${header}${rows}`;
 }
 /* 版本按天分堆，堆头写"今天/昨天/本周…"，行里就不必再重复那一天 */
 function docDayDistance(value){
@@ -5087,71 +5380,194 @@ function documentVersionAuthor(human,doc){
   const [name,key]=documentAuthorCopy(doc);
   return key?`<span data-app-i18n="${key}">${esc(name)}</span>`:esc(name);
 }
-function confirmRestoreDocumentRevision(){
-  const state=S.docReader,current=documentReaderRevisions().find(item=>item.is_current);
-  if(!state||!current)return;
-  const item=documentReaderRevisions().find(row=>Number(row.id)===Number(state.doc.id));
-  const date=state.doc.created_at||"";
-  const dialog=openDialog({className:"doc-restore-modal",title:"恢复此版本？",titleKey:"documentReader.restoreTitle",
-    subtitle:"版本信息",closeLabelKey:"employeeSettings.closeDialog",
-    body:`<p class="doc-restore-copy" data-app-i18n="documentReader.restoreBody">此版本将成为新的当前版本。原有版本仍保留在历史记录中。</p>`,
-    footer:`<div class="grow"></div><button class="btn" onclick="closeModal()" data-app-i18n="employeeSettings.cancel">取消</button><button class="btn pri" onclick="restoreDocumentRevision(this)" data-app-i18n="documentReader.restoreNew">恢复为新版本</button>`});
-  const subtitle=dialog.querySelector(".doc-restore-modal .mh .s");
-  const confirmButton=dialog.querySelector('.doc-restore-modal .btn.pri');
-  confirmButton.dataset.documentId=String(state.doc.id);
-  if(current.current_token)confirmButton.dataset.currentToken=current.current_token;
-  subtitle.innerHTML=`<span data-document-date="${esc(date)}">${esc(docsTime(date))}</span> ${documentVersionAuthor(item?.author==="human",state.doc)}`;
-  RunTeamsLocale.apply(dialog);
+function documentReaderRoot(state){return Number(state.doc.document_root_id)||state.workspaceDocumentId;}
+function documentRevisionMatches(state,detail,expected){
+  const id=Number(detail.id);
+  return Number.isSafeInteger(id)&&id>0&&typeof detail.content==='string'&&(!expected||expected===id)&&
+    (!detail.document_root_id||Number(detail.document_root_id)===documentReaderRoot(state));
 }
-async function restoreDocumentRevision(button){
-  const state=S.docReader,current=documentReaderRevisions().find(item=>item.is_current);
-  if(!state||!current||!button||button.dataset.documentId!==String(state.doc.id))return;
-  button.disabled=true;button.setAttribute("aria-busy","true");button.dataset.appI18n="documentReader.restoring";RunTeamsLocale.apply(button);
-  // 内容由服务端从那一版直接读：客户端此刻手里的正文不一定加载完，拿它去写会写空
-  let result;
+function documentRestoreKey(state){
+  return 'runteams.document-restore:'+JSON.stringify([workspaceAccountCacheToken(),documentReaderRoot(state)]);
+}
+function documentRestoreAttempt(state){
+  if(!state)return null;
+  if(state.restoreAttempt)return state.restoreAttempt;
   try{
-    const token=button.dataset.currentToken;
-    result=await api(`/api/core/artifacts/${Number(state.doc.id)}/revert`,"POST",token?{expected_current_token:token}:{});
-    if(result.error)throw Error(result.error);
-  }catch(error){
-    if(S.docReader!==state||!button.isConnected)return;
-    if(error.status===409&&button.dataset.currentToken){
-      closeModal();
-      await loadDocumentRevisions(state.doc);
-      if(S.docReader===state)toast("当前版本已变化，请核对后再恢复。","info","documentReader.restoreChanged");
+    const attempt=JSON.parse(sessionStorage.getItem(documentRestoreKey(state))||'null');
+    return attempt&&Number.isSafeInteger(attempt.source)&&attempt.source>0&&/^[a-f0-9-]{36}$/.test(attempt.operation)?attempt:null;
+  }catch{return null;}
+}
+function retainDocumentRestore(state,attempt){
+  state.restoreAttempt=attempt;
+  try{
+    if(attempt)sessionStorage.setItem(documentRestoreKey(state),JSON.stringify(attempt));
+    else sessionStorage.removeItem(documentRestoreKey(state));
+  }catch{}
+}
+function updateDocumentRestoreDialog(dialog,label,notice='',{busy=false,retry=false}={}){
+  const primary=dialog.querySelector('[data-doc-restore-primary]');
+  const message=dialog.querySelector('[data-doc-restore-status]');
+  primary.dataset.appI18n=label;primary.disabled=busy;
+  primary.setAttribute('aria-busy',String(busy));
+  if(notice)message.dataset.appI18n=notice;
+  else delete message.dataset.appI18n;
+  message.hidden=!notice;
+  dialog.querySelector('.doc-restore-copy:not([data-doc-restore-status])').hidden=busy||!!notice;
+  dialog.querySelector('[data-doc-restore-retry]').hidden=!retry;
+  RunTeamsLocale.apply(dialog);
+  if(!busy&&document.activeElement===document.body)primary.focus({preventScroll:true});
+}
+function confirmRestoreDocumentRevision(){
+  const state=S.docReader,attempt=documentRestoreAttempt(state),current=documentReaderRevisions().find(item=>item.is_current);
+  if(!state||(!attempt&&(!current||state.doc.is_current_revision!==false)))return;
+  const source=attempt?.source||Number(state.doc.id);
+  const item=documentReaderRevisions().find(row=>Number(row.id)===source);
+  const date=item?.created_at||(source===Number(state.doc.id)?state.doc.created_at:'');
+  const dialog=openDialog({className:'doc-restore-modal',title:attempt?'核对恢复结果':'恢复此版本？',
+    titleKey:attempt?'documentReader.restoreCheck':'documentReader.restoreTitle',
+    subtitle:date?'版本信息':undefined,closeLabelKey:'employeeSettings.closeDialog',
+    body:`<p class="doc-restore-copy" data-app-i18n="documentReader.restoreBody"${attempt?' hidden':''}>此版本将成为新的当前版本。原有版本仍保留在历史记录中。</p>
+      <p class="doc-restore-copy" data-doc-restore-status role="status" hidden></p>`,
+    footer:`<div class="grow"></div><button class="btn" onclick="closeModal()" data-app-i18n="employeeSettings.cancel">取消</button>
+      <button class="btn" data-doc-restore-retry type="button" onclick="restoreDocumentRevision(this,true)" data-app-i18n="documentReader.restoreRetry" hidden>重试原恢复</button>
+      <button class="btn pri" data-doc-restore-primary type="button" onclick="restoreDocumentRevision(this)" data-app-i18n="documentReader.restoreNew">恢复为新版本</button>`});
+  const subtitle=dialog.querySelector('.doc-restore-modal .mh .s');
+  const primary=dialog.querySelector('[data-doc-restore-primary]');
+  primary.dataset.documentId=String(source);
+  if(current?.current_token)primary.dataset.currentToken=current.current_token;
+  if(subtitle)subtitle.innerHTML=`<span data-document-date="${esc(date)}">${esc(docsTime(date))}</span> ${documentVersionAuthor(item?.author==='human',state.doc)}`;
+  if(attempt)updateDocumentRestoreDialog(dialog,attempt.resultId?'documentReader.current':'documentReader.restoreCheck',
+    attempt.resultId?'documentReader.restoreCurrentReadFailed':'documentReader.restoreUnconfirmed',{retry:attempt.checked&&!attempt.resultId});
+  else RunTeamsLocale.apply(dialog);
+  primary.focus({preventScroll:true});
+}
+async function restoreDocumentRevision(button,retry=false){
+  const state=S.docReader,dialog=button?.closest('.doc-restore-modal');
+  if(!state||!dialog||state.restoring||button.disabled)return;
+  let attempt=documentRestoreAttempt(state);
+  const submit=!attempt||retry&&attempt.checked&&!attempt.resultId;
+  if(!attempt){
+    const primary=dialog.querySelector('[data-doc-restore-primary]');
+    if(primary.dataset.documentId!==String(state.doc.id)||state.doc.is_current_revision!==false)return;
+    attempt={source:Number(state.doc.id),token:primary.dataset.currentToken,operation:crypto.randomUUID()};
+    retainDocumentRestore(state,attempt);
+  }
+  const binding=documentsBinding(),path='/api/core/artifacts/'+attempt.source+'/revert';
+  const sameBinding=()=>binding===documentsBinding();
+  const visible=()=>sameBinding()&&S.docReader===state&&dialog.isConnected;
+  let changed=false,rejected=false;
+  state.restoring=true;
+  updateDocumentRestoreDialog(dialog,submit?'documentReader.restoring':'documentReader.restoreChecking','',{busy:true});
+  try{
+    if(submit){
+      attempt.checked=false;
+      retainDocumentRestore(state,attempt);
+      try{
+        const result=await api(path,'POST',{operation_id:attempt.operation,...(attempt.token?{expected_current_token:attempt.token}:{})},{errorStatus:true});
+        if(result?.error)throw Object.assign(Error(result.error),{status:result.status,code:result.code});
+        if(Number.isSafeInteger(result?.id)&&result.id>0)attempt.resultId=result.id;
+      }catch(error){
+        changed=error.status===409;
+        rejected=!changed&&error.status>=400&&error.status<500&&error.status!==408&&error.code!=='mutation_outcome_unknown';
+      }
+    }
+    if(!sameBinding())return;
+    if(changed||rejected){
+      retainDocumentRestore(state,null);
+      if(!visible())return;
+      if(changed){
+        closeModal();
+        await loadDocumentRevisions(state.doc);
+        if(S.docReader===state)toast('当前版本已变化，请核对后再恢复。','info','documentReader.restoreChanged');
+      }else updateDocumentRestoreDialog(dialog,'documentReader.restoreNew','documentReader.restoreFailed');
       return;
     }
-    button.disabled=false;button.removeAttribute("aria-busy");button.dataset.appI18n="documentReader.restoreNew";RunTeamsLocale.apply(button);
-    toast("无法恢复此版本。请重试。","err","documentReader.restoreFailed");return;
+
+    if(!attempt.resultId){
+      if(visible())updateDocumentRestoreDialog(dialog,'documentReader.restoreChecking','documentReader.restoreUnconfirmed',{busy:true});
+      try{
+        const receipt=await api(path+'?operation_id='+encodeURIComponent(attempt.operation),undefined,undefined,{readCurrent:true,errorStatus:true});
+        if(receipt?.state==='confirmed'&&Number.isSafeInteger(receipt.id)&&receipt.id>0)attempt.resultId=receipt.id;
+        else attempt.checked=receipt?.state==='unknown';
+      }catch{attempt.checked=false;}
+    }
+    if(!sameBinding())return;
+    retainDocumentRestore(state,attempt);
+    if(!visible())return;
+    if(!attempt.resultId){
+      updateDocumentRestoreDialog(dialog,'documentReader.restoreCheck','documentReader.restoreUnconfirmed',{retry:attempt.checked});
+      return;
+    }
+    try{
+      const current=await readDocumentReaderDetail(documentReaderRoot(state),{doc:state.doc});
+      if(!visible())return;
+      if(!documentRevisionMatches(state,current))throw Error('当前版本未能读取');
+      await refreshDocumentReaderSource(state);
+      if(!visible())return;
+      retainDocumentRestore(state,null);
+      closeModal();
+      await openVerifiedDocumentRevision(state,current);
+      const latest=Number(current.id)===attempt.resultId;
+      toast(latest?'已恢复为当前版本。':'已恢复为新版本。','ok',latest?'documentReader.restored':'documentReader.restoreCompleted');
+    }catch(error){
+      if(visible())updateDocumentRestoreDialog(dialog,'documentReader.current','documentReader.restoreCurrentReadFailed');
+    }
+  }finally{
+    state.restoring=false;
   }
-  if(S.docReader!==state||!button.isConnected)return;
-  closeModal();
-  await refreshDocumentReaderSource(state);
-  const local=state.doc.storage_scope==='device';
-  const fresh=local?null:(S.documents||[]).find(item=>Number(item.id)===Number(result.id));
-  openDocumentReader(fresh||{...state.doc,id:Number(result.id),viewing_revision:null,is_current_revision:true},{workspaceDocumentId:state.workspaceDocumentId,route:!local,preserveStack:local});
-  toast("已恢复为当前版本。","ok","documentReader.restored");
 }
-function openDocumentRevision(id){
-  const doc=S.docReader?.doc;
-  if(!doc)return;
-  const target=documentReaderRevisions().find(item=>Number(item.id)===Number(id));
+function openVerifiedDocumentRevision(state,detail,{historical=false,isCurrent}={}){
+  if(detail.device_page_ids)deviceChatRemember(detail);
+  const doc={...state.doc,...detail};
+  if(historical)Object.assign(doc,{editable:false,is_current_revision:false,viewing_revision:detail.revision});
+  else Object.assign(doc,{is_current_revision:true,viewing_revision:null});
+  const versionRoute=state.revisionId?historical?Number(detail.id):0:0;
+  if(state.revisionId)setAppUrl(routeWithRailState(documentInternalLinkHref(state.workspaceDocumentId,'',versionRoute),currentRailRouteValue()));
+  return openDocumentReader(doc,{workspaceDocumentId:state.workspaceDocumentId,revisionId:versionRoute,
+    route:!state.revisionId&&state.doc.storage_scope!=='device',preserveStack:state.doc.storage_scope==='device',
+    taskReturn:state.taskReturn,detail:doc,flushed:true,isCurrent,
+    revisions:state.revisions,revisionsLoaded:state.revisionsLoaded});
+}
+function retryDocumentRevision(){
+  const state=S.docReader,request=state?.revisionSelection;
+  if(request?.failed)return openDocumentRevision(request.id,request.target);
+}
+async function openDocumentRevision(id,savedTarget){
+  const state=S.docReader;
+  if(!state)return;
+  const target=savedTarget||documentReaderRevisions().find(item=>Number(item.id)===Number(id));
   if(!target)return;
   closeChildDialog();
-  if(S.docReader.revisionId){
-    openDocumentReaderById(S.docReader.workspaceDocumentId,{revisionId:target.is_current?0:Number(id)});
+  const sequence=++_documentResolveSequence,route=location.href,binding=documentsBinding();
+  if(Number(state.doc.id)===Number(id)&&state.status==='ready'&&!(target.is_current&&state.doc.is_current_revision===false)){
+    state.revisionSelection=null;documentReaderSyncRevisionUI();
     return;
   }
-  openDocumentReader({...doc,id:Number(id),size:Number(target.size)||doc.size,
-    created_at:target.created_at,viewing_revision:Number(target.revision),
-    is_current_revision:!!target.is_current},{workspaceDocumentId:S.docReader.workspaceDocumentId,route:doc.storage_scope!=='device',preserveStack:doc.storage_scope==='device'});
+  const request={id,target},historical=!target.is_current;
+  state.revisionSelection=request;
+  const current=()=>S.docReader===state&&sequence===_documentResolveSequence&&location.href===route&&binding===documentsBinding();
+  documentReaderSyncRevisionUI();
+  try{
+    const root=documentReaderRoot(state);
+    const detail=await readDocumentReaderDetail(historical?Number(id):root,{historical,doc:state.doc});
+    if(!current())return;
+    if(!documentRevisionMatches(state,detail,historical?Number(id):0))throw Error('文档版本没有取到');
+    if(!await flushDocument()||!current())return;
+    await openVerifiedDocumentRevision(state,detail,{historical,isCurrent:()=>S.docReader===state&&binding===documentsBinding()});
+  }catch(error){if(current())request.failed=true;}
+  finally{
+    if(S.docReader===state&&state.revisionSelection===request){
+      if(!current()||!request.failed)state.revisionSelection=null;
+      documentReaderSyncRevisionUI();
+    }
+  }
 }
 function documentReaderStaleMarkup(){
   const doc=S.docReader?.doc;
   if(!doc||doc.is_current_revision!==false)return "";
   const current=documentReaderRevisions().find(item=>item.is_current);
   if(!current||Number(current.id)===Number(doc.id))return "";   // 版本链还没取回来，先不显示半截信息
-  return `<div class="doc-reader-stale">${ICON("info")}<span data-app-i18n="documentReader.older" data-document-viewing-date="${esc(doc.created_at||"")}" data-document-current-date="${esc(current.created_at||"")}" data-app-i18n-vars="${esc(JSON.stringify({viewing:docsTime(doc.created_at),current:docsTime(current.created_at)}))}">你在看的是 ${esc(docsTime(doc.created_at))} 的旧版本，最新的是 ${esc(docsTime(current.created_at))}。</span><button type="button" onclick="openDocumentRevision(${Number(current.id)})" data-app-i18n="documentReader.current">查看当前版本</button><button type="button" onclick="confirmRestoreDocumentRevision()" data-app-i18n="employeeHistory.restore">恢复此版本</button></div>`;
+  return `<div class="doc-reader-stale">${ICON("info")}<span data-app-i18n="documentReader.older" data-document-viewing-date="${esc(doc.created_at||"")}" data-document-current-date="${esc(current.created_at||"")}" data-app-i18n-vars="${esc(JSON.stringify({viewing:docsTime(doc.created_at),current:docsTime(current.created_at)}))}">你在看的是 ${esc(docsTime(doc.created_at))} 的旧版本，最新的是 ${esc(docsTime(current.created_at))}。</span><button type="button" onclick="openDocumentRevision(${Number(current.id)})" data-app-i18n="documentReader.current">查看当前版本</button><button type="button" onclick="confirmRestoreDocumentRevision()" data-app-i18n="employeeHistory.restore">恢复此版本</button>${S.docVersionsOpen?'':documentRevisionSwitchStatus(S.docReader)}</div>`;
 }
 function automationClockLabel(schedule){
   const time=schedule.time||'09:00';
@@ -7848,15 +8264,44 @@ async function sendConversationPanel(options={}){
     }
   }catch(e){
     if(!sameScope()){panel.busy=false;return {accepted,attempted,completed:false};}
+    const interrupted=accepted&&finalizeInterruptedAgentReply(live);
+    if(interrupted)refreshLiveAgentMessage(live,"panel",panel);
     if(e?.localTurnId&&panel.id){
-      if(businessGenerationAtSend===_workspaceBusinessGeneration){
-        const draft=accepted||queued?null:{input:rawDraft,capabilities:pendingCapabilities,attachments:pending,example_materials:exampleAtSend,editRewind:panel.editRewind};
-        panel.localTurnRecovery={operationId:e.localTurnId,generation:S.localLibrary?.generation,accepted,draft,queuedId:accepted?null:queued?.id};
-        panel.messages=panel.messages.filter(message=>message!==live&&(accepted||message!==sent));
-        captureConversationPanelDraft({panel,fromState:true,replacedDraft:draft?{key:draftKeyAtSend,snapshot:savedDraftAtSend}:null});
-      }
+      const draft=accepted||queued?null:{input:rawDraft,attachments:pending,capabilities:pendingCapabilities,example_materials:exampleAtSend,editRewind:panel.editRewind};
+      panel.localTurnRecovery={operationId:e.localTurnId,generation:S.localLibrary?.generation,accepted,draft,queuedId:accepted?null:queued?.id,
+        ...(interrupted?{interruptedReply:live.localId}:{})};
+      panel.messages=panel.messages.filter(message=>(interrupted||message!==live)&&(accepted||message!==sent));
+      captureConversationPanelDraft({panel,fromState:true,replacedDraft:draft?{key:draftKeyAtSend,snapshot:savedDraftAtSend}:null});
     }else{
-      configurationRequired=e?.configurationRequired===true;const error=(e&&e.message)||String(e),guided=configurationRequired||handleAgentChannelError(error,{channelId:panel.channel_id,model:panel.model,continuation:accepted||queued||e.localPending?null:()=>sendConversationPanel()});if((accepted||e.localPending)&&panel.id){try{const saved=await api("/api/chat/"+panel.id);panel.messages=(saved.messages||[]).map(storedConversationMessage);panel.draft=saved.draft||panel.draft;panel.identity=saved.context?.identity||panel.identity;panel.status=saved.status||panel.status;if(!guided&&!e.creatorPending&&!conversationHasConfirmedReply(panel.messages,sent.id)&&!panel.messages.some(message=>message.ephemeral&&message.text===error))panel.messages.push({role:"bot",text:error,ephemeral:true,errorLocaleKey:e?.messageKey,retryAccepted:accepted,...(!accepted?{retryDraft:{text:rawDraft,capabilities:pendingCapabilities,attachments:pending}}:{})});}catch(ignore){panel.messages=panel.messages.filter(m=>m!==live);if(!guided&&!e.creatorPending)panel.messages.push({role:"bot",text:error,ephemeral:true,errorLocaleKey:e?.messageKey,retryAccepted:accepted,...(!accepted?{retryDraft:{text:rawDraft,capabilities:pendingCapabilities,attachments:pending}}:{})});}}else{if(createdSession&&panel.id){try{await api(`/api/chat/${panel.id}/delete`,"POST");}catch(ignore){}if(createdWindowKey)replaceConversationWindowKey(panel,createdWindowKey,conversationNewWindowKey(panel.context?.purpose),conversationNewRoute(panel.context?.purpose),businessGenerationAtSend);panel.id=null;if(S.conversationPanel===panel&&activeRailMode()==="assistant")syncRailRoute("new",true);}panel.messages=panel.messages.filter(m=>m!==sent&&m!==live);if(!queued)restoreConversationSendDraft("panel",panel,{},{text:rawDraft,attachments:pending,capabilities:pendingCapabilities,example:exampleAtSend});if(!guided&&!e.creatorPending)panel.messages.push({role:"bot",text:error,ephemeral:true,errorLocaleKey:e?.messageKey,retryAccepted:accepted,...(!accepted?{retryDraft:{text:rawDraft,capabilities:pendingCapabilities,attachments:pending}}:{})});}
+      configurationRequired=e?.configurationRequired===true;
+      const error=(e&&e.message)||String(e);
+      const guided=configurationRequired||handleAgentChannelError(error,{channelId:panel.channel_id,model:panel.model,continuation:accepted||queued||e.localPending?null:()=>sendConversationPanel()});
+      const failure={role:"bot",text:error,ephemeral:true,errorLocaleKey:e?.messageKey,retryAccepted:accepted,
+        ...(!accepted?{retryDraft:{text:rawDraft,capabilities:pendingCapabilities,attachments:pending}}:{})};
+      if((accepted||e.localPending)&&panel.id){
+        try{
+          const saved=await api("/api/chat/"+panel.id,"GET",undefined,{readCurrent:true});
+          if(!sameScope()){panel.busy=false;return {accepted,attempted,completed:false};}
+          panel.messages=conversationReadAfterTurnFailure(saved,panel.messages,sent,live);
+          panel.draft=saved.draft||panel.draft;
+          panel.identity=saved.context?.identity||panel.identity;
+          panel.status=saved.status||panel.status;
+        }catch(ignore){
+          if(!interrupted)panel.messages=panel.messages.filter(message=>message!==live);
+        }
+        if(!interrupted&&!guided&&!e.creatorPending&&!conversationConfirmedReply(panel.messages,sent)&&
+          !panel.messages.some(message=>message.ephemeral&&message.text===error))panel.messages.push(failure);
+      }else{
+        if(createdSession&&panel.id){
+          try{await api(`/api/chat/${panel.id}/delete`,"POST");}catch(ignore){}
+          if(createdWindowKey)replaceConversationWindowKey(panel,createdWindowKey,conversationNewWindowKey(panel.context?.purpose),conversationNewRoute(panel.context?.purpose),businessGenerationAtSend);
+          panel.id=null;
+          if(S.conversationPanel===panel&&activeRailMode()==="assistant")syncRailRoute("new",true);
+        }
+        panel.messages=panel.messages.filter(message=>message!==sent&&message!==live);
+        if(!queued)restoreConversationSendDraft("panel",panel,{},{text:rawDraft,attachments:pending,capabilities:pendingCapabilities,example:exampleAtSend});
+        if(!guided&&!e.creatorPending)panel.messages.push(failure);
+      }
     }
   }
   if(!sameScope()){panel.busy=false;return {accepted,attempted,completed:false};}

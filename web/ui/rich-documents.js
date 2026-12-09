@@ -2,9 +2,10 @@
 (()=>{
  'use strict';
  const channel='runteams-rich-document/1',reports=new Map(),pending=new Map(),readyFrames=new WeakSet(),observedReportRoots=new WeakSet();
+ const frameTimeouts=new WeakMap(),retryFocus=new WeakSet();
  const theme=()=>document.documentElement.dataset.theme==='dark'||!document.documentElement.dataset.theme&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
  function supported(doc){return !doc?.data_view&&!/data-type=["']NodeAttributeView["']/.test(doc?.content||'')&&!doc?.task_input&&!doc?.work_artifact&&['rich-document','markdown','json'].includes(doc?.content_model);}
- function frame(token,embedded=false){return `<div class="rich-frame-shell"><div class="rich-frame-loading">${documentReaderSkeletonMarkup(true,false,embedded?'workRecordDetail.reportLoading':undefined)}</div><iframe onload="RunTeamsRichDocuments.loaded(this)" class="rich-document-frame${embedded?' rich-report-frame':''}" ${embedded?'':'id="rich_document_frame"'} data-rich-token="${esc(token)}" title="${embedded?'工作汇报':'文档内容'}" data-app-i18n-title="documentReader.${embedded?'reportFrame':'contentFrame'}" src="/rich-document/dist/index.html#${esc(token)}" referrerpolicy="no-referrer" allow="clipboard-write"></iframe></div>`;}
+ function frame(token,embedded=false){return `<div class="rich-frame-shell"><div class="rich-frame-loading">${documentReaderSkeletonMarkup(true,false,embedded?'workRecordDetail.reportLoading':undefined)}</div><iframe class="rich-document-frame${embedded?' rich-report-frame':''}" ${embedded?'':'id="rich_document_frame"'} data-rich-token="${esc(token)}" title="${embedded?'工作汇报':'文档内容'}" data-app-i18n-title="documentReader.${embedded?'reportFrame':'contentFrame'}" src="/rich-document/dist/index.html#${esc(token)}" referrerpolicy="no-referrer" allow="clipboard-write"></iframe></div>`;}
  function outlineMarkup(state){
   const collapsed=!!S.docOutlineCollapsed,label=collapsed?'展开大纲':'收起大纲',labelKey=collapsed?'documentReader.showOutline':'documentReader.hideOutline',outline=state.richOutline||{items:[],name:state.doc.name,active_id:''};
   return `<div class="rich-document-outline-list">${outline.items.map(item=>`<button type="button" class="doc-outline-link level-h${item.level}${outline.active_id===item.id?' on':''}" data-outline-id="${esc(item.id)}" title="${esc(item.text)}"${outline.active_id===item.id?' aria-current="location"':''} onclick="RunTeamsRichDocuments.jumpOutline(this.dataset.outlineId)">${esc(item.text)}</button>`).join('')}</div><div class="rich-document-outline-footer"><button type="button" class="detail-panel-collapse" title="${label}" aria-label="${label}" data-app-i18n-aria-label="${labelKey}" data-app-i18n-title="${labelKey}" aria-expanded="${!collapsed}" onclick="RunTeamsRichDocuments.toggleOutline()">${ICON(collapsed?'panel-left-open':'panel-left-close')}</button></div>`;
@@ -66,7 +67,6 @@
     if(!Number.isSafeInteger(response?.id)||response.id<1||!Number.isSafeInteger(response.revision)||response.revision<1)throw Error('尚未确认保存结果，请重试确认。');
     awaitingReceipt=false;
     if(response.device_page_ids)deviceChatRemember({device_page_ids:response.device_page_ids});
-    if(response.id!==state.doc.id)state.revisions=[];
     state.doc={...state.doc,...response};state.text=JSON.stringify(data.document);if(state.richProtocol!==2)state.richDirty=false;state.saveStatus='saved';state.saveError='';
     const title=document.getElementById('doc_bar_title');
     if(title){
@@ -225,22 +225,29 @@
   if(!files.size)return {blob:new Blob([body],{type:'text/markdown;charset=utf-8'}),name};
   return {blob:zipFiles([{name,bytes:utf8.encode(body)},...files.values()]),name:title+'.zip'};
  }
- async function downloadSaved(path,{handoff=false}={}){
+ async function downloadSaved(path,{handoff=false,fallbackName='',isCurrent=()=>true}={}){
   const scope=documentsBinding();
+  const current=()=>scope===documentsBinding()&&isCurrent();
   try{
    const response=await fetch(path,{headers:RunTeamsHost.session.headers(S),redirect:'error'});
-   const filename=response.headers.get('Content-Disposition')?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
-   if(!response.ok||!filename)throw Error();
+   if(!response.ok)throw Error();
+   const disposition=response.headers.get('Content-Disposition');
+   const filename=disposition?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+   const plainName=disposition?.match(/(?:^|;\s*)filename\s*=\s*(?:"([^"]+)"|([^;]+))/i);
+   const name=filename?decodeURIComponent(filename):fallbackName&&(plainName?.[1]||plainName?.[2]?.trim()||fallbackName);
+   if(!name)throw Error();
    const blob=await response.blob();
-   const name=decodeURIComponent(filename);
    if(handoff&&blob.size>128*1024*1024)throw Error('Export too large');
    const file=handoff&&response.headers.get('Content-Type')?.includes('application/json')?
     portableDelivery(JSON.parse(await blob.text()),name):{blob,name};
-   if(scope!==documentsBinding())return false;
+   if(!current())return false;
    download(file.blob,file.name);
    return true;
   }catch{
-   if(scope===documentsBinding())toast('无法导出文件。请重试。','err','fileBrowser.exportFailed');
+   if(current()){
+    if(fallbackName)toast('下载失败，请重试。','err','workRecordDetail.downloadFailed');
+    else toast('无法导出文件。请重试。','err','fileBrowser.exportFailed');
+   }
    return false;
   }
  }
@@ -277,8 +284,44 @@
   }
  }
 
- function loaded(frame){if(readyFrames.has(frame))return;setTimeout(()=>{if(!frame.isConnected||readyFrames.has(frame))return;const label=frame.closest('.rich-frame-shell')?.querySelector('.rich-frame-loading');if(label){label.classList.add('is-error');label.setAttribute('role','alert');label.innerHTML='<span data-app-i18n="documentReader.editorLoadFailed">无法打开编辑器。已保存的内容仍在。</span><button type="button" class="btn" data-app-i18n="employeeHistory.retry" onclick="RunTeamsRichDocuments.retry(this)">重试</button>';}},15000);}
- function retry(button){const shell=button.closest('.rich-frame-shell'),frame=shell?.querySelector('iframe');if(!frame)return;readyFrames.delete(frame);const label=shell.querySelector('.rich-frame-loading');label.classList.remove('is-error');label.removeAttribute('role');label.innerHTML=documentReaderSkeletonMarkup(true,false,frame.classList.contains('rich-report-frame')?'workRecordDetail.reportLoading':undefined);frame.src=frame.src;}
+ function watchFrame(frame){
+  if(!frame.isConnected||readyFrames.has(frame)||frameTimeouts.has(frame))return;
+  frameTimeouts.set(frame,setTimeout(()=>{
+   if(!frame.isConnected||readyFrames.has(frame))return;
+   const label=frame.closest('.rich-frame-shell')?.querySelector('.rich-frame-loading');
+   if(!label)return;
+   label.classList.add('is-error');label.setAttribute('role','alert');
+   label.innerHTML='<span data-app-i18n="documentReader.editorLoadFailed">无法打开编辑器。已保存的内容仍在。</span><button type="button" class="btn" data-app-i18n="employeeHistory.retry" onclick="RunTeamsRichDocuments.retry(this)">重试</button>';
+   RunTeamsLocale.apply(label);
+   if(retryFocus.has(frame)&&document.activeElement===document.body)label.querySelector('button')?.focus({preventScroll:true});
+  },15000));
+ }
+ function frameReady(frame){
+  readyFrames.add(frame);clearTimeout(frameTimeouts.get(frame));frameTimeouts.delete(frame);
+  const label=frame.closest('.rich-frame-shell')?.querySelector('.rich-frame-loading');
+  const focused=label?.contains(document.activeElement)||retryFocus.has(frame)&&document.activeElement===document.body;
+  label?.remove();
+  if(focused)frame.focus({preventScroll:true});
+ }
+ function retry(button){
+  const shell=button.closest('.rich-frame-shell'),previous=shell?.querySelector('iframe[data-rich-token]');
+  if(!previous)return;
+  const label=shell.querySelector('.rich-frame-loading'),next=previous.cloneNode(false);
+  if(label.contains(document.activeElement))retryFocus.add(next);
+  label.classList.remove('is-error');label.removeAttribute('role');
+  label.innerHTML=documentReaderSkeletonMarkup(true,false,previous.classList.contains('rich-report-frame')?'workRecordDetail.reportLoading':undefined);
+  const url=new URL(previous.src);url.searchParams.set('attempt',crypto.randomUUID());
+  next.src=url.href;
+  previous.replaceWith(next);
+  watchFrame(next);
+ }
+ new MutationObserver(changes=>{
+  for(const change of changes)for(const node of change.addedNodes){
+   if(node.nodeType!==1)continue;
+   if(node.matches('iframe[data-rich-token]'))watchFrame(node);
+   else node.querySelectorAll('iframe[data-rich-token]').forEach(watchFrame);
+  }
+ }).observe(document.documentElement,{childList:true,subtree:true});
  let creation=null;
  function createMenuItem(folder){
   const pending=creation?.account===workspaceAccountCacheToken()?creation:null;
@@ -349,10 +392,9 @@
   const data=event.data;if(event.origin!==location.origin||data?.channel!==channel)return;
   const frame=currentFrame(data.token);if(!frame||event.source!==frame.contentWindow)return;
   const target=resolve(data.token);if(!target)return;
-  if(data.type==='ready'){if(target.state)target.state.richProtocol=data.protocol===2?2:1;if(data.render_ack!==true){readyFrames.add(frame);frame.closest('.rich-frame-shell')?.querySelector('.rich-frame-loading')?.remove();}let document_url='';try{document_url=new URL(documentInternalLinkHref(target.state?.workspaceDocumentId||target.doc.id),location.origin).href;}catch{}post(frame,'open',{payload:{doc:{...target.doc,host_protocol:2,header_in_host:!target.embedded,outline_enabled:!target.embedded,resources_available:!RunTeamsHost.session.workspace(S),document_url,initial_block:target.state?.anchor||''},embedded:target.embedded,theme:theme(),language:RunTeamsLocale.language}});return;}
+  if(data.type==='ready'){if(target.state)target.state.richProtocol=data.protocol===2?2:1;if(data.render_ack!==true)frameReady(frame);let document_url='';try{document_url=new URL(documentInternalLinkHref(target.state?.workspaceDocumentId||target.doc.id),location.origin).href;}catch{}post(frame,'open',{payload:{doc:{...target.doc,host_protocol:2,header_in_host:!target.embedded,outline_enabled:!target.embedded,resources_available:!RunTeamsHost.session.workspace(S),document_url,initial_block:target.state?.anchor||''},embedded:target.embedded,theme:theme(),language:RunTeamsLocale.language}});return;}
   if(data.type==='rendered'){
-   readyFrames.add(frame);
-   frame.closest('.rich-frame-shell')?.querySelector('.rich-frame-loading')?.remove();
+   frameReady(frame);
    if(target.embedded)observeReportSize(frame);
    return;
   }
@@ -374,7 +416,7 @@
  });
  window.addEventListener('beforeunload',event=>{if(S.docReader?.richDirty){event.preventDefault();event.returnValue='';}});
  window.addEventListener('runteams:business-scope-will-change',()=>{creation=null;syncCreateButton();reports.clear();for(const item of pending.values())item.done(false);pending.clear();});
- window.RunTeamsRichDocuments=Object.freeze({supported,main,reportMarkup,flush,create,createMenuItem,loaded,retry,exportCurrent,exportSaved,downloadDelivery,downloadSaved,exportSelection,retrySave,toggleOutline,jumpOutline});
+ window.RunTeamsRichDocuments=Object.freeze({supported,main,reportMarkup,flush,create,createMenuItem,retry,exportCurrent,exportSaved,downloadDelivery,downloadSaved,exportSelection,retrySave,toggleOutline,jumpOutline});
 })();
 
 function documentReaderTitleAttributes(parts,tooltip=false){
@@ -422,6 +464,7 @@ function documentReaderMoreMenu(event){
   const rich=!!S.docReader?.richToken;
   const items=[{label:"历史版本",labelKey:"employeeHistory.title",icon:"clock",selected:!!S.docVersionsOpen,fn:()=>rich?toggleRichDocumentVersions():toggleDocumentVersions()},
                {label:"导出",labelKey:"documentReader.export",icon:"download",fn:()=>rich&&doc.content_model==='rich-document'?RunTeamsRichDocuments.exportCurrent():exportCoreArtifact(S.docReader?.doc)}];
+  if(documentRestoreAttempt(S.docReader))items.splice(1,0,{label:'核对恢复结果',labelKey:'documentReader.restoreCheck',icon:'refresh',fn:()=>confirmRestoreDocumentRevision()});
   if(doc.source!=="pipeline_task_report")items.push({label:"移到垃圾箱",labelKey:"documentList.trash",icon:"trash",fn:()=>trashDocumentFromReader()});
   if(S.docReader?.saveStatus==="error"&&(rich||docKind(doc)==='table'))items.push({divider:true},{label:"重试保存",labelKey:"employeeSettings.retrySave",icon:"refresh",fn:()=>rich?RunTeamsRichDocuments.retrySave():retryDocumentTableSave()});
   openMenu(event.currentTarget,items,{variant:"compactSelect",align:"right",...(event.type==="contextmenu"?{at:{x:event.clientX,y:event.clientY},align:"left"}:{})});

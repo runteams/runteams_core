@@ -46,6 +46,8 @@
 }
 .asset-overview :is(.overview-section,.overview-section .settings-section-content)>.rt-empty-state .rt-empty-state-copy>b{font-size:12px;line-height:18px;font-weight:400;color:var(--text-secondary)}
 .asset-overview .overview-loading-bar + :is([data-skeleton-region="overview-deliveries"],[data-skeleton-region="overview-activity"],[data-skeleton-region="overview-automation"]){margin-block-start:4px}
+.asset-overview .overview-read-status{flex:0 0 28px;min-block-size:26px}
+.asset-overview .overview-read-status>.rail-section-status{position:relative;inset:auto}
 .overview-footer{box-sizing:border-box;flex:none;justify-content:space-between;gap:8px;padding:10px var(--overview-inline-padding);min-height:58px;border-top:1px solid var(--border-default);background:var(--panel);flex-wrap:wrap}
 .overview-version-number,.overview-version-status{font-size:13px;white-space:nowrap;color:var(--text-secondary);font-variant-numeric:tabular-nums}
 .overview-version-actions{align-items:flex-end;justify-content:flex-end;flex-wrap:wrap;inline-size:100%}

@@ -1305,8 +1305,9 @@
 .cmsg.user .cmessage-file>span { min-width:0; }
 .cmsg.user .cmessage-file :is(b,small) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cmsg.user .cmessage-image { width:80px; height:80px; overflow:hidden; }
-.cmsg.user .cmessage-image img { display:block; width:100%; height:100%; object-fit:contain; }
+.cmsg.user .cmessage-image img:not([hidden]) { display:block; width:100%; height:100%; object-fit:contain; }
 button.cmessage-image { padding:0; cursor:pointer; }
+.cmessage-files [hidden] { display:none; }
 .conversation-image-preview { width:min(860px,calc(100vw - 40px)); }
 .conversation-image-preview .mb { display:grid; place-items:center; }
 .conversation-image-preview img:not([hidden]) { display:block; max-width:100%; max-height:70vh; object-fit:contain; }
@@ -1756,6 +1757,8 @@ button.cmessage-image { padding:0; cursor:pointer; }
 .agent-question-docked .agent-question-option:has(small) { min-height:44px; }
 .agent-question-docked .agent-question-option-copy { gap:0; }
 .agent-question-docked .agent-question-number { width:18px; height:18px; flex-basis:18px; }
+.agent-question-docked .agent-question-error-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.agent-question-docked .agent-question-error-row>button { flex-shrink:0; }
 .agent-question-docked .agent-question-error { margin:0; font:400 calc(11px * var(--interface-font-scale,1))/16px var(--ui); }
 .agent-question-reopen { display:inline-flex; align-self:flex-start; align-items:center; gap:6px; margin:0; min-height:32px; padding:5px 12px; border:1px solid var(--border-default); border-radius:18px; color:var(--text-primary); background:transparent; cursor:pointer; font:500 calc(12px * var(--interface-font-scale,1))/20px var(--ui); }
 .agent-question-reopen>.i { width:15px; height:15px; }

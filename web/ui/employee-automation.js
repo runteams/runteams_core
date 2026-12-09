@@ -279,8 +279,7 @@
   const list=s.items.length?`<div class="employee-automation-list" id="overview-automation-list" aria-busy="${s.busy}">${items.map(item=>row(item,s)).join('')}</div>`:'';
   let content=list;
   if(s.error&&!s.loading){
-   const noteKey=s.hasRead?(list?'scheduledAutomation.cached':'scheduledAutomation.cachedEmpty'):undefined;
-   content=RunTeamsLoadFailure.markup({variant:s.hasRead?'local':'section',title:'无法载入自动化',titleKey:'automationList.readFailed',note:noteKey?(list?'正在显示上次载入的计划。':'上次载入时还没有计划。'):'',noteKey,labelKey:'employeeHistory.retry',busyLabelKey:'automationList.loading',retry:'RunTeamsEmployeeAutomation.refresh()'})+list;
+   content=RunTeamsLoadFailure.markup({variant:s.hasRead?'local':'section',title:'无法读取自动化',titleKey:'automationList.readFailed',labelKey:'employeeHistory.retry',busyLabelKey:'automationList.loading',retry:'RunTeamsEmployeeAutomation.refresh()'})+list;
   }else if(s.unavailable)content=RunTeamsEmptyStates.markup('automations',{
    title:'暂时无法设置自动化',titleKey:'scheduledAutomation.unavailable'
   })+list;
@@ -371,19 +370,17 @@
     }))}
   ],{variant:'workerAction'});
  }
- async function records(id){
-  const owner=current(),dialogBefore=document.getElementById('modalHost');if(!owner)return;
-  await refresh({silent:true});
-  if(current()!==owner||document.getElementById('modalHost')!==dialogBefore)return;
-  const item=find(id);if(!item)return;
+ function historyContent(owner,item,loading){
+  if(!item)return `<p role="status">${copy('scheduledAutomation.changed','这项自动化已有更新。请重新打开自动化后再试。')}</p>`;
   const runs=item.runs||[];
   const workflows=owner.pipeline?owner.owner.data?.workflows:[];
   const completedWork=new Set((workflows||[]).filter(work=>work.state==='completed').map(work=>work.id));
-  const notice=owner.error?RunTeamsLoadFailure.markup({
+  const notice=loading?(runs.length?`<p class="help" role="status">${copy('workRecords.loading','正在读取工作记录')}</p>`:''):owner.error?RunTeamsLoadFailure.markup({
    variant:runs.length?'local':'section',
-   title:runs.length?'无法载入最新记录。正在显示上次载入的记录。':'无法载入运行记录。',
+   title:runs.length?'无法更新运行记录':'无法载入运行记录。',
    titleKey:runs.length?'scheduledAutomation.cachedHistory':'scheduledAutomation.historyFailed',
-   retry:`RunTeamsEmployeeAutomation.records(${Number(id)})`
+   retry:`RunTeamsEmployeeAutomation.records(${Number(item.id)})`,
+   focusFallback:'.employee-automation-history .modal-x'
   }):'';
   const list=runs.length?`<div class="employee-automation-records">${runs.map(r=>`<div>
    <b>${copy(...runState(r))}</b>
@@ -393,15 +390,32 @@
    ${r.workflow_id?`<button class="btn" onclick="closeModal();${owner.pipeline?`RunTeamsSourcePipelines.openWork(${Number(r.workflow_id)})`:`openCoreWorkflow(${Number(r.workflow_id)},{storageScope:'device'})`}">${copy('scheduledAutomation.openWork','查看工作记录')}</button>`:''}
    ${r.chat_id&&!owner.pipeline?`<button class="btn" onclick="closeModal();openConversationSession(${Number(r.chat_id)},'general',{readCurrent:true})">${copy('workRecordDetail.openConversation','打开对话')}</button>`:''}
    ${r.status==='interrupted'?`<button class="btn" onclick="closeModal();RunTeamsEmployeeAutomation.resolve(${Number(item.id)},${Number(r.id)})">${copy('scheduledAutomation.markIncomplete','标记为未完成')}</button>`:''}
-  </div>`).join('')}</div>`:owner.error?'':`<p>${copy('automationEditor.historyEmpty','还没有运行记录')}</p>`;
-  const dialog=openDialog({
+  </div>`).join('')}</div>`:loading?RunTeamsSkeletons.region('history',2,'workRecords.loading'):owner.error?'':`<p>${copy('automationEditor.historyEmpty','还没有运行记录')}</p>`;
+  return notice+list;
+ }
+ async function records(id){
+  const owner=current(),item=find(id);if(!owner||!item)return;
+  const previous=document.getElementById('modalHost');
+  const existing=previous?.querySelector(`[data-schedule-history="${Number(id)}"]`);
+  const dialog=existing?previous:openDialog({
    className:'employee-automation-history',
    title:item.name+'的运行记录',titleKey:'scheduledAutomation.historyFor',titleVars:{name:item.name},
-   closeLabelKey:'employeeConsent.close',attrs:`role="dialog" aria-modal="true" aria-label="${esc(item.name)}的运行记录" data-app-i18n-aria-label="scheduledAutomation.historyFor" ${vars(item.name)}`,
+   closeLabelKey:'employeeConsent.close',attrs:`role="dialog" aria-modal="true" aria-label="${esc(item.name)}的运行记录" data-app-i18n-aria-label="scheduledAutomation.historyFor" ${vars(item.name)} data-schedule-history="${Number(id)}"`,
    closeAction:`RunTeamsEmployeeAutomation.closeRecords(${Number(item.id)})`,
-   body:notice+list,footer:`<button class="btn" onclick="RunTeamsEmployeeAutomation.closeRecords(${Number(item.id)})">${copy('employeeConsent.close','关闭')}</button>`
+   body:'',footer:`<button class="btn" onclick="RunTeamsEmployeeAutomation.closeRecords(${Number(item.id)})">${copy('employeeConsent.close','关闭')}</button>`
   });
-  dialog.querySelector('.modal-x')?.focus();
+  const body=dialog.querySelector('.employee-automation-history > .mb');
+  if(body.hasAttribute('data-history-loading'))return;
+  body.setAttribute('data-history-loading','');
+  body.innerHTML=historyContent(owner,item,true);
+  RunTeamsLocale.apply(dialog);
+  if(!existing)dialog.querySelector('.modal-x')?.focus();
+  await refresh({silent:true});
+  if(!dialog.isConnected||current()!==owner)return;
+  if(body.contains(document.activeElement))dialog.querySelector('.modal-x')?.focus();
+  body.removeAttribute('data-history-loading');
+  body.innerHTML=historyContent(owner,find(id),false);
+  RunTeamsLocale.apply(body);
  }
  function closeRecords(id){
   closeModal();

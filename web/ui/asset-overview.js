@@ -173,6 +173,10 @@ const RunTeamsEnvironment = (() => {
  const employeeHint='runteams.overview.employee-route';
  let lastContext='',manualMotion=false;
  function preferred(kind){
+  if(kind==='pipeline'){
+   const railWidth=S.railCollapsed?0:activeRailWidth();
+   if(window.innerWidth-railWidth-activeRightDetailWidth()<RIGHT_DETAIL_MAIN_MIN)return false;
+  }
   let value=choices.get(kind);
   try{value=localStorage.getItem('runteams.overview.open.'+kind)??value;}catch{}
   return value==null?window.innerWidth>=1100:value==='open';
@@ -237,7 +241,8 @@ const RunTeamsEnvironment = (() => {
   lastContext=context;
   if(kind==='employee'){try{sessionStorage.setItem(employeeHint,routeKey(new URL(location.href)));}catch{}}
   if(S.sel||detailLink(appRouteLocation()))return null;
-  const open=preferred(kind);remember(kind,open);
+  const open=preferred(kind);
+  if(kind!=='pipeline')remember(kind,open);
   if(!open)return null;
   if(s){
    const selection=selectDetailWorkspace({type:'source-pipeline',id:'settings'});
@@ -300,11 +305,13 @@ const RunTeamsEnvironment = (() => {
   const workspace=RunTeamsSourcePipelines.current(),scope=workspace?null:RunTeamsWorkRecords.scopeForPanel();
   const revision=selection.overviewWorkRevision;
   const deliveries=deliveriesRevision;
-  selection.overviewLoading=true;selection.overviewError=false;
+  selection.overviewLoading=true;
+  if(employee())render();else selection.overviewError=false;
   try{
    const data=workspace?await RunTeamsSourcePipelines.request('records',{reference:workspace.reference,overview:true}):scope?await (pending||api(scopeUrl(scope),undefined,undefined,{readCurrent:true})):{results:[]};
    if(S.sel===selection&&selection.overviewWorkRevision===revision&&deliveriesRevision===deliveries){
     selection.overviewRecords=RunTeamsWorkRecords.readResults(data).results;
+    selection.overviewError=false;
    }
   }catch{if(S.sel===selection&&selection.overviewWorkRevision===revision&&deliveriesRevision===deliveries)selection.overviewError=true;}
   finally{
@@ -357,9 +364,12 @@ const RunTeamsEnvironment = (() => {
   }
  }
  const previewLimit=2;
+ function overviewReadStatus(options){
+  const status=RunTeamsLoadFailure.sectionStatus(options);
+  return status?`<span class="overview-read-status">${status}</span>`:'';
+ }
  function activity(records){
   const pipelineOverview=pipeline();
-  if(!pipelineOverview&&!S.sel.overviewRecords&&!S.sel.overviewError)return loadingSection('overview-activity');
   const expanded=S.sel.activityExpanded;
   const workspace=pipelineOverview?RunTeamsSourcePipelines.current():null;
   const reports=new Map((S.sel.overviewRecords||[]).map(row=>[row.key,row]));
@@ -373,18 +383,23 @@ const RunTeamsEnvironment = (() => {
    const previous=recent[index-1],previousTime=previous?.updated_at||previous?.created_at||null;
    return RunTeamsWorkRecords.rowMarkup({...record,previousTime},'RunTeamsAssetOverview.openRow(this.dataset.resultKey)');
   }).join('');
-  const failure=S.sel.overviewError?RunTeamsLoadFailure.markup({
-   variant:list?'local':'section',title:list?'无法读取最新工作记录':'无法读取工作记录',
+  const readOptions={
+   loading:S.sel.overviewLoading||!S.sel.overviewRecords&&!S.sel.overviewError,
+   loadingLabel:'正在加载运行记录',loadingKey:'workRecords.loading',
+   title:S.sel.overviewError?(list?'无法读取最新工作记录':'无法读取工作记录'):'',
    titleKey:list?'workRecords.refreshFailed':'workRecords.readFailed',
-   note:list&&!pipeline()?'这里显示的是上次载入的结果。':'',noteKey:'workRecords.cachedNote',
-   retry:'RunTeamsAssetOverview.load()',busyLabelKey:'workRecords.loading',
-   focusFallback:'.overview-activity .settings-section-toggle'
+   retry:'RunTeamsAssetOverview.load()',focusFallback:'.overview-activity .settings-section-toggle'
+  };
+  const failure=pipelineOverview&&S.sel.overviewError?RunTeamsLoadFailure.markup({
+   ...readOptions,
+   variant:list?'local':'section',busyLabelKey:'workRecords.loading'
   }):'';
   const {title,listAttrs}=RunTeamsWorkRecords.sectionCopy('executions');
-  const content=failure+(list?`<div class="work-record-list overview-activity-rows work-execution-list" id="overview-activity-records" role="list" ${listAttrs}>${list}</div>`:failure?'':RunTeamsEmptyStates.markup('records',{titleKey:'workRecords.noExecutions'}));
+  const knownEmpty=pipelineOverview?!failure:!!S.sel.overviewRecords;
+  const content=failure+(list?`<div class="work-record-list overview-activity-rows work-execution-list" id="overview-activity-records" role="list" ${listAttrs}>${list}</div>`:knownEmpty?RunTeamsEmptyStates.markup('records',{titleKey:'workRecords.noExecutions'}):'');
   const toggle=records.length>previewLimit?RunTeamsEmployeeDrawerHeader.listToggle({expanded,controls:'overview-activity-records',
    action:'RunTeamsAssetOverview.toggleActivity()'}):'';
-  return section(title,'',content,'overview-activity',{id:'overview-activity-section',footer:toggle});
+  return section(title,pipelineOverview?'':overviewReadStatus(readOptions),content,'overview-activity',{id:'overview-activity-section',footer:toggle});
  }
  function deliveryItems(){
   const items=new Map();
@@ -536,14 +551,16 @@ const RunTeamsEnvironment = (() => {
  }
  async function readKnowledge(s){
   const request=++s.request;
-  s.busy=true;s.error='';
+  s.busy=true;s.reading=true;
+  if(employee())render();else s.error='';
   try{
    const query=s.expanded?{expanded:true}:{};
    const result=await RunTeamsSourcePipelines.request('asset-knowledge',{...s.owner,...query});
    if(knowledgeState()!==s||request!==s.request)return;
    s.items=result.sources;s.total=result.total;s.directChatRequired=result.direct_chat_required===true;
+   s.error='';
   }catch(error){if(knowledgeState()===s&&request===s.request)s.error=error.message;}
-  finally{if(knowledgeState()===s&&request===s.request){s.busy=false;render();}}
+  finally{if(knowledgeState()===s&&request===s.request){s.busy=false;s.reading=false;render();}}
  }
  function appendKnowledgeRow(parent,cells,tag,label){
   const row=parent.insertRow(),marker=document.createElement('th');
@@ -694,16 +711,16 @@ const RunTeamsEnvironment = (() => {
  }
  function toggleKnowledge(){
   const s=knowledgeState();if(!s||s.uploading)return;
-  s.expanded=!s.expanded;s.error='';
+  s.expanded=!s.expanded;if(!employee())s.error='';
   if(s.expanded&&s.items.length<s.total)void readKnowledge(s);
-  else{s.request++;s.busy=false;}
+  else{s.request++;s.busy=false;s.reading=false;}
   render();
   document.querySelector('.overview-knowledge .settings-section-footer-action')?.focus({preventScroll:true});
  }
  function retryKnowledge(){
   const s=knowledgeState();if(!s||s.busy)return;
   const pending=readKnowledge(s);
-  render();
+  if(!employee())render();
   return pending;
  }
  function refreshKnowledgeAfterTurn(panel){
@@ -723,20 +740,26 @@ const RunTeamsEnvironment = (() => {
  function knowledgeSection(s){
   if(!s)return '';
   if(!s.request){s.request++;queueMicrotask(()=>{if(knowledgeState()===s&&!s.busy)void readKnowledge(s);});}
-  if(s.directChatRequired)return section(esc(knowledgeText('title')),'',
+  const employeeOverview=employee();
+  const readOptions={
+   loading:s.reading||s.total===null&&!s.error,loadingLabel:'正在加载知识库',loadingKey:'assetKnowledge.loading',
+   title:s.error?'暂时无法读取知识库':'',titleKey:'assetKnowledge.readFailed',
+   retry:'RunTeamsAssetOverview.retryKnowledge()',focusFallback:'.overview-knowledge .settings-section-toggle'
+  };
+  const status=employeeOverview?overviewReadStatus(readOptions):'';
+  if(s.directChatRequired)return section(esc(knowledgeText('title')),status,
    `<p data-app-i18n="assetKnowledge.directChatRequired">${esc(knowledgeText('directChatRequired'))}</p>`,'overview-knowledge',{id:'overview-knowledge-section',showChevron:false});
   const toggle=s.total>previewLimit?RunTeamsEmployeeDrawerHeader.listToggle({expanded:s.expanded,controls:'overview-knowledge-files',
    action:'RunTeamsAssetOverview.toggleKnowledge()',disabled:s.uploading}):'';
   const rows=s.expanded?s.items:s.items.slice(0,previewLimit);
   const pending=s.total===null?previewLimit:s.busy&&s.expanded?Math.min(previewLimit,s.total-rows.length):0;
-  const skeleton=!s.error&&pending>0?RunTeamsSkeletons.region('overview-knowledge',pending):'';
+  const skeleton=!employeeOverview&&!s.error&&pending>0?RunTeamsSkeletons.region('overview-knowledge',pending):'';
   let body=`<div class="work-deliverable-list" id="overview-knowledge-files" role="list">${rows.map(knowledgeRow).join('')}${skeleton}</div>`;
-  if(!s.error&&s.total===0)body=knowledgeEmpty();
-  if(s.error)body+=RunTeamsLoadFailure.markup({
-   variant:rows.length?'local':'section',title:'暂时无法读取知识库',titleKey:'assetKnowledge.readFailed',
-   busyLabelKey:'assetKnowledge.loading',retry:'RunTeamsAssetOverview.retryKnowledge()'
+  if((employeeOverview||!s.error)&&s.total===0)body=knowledgeEmpty();
+  if(!employeeOverview&&s.error)body+=RunTeamsLoadFailure.markup({
+   ...readOptions,variant:rows.length?'local':'section',busyLabelKey:'assetKnowledge.loading'
   });
-  return section(esc(knowledgeText('title')),knowledgeAddAction(s),body,'overview-knowledge',
+  return section(esc(knowledgeText('title')),knowledgeAddAction(s)+status,body,'overview-knowledge',
    {id:'overview-knowledge-section',footer:toggle,showChevron:false});
  }
  function knowledgeMenu(button){
@@ -774,7 +797,7 @@ const RunTeamsEnvironment = (() => {
   const feedback=button?.closest('.knowledge-file-modal')?.querySelector('.knowledge-export-feedback');
   if(feedback){feedback.hidden=true;feedback.textContent='';}
   if(button)button.disabled=true;
-  s.busy=true;s.error='';render();
+  s.busy=true;if(!employee())s.error='';render();
   try{
    const result=await RunTeamsSourcePipelines.request('asset-knowledge',{...s.owner,source,export:true});
    if(result.saved&&knowledgeState()===s)toast(knowledgeText('saved'),'ok');
@@ -787,7 +810,7 @@ const RunTeamsEnvironment = (() => {
  }
  async function uploadKnowledge(file){
   const s=knowledgeState();if(!s||s.busy||!file)return;
-  s.uploading=true;s.busy=true;s.error='';render();
+  s.uploading=true;s.busy=true;if(!employee())s.error='';render();
   try{
    const request=data=>RunTeamsSourcePipelines.request('asset-knowledge',{...s.owner,...data});
    const {upload}=await request({upload:'begin',name:file.name,size:file.size});
@@ -809,8 +832,10 @@ const RunTeamsEnvironment = (() => {
     if(!saved)await request({upload,cancel:true}).catch(()=>{});
    }
    if(knowledgeState()===s)await readKnowledge(s);
-  }catch(error){if(knowledgeState()===s)s.error=error.message;}
-  finally{if(knowledgeState()===s){s.uploading=false;s.busy=false;render();}}
+  }catch(error){if(knowledgeState()===s){
+   if(employee())toast(RunTeamsLocale.errorText(error.message),'err');
+   else s.error=error.message;
+  }}finally{if(knowledgeState()===s){s.uploading=false;s.busy=false;render();}}
  }
  function deliverySection(){
   if(!S.sel.overviewRecords&&!S.sel.overviewError)return loadingSection('overview-deliveries');

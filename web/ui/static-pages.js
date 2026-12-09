@@ -179,10 +179,10 @@ function restoreComposer(previous,root=global.document?.getElementById('app')){
 }
 function frame(kind,body,classes='environment-page',content='environment-content list-page-content',attributes=''){return `<main class="${classes} pending-page" data-pending-page="${kind}"${attributes?' '+attributes:''}><div class="${content}">${body}</div></main>`;}
 
-function documentHeader(query=values.docs||'',{more=true,disabled=false,pending=false}={}){
+function documentHeader(query=values.docs||'',{more=true,disabled=false,pending=false,readStatus=''}={}){
  const button=more?`<button type="button" class="btn docs-header-more" data-menu-trigger="outlined" aria-haspopup="menu" aria-expanded="false"${disabled||pending?' disabled':''} aria-label="更多操作" title="更多操作" data-app-i18n-aria-label="documentList.more" data-app-i18n-title="documentList.more" onclick="docsOpenMoreMenu(event)">${icon('more')}</button>`:'';
  return `<header class="environment-title environment-extension-header docs-head list-page-header list-page-header--controls">
-   <div class="environment-extension-heading list-page-heading"><div class="environment-extension-title-row"><h1 data-app-i18n="documentList.title">文档</h1></div><p data-app-i18n="documentList.description">查看和管理对话与员工交付的文档。</p></div>
+   <div class="environment-extension-heading list-page-heading"><div class="environment-extension-title-row"><h1 data-app-i18n="documentList.title">文档</h1><span id="docs_read_status" class="docs-read-status">${readStatus}</span></div><p data-app-i18n="documentList.description">查看和管理对话与员工交付的文档。</p></div>
    <div class="environment-catalog-actions docs-actions list-page-controls">${button}<label class="environment-search rt-search-field">${icon('search')}<input type="search" data-static-field="docs" id="docs_search" autocomplete="off" spellcheck="false" placeholder="搜索文档名和正文" aria-label="搜索文档名和正文" data-app-i18n-aria-label="documentList.search" data-app-i18n-placeholder="documentList.search" value="${esc(query)}"${disabled?' disabled':''} oninput="RunTeamsStaticPages.set('docs',this.value)"></label></div>
  </header>`;
 }

@@ -10,6 +10,7 @@ from runteams_core.foundation.contracts import ContractError
 DELIVERY_TRASH = re.compile(r'/api/device/work/workflows/([1-9][0-9]*)/delivery-attachments/trash')
 REVEAL = re.compile(r'/api/device/work/(?:artifacts/([1-9][0-9]*)|documents/([1-9][0-9]*)/assets/([a-f0-9]{64}))/reveal')
 THUMBNAIL = re.compile(r'/api/(?:core|device/work)/(?:artifacts/([1-9][0-9]*)|documents/([1-9][0-9]*)/assets/([a-f0-9]{64}))/thumbnail')
+RESTORE_OPERATION = re.compile(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}')
 
 
 @dataclass
@@ -177,13 +178,25 @@ def dispatch(core, method, path, data):
                 result=core.save_document_edit(identifier,data['content'])
             current=core.document_detail(result['id'],include_content=False)
             result.update(path=current['path'],revisions=core.document_revisions(result['id']))
-    elif method=='POST' and action=='revert':
+    elif action == 'revert':
         from runteams_core.documents.document_service import DocumentRevisionChanged
+        operation = data.get('operation_id')
+        if 'operation_id' in data and (not isinstance(operation, str) or not RESTORE_OPERATION.fullmatch(operation)):
+            raise ContractError('文档恢复操作标识无效。')
+        if method == 'GET' and set(data) == {'operation_id'}:
+            restored = core.document_restore_result(identifier, operation)
+            receipt = {'state': 'confirmed', 'id': restored} if restored else {'state': 'unknown'}
+            return DocumentResponse(receipt)
+        if method != 'POST' or set(data) - {'expected_current_token', 'operation_id'}:
+            raise ContractError('文档恢复请求无效。')
         token=data.get('expected_current_token')
         if 'expected_current_token' in data and (not isinstance(token,str) or not re.fullmatch(r'[a-f0-9]{64}',token)):
             raise ContractError('文档版本标识无效。')
         try:
-            new_id=core.revert_document(identifier,expected_current_token=token)
+            kwargs = {'expected_current_token': token}
+            if operation:
+                kwargs['operation_id'] = operation
+            new_id = core.revert_document(identifier, **kwargs)
         except DocumentRevisionChanged as error:
             return DocumentResponse({'error':str(error)},409)
         result={'id':new_id,'created_revision':True,'revisions':core.document_revisions(new_id)}

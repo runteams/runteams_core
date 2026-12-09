@@ -63,6 +63,7 @@ test('fresh local revision IDs open through the owning library before route IDs 
   async api(path){calls.push(path);return {...doc,content:'earlier revision'};},
   async fetch(){throw Error('Expected the local session transport');}};
  load('documentReaderUsesDevice',context);
+ load('readDocumentReaderDetail',context);
  await load('loadDocumentReader',context)(doc);
  assert.deepEqual(calls,['/api/device/work/documents/51?historical=1']);
  assert.equal(S.docReader.status,'ready');
@@ -82,10 +83,12 @@ test('a library trash view reads only its actual document source',()=>{
 });
 
 function restoreBatch(kinds,{localLibrary={library_id:'library'},readDocuments,restore}={}){
- const calls=[],restored=[],notices=[],keys=new Set(kinds.map((_,index)=>String(index)));
+ const calls=[],restored=[],notices=[],messages=[],keys=new Set();
+ const items=kinds.map((kind,index)=>({id:index+1,kind,trashed_at:'2026-12-01T00:00:00Z'}));
+ const device={items,workItems:items.filter(item=>item.kind!=='pipeline'),pipelineItems:items.filter(item=>item.kind==='pipeline')};
  let deliveryInvalidations=0;
- const context={S:{localLibrary},listBatch:null,listSelection:{keys,scope:'device'},syncListSelection(){},
-  trashBinding:()=> 'device',refreshTrash:async()=>calls.push('trash'),
+ const context={S:{localLibrary,trashItems:items},listBatch:null,listSelection:{keys,scope:'device'},syncListSelection(){},
+  trashBinding:()=> 'device',trashSources:()=>({device}),refreshTrash:async()=>calls.push('trash'),
   refreshDocuments:async()=>{calls.push('documents');await readDocuments?.(context.S);},
   refreshDeviceDirectory:async options=>{assert.equal(options.identityOnly,true);calls.push('identities');},
   refreshDeviceWorkDirectory:async()=>calls.push('workflows'),
@@ -93,12 +96,17 @@ function restoreBatch(kinds,{localLibrary={library_id:'library'},readDocuments,r
   RunTeamsAssetOverview:{invalidateDeliveries(){deliveryInvalidations++;}},
   RunTeamsEmployeeDirectory:{refreshAfterMutation:async()=>calls.push('employees')},
   RunTeamsSourcePipelines:{refreshCatalog:async()=>calls.push('pipelines')},
-  render:()=>calls.push('render'),toast:(_message,_severity,key)=>notices.push(key),
-  requestTrashRestore:async(item,kind,scope)=>{assert.equal(scope,'device');restored.push(kind);return restore?restore(item):{};}};
- const entries=kinds.map((kind,index)=>({key:String(index),item:{id:index+1},kind,scope:'device'}));
- load('refreshTrashAfterMutation',context);
+  RunTeamsLocale:{errorKey:message=>message==='请先从垃圾箱恢复原文档。'?'serviceError.restoreDocumentFirst':''},
+  render:()=>calls.push('render'),toast:(message,_severity,key)=>{notices.push(key);messages.push(message);},
+  requestTrashRestore:async(item,kind,scope)=>{
+   assert.equal(scope,'device');restored.push(kind);
+   return restore?restore(item):kind==='pipeline'?{trashed:false}:kind==='task'?{status:'committed'}:{ok:true};
+  }};
+ for(const name of ['trashSelectionKey','pruneProcessedTrash','refreshTrashAfterMutation'])load(name,context);
+ const entries=items.map(item=>({key:context.trashSelectionKey('device','device',item.kind,item.id),item,kind:item.kind,scope:'device'}));
+ for(const entry of entries)keys.add(entry.key);
  const run=load('runListBatch',context);
- return {calls,restored,notices,keys,deliveryInvalidations:()=>deliveryInvalidations,run:()=>run('trash','restore',entries,'device')};
+ return {calls,restored,notices,messages,keys,entries,device,deliveryInvalidations:()=>deliveryInvalidations,run:()=>run('trash','restore',entries,'device')};
 }
 
 test('restoring local documents never refreshes employee or pipeline work',async()=>{
@@ -113,10 +121,10 @@ test('Trash keeps cached rows readable and restricts actions only for sources th
  const document={id:9,kind:'document'},pipeline={id:9,kind:'pipeline',reference:{source_id:'team'}};
  let fail='';
  const read=(kind,item)=>{if(fail===kind)throw Error('offline');return {items:[item]};};
- const context={S,trashSources:()=>sources,trashBinding:()=>'local',_trashRefreshSequence:0,_trashNextAt:0,
+ const context={S,trashSources:()=>sources,trashBinding:()=>'local',listBatch:null,_trashRefreshSequence:0,_trashNextAt:0,
   TRASH_SYNC_INTERVAL_MS:1000,deviceChatRemember(){},api:async()=>read('work',document),
   RunTeamsSourcePipelines:{request:async()=>read('team',pipeline)}};
- for(const name of ['trashItemsSignature','canRestoreTrashSelection','canDeleteTrashSelection','listSelectionActions','refreshTrash'])load(name,context);
+ for(const name of ['trashItemsSignature','trashSelectionKey','pruneProcessedTrash','canRestoreTrashSelection','canDeleteTrashSelection','listSelectionActions','refreshTrash'])load(name,context);
  const disabled=(items,action)=>context.listSelectionActions('trash',items.map(item=>({scope:'device',kind:item.kind,item}))).find(([key])=>key===action)[3];
  await context.refreshTrash();
  const confirmed=context.trashItemsSignature(S.trashItems);
@@ -129,6 +137,11 @@ test('Trash keeps cached rows readable and restricts actions only for sources th
   assert.equal(disabled([doc,team],'restore'),!!fail);
   assert.equal(context.trashItemsSignature(S.trashItems)===confirmed,!fail);
  }
+ context.listBatch={scope:'local',processedTrash:new Map([[context.trashSelectionKey('local','device','document',9),document.trashed_at]])};
+ await context.refreshTrash();
+ assert.equal(S.trashItems.length,1);assert.equal(S.trashItems[0].kind,'pipeline');
+ document.trashed_at='2026-12-02T00:00:00Z';
+ await context.refreshTrash();assert.equal(S.trashItems.length,2);
 });
 
 test('signed-in document restores also refresh only documents and trash',async()=>{
@@ -148,17 +161,25 @@ test('restoring a local team refreshes its standalone discussions',async()=>{
 });
 
 test('a partial document restore keeps the failed selection and the narrow refresh',async()=>{
- const {calls,notices,keys,deliveryInvalidations,run}=restoreBatch(['document','document'],{
-  restore:item=>item.id===1?{}:{error:'restore rejected'}});
+ const {calls,notices,keys,entries,device,deliveryInvalidations,run}=restoreBatch(['document','document'],{
+  restore:item=>item.id===1?{ok:true}:{error:'restore rejected'}});
  await run();assert.deepEqual(calls,['trash','documents','render']);
- assert.deepEqual([...keys],['1']);assert.deepEqual(notices,['listSelection.partial']);
+ assert.deepEqual([...keys],[entries[1].key]);assert.deepEqual(notices,['listSelection.partial']);
+ assert.equal(device.items.length,1);assert.equal(device.items[0].id,2);assert.equal(device.workItems.length,1);
  assert.equal(deliveryInvalidations(),1);
 });
 
-test('a failed document refresh asks the user to check the list',async()=>{
+test('a failed document refresh does not turn a confirmed restore into a partial failure',async()=>{
  const {calls,notices,run}=restoreBatch(['document'],{readDocuments:state=>{state.documentsError='read failed';}});
  await run();assert.deepEqual(calls,['trash','documents','render']);
- assert.deepEqual(notices,['listSelection.partial']);
+ assert.deepEqual(notices,['trash.restoredOne']);
+});
+
+test('a restore refusal keeps the attachment selected and reports its actionable dependency',async()=>{
+ const reason='请先从垃圾箱恢复原文档。';
+ const {messages,keys,entries,device,run}=restoreBatch(['document'],{restore:()=>({error:reason})});
+ await run();assert.deepEqual(messages,[reason]);assert.deepEqual([...keys],[entries[0].key]);
+ assert.equal(device.items.length,1);
 });
 
 function conversation(save=true){

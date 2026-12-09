@@ -214,37 +214,47 @@ function updateSettingsEdit(field,value){
  if(S.sel?.id==='settings'&&edit?.field===field)edit.value=value;
 }
 async function finishSettingsEdit(field,submit){
- const s=current(),p=s&&state(s),edit=p?.settingsEdit;
- if(S.sel?.id!=='settings'||edit?.field!==field)return;
+ const s=current(),p=s&&state(s),edit=p?.settingsEdit,selection=S.sel;
+ if(selection?.id!=='settings'||edit?.field!==field)return;
  const value=field==='description'?edit.value:edit.value.trim(),original=settingsValue(edit.base.asset,field)||'';
- if(submit&&(s.data.ui.mode!=='creator'||p.draft||p.pending||p.saving||p.commitRefresh||!p.data))return;
+ if(submit&&(s.data.ui.mode!=='creator'||p.draft&&!edit.rejected||p.pending||p.saving||p.commitRefresh||!p.data))return;
  p.settingsEdit=null;
  document.activeElement?.blur?.();
  if(submit&&value!==original){
   const asset=structuredClone(edit.base.asset);
   const path=settingsFields[field].path,key=path.at(-1);
   const target=path.slice(0,-1).reduce((node,part)=>node[part],asset);
-  target[key]=value;
+  if(field==='standard'&&!value)delete target[key];
+  else target[key]=value;
   p.draft=asset;
-  if(p.data.source_revision===edit.base.source_revision)await save();
+  if(p.data.source_revision===edit.base.source_revision){
+   await save();
+   if(field==='standard'&&p.draft===asset&&!p.pending&&!p.conflict&&p.error==='pipelineEditor.saveRejected'){
+    p.settingsEdit={...edit,rejected:true};
+    if(owned(s)&&S.sel===selection){render();focusSettingsField(s,'source_pipeline_setting_'+field);}
+    return;
+   }
+  }
   else{
    p.data=edit.base;p.conflict=true;
    try{persist(s);}catch{p.error='pipelineEditor.saveStorageFailed';}
    render();
   }
- }else render();
- if(!document.activeElement||document.activeElement===document.body)focusSettingsField(s,'source_pipeline_edit_'+field);
+ }else if(edit.rejected)cancel();else render();
+ if(owned(s)&&S.sel===selection&&(!document.activeElement||document.activeElement===document.body))focusSettingsField(s,'source_pipeline_edit_'+field);
 }
 function settingsEditForm(p,field){
  const edit=p.settingsEdit;
  if(edit?.field!==field)return '';
  const {label,labelKey}=settingsFields[field],id='source_pipeline_setting_'+field;
- const attributes=`id="${id}" class="inp" oninput="RunTeamsSourcePipelinePanels.updateSettingsEdit('${field}',this.value)"`;
+ const error=edit.rejected?(p.validationError?RunTeamsLocale.errorText(p.validationError):RunTeamsLocale.t('pipelineEditor.saveRejected')):'';
+ const attributes=`id="${id}" class="inp" ${error?`aria-invalid="true" aria-describedby="${id}_error" `:''}oninput="RunTeamsSourcePipelinePanels.updateSettingsEdit('${field}',this.value)"`;
  const finish="RunTeamsSourcePipelinePanels.finishSettingsEdit('"+field+"',";
  return `<form class="configuration-surface source-pipeline-field-form" onsubmit="event.preventDefault();${finish}true)" onkeydown="if(event.key==='Escape'&&!event.isComposing){event.preventDefault();event.stopPropagation();${finish}false)}">
   <label class="sr-only" for="${id}" data-app-i18n="pipelineSettings.${labelKey}">${label}</label>
   <textarea ${attributes}>
 ${esc(edit.value)}</textarea>
+  ${error?`<p id="${id}_error" class="field-error" role="alert">${esc(error)}</p>`:''}
   <div class="source-pipeline-field-actions"><button type="button" class="btn" onclick="${finish}false)" data-app-i18n="employeeSettings.cancel">取消</button><button class="btn pri" type="submit" data-app-i18n="pipelineSettings.saveField">保存</button></div>
  </form>`;
 }
@@ -264,6 +274,7 @@ function settingsContent(s,p,asset){
 }
 function drawer(){const s=current();if(!s)return '';const p=state(s),positionKey=S.sel?.id==='position'?S.sel.positionKey:null,asset=p.draft||p.data?.asset,locked=s.data.ui.mode!=='creator'||!!p.pending||p.saving||p.commitRefresh;
  const settingsLoading=(p.loading||!positionKey)&&!p.data&&!asset&&!p.error;
+ const editingRejectedStandard=!positionKey&&p.settingsEdit?.rejected;
  let body=settingsLoading?RunTeamsSkeletons.region(positionKey?'detail':'overview-configuration',undefined,'pipelineSettings.loading'):'';
  if(asset){
   if(positionKey)body+=positionMarkup(asset,positionKey,locked||p.conflict);
@@ -275,15 +286,19 @@ function drawer(){const s=current();if(!s)return '';const p=state(s),positionKey
   body+=RunTeamsLoadFailure.markup({variant:asset?'local':'section',title:RunTeamsLocale.t(key),titleKey:key,
    retry:'RunTeamsSourcePipelinePanels.retryCommittedRefresh()',label:'重新加载团队',labelKey:'pipelineSettings.retryRefresh'});
  }
- else if(/^(pipelineEditor|pipelineSettings|employeeHistory)\./.test(p.error))body+=`<p class="field-error" role="alert" data-app-i18n="${esc(p.error)}">${esc(RunTeamsLocale.t(p.error))}</p>`;
- else if(p.error)body+=RunTeamsLoadFailure.markup({variant:asset?'local':'section',title:'无法读取团队设置',titleKey:'pipelineSettings.failed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineSettings.loading',error:p.error,retry:'RunTeamsSourcePipelinePanels.read()'});
- if(p.validationError)body+=`<p class="field-error" role="alert">${esc(globalThis.RunTeamsLocale?.errorText?.(p.validationError)??p.validationError)}</p>`;
- body+=settingsActions(p);
+ else if(!editingRejectedStandard){
+  if(/^(pipelineEditor|pipelineSettings|employeeHistory)\./.test(p.error))body+=`<p class="field-error" role="alert" data-app-i18n="${esc(p.error)}">${esc(RunTeamsLocale.t(p.error))}</p>`;
+  else if(p.error)body+=RunTeamsLoadFailure.markup({variant:asset?'local':'section',title:'无法读取团队设置',titleKey:'pipelineSettings.failed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineSettings.loading',error:p.error,retry:'RunTeamsSourcePipelinePanels.read()'});
+ }
+ if(!editingRejectedStandard){
+  if(p.validationError)body+=`<p class="field-error" role="alert">${esc(globalThis.RunTeamsLocale?.errorText?.(p.validationError)??p.validationError)}</p>`;
+  body+=settingsActions(p);
+ }
  if(!positionKey){
   const overview=RunTeamsAssetOverview,sel=S.sel,pipeline=asset?.pipeline||s.data.pipeline||{};
-  const standard=pipeline.team_standard||'',creator=s.data.ui.mode==='creator';
+  const standard=(p.data?.asset.pipeline||pipeline).team_standard||'',creator=s.data.ui.mode==='creator';
   const standardBody=p.settingsEdit?.field==='standard'?settingsEditForm(p,'standard'):standard?renderMarkdown(standard):'<span data-app-i18n="pipelineSettings.empty">尚未填写团队规范。</span>';
-  const editable=creator&&asset&&!locked&&!p.conflict&&!p.settingsEdit;
+  const editable=creator&&asset&&!locked&&!p.conflict&&!p.settingsEdit&&!p.draft;
   const description=asset?asset.description||'':s.data.description||'';
   const descriptionText=description?`<span>${esc(description)}</span>`:'<span data-app-i18n="pipelineSettings.descriptionEmpty">尚未填写说明。</span>';
   const descriptionControl=p.settingsEdit?.field==='description'?settingsEditForm(p,'description'):editable?
@@ -291,7 +306,9 @@ function drawer(){const s=current();if(!s)return '';const p=state(s),positionKey
   const standardContent=`<div class="overview-standard markdown-compact" ${editable?'id="source_pipeline_edit_standard" role="button" tabindex="0" aria-label="编辑团队规范" data-app-i18n-aria-label="assetOverview.editStandard" onclick="RunTeamsSourcePipelinePanels.editStandard(event)" onkeydown="RunTeamsSourcePipelinePanels.editStandard(event)"':''}>${standardBody}</div>`;
   const hasStandard=!!standard||creator;
   const standardId='overview-team-standard';
-  const collapsed=hasStandard&&(sel.standardSections??=new Set([standardId])).has(standardId);
+  const standardSections=hasStandard?(sel.standardSections??=new Set([standardId])):null;
+  if(p.settingsEdit?.field==='standard')standardSections?.delete(standardId);
+  const collapsed=!!standardSections?.has(standardId);
   const standardToggle=hasStandard?RunTeamsEmployeeDrawerHeader.inlineToggle({
    id:standardId,label:'团队规范',labelKey:'pipelineSettings.standards',expanded:!collapsed,disabled:!!p.settingsEdit,
    action:'RunTeamsSourcePipelinePanels.toggleStandard',className:'overview-standard-toggle'}):'';
@@ -1246,6 +1263,12 @@ function remove(kind,index){
 }
 const flowKey=(s,id)=>'runteams.pipeline-flow:'+s.storageScope+':'+JSON.stringify(s.reference)+':'+id;
 function flowState(s,id){s.flowStates||={};if(!s.flowStates[id]){try{s.flowStates[id]=JSON.parse(RunTeamsWorkState.getItem(flowKey(s,id))||'null')||{};s.flowStates[id].busy=false;if(s.flowStates[id].pending)s.flowStates[id].unknown=true;}catch(error){s.flowStates[id]={error:{key:'flowReadFailed'}};}}return s.flowStates[id];}
+function taskFlowError(flow,work){
+ const error=flow?.error;
+ if(error?.state!==undefined&&(error.state!==work.state||error.visit!==work.snapshot_json?.pipeline_visit))return null;
+ if(['completed','canceled','cancelled'].includes(work.state)&&['controlFailed','flowInputInvalid'].includes(error?.key))return null;
+ return error;
+}
 function flowPhase(s,id){
  const flow=s.flowStates?.[id];
  return !s.recovering&&!s.errorKey&&flow?.busy==='submitting'&&flow.pending?.action==='continue'?'resuming':'';
@@ -1290,7 +1313,7 @@ function approvalChoices(workflow,definition){
   return [{...option,value:'decision:'+decision,label}];
  });
 }
-async function flow(action,decision=''){const s=current(),selection=S.sel,w=selection?.workflow;if(!s||selection.id!=='work'||!w||w.execution_blocked_by_restore)return;const f=flowState(s,w.id);if(f.busy||f.preparing||f.error?.key==='flowReadFailed')return;const previous=f.pending;
+async function flow(action,decision=''){const s=current(),selection=S.sel,w=selection?.workflow;if(!s||selection.id!=='work'||!w||w.execution_blocked_by_restore)return;const f=flowState(s,w.id);const errorKey=taskFlowError(f,w)?.key;if(f.busy||f.preparing||errorKey==='flowReadFailed'||action==='respond'&&errorKey==='flowOptionStale')return;const previous=f.pending;
  try{ if(!f.pending){
   let response=document.getElementById('source_pipeline_response')?.value||'';
   if(action==='decide'){
@@ -1351,7 +1374,7 @@ async function flow(action,decision=''){const s=current(),selection=S.sel,w=sele
   const directory=needsDirectory&&document.getElementById('source_pipeline_workspace_directory');
   if(needsDirectory&&!directory?.value.trim()){directory?.focus();return;}
   f.pending={operation_id:crypto.randomUUID(),reference:s.reference,workflow_id:w.id,expected_visit:w.snapshot_json.pipeline_visit,action,...(needsDirectory?{workspace_directory:directory.value.trim()}:action==='input'?{parameters:readCoreTaskParameters(document.getElementById('source_pipeline_input_repair'))}:action==='decide'?{decision,note:response}:action==='respond'?{response,...(choice?{choice}:{})}:action==='retry'?{verified:decision===true,...(instruction?{response:instruction}:{})}:{})};
- }}catch(error){if(action==='input')inputDraft(document.getElementById('source_pipeline_input_repair'));f.error={key:'flowInputInvalid',detail:error.message,detailKey:error.detailKey,detailVars:error.detailVars};render();return;}
+ }}catch(error){if(action==='input')inputDraft(document.getElementById('source_pipeline_input_repair'));f.error={key:'flowInputInvalid',state:w.state,visit:w.snapshot_json.pipeline_visit,detail:error.message,detailKey:error.detailKey,detailVars:error.detailVars};render();return;}
  try{RunTeamsWorkState.setItem(flowKey(s,w.id),JSON.stringify(f));}catch(error){f.pending=previous;f.error={key:'controlNotSent',detail:error.message};render();return;}
  const command=f.pending,checking=!!f.unknown;
  const restoreStageAction=!checking&&(command.action==='continue'||command.action==='retry'&&w.retry_mode==='recheck');
@@ -1405,10 +1428,12 @@ async function flow(action,decision=''){const s=current(),selection=S.sel,w=sele
    if(command.workspace_directory)f.workspaceDraft={visit:command.expected_visit,value:command.workspace_directory};
    if(error.reason==='connection_required'&&S.sel===selection)
     RunTeamsEmployeeConfiguration.recheckTaskApplications(selection);
+  }else if(error.code==='workflow_feedback_option_stale'&&error.confirmedReply){
+   Object.assign(f,{pending:null,unknown:false,error:{key:'flowOptionStale',state:w.state,visit:command.expected_visit}});
   }else if(f.unknown||!error.confirmedReply||error.code==='operation_unknown'){
    f.unknown=true;f.error='';
   }else{
-   f.pending=null;f.error={key:'controlFailed'};
+   f.pending=null;f.error={key:'controlFailed',state:w.state,visit:command.expected_visit};
   }
  }finally{
   f.busy=false;
@@ -1421,6 +1446,34 @@ async function flow(action,decision=''){const s=current(),selection=S.sel,w=sele
     document.querySelector('.source-pipeline-work-drawer [data-stage-recovery]:not(:disabled)')?.focus({preventScroll:true});
   }
  }}
+async function refreshTaskFeedback(){
+ const s=current(),selection=S.sel,w=selection?.workflow;
+ if(!s||s.recovering||s.errorKey||selection?.id!=='work'||!w)return;
+ const f=flowState(s,w.id),error=taskFlowError(f,w);
+ if(f.busy||error?.key!=='flowOptionStale')return;
+ const currentSelection=()=>owned(s)&&S.sel===selection&&selection.workflow===w;
+ f.busy='refreshing';
+ render();
+ try{
+  const reply=await host().request('work',{reference:s.reference,workflow_id:w.id});
+  if(currentSelection()&&host().applyWorkReply(selection,reply)){
+   const options=selection.humanRequest?.options||[];
+   if(f.feedbackVisit===selection.workflow.snapshot_json?.pipeline_visit&&f.choice&&
+      !options.some(option=>option.label===f.choice)){
+    delete f.choice;
+    if(options.length&&f.response)f.unassignedResponse=f.response;
+   }
+   delete f.error;
+   const {busy,...draft}=f;
+   RunTeamsWorkState.setItem(flowKey(s,w.id),JSON.stringify(draft));
+  }
+ }catch{
+  if(currentSelection())error.refreshFailed=true;
+ }finally{
+  f.busy=false;
+  if(owned(s)&&S.sel===selection)render();
+ }
+}
 async function recoverPendingTaskActions(selection){
  const s=current(),w=selection?.workflow;
  if(!s||s.recovering||s.errorKey||S.sel!==selection||!w||w.execution_blocked_by_restore)return;
@@ -1437,17 +1490,21 @@ function inputDraft(form){const s=current(),w=S.sel?.workflow;if(!s||!w||!form)r
  try{RunTeamsWorkState.setItem(flowKey(s,w.id),JSON.stringify({inputValues:f.inputValues,rawInputs:f.rawInputs,pending:f.pending,unknown:f.unknown}));}catch(error){f.error={key:'flowDraftFailed',detail:error.message};}}
 function restoreInputDraft(s,selection,f){requestAnimationFrame(()=>{if(!owned(s)||S.sel!==selection||f.pending)return;const form=document.getElementById('source_pipeline_input_repair');for(const field of form?.querySelectorAll('[data-task-parameter]')||[]){const value=f.rawInputs?.[field.dataset.key];if(value===undefined)continue;if(['multiselect','checklist'].includes(field.dataset.type)){for(const n of field.querySelectorAll('input'))n.checked=value.includes(n.value);}else{const n=field.querySelector('input,textarea,select');if(n){if(field.dataset.type==='checkbox')n.checked=value;else n.value=value;}}}});}
 
-function answer(value,choice){const s=current(),w=S.sel?.workflow;if(!s||!w)return;const f=flowState(s,w.id);if(f.pending||f.preparing||f.error?.key==='flowReadFailed')return;
+function answer(value,choice){const s=current(),w=S.sel?.workflow;if(!s||!w)return;const f=flowState(s,w.id);if(f.pending||f.preparing||['flowReadFailed','flowOptionStale'].includes(taskFlowError(f,w)?.key))return;
  value??=feedbackDraftText(f,w.snapshot_json.pipeline_visit);
- if(f.feedbackVisit!==w.snapshot_json.pipeline_visit){delete f.choice;delete f.optionResponses;}
+ if(f.feedbackVisit!==w.snapshot_json.pipeline_visit){delete f.choice;delete f.optionResponses;delete f.unassignedResponse;}
  const previous=f.choice;
  if(choice!==undefined){
   const options=S.sel.humanRequest?.options||[];
   if(options.length&&previous!==choice){
-   if(feedbackRequiresText(options.find(option=>option.label===previous))){
+   const previousOption=options.find(option=>option.label===previous);
+   if(feedbackRequiresText(previousOption)){
     f.optionResponses={...f.optionResponses,[previous]:value};
    }
-   value=Object.hasOwn(f.optionResponses||{},choice)?f.optionResponses[choice]:'';
+   if(Object.hasOwn(f.optionResponses||{},choice))value=f.optionResponses[choice];
+   else if(f.unassignedResponse&&feedbackRequiresText(options.find(option=>option.label===choice))){
+    value=f.unassignedResponse;delete f.unassignedResponse;
+   }else value='';
   }
   f.choice=choice;
  }
@@ -1457,7 +1514,7 @@ function answer(value,choice){const s=current(),w=S.sel?.workflow;if(!s||!w)retu
  const cleared=detailKey==='pipelineWork.chooseFeedback'&&changedChoice||
   detailKey==='pipelineWork.fillFeedback'&&(changedChoice||!!value.trim());
  if(cleared)delete f.error;
- RunTeamsWorkState.setItem(flowKey(s,w.id),JSON.stringify({response:value,choice:f.choice,optionResponses:f.optionResponses,feedbackVisit:f.feedbackVisit,pending:f.pending,unknown:f.unknown}));
+ RunTeamsWorkState.setItem(flowKey(s,w.id),JSON.stringify({response:value,choice:f.choice,optionResponses:f.optionResponses,unassignedResponse:f.unassignedResponse,feedbackVisit:f.feedbackVisit,pending:f.pending,unknown:f.unknown}));
  if(changedChoice||cleared){
   const selection=S.sel;
   render();
@@ -1961,7 +2018,7 @@ function pausedTaskProblem(selection){
  if(!s||work?.state!=='paused')return false;
  const card=host().taskCardControl(work);
  return !!(retiredTeamPause(work,s.data?.runtime)||work.stop_detail?.kind==='resume_launch_rejected'||
-  work.stop_detail?.kind==='team_paused'&&s.controlError||s.flowStates?.[work.id]?.error||card.feedback||card.pending);
+  work.stop_detail?.kind==='team_paused'&&s.controlError||taskFlowError(s.flowStates?.[work.id],work)||card.feedback||card.pending);
 }
 function canResumePausedTeam(selection,s){
  const work=selection?.workflow,frozen=work?.snapshot_json,runtime=s?.data?.runtime;
@@ -2102,12 +2159,16 @@ function taskView(selection){const s=current(),w=selection.workflow,readOnly=!!(
   const preparationReason=preparationReasonFor(s,w);
   const needsPreparation=frozen.pipeline_setup_required&&!frozen.send_admitted&&programWork(selection,null)&&['blocked','needs_human'].includes(w.state);
   const preparationForm=needsPreparation&&['connection_required','workspace_required'].includes(preparationReason);
-  if(f.error&&!f.pending)interaction+=host().operationError(typeof f.error==='string'||f.error.key==='controlFailed'?{key:'controlFailed'}:f.error,{inline:true});
+  const flowError=taskFlowError(f,w);
+  const staleOption=flowError?.key==='flowOptionStale';
+  if(staleOption)interaction+=`<p role="alert">${flowError.refreshFailed?
+   workLabel('feedbackRefreshFailed','暂时无法读取最新选项。'):workLabel('feedbackOptionStale','所选选项已失效，请重新读取问题。')}</p>`;
+  else if(flowError&&!f.pending)interaction+=host().operationError(typeof flowError==='string'||flowError.key==='controlFailed'?{key:'controlFailed'}:flowError,{inline:true});
   const submissionPhase=flowPhase(s,w.id);
   const formAction=w.state==='needs_approval'&&wait.kind==='approval'?'decide':
    selection.signingSetup?'resume_setup':w.task_response_available?'respond':preparationForm?'recover':selection.inputContract&&w.state==='blocked'?'input':w.retry_mode==='recheck'?'retry':'';
   const pending=pendingSubmission(f,frozen.pipeline_visit,formAction);
-  const submissionLocked=!!(pending||formAction==='respond'&&f.preparing);
+  const submissionLocked=!!(pending||staleOption||formAction==='respond'&&f.preparing);
   const submissionBusy=submissionLocked&&!!(f.busy||f.preparing);
   const controlsLocked=card.locked||s.controlPending||s.controlBusy||f.error?.key==='flowReadFailed';
   const actionsLocked=f.pending||f.preparing||controlsLocked;
@@ -2230,9 +2291,12 @@ function taskView(selection){const s=current(),w=selection.workflow,readOnly=!!(
    const control=RunTeamsWorkRecords.taskControlMarkup(selection,state==='running'?undefined:titleAction,{shortLabel:paused});
    footerAction||=control;
   }
+  if(staleOption)footerAction=RunTeamsWorkRecords.taskButton('RunTeamsSourcePipelinePanels.refreshTaskFeedback()',{
+   copy:f.busy?['pipelineWork.loading','正在读取任务']:['pipelineWork.refreshFeedback','重新读取问题'],icon:'refresh',disabled:!!f.busy,
+  });
   const canProceed=!!footerAction;
   const needsRecovery=RunTeamsWorkRecords.taskRepairNeeded(w,readOnly||pausedTaskProblem(selection));
-  if(submissionLocked&&footerAction){
+  if(submissionLocked&&!staleOption&&footerAction){
    const notice=f.busy==='checking'?['checkingFeedback','正在核对提交结果']:
     submissionBusy?['submittingFeedback','正在提交']:['feedbackUnconfirmed','提交结果尚未确认。继续时会先核对这次提交。'];
    interaction+=`<p class="source-work-muted" id="source_form_submission_status" role="status">${workLabel(...notice)}</p>`;
@@ -2259,5 +2323,5 @@ function toggleStandard(button){
  if(RunTeamsAssetOverview.pipeline()&&!state(current()).settingsEdit)RunTeamsEmployeeDrawerHeader.toggleSection(button,S.sel.standardSections);
 }
 function overviewVersion(){const s=current();if(!s||!RunTeamsAssetOverview.pipeline())return;const action=window.RunTeamsHost?.pipeline?.overviewAction?.(s);if(action&&!action.disabled&&!action.passive)action.onPress();}
-window.RunTeamsSourcePipelinePanels={loadSettingsData,editStandard,toggleStandard,overviewVersion,taskReportDelivery,mountSigningConfiguration,resumeSigning,taskConfigurationDraft,confirmTaskConfiguration,leaveTaskConfiguration,saveTaskConfiguration,addStageMenu,columns,columnClick,columnAvatar,columnMenu,position,retryPositionRuntime,setRoute,routeMenu,togglePositionSection,toggleRouteConditions,programContext,workspaceDirectory,retryTaskApplications,configureOwn,configureChat,settings,startSettingsEdit,updateSettingsEdit,finishSettingsEdit,rename,read,drawer,changed,save,receipt,retryCommittedRefresh,cancel,configurationRequest,holdDrawer,taskView,taskControlPhase,resumePausedTeam,pausedTaskProblem,flow,flowPhase,recoverPendingTaskActions,answer,inputDraft};
+window.RunTeamsSourcePipelinePanels={loadSettingsData,editStandard,toggleStandard,overviewVersion,taskReportDelivery,mountSigningConfiguration,resumeSigning,taskConfigurationDraft,confirmTaskConfiguration,leaveTaskConfiguration,saveTaskConfiguration,addStageMenu,columns,columnClick,columnAvatar,columnMenu,position,retryPositionRuntime,setRoute,routeMenu,togglePositionSection,toggleRouteConditions,programContext,workspaceDirectory,retryTaskApplications,configureOwn,configureChat,settings,startSettingsEdit,updateSettingsEdit,finishSettingsEdit,rename,read,drawer,changed,save,receipt,retryCommittedRefresh,cancel,configurationRequest,holdDrawer,taskView,taskControlPhase,resumePausedTeam,pausedTaskProblem,flow,flowPhase,recoverPendingTaskActions,refreshTaskFeedback,answer,inputDraft};
 })();

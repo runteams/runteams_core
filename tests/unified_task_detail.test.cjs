@@ -81,6 +81,49 @@ test('when a running execution moves into history, focus follows its row or the 
   }
 });
 
+test('an open run can finish while its draft report is still loading', async () => {
+  const {context, ui} = fixture();
+  const reference = {source_id: 'pipeline'};
+  const documents = [];
+  const run = (state, revision) => ({
+    id: 7, state, output_json: {summary: 'Reviewed'},
+    artifacts: [{id: 12, name: 'Run report', purpose: 'document', meta_json: {
+      revision, document_key: 'report',
+      work_report: {schema: 'runteams.work-report/v1', workflow_id: 42, employee_run_id: 7},
+    }}],
+  });
+  const stage = (state, revision) => ({
+    id: 42, state, snapshot_json: {pipeline_work: {reference}},
+    employee_runs: [run(state, revision)],
+  });
+  let work = stage('running', 1);
+  Object.assign(context, {
+    location: {pathname: '/pipelines/test', search: '', hash: ''},
+    render() {}, selectDetailWorkspace: selection => { context.S.sel = selection; },
+    api() { return new Promise(resolve => documents.push(resolve)); },
+    RunTeamsSourcePipelines: {
+      taskWorkspace: () => ({reference}), referenceKey: value => value.source_id,
+      request: async () => ({workflow: work}), retainActivity() {},
+    },
+  });
+  context.document.querySelector = () => null;
+  context.S.sel = {type: 'source-pipeline', id: 'work', workflow: work};
+  await ui.openAttempt(7);
+  const selection = context.S.sel;
+  assert.equal(selection.readingAttempt, false);
+  assert.equal(selection.reportDocuments[12].status, 'loading');
+
+  work = stage('completed', 2);
+  await ui.refreshOpenAttempt();
+  assert.equal(selection.data.results[0].state, 'completed');
+  assert.equal(documents.length, 2);
+  documents[1]({document_key: 'report', revision: 2, content: 'Final report'});
+  await Promise.resolve();
+  documents[0]({document_key: 'report', revision: 1, content: 'Old draft'});
+  await Promise.resolve();
+  assert.equal(selection.reportDocuments[12].doc.content, 'Final report');
+});
+
 test('independent and pipeline tasks use the same task shell while loading', () => {
   const {context, ui} = fixture();
   const independent = ui.taskDetail({type: 'core-workflow', id: 42, loading: true, recordTitle: 'Original task'});
@@ -437,6 +480,14 @@ test('task progress shows employee updates and questions without appending tool 
   assert.equal(ui.liveActivityMarkup(run, true), '');
   run.live_activity.questions = ['要复核哪一个样本？'];
   assert.equal(ui.liveActivityMarkup(run, true), '<p>要复核哪一个样本？</p>');
+  run.id = 17;
+  run.input_json = {chat_id: 42};
+  run.live_activity.approval_pending = true;
+  for (const compact of [true, false]) {
+    const markup = ui.liveActivityMarkup(run, compact);
+    assert.match(markup, /要复核哪一个样本？/);
+    assert.doesNotMatch(markup, /打开工作对话|>确认操作<|WorkAuthorization/);
+  }
 });
 
 test('failed execution rows preserve diagnostic identifiers and Windows filenames in the preview and tooltip', () => {

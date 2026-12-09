@@ -50,7 +50,11 @@ test('a removed starting column can recover its pending operation from a visible
  assert.equal(f.s.composer.position,'b');assert.equal(f.s.pending.start_column_key,'removed');assert.equal(f.s.pending.operation_id,'retained');
 });
 test('the board renders the task form inside its selected column and no compose drawer remains',()=>{
- const f=fixture();f.s.composer={position:'a',loading:true};assert.match(f.context.composeCard(f.s,{key:'a'}),/class="card title-only source-pipeline-inline-task"/);assert.equal(f.context.composeCard(f.s,{key:'b'}),'');
+ const f=fixture();f.s.composer={position:'a',loading:true};
+ const loadingCard=f.context.composeCard(f.s,{key:'a'});
+ assert.match(loadingCard,/class="card title-only source-pipeline-inline-task"/);
+ assert.match(loadingCard,/<input[^>]+name="title"[^>]+><span class="skeleton-block source-pipeline-input-loading"/);
+ assert.equal(f.context.composeCard(f.s,{key:'b'}),'');
  assert.doesNotMatch(source,/select\('compose'\)|source-pipeline-compose-drawer/);
  assert.match(source,/s\.composer\?\.position===column\.key\?composeCard\(s,column\)/);
 });

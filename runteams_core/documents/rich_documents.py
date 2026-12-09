@@ -153,7 +153,7 @@ def narrative(value):
 
 
 def write(core, *, name, document, document_id=None, base_revision=0, document_key=None, author='human', data_view=None, note='',
-          task_report=None, connection=None, prepared_attachments=None, force_new=False):
+          task_report=None, connection=None, prepared_attachments=None, force_new=False, restore_receipt=None):
     title = str(name or '').strip()
     if not title or len(title)>200: raise ContractError('请填写文档名称，最多200个字。')
     if type(base_revision) is not int or base_revision < 0: raise ContractError('请先读取当前文档再保存。')
@@ -206,6 +206,9 @@ def write(core, *, name, document, document_id=None, base_revision=0, document_k
                    'source': meta.get('source','agent_chat'), 'purpose':'document', 'author':author,
                    'rich_asset_refs':asset_refs, 'data_view':data_view, 'note':str(note or '').strip()[:500],
                    **(core._document_employee_owner() if current is None else {})}
+        updated.pop('document_restore', None)
+        if restore_receipt:
+            updated['document_restore'] = restore_receipt
         if task_report is not None:
             updated.update(source=TASK_REPORT_SOURCE, pipeline_task_report=task_report)
         root = int(meta.get('revision_of') or current['id']) if current else None
