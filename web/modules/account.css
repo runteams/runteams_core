@@ -935,3 +935,11 @@ body:has(#settingsToolsAdd[aria-expanded="true"])>#popmenu.settings-select-menu 
  #settingsComposio .settings-tool-row > .btn { margin-left: 44px; }
  #settingsComposio .settings-tools-heading { flex-wrap: wrap; gap: 10px; }
 }
+
+.account-settings-page :is(.settings-section-title-row,.settings-tools-heading-actions) .rail-section-status {
+  position: relative;
+  inset: auto;
+  flex: none;
+  height: 20px;
+}
+#settingsToolsReadStatus:empty { display: none; }
