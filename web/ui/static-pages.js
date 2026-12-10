@@ -195,6 +195,12 @@ function documentSkeleton({header=true,count=6,labelKey='documentList.loading'}=
  </div>`).join('');
  return shape('文档列表',`<div class="docs-table docs-table--selectable">${columns}${rows}</div>`,labelKey);
 }
+function trashFrame(body,{headerStatus='',footer='',pending=false}={}){
+ return `<main class="trash-page list-page list-page--fixed-header${pending?' pending-page':''}" data-list-selection="trash"${pending?' data-pending-page="trash"':''}><div class="trash-content list-page-content">
+  <header class="trash-head docs-head environment-title environment-extension-header list-page-header"><div class="environment-extension-heading list-page-heading"><div class="environment-extension-title-row"><h1 tabindex="-1" data-app-i18n="trash.title">垃圾箱</h1>${headerStatus}</div><p data-app-i18n="trash.retention">多数项目 30 天后自动删除。有关联文档的任务会保留。</p></div></header>
+  <div class="list-page-scroll">${body}</div>${footer}
+ </div></main>`;
+}
 function page(value,options={}){
  const normalized=global.RunTeamsSkeletons.normalize(value),region=global.RunTeamsSkeletons.region;
  const view=normalized==='conversation'&&!options.error?pipelineChatView(options.route):'';
@@ -208,7 +214,7 @@ function page(value,options={}){
  const fields=(labels)=>labels.map(label=>`<div class="field"><label>${label}</label>${options.error?'':shape(label,line(label==='详细介绍'?'editor':'field'))}</div>`).join('');
  switch(kind){
  case 'docs':return frame(kind,documentHeader(undefined,{pending:true})+`<div class="list-page-scroll"><div class="docs-body">${body(documentSkeleton())}</div></div>`,'environment-page docs-page list-page list-page--fixed-header','environment-content docs-content list-page-content','data-list-selection="docs"');
- case 'trash':return frame(kind,`<header class="trash-head list-page-header"><div class="trash-head-copy"><h1 data-app-i18n="trash.title">垃圾箱</h1><div class="trash-head-subline"><p data-app-i18n="trash.retention">通常 30 天后删除。有关联文档的任务会保留，单独移入的文档另计 30 天。</p></div></div></header>`+body(region('trash',undefined,'trash.loading')),'trash-page list-page','trash-content list-page-content');
+ case 'trash':return trashFrame(body(region('trash')),{pending:true});
  case 'document-reader':return `<main class="doc-reader-page pending-page" data-pending-page="${kind}"><header class="doc-reader-bar">${back('/documents','返回文档列表','documentReader.back')} ${options.error?'':`<div aria-hidden="true">${line('name')}</div>`}</header><div class="doc-reader-column">${body(`<div class="doc-reader-skeleton">${shape('文档',line('title')+line(),'documentReader.opening')}</div>`)}</div></main>`;
  case 'employee-settings':return frame(kind,back('/chats/new')+head(pageCopy('员工设置','employeeSettings.title'))+body(rows('员工设置',1,'employeeSettings.loading')));
  case 'run-detail':return frame(kind,back('/chats/new')+body(rows('工作记录',1,'skeleton.workRecord'))+staticTabs([pageCopy('进度','workflowDetail.progress'),pageCopy('原始记录','workflowDetail.raw')],'工作记录视图','workflowDetail.runViews')+`<h3>${pageCopy('工作过程','workflowDetail.activity')}</h3>`+body(region('history',undefined,'skeleton.workActivity')));
@@ -269,5 +275,5 @@ function restore(saved){
  if(next!==saved.node)next.replaceWith(saved.node);saved.node.focus({preventScroll:true});if(saved.start!==null)saved.node.setSelectionRange(saved.start,saved.end);
 }
 
-global.RunTeamsStaticPages={pipelineChatView,rememberPipelineChatView,composer,conversationWelcome,conversationWelcomeContent,conversationWelcomeOptions,conversationAwaitingLocal,conversationPendingHeader,localConversationRoute,localConversationLayout,rememberConversationLayouts,rememberLocalSessionLayout,captureComposer,restoreComposer,runtimePending,page,title,fail,error,keys,icon,search,documentHeader,documentSkeleton,values,set,select,choose,capture,restore,connect:callback=>{change=callback;},reset:()=>{for(const key of Object.keys(values))delete values[key];}};
+global.RunTeamsStaticPages={pipelineChatView,rememberPipelineChatView,composer,conversationWelcome,conversationWelcomeContent,conversationWelcomeOptions,conversationAwaitingLocal,conversationPendingHeader,localConversationRoute,localConversationLayout,rememberConversationLayouts,rememberLocalSessionLayout,captureComposer,restoreComposer,runtimePending,page,title,fail,error,keys,icon,search,documentHeader,documentSkeleton,trashFrame,values,set,select,choose,capture,restore,connect:callback=>{change=callback;},reset:()=>{for(const key of Object.keys(values))delete values[key];}};
 })(window);

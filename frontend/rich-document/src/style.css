@@ -78,3 +78,14 @@
 .bn-editor .bn-block-content[data-content-type="codeBlock"]{background:var(--surface-subtle);color:var(--text-primary);padding:0;border:0;border-radius:6px}
 .bn-editor .bn-block-content[data-content-type="codeBlock"] pre{margin:0;padding:14px 16px;background:transparent;border:0;border-radius:inherit;color:inherit;font:13px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre;overflow-x:auto}
 .bn-editor .bn-block-content[data-content-type="codeBlock"] code{color:inherit;font:inherit;white-space:inherit}
+
+/* Compact read-only rhythm for data-heavy reports. */
+.widget-metric .metric:not(.metric-inline){display:inline-flex;align-items:baseline;gap:10px;padding:8px 14px;margin:4px 0;border:1px solid var(--border-default);border-radius:8px;background:var(--surface-subtle)}
+.widget-metric .metric:not(.metric-inline) strong{font-size:22px;line-height:1.2;font-variant-numeric:tabular-nums}
+.widget-metric .metric:not(.metric-inline) span{font-size:13px}
+.widget-dataTable>h2,.widget-barChart>h2{margin:16px 0 6px}
+.widget-markdown h2{margin:18px 0 8px}
+.widget-markdown h3{margin:12px 0 6px}
+.widget-markdown h2+h3{margin-top:6px}
+.widget-markdown p{margin:6px 0 10px}
+.widget-markdown ul,.widget-markdown ol{margin:6px 0 10px}

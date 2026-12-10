@@ -878,9 +878,9 @@
 .conversation-session-menu .menu-check{flex:0 0 auto}
 .conversation-session-menu a.selected:not(:hover,.active),.conversation-session-menu[data-pointer-active] a.active:not(:hover){background:transparent}
 .conversation-session-menu[data-pointer-active] a.active:not(:hover,.selected){color:var(--ink2)}
-.conversation-session-menu>.menuhead{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:28px;padding:2px 4px 2px 8px;letter-spacing:0;text-transform:none;font-size:calc(11px * var(--interface-font-scale,1));font-weight:400;line-height:calc(16px * var(--interface-font-scale,1))}
-.conversation-session-menu>.menuhead>span{color:var(--faint);font-size:calc(11px * var(--interface-font-scale,1));font-weight:400;cursor:default}
-.conversation-session-menu .menu-head-action{min-height:24px;padding:3px 4px;line-height:calc(18px * var(--interface-font-scale,1))}
+.conversation-session-menu>.menuhead{display:flex;flex:none;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 12px;min-height:28px;padding:2px 4px 2px 8px;letter-spacing:0;text-transform:none;font-size:calc(11px * var(--interface-font-scale,1));font-weight:400;line-height:calc(16px * var(--interface-font-scale,1))}
+.conversation-session-menu>.menuhead>span{color:var(--faint);font-size:calc(11px * var(--interface-font-scale,1));font-weight:400;white-space:nowrap;cursor:default}
+.conversation-session-menu .menu-head-action{min-height:24px;margin-inline-start:auto;padding:3px 4px;line-height:calc(18px * var(--interface-font-scale,1))}
 .conversation-session-menu[data-pointer-active] .menu-head-action.active:not(:hover){background:transparent;color:var(--text-secondary)}
 /* module-rule:527 */
 .conversation-main .conversation-create-alternatives{

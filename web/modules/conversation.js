@@ -1369,15 +1369,8 @@ function _sendConversationText(surface,text){
 function _conversationMsg(surface,index){const msgs=(surface==="chat"?S.chatMsgs:(S.conversationPanel&&S.conversationPanel.messages));return msgs&&msgs[index];}
 
 /* module-function:chatModelItems */
-function chatModelItems(cfg){
-  cfg=cfg||S.chatCfg;
-  const items=[];
-  S.channels.filter(c=>modelChannelAvailable(c)&&(channelCatalog(c).models||[]).length).forEach(c=>{
-    const current=c.id===cfg.channel_id?effectiveModelValue(c,cfg.model):effectiveModelValue(c,"");
-    items.push({head:true,label:c.provider_label||c.name,provider:c.provider});
-    modelItems(c,current).forEach(model=>items.push({value:String(c.id)+"::"+model.value,label:model.label}));
-  });
-  return items;
+function chatModelItems(){
+  return runtimeModelListItems(RunTeamsModelChannels.selectableChannels(S));
 }
 
 /* module-function:chatRouteValue */
@@ -1739,10 +1732,11 @@ function conversationDraftItemsHtml(surface){return conversationAttachments(surf
 function conversationRuntimeControl(surface,disabled=false,pendingMarkup){
   const startup=S.workspaceStartup,origin=S.conversationPanel;
   if(origin?.runtimeUnconfirmed)return `<button type="button" class="conversation-runtime-retry" id="conversation_runtime_recheck" data-app-i18n="runtimeSelector.checkSaved" aria-describedby="conversation_runtime_unconfirmed" onclick="checkSavedConversationRuntime()">核对已保存设置</button><span id="conversation_runtime_unconfirmed" class="sr-only" data-app-i18n="runtimeSelector.unconfirmed">暂时无法确认设置是否已保存。核对后即可继续。</span>`;
-  if(origin&&!origin.model&&!origin.busy&&!origin.loading&&S.modelCatalogReady&&S.settingsPreferencesState==='ready'&&!startup?.channelsPending)normalizeConversationModelConfig(origin);
+  if(origin&&!origin.busy&&!origin.loading&&S.modelCatalogReady&&S.settingsPreferencesState==='ready'&&!startup?.channelsPending&&normalizeConversationModelConfig(origin)&&origin.id&&!origin.runtimeSaving&&!origin.runtimeUnconfirmed)void persistConversationPanelConfig().catch(()=>{});
   const state=()=>{
     const current=S.conversationPanel,cfg=origin||{},view=RunTeamsModelChannels.composer(S,cfg),channel=S.channels.find(c=>String(c.id)===String(cfg.channel_id));
-    const efforts=view.status==='ready'?effortItems(channel,cfg.model,cfg.reasoning_effort,true):[],effort=view.status==='ready'?normalizedEffort(channel,cfg.model,cfg.reasoning_effort):cfg.reasoning_effort||view.effort||'';
+    const hasOwnModel=!!cfg.model;
+    const efforts=hasOwnModel&&view.status==='ready'?effortItems(channel,cfg.model,cfg.reasoning_effort,true):[],effort=hasOwnModel&&view.status==='ready'?normalizedEffort(channel,cfg.model,cfg.reasoning_effort):cfg.reasoning_effort||view.effort||'';
     return {models:chatModelItems(cfg),value:chatRouteValue(cfg),modelLabel:view.label,modelLabelKey:!view.label&&S.settingsPreferencesState==='error'?'runtimeSelector.modelSettingsFailed':'',preview:view.selected,loading:!view.selected&&view.loading,saving:!!cfg.runtimeSaving,effort,efforts,effortLabel:EFFORT_LABELS[effort]||'模型默认',defaultEffort:defaultEffort(channel,cfg.model),disabled:disabled||!origin||current!==origin||!!(cfg.busy||cfg.loading||cfg.saving)||view.displayOnly&&!RunTeamsModelChannels.hasSelectableModels(S),failed:view.failed||!!startup?.channelsError,status:view.status};
   };
   const view=state();
@@ -1770,7 +1764,7 @@ function conversationRuntimeControl(surface,disabled=false,pendingMarkup){
     onModel:value=>{if(state().disabled)return;return conversationPanelRouteChanged(value);},
     onEffort:value=>{if(state().disabled||state().status!=='ready')return;return conversationPanelEffortChanged(value);}
   });
-  return view.failed?`<span class="conversation-runtime-control">${control}<button type="button" class="conversation-runtime-retry" data-app-i18n="runtimeSelector.refreshRetry" onclick="conversationRefreshRuntime()">无法更新模型状态。重试</button></span>`:control;
+  return view.failed&&view.status!=='ready'?`<span class="conversation-runtime-control">${control}<button type="button" class="conversation-runtime-retry" data-app-i18n="runtimeSelector.refreshRetry" onclick="conversationRefreshRuntime()">无法更新模型状态。重试</button></span>`:control;
 }
 
 async function retryEmployeeCreationCatalog(){
@@ -1787,10 +1781,9 @@ async function conversationRefreshRuntime(){
   const token=workspaceAccountCacheToken(),panel=S.conversationPanel;
   const paint=()=>{
     if(token!==workspaceAccountCacheToken()||panel!==S.conversationPanel)return;
-    const wanted=panel?.channel_id||String(S.settingsPreferences?.default_model||'').split('::')[0];
-    if(!panel?.model&&S.settingsPreferencesState==='ready'&&(!wanted||channelCatalog(S.channels.find(c=>String(c.id)===String(wanted))).status==='ready'))initializeNewConversationModel(panel);
-    if(S.workspaceStartup){S.workspaceStartup.channelsError=S.settingsPreferencesState==='error'&&!panel?.model?'对话偏好暂时无法读取，请重试。':'';S.workspaceStartup.channelsPending=false;S.workspaceStartup.pending=false;}
-    if(S.settingsPreferencesState==='ready')saveModelCatalogSnapshot(S.modelCatalog);render();
+    if(!panel?.model&&S.settingsPreferencesState==='ready'&&!S._modelCatalogPendingIds?.size)initializeNewConversationModel(panel);
+    if(S.workspaceStartup){S.workspaceStartup.channelsError=S.settingsPreferencesState==='error'&&!panel?.model?'对话偏好暂时无法读取，请重试。':'';if(!S._modelCatalogPendingIds?.size){S.workspaceStartup.channelsPending=false;S.workspaceStartup.pending=false;}}
+    if(S.settingsPreferencesState==='ready'&&!S._modelCatalogPendingIds?.size)saveModelCatalogSnapshot(S.modelCatalog);render();
   };
   try{
     await Promise.all([accountSettingsReadPreferences(S.settingsPreferencesState==='error'),modelChannelData().configuration(true,{progressive:true,force:true,onCatalog:paint})]);
@@ -2293,7 +2286,7 @@ function conversationPanelFromSession(session,options={}){
     }
   }
   if(session.active_turn?.active){panel.sentTurn=session.active_turn;const live=newLiveAgentMessage('restored-live-');panel.messages.push(live);for(const receipt of session.active_turn.answers||[])conversationQuestionAnswerMessage('panel',receipt.message,panel,receipt.prefix_message);conversationRestoreLiveInteraction(live,session.active_turn);panel.busy=true;panel.interactionDetached=true;setTimeout(()=>conversationWatchDetachedInteraction(panel,live),0);}
-  if(!panel.model&&!panel.busy&&S.modelCatalogReady&&S.settingsPreferencesState==='ready')normalizeConversationModelConfig(panel);
+  if(!panel.busy&&S.modelCatalogReady&&S.settingsPreferencesState==='ready'&&normalizeConversationModelConfig(panel)&&panel.id&&!panel.runtimeSaving&&!panel.runtimeUnconfirmed)void persistConversationPanelConfig().catch(()=>{});
   return panel;
 }
 
@@ -2583,8 +2576,8 @@ async function saveConversationRuntimeChoice(panel,choice){
   if(!panel.id){applyConversationRuntimeChoice(panel,choice);return;}
   const generation=_workspaceBusinessGeneration;
   panel.runtimeSaving=true;
-  const trigger=document.getElementById('conversation_runtime'),menu=document.getElementById('popmenu');
-  trigger?.setAttribute('aria-busy','true');
+  const menu=document.getElementById('popmenu');
+  runtimeSetBusy(['conversation_runtime','overview_runtime'],true);
   conversationSyncSendState('panel');
   try{
     const saved=await api(`/api/chat/${panel.id}/config`,'POST',conversationPanelConfig({...panel,...choice}));
@@ -2610,7 +2603,7 @@ async function saveConversationRuntimeChoice(panel,choice){
   }finally{
     panel.runtimeSaving=false;
     if(generation===_workspaceBusinessGeneration&&S.conversationPanel===panel){
-      document.getElementById('conversation_runtime')?.removeAttribute('aria-busy');
+      runtimeSetBusy(['conversation_runtime','overview_runtime'],false);
       conversationSyncSendState('panel');
     }
   }

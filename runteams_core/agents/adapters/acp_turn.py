@@ -33,13 +33,28 @@ def prompt_inputs(prompt, extra_args, label):
 def consume_turn(cli, session_id, blocks, model_id, activity, label):
     tools, tool_results = {}, []
     reply = agent_stream.ReplyDeltaStream(activity)
+    last_plan, plan_seq = "", 0
 
     def update(event):
+        nonlocal last_plan, plan_seq
         kind = event.get("sessionUpdate")
         if kind == "agent_message_chunk":
             content = event.get("content") or {}
             if content.get("type") == "text":
                 reply.feed(content["text"])
+        elif kind == "plan":
+            entries = event.get("entries") or []
+            active = next((e for e in entries if isinstance(e, dict) and e.get("status") == "in_progress" and e.get("content")), None)
+            if active:
+                text = str(active["content"]).strip()[:300]
+                if text and text != last_plan:
+                    last_plan = text
+                    plan_seq += 1
+                    agent_stream.emit(activity, {
+                        "kind": "work_delta",
+                        "id": f"acp-plan:{plan_seq}",
+                        "delta": text,
+                    })
         elif kind in ("tool_call", "tool_call_update"):
             tool_id = event["toolCallId"]
             tool = tools.setdefault(tool_id, {})

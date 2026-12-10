@@ -26,11 +26,27 @@ def saved_choices(core, ref, revision, employees):
     """Read the choices for the settings header without probing CLI channels."""
     from runteams_core.pipelines import source_pipeline_control
 
+    from runteams_core.agents.models import model_catalog_display, model_channels
+    from runteams_core.storage import product_store
+
     if not employees:
         return {}
     configured = selections(ref, employees)
     bundle = source_pipeline_control.read(core, ref)['bundle']
     roles = bundle['roles'] if bundle and bundle['revision'] == revision else {}
+    enabled_channels = [c for c in product_store.list_channels() if c.get('enabled')]
+    cached_catalogs = {}
+    with model_channels._MODEL_CACHE_LOCK:
+        cache_snapshot = list(model_channels._MODEL_CACHE.items())
+    for ch in enabled_channels:
+        for cache_key, (_exp, cached_row) in cache_snapshot:
+            if cache_key[0] == ch.get('provider') and cached_row.get('status') == 'ready' and cached_row.get('models'):
+                cached_catalogs[ch['id']] = cached_row
+                break
+        if ch['id'] not in cached_catalogs:
+            disk = model_catalog_display._seed_from_disk([ch])
+            if disk and disk.get('channels') and disk['channels'][0].get('status') == 'ready':
+                cached_catalogs[ch['id']] = disk['channels'][0]
     choices = {}
     for key, reference in employees.items():
         selection = configured[key]
@@ -41,7 +57,9 @@ def saved_choices(core, ref, revision, employees):
         if package and package['reference'] == reference:
             runtime = package['runtime']
             if runtime.get('selection_source') != 'position_override':
-                choices[key] = runtime
+                cached_cat = cached_catalogs.get(runtime.get('channel_id'))
+                if cached_cat is None or any(m.get('value') == runtime.get('model') for m in cached_cat.get('models', [])):
+                    choices[key] = runtime
     return choices
 
 
@@ -63,7 +81,7 @@ def refresh_bundle(ref, bundle):
 
 
 def configuration(core, ref, position_key, change=None):
-    from runteams_core.agents.models import model_channels
+    from runteams_core.agents.models import model_catalog_display, model_channels
     from runteams_core.assets import rented_references
     from runteams_core.employees.source_employee_runtime import resolve_runtime
     from runteams_core.pipelines import source_pipeline_control as control, source_pipeline_settings as settings, source_pipeline_work as work
@@ -83,22 +101,48 @@ def configuration(core, ref, position_key, change=None):
     key = _key(ref, position_key, description['reference'])
     with device_data.connect(readonly=True) as connection:
         selection = _read(connection, key)
-    provider = requirement.get('provider')
-    eligible = [channel for channel in product_store.list_channels()
-                if channel.get('enabled') and (not provider or channel['provider'] == provider)]
+    eligible = [channel for channel in product_store.list_channels() if channel.get('enabled')]
     catalogs = {}
     channels = []
-    observed = model_channels.global_catalog(eligible)['channels']
-    for channel, row in zip(eligible, observed, strict=True):
-        try:
-            catalog = model_channels.require_catalog(channel, catalog=row)
-        except ValueError:
-            continue
-        catalogs[channel['id']] = catalog
-        models = [{**{k: item[k] for k in ('value', 'efforts', 'default_effort') if k in item},
-                   'label': item.get('display_name') or item.get('label') or item['value']}
-                  for item in catalog['models']]
-        channels.append({'id': channel['id'], 'name': channel['name'], 'models': models})
+    scope = (device_data.identity() or {}).get('cache_scope') or 'local'
+    if change is None:
+        observed = []
+        missing_channels = []
+        for channel in eligible:
+            seeded = None
+            with model_channels._MODEL_CACHE_LOCK:
+                for ck, (_exp, crow) in model_channels._MODEL_CACHE.items():
+                    if ck[0] == channel.get('provider') and crow.get('status') == 'ready' and crow.get('models'):
+                        seeded = {**crow, 'channel_id': channel['id']}
+                        break
+            if seeded is None:
+                disk = model_catalog_display._seed_from_disk([channel])
+                if disk and disk.get('channels'):
+                    seeded = disk['channels'][0]
+            if seeded is not None:
+                observed.append((channel, seeded))
+            else:
+                missing_channels.append(channel)
+        need_probe = not observed or (selection is not None and not any(c['id'] == selection.get('channel_id') for c, _ in observed))
+        if need_probe and missing_channels:
+            targets = [c for c in missing_channels if selection is None or c['id'] == selection.get('channel_id')] or missing_channels
+            for ch, row in zip(targets, model_channels.global_catalog(targets)['channels'], strict=True):
+                observed.append((ch, row))
+        for channel, row in observed:
+            try:
+                catalog = model_channels.require_catalog(channel, catalog=row)
+            except ValueError:
+                continue
+            catalogs[channel['id']] = catalog
+            channels.append(model_channels.selector_channel(channel, catalog))
+    else:
+        for channel, row in zip(eligible, model_channels.global_catalog(eligible)['channels'], strict=True):
+            try:
+                catalog = model_channels.require_catalog(channel, catalog=row)
+            except ValueError:
+                continue
+            catalogs[channel['id']] = catalog
+            channels.append(model_channels.selector_channel(channel, catalog))
     if change is not None:
         new = change['selection']
         if change['source_revision'] != revision:
@@ -124,8 +168,13 @@ def configuration(core, ref, position_key, change=None):
     bundle = control.read(core, ref)['bundle']
     role = bundle['roles'].get(position_key) if bundle and bundle['revision'] == revision else None
     applied = role['package']['runtime'] if role else None
+    applied_available = (
+        applied is not None
+        and applied.get('channel_id') in catalogs
+        and any(item['value'] == applied.get('model') for item in catalogs[applied['channel_id']]['models'])
+    )
     try:
-        if selection is None and applied and applied.get('selection_source') != 'position_override':
+        if selection is None and applied_available and applied.get('selection_source') != 'position_override':
             effective = applied
         else:
             effective = resolve_runtime(requirement, selection=selection, catalogs=catalogs)

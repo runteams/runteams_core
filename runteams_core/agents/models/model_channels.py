@@ -45,9 +45,24 @@ if set(_ADAPTERS) != set(PROVIDERS):
     raise RuntimeError("模型渠道目录与适配器注册表不一致")
 
 _MODEL_CACHE = {}
+_MODEL_INFLIGHT = {}
 _MODEL_CACHE_LOCK = threading.Lock()
 _MODEL_CACHE_TTL = 300
 _MODEL_ERROR_CACHE_TTL = 15
+
+
+def invalidate_channel(channel=None):
+    """Clear cached catalog entries for one provider (or all) after channel state changes."""
+    provider = channel.get("provider") if isinstance(channel, dict) else None
+    with _MODEL_CACHE_LOCK:
+        if not provider:
+            _MODEL_CACHE.clear()
+        else:
+            for key in [k for k in _MODEL_CACHE if k[0] == provider]:
+                _MODEL_CACHE.pop(key, None)
+    if isinstance(channel, dict):
+        from runteams_core.agents.models import model_catalog_display
+        model_catalog_display.invalidate(channel)
 
 
 def provider_info(provider):
@@ -799,37 +814,22 @@ def _catalog_key(channel, executable):
             _expanded(channel.get("config_dir") or ""), _identity([channel], None)[2:])
 
 
-def channel_catalog(channel, refresh=False, *, observation=None):
-    """返回单个渠道的全局模型目录；失败时不伪造可选模型。"""
-    if not channel.get("enabled", 1):
-        return {"channel_id": channel.get("id"), "provider": channel.get("provider"),
-                "source": "unavailable", "status": "disabled", "models": [], "error": "渠道未连接"}
+def _load_channel_catalog(channel, observation=None):
     try:
-        executable = resolve_channel_executable(channel)
-        key = _catalog_key(channel, executable)
         # Catalog validation needs fresh native login/compatibility checks, not
         # an extra App Server just to format an email/subscription label.
         status = observation if observation is not None else probe(channel, account_summary=False)
         if not is_connected(channel, status):
-            with _MODEL_CACHE_LOCK:
-                _MODEL_CACHE.pop(key, None)
-            return {"channel_id": channel.get("id"), "provider": channel.get("provider"),
-                    "source": "unavailable", "status": status.get("status") or "error",
-                    "code": status.get("code") or "", "models": [],
-                    "error": status.get("detail") or "模型渠道尚未连接，请重新连接。"}
-
-    except Exception as e:
-        return {"channel_id": channel.get("id"), "provider": channel.get("provider"),
-                "source": "unavailable", "status": "error", "models": [], "error": "模型目录暂时无法读取，请重试。"}
-
-    now = time.monotonic()
-    if not refresh:
-        with _MODEL_CACHE_LOCK:
-            cached = _MODEL_CACHE.get(key)
-        if cached and cached[0] > now:
-            result = copy.deepcopy(cached[1])
-            result["channel_id"] = channel.get("id")
-            return result
+            return ({"provider": channel.get("provider"),
+                     "source": "unavailable", "status": status.get("status") or "error",
+                     "code": status.get("code") or "", "models": [],
+                     "error": status.get("detail") or "模型渠道尚未连接，请重新连接。"},
+                    _MODEL_ERROR_CACHE_TTL)
+    except Exception:
+        return ({"provider": channel.get("provider"),
+                 "source": "unavailable", "status": "error", "models": [],
+                 "error": "模型目录暂时无法读取，请重试。"},
+                _MODEL_ERROR_CACHE_TTL)
     try:
         loader_name = (_ADAPTERS.get(channel.get("provider")) or {}).get("model_loader")
         if not loader_name:
@@ -837,25 +837,81 @@ def channel_catalog(channel, refresh=False, *, observation=None):
         models = globals()[loader_name](channel)
         if not isinstance(models, list) or any(not isinstance(item, dict) or not isinstance(item.get("value"), str) or not item["value"].strip() for item in models) or len({item["value"] for item in models}) != len(models):
             raise ValueError("Invalid official model catalog")
-        result = {"channel_id": channel.get("id"), "provider": channel.get("provider"),
-                  "source": "cli", "status": "ready", "models": models, "automatic_model": automatic_model(channel, models), "error": ""}
+        result = {"provider": channel.get("provider"),
+                  "source": "cli", "status": "ready", "models": models,
+                  "automatic_model": automatic_model(channel, models), "error": ""}
         if channel.get("provider") == "claude-code":
             result["connection_verified"] = status.get("connection_verified") is True
-        ttl = _MODEL_CACHE_TTL
-    except Exception as e:
-        result = {"channel_id": channel.get("id"), "provider": channel.get("provider"),
-                  "source": "unavailable", "status": "error", "models": [], "error": "模型目录暂时无法读取，请重试。"}
-        ttl = _MODEL_ERROR_CACHE_TTL
+        return result, _MODEL_CACHE_TTL
+    except Exception:
+        return ({"provider": channel.get("provider"),
+                 "source": "unavailable", "status": "error", "models": [],
+                 "error": "模型目录暂时无法读取，请重试。"},
+                _MODEL_ERROR_CACHE_TTL)
+
+
+def channel_catalog(channel, refresh=False, *, observation=None):
+    """返回单个渠道的全局模型目录；全状态缓存 + 并发去重，失败时不伪造可选模型。"""
+    if not channel.get("enabled", 1):
+        return {"channel_id": channel.get("id"), "provider": channel.get("provider"),
+                "source": "unavailable", "status": "disabled", "models": [], "error": "渠道未连接"}
+    try:
+        executable = resolve_channel_executable(channel)
+        key = _catalog_key(channel, executable)
+    except cli_discovery.DiscoveryError as exc:
+        return {"channel_id": channel.get("id"), "provider": channel.get("provider"),
+                "source": "unavailable", "status": exc.status or "missing", "models": [], "error": str(exc)}
+    except Exception:
+        return {"channel_id": channel.get("id"), "provider": channel.get("provider"),
+                "source": "unavailable", "status": "error", "models": [], "error": "模型目录暂时无法读取，请重试。"}
+
+    joined = None
+    own_future = None
+    now = time.monotonic()
     with _MODEL_CACHE_LOCK:
-        cached_result = copy.deepcopy(result)
-        cached_result.pop("channel_id", None)
-        _MODEL_CACHE[key] = (now + ttl, cached_result)
-    return result
+        if not refresh and observation is None:
+            cached = _MODEL_CACHE.get(key)
+            if cached and cached[0] > now:
+                result = copy.deepcopy(cached[1])
+                result["channel_id"] = channel.get("id")
+                return result
+            joined = _MODEL_INFLIGHT.get(key)
+        if joined is None and observation is None:
+            own_future = Future()
+            _MODEL_INFLIGHT[key] = own_future
+
+    if joined is not None:
+        result = copy.deepcopy(joined.result(timeout=30))
+        result["channel_id"] = channel.get("id")
+        return result
+
+    try:
+        result, ttl = _load_channel_catalog(channel, observation=observation)
+        with _MODEL_CACHE_LOCK:
+            _MODEL_CACHE[key] = (time.monotonic() + ttl, copy.deepcopy(result))
+        if own_future is not None:
+            own_future.set_result(result)
+    except Exception as exc:
+        if own_future is not None:
+            own_future.set_exception(exc)
+        raise
+    finally:
+        if own_future is not None:
+            with _MODEL_CACHE_LOCK:
+                if _MODEL_INFLIGHT.get(key) is own_future:
+                    _MODEL_INFLIGHT.pop(key, None)
+
+    out = copy.deepcopy(result)
+    out["channel_id"] = channel.get("id")
+    return out
 
 
 def global_catalog(channels, refresh=False):
     """整个产品共享的 CLI 模型目录。"""
-    with ThreadPoolExecutor(max_workers=2, thread_name_prefix='model-catalog') as pool:
+    if not channels:
+        return {"channels": []}
+    workers = max(1, min(len(channels), 6))
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='model-catalog') as pool:
         return {"channels": list(pool.map(lambda channel: channel_catalog(channel, refresh=refresh), channels))}
 
 
@@ -1108,8 +1164,7 @@ def probe(channel, *, account_summary=True, installation_only=False):
             global _CODEX_USAGE_SLOT
             with _CODEX_USAGE_LOCK:
                 _CODEX_USAGE_SLOT = None
-        from runteams_core.agents.models import model_catalog_display
-        model_catalog_display.invalidate(channel)
+        invalidate_channel(channel)
         from runteams_core.agents import runtime_capabilities
         runtime_capabilities.invalidate_channel(channel)
     return out
@@ -1152,3 +1207,21 @@ def public_channel(channel, with_status=False, *, account_summary=True):
             item["probe"]["account_summary_pending"] = True
     item["login_command"] = login_command(item)
     return item
+
+
+def selector_channel(channel, catalog):
+    models = [
+        {
+            **{k: item[k] for k in ("value", "efforts", "default_effort") if k in item},
+            "label": item.get("display_name") or item.get("label") or item["value"],
+        }
+        for item in (catalog or {}).get("models") or ()
+    ]
+    info = provider_info(channel.get("provider"))
+    return {
+        "id": channel["id"],
+        "name": channel["name"],
+        "provider": channel["provider"],
+        "provider_label": info["label"],
+        "models": models,
+    }

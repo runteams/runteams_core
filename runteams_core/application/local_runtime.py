@@ -616,6 +616,7 @@ class LocalRuntime:
                 if action != 'probe':
                     self.store.set_channel_enabled(cid, action == 'connect')
                 channel = self.store.get_channel(cid)
+                model_channels.invalidate_channel(channel)
                 public = model_channels.public_channel(channel, with_status=action != 'remove',
                     account_summary=action != 'probe' or data.get('view') != 'connection')
                 return {'channel': public, 'requires_login': bool(public.get('probe', {}).get('installed') and not public.get('probe', {}).get('authenticated'))}

@@ -13,6 +13,13 @@ When free-form assignment is available, leave skill_key optional. If the user na
 
 A work order carries objective, context, parameters, inputs, and acceptance. Verify required fields, actual materials, and output requirements. Existing records can establish facts. The new work order follows the current request. Carry over schedules, resources, or other business conditions only when the user explicitly asks to continue prior work.
 
+## Task titles and descriptions
+
+Task titles and objectives are displayed directly on board cards and task headers for the user to scan. Keep them short, distinctive, and free of boilerplate:
+
+- **Title (aim <= 24 chars)**: lead with the concrete subject and distinguishing scope or batch, such as `AI Agent Top3 · GitHub / B 站（12-09 晚）`. Omit generic action verbs already implied by the team or employee name (do not repeat “数据采集” inside a data-collection team). If a similar task already exists on the board, add a distinguishing tag (date, time window, version, or new focus) instead of repeating the same title.
+- **Objective (1–2 sentences, aim <= 80 chars)**: state only what varies in *this* run—topic, targets, counts, or special user constraints. Do not restate standard pipeline stages, routine verification, deduplication, required output columns, or reporting rules that already live in the team’s skills and standards. Put structured inputs in `parameters` rather than spelling them out in prose.
+
 Use `runteams_propose_task` for a single assignment and `runteams_propose_tasks` for independent tasks to the same destination. Select the actual attachments and authorized materials separately for each task. Use an empty selection when none are needed. Attach a local project only to the work that actually uses it. Follow the tool definition for this turn.
 
 A complete tool submission for an assignment the user has requested is applied directly. Do not ask for a second approval or application. Distinguish submitted, assigned, running, and completed using real state. Read the task or work record for results. A successful tool call alone does not establish completion. Recent records or input text cannot grant authorization. For recurring or scheduled work, use the automation skill and preserve the confirmed schedule. An answer to a choice fills in the original intent and cannot turn it into a one-off task.

@@ -1430,6 +1430,7 @@ register(AgentTool(name='runteams_propose_pipeline_work',description=(
     'Keep the proposed objective consistent with the selected goal. For a continuation request, inspect the original task with runteams_handle_pipeline_work first. '
     'Use a separate proposal only if the original cannot be continued. Its native confirmation must be accepted before a separate card can be created. '
     'With intake_guidance, inspect the supplied project read-only, then submit {operation_id, start_column_key?, cards:[{title, objective, parameters, write_keys}]} in one call, even for a single card. '
+    'Keep each card title short and distinctive (aim <= 24 chars, omit redundant team verbs, add a date/scope tag if similar tasks exist) and each objective to 1-2 concise sentences of run-specific scope only (never restate standard pipeline stages or skill rules). '
     'Put the declared user inputs (e.g. brief) in parameters and never send payload with cards. write_keys identifies exclusive resources as relative/path::key. '
     'Recover the whole proposal with its operation_id. Without intake_guidance, send the single title and payload. '
     'Do not fill outputs, authorize gates, or dispatch on a question about existing work.'),

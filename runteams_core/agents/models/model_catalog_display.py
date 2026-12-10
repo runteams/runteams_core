@@ -14,6 +14,93 @@ _LOCK = threading.RLock()
 _ENTRIES = {}
 _RECHECK_SECONDS = 30
 _MAX_AGE_SECONDS = 300
+_DISK_MAX_AGE_SECONDS = 86400
+
+
+def _snapshot_path():
+    try:
+        from runteams_core.storage import local_database
+        return os.path.join(local_database.data_dir(), 'model-catalog-snapshot.json')
+    except Exception:
+        return ''
+
+
+def _disk_key(channel):
+    return f"{channel.get('provider') or ''}:{_profile(channel)}"
+
+
+def _read_disk_snapshot():
+    path = _snapshot_path()
+    if not path:
+        return {}
+    try:
+        with open(path, 'r', encoding='utf-8') as fh:
+            data = json.load(fh)
+        if isinstance(data, dict) and data.get('version') == 1 and isinstance(data.get('channels'), dict):
+            return data['channels']
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def _write_disk_snapshot(entries):
+    path = _snapshot_path()
+    if not path:
+        return
+    try:
+        directory = os.path.dirname(path)
+        os.makedirs(directory, exist_ok=True)
+        tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+        with open(tmp, 'w', encoding='utf-8') as fh:
+            json.dump({'version': 1, 'channels': entries}, fh, ensure_ascii=False)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def _save_disk_rows(channels, rows):
+    now = time.time()
+    stored = _read_disk_snapshot()
+    changed = False
+    for row in rows:
+        channel = next((item for item in channels if item.get('id') == row.get('channel_id')), None)
+        if not channel or not channel.get('enabled', 1):
+            continue
+        key = _disk_key(channel)
+        if row.get('status') == 'ready' and row.get('models'):
+            record = copy.deepcopy(row)
+            record.pop('channel_id', None)
+            stored[key] = {'saved_at': now, 'result': record}
+            changed = True
+        elif key in stored and row.get('status') in ('disabled', 'missing', 'login_required', 'not_connected', 'incompatible'):
+            stored.pop(key, None)
+            changed = True
+    if changed:
+        _write_disk_snapshot(stored)
+
+
+def _seed_from_disk(channels):
+    stored = _read_disk_snapshot()
+    if not stored:
+        return None
+    now = time.time()
+    rows = []
+    has_ready = False
+    for channel in channels:
+        if not channel.get('enabled', 1):
+            rows.append({'channel_id': channel.get('id'), 'provider': channel.get('provider'),
+                         'source': 'unavailable', 'status': 'disabled', 'models': [], 'error': '渠道未连接'})
+            continue
+        item = stored.get(_disk_key(channel))
+        if not isinstance(item, dict) or now - float(item.get('saved_at') or 0) > _DISK_MAX_AGE_SECONDS:
+            return None
+        row = copy.deepcopy(item.get('result') or {})
+        if row.get('status') != 'ready' or not row.get('models'):
+            return None
+        row['channel_id'] = channel.get('id')
+        rows.append(row)
+        has_ready = True
+    return {'channels': rows} if has_ready else None
 
 
 def _stamp(path):
@@ -71,6 +158,11 @@ def invalidate(channel):
                 entry['result'] = None
                 profile = (channel.get('provider'), _profile(channel))
                 entry['invalidations'][profile] = entry['invalidations'].get(profile, 0) + 1
+        stored = _read_disk_snapshot()
+        key = _disk_key(channel)
+        if key in stored:
+            stored.pop(key, None)
+            _write_disk_snapshot(stored)
 
 
 def catalog(channels, scope, *, refresh=False, wait=False):
@@ -98,7 +190,8 @@ def catalog(channels, scope, *, refresh=False, wait=False):
                         break
                 if len(_ENTRIES) >= 32:
                     raise RuntimeError('模型目录正在更新，请稍后重试。')
-            entry = {'channels': channels, 'result': None, 'checked': 0, 'binaries': [], 'future': Future(), 'invalidations': {}}
+            seeded = None if (refresh or wait) else _seed_from_disk(channels)
+            entry = {'channels': channels, 'result': seeded, 'checked': 0, 'binaries': [], 'future': Future(), 'invalidations': {}}
             _ENTRIES[key] = entry
             start = True
         else:
@@ -118,8 +211,9 @@ def catalog(channels, scope, *, refresh=False, wait=False):
                             path = cli_discovery.cached_display_executable(channel.get('provider'), channel.get('executable') or '')
                             if path:
                                 binaries.append((path, _stamp(path)))
-                    if _identity(channels, scope) != key or any(_stamp(path) != stamp for path, stamp in expected_binaries):
+                    if any(_stamp(path) != stamp for path, stamp in expected_binaries):
                         raise RuntimeError('模型渠道配置已改变，请重新读取。')
+                    new_key = _identity(channels, scope)
                     with _LOCK:
                         for row in result['channels']:
                             channel = next((item for item in channels if item.get('id') == row.get('channel_id')), None)
@@ -128,13 +222,17 @@ def catalog(channels, scope, *, refresh=False, wait=False):
                                 if entry['invalidations'].get(profile, 0) != expected_invalidations.get(profile, 0):
                                     raise RuntimeError('模型渠道状态已改变，请重新读取。')
                         entry.update(result=result, checked=time.monotonic(), binaries=binaries)
+                        if new_key != key:
+                            _ENTRIES.pop(key, None)
+                            _ENTRIES[new_key] = entry
+                        _save_disk_rows(channels, result['channels'])
                     future.set_result(result)
                 except Exception as error:
                     with _LOCK:
                         entry['result'] = None
                     future.set_exception(error)
             threading.Thread(target=load, name='model-menu-refresh', daemon=True).start()
-        if not refresh and not wait and entry['result'] is not None and age < _MAX_AGE_SECONDS:
+        if not refresh and not wait and entry['result'] is not None and (entry['checked'] == 0 or age < _MAX_AGE_SECONDS):
             return copy.deepcopy(dict(entry['result'], cached=True, revalidating=not future.done()))
     # First read, changed credentials/binary, explicit refresh, or an old snapshot
     # needs an actual result. Concurrent reads join the same native query.

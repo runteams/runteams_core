@@ -93,7 +93,12 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
     elif pipeline_workspace:
         scope_guidance = ('Use runteams_pipeline_workspace to read existing work and '
                           'runteams_propose_pipeline_work to assign new work within this team workspace. '
-                          'Do not run a position directly or make decisions reserved for a human.')
+                          'Do not run a position directly or make decisions reserved for a human. '
+                          'When proposing cards, keep each title short and distinctive (aim <= 20 chars; omit '
+                          'generic team verbs already in the team name, and add a date/batch/focus tag when '
+                          'similar tasks exist, e.g. "AI Agent Top3（12-10 午）"), and keep each objective to '
+                          '1-2 concise sentences (aim <= 60 chars) stating only this run’s topic, targets, and '
+                          'counts—never restate standard pipeline stages, deduplication, or output column rules.')
     elif not authoring:
         scope_guidance = ('Use create_pipeline with name and quick_questions for an empty team. '
                           'For explicit positions and workflow requirements, use submit with a complete SDK '

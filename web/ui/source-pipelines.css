@@ -26,7 +26,7 @@
  filter:drop-shadow(0 5px 10px rgb(31 43 56 / 12%));
 }
 .pipeline-chat-dock .rail-assistant-input>.overview-examples{margin-block-end:8px}
-.pipeline-chat-dock .overview-examples button{flex:0 1 auto;background:var(--surface);border:1px solid var(--border-default)}
+.pipeline-chat-dock .overview-examples button{flex:0 1 auto;--overview-example-background:var(--surface);border:1px solid var(--border-default)}
 #rgWorkspaceContent .pipeline-chat-dock .conversation-main .rail-assistant-input .conversation-composer {
  --editor-padding-right:17px;--editor-padding-bottom:8px;
  --composer-editor-inset-top:10px;--composer-editor-inset-start:14px;

@@ -134,11 +134,15 @@
  grid-area:1/1;font-size:calc(20px * var(--interface-font-scale,1));line-height:1.35;
  white-space:normal;overflow-wrap:anywhere;text-wrap:pretty;
 }
-.unified-task-detail-drawer .source-work-objective{margin-block-start:5px;color:var(--text-primary);overflow-wrap:anywhere}
+.unified-task-detail-drawer .source-work-objective{position:relative;margin-block-start:5px;color:var(--text-primary);overflow-wrap:anywhere}
 .unified-task-detail-drawer>.right-detail-body>.detail-drawer-intro:has(.source-work-objective){margin-block-end:var(--detail-space-5,16px)}
 .source-work-objective>.work-record-report{color:inherit;font-size:calc(13px * var(--interface-font-scale,1));line-height:1.65}
 .source-work-objective>.work-record-report>:first-child{margin-block-start:0}
 .source-work-objective>.work-record-report>:last-child{margin-block-end:0}
+.source-work-objective.is-clamped>.work-record-report{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.source-work-objective-toggle{display:flex;align-items:center;margin-top:4px;margin-inline-start:auto;padding:0;border:0;background:transparent;color:var(--sub);font-size:calc(12px * var(--interface-font-scale,1));line-height:1.4;cursor:pointer}
+.source-work-objective.is-clamped>.source-work-objective-toggle{position:absolute;inset-inline-end:0;inset-block-end:0;margin-top:0;padding-inline-start:26px;line-height:1.65;background:linear-gradient(90deg,transparent 0%,var(--panel) 32%,var(--panel) 100%)}
+.source-work-objective-toggle:hover{color:var(--ink)}
 .source-work-context{display:grid;gap:12px;min-width:0}
 .source-work-execution{gap:8px}
 .source-work-execution.is-current{

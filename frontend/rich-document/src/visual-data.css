@@ -78,6 +78,8 @@
 .grid-link .link-edit{opacity:0;pointer-events:none;padding:3px;flex:none;width:20px;height:23px}
 .grid-link:hover .link-edit,.grid-link:focus-within .link-edit{opacity:1;pointer-events:auto}
 .visual-grid td>span{display:block;padding:9px 10px;overflow-wrap:anywhere}
+.visual-grid th.col-number .column-heading{justify-content:flex-end}
+.visual-grid td.col-number>span{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 
 .visual-grid .compact-link{color:var(--accent-default);text-decoration:none}
 .visual-grid .compact-link:hover{text-decoration:underline}

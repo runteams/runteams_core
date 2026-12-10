@@ -10,6 +10,18 @@ const row=()=>`<div class="route-sk-row" data-skeleton-row inert>${line('avatar'
 const card=()=>`<div class="route-sk-card"><div class="route-sk-identity">${line('avatar')}${copy()}</div>${line('copy')}${line('copy')}${line('short')}<div class="route-sk-card-foot">${line('meta')}${line('meta')}</div></div>`;
 const paragraph=()=>`<div class="route-sk-paragraph">${line('name')}${repeat(3,line('copy'))}${line('short')}</div>`;
 const table=(columns=5)=>`<div class="route-sk-table" style="--skeleton-columns:${columns}"><div class="route-sk-table-head" data-skeleton-row inert>${repeat(columns,line('tab'))}</div>${repeat(4,`<div class="route-sk-table-row" data-skeleton-row inert>${copy()}${repeat(columns-1,line('meta'))}</div>`)}</div>`;
+const trashTable=count=>`<section class="docs-body"><div class="docs-table trash-table docs-table--selectable trash-table-skeleton">
+  <div class="docs-thead trash-thead" data-skeleton-row>
+    <span class="docs-cell trash-type-heading">${line('trash-heading')}</span>
+    <span class="docs-cell">${line('trash-heading')}</span>
+    <span class="docs-cell">${line('trash-date')}</span>
+  </div>
+  ${repeat(count,`<div class="docs-row trash-row" data-skeleton-row>
+    <div class="docs-cell docs-cell-editor trash-type-cell"><span class="trash-type-icon">${line('trash-icon')}</span>${line('trash-type')}</div>
+    <div class="docs-cell docs-cell-title">${line('trash-name')}</div>
+    <div class="docs-cell trash-status-cell">${line('trash-date')}</div>
+  </div>`)}
+</div></section>`;
 const fields=()=>`<div class="route-sk-fields">${repeat(3,`<div>${line('tab')}${line('field')}</div>`)}${line('editor')}</div>`;
 const tree=()=>`<div class="route-sk-tree">${line('tab')}${repeat(6,line('tree-row'))}</div>`;
 const composer=()=>`<div class="route-sk-composer">${line('copy')}<div>${line('tab')}${line('meta')}</div></div>`;
@@ -74,7 +86,8 @@ function region(kind,count,labelKey){
  const extension=global.RunTeamsHost.pages.skeletonRegion?.(kind,count,labelKey);if(extension!=null)return extension;
  let body;
  switch(kind){
-  case 'documents':case 'trash':body=table(3);break;
+  case 'documents':body=table(3);break;
+  case 'trash':body=trashTable(count??4);break;
   case 'parameters':body=fields();break;
   case 'overview-configuration':body=`${line('drawer-section')}<div class="overview-field-skeleton">${line('name')}${line('field')}</div>`;break;
   case 'overview-knowledge':case 'overview-deliveries':
@@ -118,7 +131,7 @@ function page(kind){
   case 'document-reader':return `<div class="doc-reader-page"><header class="doc-reader-bar">${line('back')}${line('name')}</header><div class="doc-reader-column"><div class="doc-reader-skeleton" aria-hidden="true">${line('title doc-skeleton-title')}${repeat(3,paragraph())}</div></div></div>`;
   case 'design-system':return frame(kind,`${heading()}${tabs()}<div class="route-sk-market-cards">${repeat(6,card())}</div>`);
   case 'workspace':return frame(kind,heading()+repeat(3,row()));
-  default:return null; // Existing conversation, board, document list, trash and automation shapes.
+  default:return null; // Existing conversation, board and document-list shapes.
  }
 }
 function drawerHeading({title='',leading='',meta=0,description=false}={}){

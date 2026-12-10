@@ -102,3 +102,12 @@ class PipelineExecutionActivityTests(unittest.TestCase):
             turn.record({'kind': 'user_input_resolved', 'id': 'request', 'answers': 'private'})
             pending = False
             self.assertIsNone(activity.read(self.core, 1, 2, 3))
+
+    def test_acp_reply_delta_populates_live_notes_segmented_by_steps(self):
+        with activity.capture(self.core, 1, self.frozen):
+            turn = activity.current_turn(3)
+            turn.record({'kind': 'reply_delta', 'delta': '正在检索 '})
+            turn.record({'kind': 'reply_delta', 'delta': 'GitHub。'})
+            turn.record({'kind': 'step', 'id': 't1', 'step_kind': 'command', 'status': 'running'})
+            turn.record({'kind': 'reply_delta', 'delta': '开始深挖榜首。'})
+            self.assertEqual(activity.read(self.core, 1, 2, 3)['notes'], ['正在检索 GitHub。', '开始深挖榜首。'])

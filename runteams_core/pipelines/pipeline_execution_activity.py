@@ -29,6 +29,9 @@ class _Activity:
         self.steps = OrderedDict()
         self.questions = OrderedDict()
         self.check_approval = None
+        self._has_work_delta = False
+        self._reply_segment = 0
+        self._reply_open = False
 
     def record(self, event, check_approval=None):
         if not isinstance(event, dict):
@@ -39,10 +42,24 @@ class _Activity:
                 delta = event.get('delta')
                 if not isinstance(delta, str) or not delta:
                     return
+                self._has_work_delta = True
                 key = str(event.get('id') or '')[:256]
                 note = self.notes.get(key, '') + delta[-_TEXT_LIMIT:]
                 _remember(self.notes, key, note[-_TEXT_LIMIT:])
+            elif kind == 'reply_delta' and not self._has_work_delta:
+                # ACP adapters (Antigravity/Gemini, MiniMax, Kimi) stream visible progress as
+                # reply_delta rather than work_delta; surface it in notes unless work_delta is used.
+                delta = event.get('delta')
+                if not isinstance(delta, str) or not delta:
+                    return
+                self._reply_open = True
+                key = f'reply:{self._reply_segment}'
+                note = self.notes.get(key, '') + delta[-_TEXT_LIMIT:]
+                _remember(self.notes, key, note[-_TEXT_LIMIT:])
             elif kind == 'step' and event.get('status') in ('running', 'completed', 'failed'):
+                if self._reply_open:
+                    self._reply_segment += 1
+                    self._reply_open = False
                 step = event.get('step_kind')
                 _remember(self.steps, str(event.get('id') or '')[:256], {
                     'kind': step if step in ('command', 'file', 'search') else 'tool',

@@ -32,7 +32,8 @@ READ_SCHEMA = {'type':'object','properties':{
     'required':['operation'],'additionalProperties':False}
 PROPOSE_SCHEMA = {'type':'object','properties':{
     'operation_id':{'type':'string','pattern':'^[0-9a-f-]{36}$'},
-    'title':{'type':'string','minLength':1,'maxLength':200},
+    'title':{'type':'string','minLength':1,'maxLength':200,
+             'description':'Short, distinctive task title (aim <= 24 chars). Omit generic team action verbs; add a distinguishing tag (date, batch, or focus) when similar tasks exist.'},
     'payload':{'type':'object'},'start_column_key':{'type':'string'}},
     'required':['operation_id','title','payload'],'additionalProperties':False}
 INTAKE_SCHEMA = {'type': 'object', 'properties': {
@@ -43,7 +44,8 @@ INTAKE_SCHEMA = {'type': 'object', 'properties': {
             'title': PROPOSE_SCHEMA['properties']['title'],
             'project_name': {'type': 'string', 'minLength': 1, 'maxLength': 120,
                              'description': 'Optional project name. Use the title for the work itself.'},
-            'objective': {'type': 'string', 'minLength': 1, 'maxLength': 8000},
+            'objective': {'type': 'string', 'minLength': 1, 'maxLength': 8000,
+                          'description': 'Concise 1-2 sentence scope for this run (aim <= 80 chars). State only task-specific targets, counts, and special constraints. Do not repeat standard pipeline stages, fields, deduplication, or reporting rules already in team skills.'},
             'parameters': {'type': 'object', 'description': 'Only the user input fields in the dispatch contract.'},
             'inputs': {'type': 'array', 'items': {'type': 'object'}},
             'asset_bindings': {'type': 'object', 'additionalProperties': {'type': 'string'}},

@@ -19,6 +19,9 @@ async function read(s=current()){
   return owned(s)&&S.sel===selection&&read(s);
  }
  const result=Promise.resolve().then(async()=>{
+  if(S.sel?.type==='source-pipeline'&&S.sel.id==='position'&&p.removalDrawer!==S.sel&&p.data){
+   void readPositionRuntime(s,S.sel.positionKey);
+  }
   try{const {configuration_states,...value}=await host().request('settings',{reference:s.reference,...(overview?{include_configuration:true}:{})});if(!owned(s))return false;
    if(overview&&selection===S.sel)selection.configurationSnapshot=configuration_states;
    if(p.draft&&p.data?.source_revision!==value.source_revision)p.conflict=!p.pending;
@@ -808,6 +811,7 @@ async function position(key){
  if(S.sel?.positionKey!==key)state(s).expandedRoutePosition=null;
  host().select('position',{positionKey:key});
  openPositionConfiguration(s);
+ if(state(s).data)void readPositionRuntime(s,key);
  await loadSettingsData(s);
 }
 function positionEmployeeEntry(s,key){
@@ -1082,20 +1086,34 @@ function positionRuntimeRequest(s,key,change={}){
  const body={reference:s.reference,position_key:key,...change};
  return RunTeamsHost.pipeline.positionRuntime(host().request,body);
 }
+function syncSavedPositionRuntimeChoice(s,key,data){
+ const currentSettings=state(s).data;
+ if(!currentSettings||!data||data.source_revision!==currentSettings.source_revision)return;
+ const next=data.effective||data.selection;
+ if(!next?.model)return;
+ currentSettings.position_runtime_choices={...(currentSettings.position_runtime_choices||{}),[key]:next};
+}
 async function readPositionRuntime(s,key){
  if(!owned(s)||!s.panels?.data?.asset?.pipeline?.positions?.some(p=>p.key===key&&p.kind==='employee'))return;
- const p=positionRuntimeState(s,key);if(p.loading||p.saving)return;
- p.loading=true;p.error='';if(positionRuntimeSelected(s,key))render();
- try{p.data=await positionRuntimeRequest(s,key);}
- catch(error){p.error=error.message;}
- finally{p.loading=false;if(positionRuntimeSelected(s,key))render();}
+ const p=positionRuntimeState(s,key);if(p.loading||p.saving)return p.promise;
+ const hadFresh=p.data?.source_revision&&p.data.source_revision===state(s).data?.source_revision;
+ p.loading=true;p.error='';if(!hadFresh&&positionRuntimeSelected(s,key))render();
+ p.promise=(async()=>{
+  try{p.data=await positionRuntimeRequest(s,key);syncSavedPositionRuntimeChoice(s,key,p.data);}
+  catch(error){p.error=error.message;}
+  finally{p.loading=false;p.promise=null;if(positionRuntimeSelected(s,key))render();}
+ })();
+ return p.promise;
 }
 async function savePositionRuntime(s,key,selection){
  const p=positionRuntimeState(s,key);
+ if(!positionRuntimeSelected(s,key)||p.saving)return;
+ if(p.loading&&p.promise)await p.promise;
  if(!positionRuntimeSelected(s,key)||!p.data||p.saving||p.loading)return;
  p.saving=true;p.error='';
  try{p.data=await positionRuntimeRequest(s,key,{selection,
-      source_revision:p.data.source_revision,expected_selection:p.data.selection});}
+      source_revision:p.data.source_revision,expected_selection:p.data.selection});
+     syncSavedPositionRuntimeChoice(s,key,p.data);}
  catch(error){p.error=error.message;throw error;}
  finally{
   p.saving=false;
@@ -1131,24 +1149,26 @@ function positionRuntimeHeader(s,key){
    const currentSettings=state(s).data;
    const latest=p.data?.source_revision===currentSettings?.source_revision?p.data:null;
    const choice=currentSettings?.position_runtime_choices?.[key];
-   const selected=(!p.loading&&latest?.effective)||choice||latest?.effective||{};
-   const channels=latest?.channels||[],channel=channels.find(c=>c.id===selected.channel_id);
+   const selected=latest?.effective||latest?.selection||choice||{};
+   const globalChannels=RunTeamsModelChannels.selectableChannels(S);
+   const channels=globalChannels.length?globalChannels:(latest?.channels||[]);
+   const channel=channels.find(c=>c.id===selected.channel_id);
    const entry=channel?.models.find(m=>m.value===selected.model);
    const cached=selected.model?RunTeamsModelChannels.composer(S,{
     channel_id:selected.channel_id,model:selected.model,reasoning_effort:selected.effort
    }):null;
-   const record=entry||cached?.model,effort=selected.effort||record?.default_effort;
-   const levels=record?.efforts||(selected.effort?[selected.effort]:[]);
-   const models=channels.flatMap(c=>[
-    {head:true,label:c.name},
-    ...c.models.map(m=>({value:`${c.id}::${m.value}`,label:m.label||m.value}))
-   ]);
+   const record=entry||cached?.model,effort=selected.effort||record?.default_effort||'';
+   const levels=entry?(record?.efforts||[]):[];
+   const models=runtimeModelListItems(channels);
+   const fallbackStatus=cached?.status&&cached.status!=='ready'?cached.status:(p.loading&&!channels.length?'pending':'removed');
+   if(!latest&&!p.loading&&!p.error&&currentSettings)queueMicrotask(()=>readPositionRuntime(s,key));
+   const waitingInitial=!selected.model&&(p.loading||(!latest&&!p.error&&(!!currentSettings||!!state(s).loading)));
    return {models,value:selected.model?`${selected.channel_id}::${selected.model}`:'',
     modelLabel:entry?.label||cached?.label||selected.model,
     modelLabelKey:selected.model?'':'runtimeSelector.chooseModel',
-    status:entry?'ready':selected.model?(channels.length?'removed':'pending'):'empty',preview:true,
-    efforts:levels.map(value=>({value,label:EFFORT_LABELS[value]||value})),effort,
-    defaultEffort:record?.default_effort,disabled:p.loading||!models.length,saving:p.saving};
+    status:entry?'ready':selected.model?fallbackStatus:'empty',preview:true,loading:waitingInitial,
+    efforts:runtimeEffortListItems(levels),effort,
+    defaultEffort:record?.default_effort,disabled:!!p.error||(p.loading&&!models.length),saving:p.saving};
   },
   onModel:value=>{
    const [id,...parts]=value.split('::'),model=parts.join('::');

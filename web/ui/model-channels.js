@@ -87,21 +87,65 @@
   return null;
  }
  function displayScope(state){return globalThis.RunTeamsHost.session.displayScope(state);}
- function definitionsKey(channels){return JSON.stringify((channels||[]).map(c=>[String(c.id),c.provider,!!c.enabled,c.executable||'',c.config_dir||'']).sort((a,b)=>a[0].localeCompare(b[0])));}
+ function definitionsKey(channels){return JSON.stringify((channels||[]).map(c=>[String(c.id),c.provider,![false,0].includes(c.enabled),c.executable||'',c.config_dir||'']).sort((a,b)=>a[0].localeCompare(b[0])));}
+ function normalizeDisplayEffort(provider,modelItem,preferred){
+  const values=(modelItem&&modelItem.efforts)||[];
+  if(!values.length)return '';
+  if(preferred&&values.includes(preferred))return preferred;
+  if(['kimi-code','antigravity'].includes(provider)&&values.includes(modelItem.default_effort))return modelItem.default_effort;
+  if(values.includes('high'))return 'high';
+  return values[Math.floor(values.length/2)];
+ }
+ function resolveSnapshotSelection(state,channels,previousSelection=null,prefsOverride=null){
+  const prefs=prefsOverride||state.settingsPreferences||{},choice=String(prefs.default_model||'').split('::');
+  const channelEnabled=id=>{const ch=(state.channels||[]).find(c=>same(c.id,id));return !ch||![false,0].includes(ch.enabled);};
+  const validChoice=choice[0]&&choice[1]&&channelEnabled(choice[0])&&(channels||[]).find(r=>same(r.channel_id,choice[0])&&r.status==='ready'&&r.models?.some(m=>m.value===choice[1]));
+  if(validChoice){
+   const ch=(state.channels||[]).find(c=>same(c.id,validChoice.channel_id));
+   const item=validChoice.models.find(m=>m.value===choice[1]);
+   return {channel_id:validChoice.channel_id,model:choice[1],reasoning_effort:normalizeDisplayEffort(ch?.provider||validChoice.provider,item,prefs.default_effort)};
+  }
+  const preferredId=state.chatModelPrefs?.channel_id;
+  const providerOrder=row=>{
+   const ch=(state.channels||[]).find(c=>same(c.id,row.channel_id));
+   const def=(state.providerCatalog||[]).find(p=>p.id===(ch?.provider||row.provider));
+   return def?.ui_order??((ch?.provider||row.provider)==='codex'?10:999);
+  };
+  const readyRows=(channels||[]).filter(r=>r.status==='ready'&&channelEnabled(r.channel_id)&&r.automatic_model&&r.models?.some(m=>m.value===r.automatic_model)).sort((a,b)=>providerOrder(a)-providerOrder(b));
+  const preferredRow=preferredId!=null?readyRows.find(r=>same(r.channel_id,preferredId)):null;
+  const fallbackRow=preferredRow||readyRows[0]||null;
+  if(fallbackRow){
+   const ch=(state.channels||[]).find(c=>same(c.id,fallbackRow.channel_id));
+   const item=fallbackRow.models.find(m=>m.value===fallbackRow.automatic_model);
+   return {channel_id:fallbackRow.channel_id,model:fallbackRow.automatic_model,reasoning_effort:normalizeDisplayEffort(ch?.provider||fallbackRow.provider,item,prefs.default_effort)};
+  }
+  return previousSelection;
+ }
  function displaySnapshot(state,channels){
   const scope=displayScope(state);if(!scope)return null;
   const previous=state.modelDisplaySnapshot,definitions=definitionsKey(state.channels);
   if(previous?.scope===scope&&previous.definitions===definitions){const ids=new Set((channels||[]).map(row=>String(row.channel_id)));channels=[...(channels||[]),...previous.channels.filter(row=>!ids.has(String(row.channel_id)))];}
-  const prefs=state.settingsPreferences||{},choice=String(prefs.default_model||'').split('::'),row=(channels||[]).find(r=>same(r.channel_id,choice[0])&&r.models?.some(m=>m.value===choice[1]))||(channels||[]).find(r=>r.status==='ready'&&r.models?.some(m=>m.value===r.automatic_model));
+  const prefs=state.settingsPreferences||{};
   const names={...(previous?.scope===scope?previous.names:{})};for(const item of channels||[])for(const model of item.models||[])names[item.channel_id+'::'+model.value]=model.display_name||model.value;
-  const requested=choice[0]&&choice[1]?{channel_id:choice[0],model:choice[1],reasoning_effort:prefs.default_effort||'high'}:previous?.scope===scope&&previous.definitions===definitions?previous.selection:null;
-  return {scope,definitions,channels:JSON.parse(JSON.stringify(channels||[])),names,selection:requested||(row?{channel_id:row.channel_id,model:row.automatic_model,reasoning_effort:prefs.default_effort||'high'}:null)};
+  const fallbackSelection=previous?.scope===scope&&previous.definitions===definitions?previous.selection:null;
+  const selection=resolveSnapshotSelection(state,channels,fallbackSelection,prefs);
+  return {scope,definitions,default_model:String(prefs.default_model||''),default_effort:String(prefs.default_effort||''),channels:JSON.parse(JSON.stringify(channels||[])),names,selection};
  }
  function restoreDisplay(state,value){state.modelDisplaySnapshot=value?.scope&&value.scope===displayScope(state)&&Array.isArray(value.channels)?value:null;return !!state.modelDisplaySnapshot;}
  function composer(state,cfg){
   const saved=state.modelDisplaySnapshot,scope=displayScope(state),cached=saved?.scope===scope&&(!state.channelDefinitionsScope||state.channelDefinitionsScope!==scope||saved.definitions===definitionsKey(state.channels))?saved:null;
-  const choice=cfg.model?cfg:!cfg.id&&!cfg.employee_binding&&cfg.context?.context_type!=='worker'?cached?.selection:null;
-  if(!choice?.model)return {selected:false,loading:!state.modelCatalogReady||state.settingsPreferencesState!=='ready'&&state.settingsPreferencesState!=='error'};
+  const catalogSettling=!state.modelCatalogReady||Boolean(state._modelCatalogPendingIds?.size);
+  const prefsSettling=!state.localLibrary&&state.settingsPreferencesState!=='ready'&&state.settingsPreferencesState!=='error';
+  let previewChoice=null;
+  if(!cfg.model&&!cfg.id&&!cfg.employee_binding&&cfg.context?.context_type!=='worker'&&!cfg.context?.source_pipeline_workspace&&cached){
+   const effectivePrefs=state.settingsPreferencesState==='ready'||state.localLibrary?(state.settingsPreferences||{}):{default_model:cached.default_model||'',default_effort:cached.default_effort||''};
+   const defaultPair=String(effectivePrefs.default_model||'').split('::');
+   const wantedId=defaultPair[0]&&defaultPair[1]&&rowFor(cached.channels,defaultPair[0])?.models?.some(m=>m.value===defaultPair[1])?defaultPair[0]:state.chatModelPrefs?.channel_id;
+   const missingWantedInCache=wantedId!=null&&catalogSettling&&!rowFor(cached.channels,wantedId);
+   if(!missingWantedInCache)previewChoice=resolveSnapshotSelection(state,cached.channels,cached.selection,effectivePrefs);
+  }
+  const choice=cfg.model?cfg:previewChoice;
+  if(!choice?.model)return {selected:false,loading:catalogSettling||prefsSettling};
   const channel=(state.channels||[]).find(c=>same(c.id,choice.channel_id)),row=state.modelCatalogReady&&currentObservation(state,state.modelCatalog)?rowFor(state.modelCatalog,choice.channel_id):null,
    old=rowFor(cached?.channels,choice.channel_id),model=row?.models?.find(m=>same(m.value,choice.model))||old?.models?.find(m=>same(m.value,choice.model)),known=connection(state,channel);
   const probe=channel?.probe,values=[probe,row,usage(state,choice.channel_id)],hardDenied=channel&&!channel.enabled||values.some(value=>value&&(denied(value)||blocked.has(value.status)||['installed','authenticated','compatible','connection_verified'].some(key=>value[key]===false))),
@@ -111,6 +155,9 @@
   else if(readFailed)status='error';
   else if(channel&&known.known&&!known.ready)status='disconnected';
   else if(row&&!row.error&&(!row.status||row.status==='ready')&&Array.isArray(row.models))status=row.models.some(m=>same(m.value,choice.model))?'ready':'removed';
+  const knownUnavailable=['removed','disconnected'].includes(status)||(!row&&old&&!old.error&&old.status==='ready'&&Array.isArray(old.models)&&!old.models.some(m=>same(m.value,choice.model)));
+  const canFallback=hasSelectableModels(state)||Boolean(cached?.channels?.some(r=>r.status==='ready'&&r.models?.length));
+  if(cfg.model&&!cfg.busy&&(catalogSettling||prefsSettling)&&knownUnavailable&&canFallback)return {selected:false,loading:true};
   const failed=status==='error'||!!row?.refresh_error||state.modelCatalogReadState==='error';
   return {selected:true,status,displayOnly:status==='pending',label:model?.display_name||cached?.names?.[choice.channel_id+'::'+choice.model]||choice.model,effort:choice.reasoning_effort||'',model,failed};
  }
@@ -172,10 +219,11 @@
    return value;
   }
   if(kind==='resource')return value;
+  const isModels=kind==='models'||kind.startsWith('models:');
   if(kind.startsWith('probe:')){
    if(!value.channel||!same(value.channel.id,kind.slice(6))||![true,false,0,1].includes(value.channel.enabled)||!value.channel.probe?.status)throw Error('渠道状态未能确认，请重新检测。');
   }else if(!records(value.channels,['status','channels','extensions'].includes(kind)?'id':'channel_id'))throw Error('模型渠道清单无效。');
-  if(kind==='models'&&value.channels.some(row=>!Array.isArray(row.models)||row.models.some(model=>!model||typeof model.value!=='string'||!model.value.trim())||new Set(row.models.map(model=>model.value)).size!==row.models.length))throw Error('模型目录数据无效。');
+  if(isModels&&value.channels.some(row=>!Array.isArray(row.models)||row.models.some(model=>!model||typeof model.value!=='string'||!model.value.trim())||new Set(row.models.map(model=>model.value)).size!==row.models.length))throw Error('模型目录数据无效。');
   if(kind==='extensions'&&(['plugins','skills','mcp_servers'].some(key=>!records(value[key],'channel_id'))||value.available_plugins!==undefined&&!records(value.available_plugins,'channel_id')))throw Error('扩展清单无效。');
   return value;
  }
@@ -188,7 +236,11 @@
   function facts(kind){
    if(kind==='channels')return '';
    if(kind==='usage')return JSON.stringify((state.channels||[]).map(row=>[row.id,denied(row.probe)]));
-   const rows=kind.startsWith('probe:')?(state.channels||[]).filter(row=>same(row.id,kind.slice(6))):state.channels||[];
+   const scopedId=kind.startsWith('probe:')?kind.slice(6):kind.startsWith('models:')?kind.slice(7):null;
+   const rows=scopedId!==null?(state.channels||[]).filter(row=>same(row.id,scopedId)):state.channels||[];
+   if(kind==='models'||kind.startsWith('models:')){
+    return JSON.stringify(rows.map(row=>[row.id,!!row.enabled,denied(row.probe),blocked.has(row.probe?.status)]));
+   }
    return JSON.stringify(rows.map(row=>[row.id,row.probe?.status,row.probe?.code,row.probe?.installed,row.probe?.authenticated,row.probe?.compatible,row.probe?.connection_verified,row.probe?.account]));
   }
   function read(kind,path,options={},select=connectedIds){
@@ -205,7 +257,7 @@
       if(observed!==facts(kind))continue;
       const result=validate(kind,value);
       status.status=result.error?'error':'ready';status.error=result.error||'';
-      if(!result.error){stamp(result);if(kind==='models')stamp(result.channels);if(kind.startsWith('probe:'))stamp(result.channel.probe);}
+      if(!result.error){stamp(result);if(kind==='models'||kind.startsWith('models:'))stamp(result.channels);if(kind.startsWith('probe:'))stamp(result.channel.probe);}
       return result;
      }
      throw Error('渠道状态正在变化，请重新读取。');
@@ -230,30 +282,43 @@
    state.providerCatalog=definitions.providers||[];
    state.channelDefinitionsScope=displayScope(state);
    options.onDefinitions?.();
+   const notifyCatalogUpdate=()=>{if(typeof globalThis.dispatchEvent==='function'&&typeof globalThis.Event==='function')globalThis.dispatchEvent(new globalThis.Event('runteams:model-catalog-updated'));};
    if(includeModels&&options.progressive){
     const context=contextSignature(state,getScope());
-    if(!state.channels.length){state.modelCatalog=stamp([]);state.modelCatalogReady=true;options.onCatalog?.({channels:state.modelCatalog});}
+    const enabledIds=(state.channels||[]).filter(c=>![false,0].includes(c.enabled)).map(c=>String(c.id));
+    state._modelCatalogPendingIds=new Set(enabledIds);
+    if(!state.channels.length){state.modelCatalog=stamp([]);state.modelCatalogReady=true;state._modelCatalogPendingIds.clear();notifyCatalogUpdate();options.onCatalog?.({channels:state.modelCatalog});}
     const pending=(state.channels||[]).map(async channel=>{
      let result;
-     try{result=await read('models','/api/model-catalog?channel_ids='+encodeURIComponent(channel.id)+(options.force?'&refresh=1':''));if(!result)return;if(result.error)throw Error(result.error);if(result.channels.length!==1||!same(result.channels[0].channel_id,channel.id))throw Error('模型目录与所选渠道不一致');}
+     const readKind='models:'+channel.id;
+     try{result=await read(readKind,'/api/model-catalog?channel_ids='+encodeURIComponent(channel.id)+(options.force?'&refresh=1':''));if(!result)return;if(result.error)throw Error(result.error);if(result.channels.length!==1||!same(result.channels[0].channel_id,channel.id))throw Error('模型目录与所选渠道不一致');}
      catch(error){result={channels:[{channel_id:channel.id,status:'error',models:[],error:error.message}]};}
      if(context!==contextSignature(state,getScope()))return;
+     state._modelCatalogPendingIds?.delete(String(channel.id));
      const previous=currentObservation(state,state.modelCatalog,false)?state.modelCatalog:[],incoming=result.channels.map(row=>{
       const old=rowFor(previous,row.channel_id);
       return row.status==='error'&&!denied(row)&&old?.status==='ready'?{...old,refresh_error:row.error||'模型目录暂时无法更新'}:row;
      }),ids=new Set(incoming.map(row=>String(row.channel_id)));
      state.modelCatalog=stamp([...previous.filter(row=>!ids.has(String(row.channel_id))&&(state.channels||[]).some(c=>same(c.id,row.channel_id))),...incoming]);
      state.modelCatalogReady=true;state.modelCatalogReadState='ready';
+     notifyCatalogUpdate();
      options.onCatalog?.({channels:state.modelCatalog,revalidating:result.revalidating});
      if(result.revalidating){
-      const fresh=await read('models','/api/model-catalog?channel_ids='+encodeURIComponent(channel.id)+'&wait=1').catch(()=>null);
-      if((!fresh||fresh.error)&&context===contextSignature(state,getScope())){state.modelCatalog=stamp(state.modelCatalog.map(row=>same(row.channel_id,channel.id)?{...row,refresh_error:'模型目录暂时无法更新'}:row));options.onCatalog?.({channels:state.modelCatalog});}
-      if(fresh&&!fresh.error&&context===contextSignature(state,getScope())){
-       state.modelCatalog=stamp([...state.modelCatalog.filter(row=>!same(row.channel_id,channel.id)),...fresh.channels]);options.onCatalog?.({channels:state.modelCatalog});
-      }
+      void read(readKind,'/api/model-catalog?channel_ids='+encodeURIComponent(channel.id)+'&wait=1').then(fresh=>{
+       if(context!==contextSignature(state,getScope()))return;
+       if(fresh&&!fresh.error){
+        state.modelCatalog=stamp([...state.modelCatalog.filter(row=>!same(row.channel_id,channel.id)),...fresh.channels]);
+        notifyCatalogUpdate();options.onCatalog?.({channels:state.modelCatalog});
+       }
+      }).catch(()=>{});
      }
     });
     await Promise.all(pending);
+    if(context===contextSignature(state,getScope())){
+     state._modelCatalogPendingIds?.clear();
+     notifyCatalogUpdate();
+     options.onCatalog?.({channels:state.modelCatalog||[],settled:true});
+    }
     return context===contextSignature(state,getScope())?{channels:state.channels,providers:state.providerCatalog,catalog:{channels:state.modelCatalog||[]}}:null;
    }
    // Model observations must be scoped to the confirmed configuration, not
@@ -344,6 +409,28 @@
    connect:id=>action('connect',id),disconnect:id=>action('remove',id),
   });
  }
+ function selectableChannels(state){
+  if(!state?.modelCatalogReady)return [];
+  const items=[];
+  for(const channel of state.channels||[]){
+   if(!connected(state,channel))continue;
+   const row=catalog(state,channel),models=row.models||[];
+   if(!models.length)continue;
+   items.push({
+    id:channel.id,name:channel.name,provider:channel.provider,provider_label:channel.provider_label,
+    models:models.map(m=>({value:m.value,label:m.display_name||m.label||m.value,efforts:m.efforts,default_effort:m.default_effort}))
+   });
+  }
+  return items;
+ }
+ function pendingChannels(state){
+  const ids=state?._modelCatalogPendingIds;
+  if(!ids||!ids.size)return [];
+  const readyIds=new Set(selectableChannels(state).map(c=>String(c.id)));
+  return (state.channels||[]).filter(c=>c.enabled&&ids.has(String(c.id))&&!readyIds.has(String(c.id))).map(c=>({
+   id:c.id,name:c.name,provider:c.provider,provider_label:c.provider_label
+  }));
+ }
  function client(state,request,getScope){let value=clients.get(state);if(!value){value=create(state,request,getScope);clients.set(state,value);}return value;}
- return Object.freeze({displayScope,displaySnapshot,restoreDisplay,composer,connection,nativeReady,connected,connectedIds,rows,usage,readState,definitionError,presentation,currentObservation,extensionsReady,catalog,automaticModel,hasSelectableModels,selectionIssue,syncEnvironment,applyUsage,applyChannel,validate,create,client});
+ return Object.freeze({displayScope,displaySnapshot,restoreDisplay,composer,connection,nativeReady,connected,connectedIds,rows,usage,readState,definitionError,presentation,currentObservation,extensionsReady,catalog,selectableChannels,pendingChannels,automaticModel,hasSelectableModels,selectionIssue,syncEnvironment,applyUsage,applyChannel,validate,create,client});
 });

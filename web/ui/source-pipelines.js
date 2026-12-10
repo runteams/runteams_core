@@ -980,12 +980,19 @@
    const visibleEmployees=board&&!S.railCollapsed&&S.railNavTab==='bots';
    const routeRead=applyAppRoute({initial:true});
    if(visibleEmployees)void refreshCoreTeam({localFirst:true}).catch(()=>{});
+   const syncPipelineRuntime=()=>{
+    if(token!==scope()||S.booting)return;
+    if(!initializeNewConversationModel(S.conversationPanel)&&normalizeConversationModelConfig(S.conversationPanel)&&S.conversationPanel?.id&&!S.conversationPanel.runtimeSaving&&!S.conversationPanel.runtimeUnconfirmed)void persistConversationPanelConfig().catch(()=>{});
+    if(S.modelCatalogReady&&!S._modelCatalogPendingIds?.size&&S.settingsPreferencesState==='ready')saveModelCatalogSnapshot(S.modelCatalog);
+    render();
+   };
+   const runtimeReads=Promise.allSettled([accountSettingsReadPreferences().then(syncPipelineRuntime),modelChannelData().configuration(true,{progressive:true,onCatalog:syncPipelineRuntime})]);
    await routeRead;
    if(token!==scope())return;
-   void Promise.allSettled([accountSettingsReadPreferences(),modelChannelData().configuration(true)]).then(results=>{
+   void runtimeReads.then(results=>{
     if(token!==scope())return;const reply=results[1].status==='fulfilled'?results[1].value:null;
     if(reply&&!reply.error){S.channels=reply.channels||[];S.providerCatalog=reply.providers||[];if(reply.catalog?.channels){S.modelCatalog=reply.catalog.channels;S.modelCatalogReady=true;}}
-    render();
+    syncPipelineRuntime();
    });
    void refreshDeviceDirectory({readPriority:'background'}).catch(()=>{});
    // The device directory owns chats. A direct board read still needs sidebar rows.

@@ -15,10 +15,11 @@ function button(options={}){
  const key=keyOf(options),busy=!!options.busy||active.has(token(key)),local=options.variant==='local',label=options.label||(local?'重试':'重新加载');
  const idleKey=options.labelKey||(!options.label?local?"shell.retry":"shell.reload":"");
  const busyKey=options.busyLabelKey||"shell.loading",labelKey=busy?busyKey:idleKey;
+ const idleAriaKey=options.ariaLabelKey||idleKey,ariaKey=busy?busyKey:idleAriaKey;
  const action=String(options.retry||'');if(!action)return '';
  const handler=options.directRetry?action:'RunTeamsLoadFailure.retry(this,event,() => ('+action+'))';
  const idleIcon=options.buttonIcon||refresh;
- return `<button type="button" class="rt-failure-retry${local?' rt-failure-retry--secondary':''}${label.length>(local?3:4)?' rt-failure-retry--wide':''}${options.compact?' rt-failure-retry--compact':''}${options.buttonClassName?' '+esc(options.buttonClassName):''}" data-read-scope="${esc(scope())}" data-read-retry="${esc(key)}" data-read-label="${esc(label)}" data-read-label-key="${esc(idleKey)}" data-read-busy-label-key="${esc(busyKey)}"${labelKey?` data-app-i18n-aria-label="${esc(labelKey)}"`:""}${options.focusFallback?` data-read-focus-fallback="${esc(options.focusFallback)}"`:""}${options.title?` title="${esc(options.title)}"`:""} data-read-aria-label="${esc(options.ariaLabel||label)}" aria-label="${esc(busy?'加载中':options.ariaLabel||label)}" ${busy?'disabled aria-busy="true"':''} onclick="${esc(handler)}"><span class="rt-failure-retry-icon" aria-hidden="true">${busy?spinner:idleIcon}</span><span class="rt-failure-retry-label"${labelKey?` data-app-i18n="${esc(labelKey)}"`:""}>${esc(busy?'加载中':label)}</span></button>`;
+ return `<button type="button" class="rt-failure-retry${local?' rt-failure-retry--secondary':''}${label.length>(local?3:4)?' rt-failure-retry--wide':''}${options.compact?' rt-failure-retry--compact':''}${options.buttonClassName?' '+esc(options.buttonClassName):''}" data-read-scope="${esc(scope())}" data-read-retry="${esc(key)}" data-read-label="${esc(label)}" data-read-label-key="${esc(idleKey)}"${options.ariaLabelKey?` data-read-aria-label-key="${esc(idleAriaKey)}"`:""} data-read-busy-label-key="${esc(busyKey)}"${ariaKey?` data-app-i18n-aria-label="${esc(ariaKey)}"`:""}${options.focusFallback?` data-read-focus-fallback="${esc(options.focusFallback)}"`:""}${options.title?` title="${esc(options.title)}"`:""} data-read-aria-label="${esc(options.ariaLabel||label)}" aria-label="${esc(busy?'加载中':options.ariaLabel||label)}" ${busy?'disabled aria-busy="true"':''} onclick="${esc(handler)}"><span class="rt-failure-retry-icon" aria-hidden="true">${busy?spinner:idleIcon}</span><span class="rt-failure-retry-label"${labelKey?` data-app-i18n="${esc(labelKey)}"`:""}>${esc(busy?'加载中':label)}</span></button>`;
 }
 function sectionStatus({loading,loadingLabel,loadingKey,title,titleKey,note,noteKey,key,retry,focusFallback}){
  const translate=(id,fallback)=>id?global.RunTeamsLocale?.t?.(id,{},fallback)??fallback:fallback;
@@ -44,14 +45,12 @@ function showBusy(button,busy){
  const icon=button.querySelector('.rt-failure-retry-icon');if(icon)icon.innerHTML=busy?spinner:refresh;
  const text=button.querySelector('.rt-failure-retry-label');if(text)text.textContent=label;
  const labelKey=busy?button.dataset.readBusyLabelKey:button.dataset.readLabelKey;
- if(labelKey){
-  button.setAttribute('data-app-i18n-aria-label',labelKey);
-  text?.setAttribute('data-app-i18n',labelKey);
-  global.RunTeamsLocale?.apply(button);
- }else{
-  button.removeAttribute('data-app-i18n-aria-label');
-  text?.removeAttribute('data-app-i18n');
- }
+ const ariaKey=busy?labelKey:button.dataset.readAriaLabelKey||labelKey;
+ if(ariaKey)button.setAttribute('data-app-i18n-aria-label',ariaKey);
+ else button.removeAttribute('data-app-i18n-aria-label');
+ if(labelKey)text?.setAttribute('data-app-i18n',labelKey);
+ else text?.removeAttribute('data-app-i18n');
+ if(labelKey||ariaKey)global.RunTeamsLocale?.apply(button);
 
 }
 async function retry(button,event,action){

@@ -477,6 +477,8 @@ test('task progress shows employee updates and questions without appending tool 
   assert.equal(ui.liveActivityMarkup(run, true), '<p>正在复核样本。</p>');
   assert.match(ui.liveActivityMarkup(run), /命令进行中/);
   run.live_activity.notes = [];
+  assert.match(ui.liveActivityMarkup(run, true), /搜索已完成|命令进行中/);
+  run.live_activity.steps = [];
   assert.equal(ui.liveActivityMarkup(run, true), '');
   run.live_activity.questions = ['要复核哪一个样本？'];
   assert.equal(ui.liveActivityMarkup(run, true), '<p>要复核哪一个样本？</p>');

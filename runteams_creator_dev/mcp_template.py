@@ -18,7 +18,7 @@ def make(key,name,libraries):
     files={'project.json':canonical(project),'dependencies.lock.json':canonical({'schema':'runteams.dependencies/2','root':key,
         'runtime':{'protocol':'mcp','managed_node':'24'},'dependencies':[]}),
         'employees/main.json':canonical({'schema':'runteams.employee-source/3','key':'main','name':name,'avatar':'👤',
-            'soul_file':'employees/soul.md','skill_dirs':['skills/worker'],'runtime_requirement':{'provider':'codex','model':'','effort':''}}),
+            'soul_file':'employees/soul.md','skill_dirs':['skills/worker'],'runtime_requirement':{}}),
         'employees/soul.md':'这是可编辑的 SDK 开发示例。通过本机工具核对真实返回，不宣称完成平台业务。\n'.encode(),
         'skills/worker/SKILL.md':b'---\nname: worker\ndescription: Editable local MCP development example\n---\nUse the echo tool to check the explicitly supplied text. This example is not a published employee or a business transaction.\n',
         'skills/worker/runteams.json':canonical({'schema':'runteams.package-extension/v3','display_name':name,'work':work,'tools':[],'execution':{}}),

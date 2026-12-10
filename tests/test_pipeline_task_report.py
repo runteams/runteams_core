@@ -250,6 +250,81 @@ class PipelineTaskReportTests(unittest.TestCase):
         text = '交付示例\n\n```md\n## 岗位交接记录\n```\n\n> ## 岗位交接记录'
         self.assertEqual(delivery_markdown(text + '\n\n## Internal handoff notes\nprivate'), text)
 
+    def test_finished_task_leads_with_the_last_report_and_folds_the_process(self):
+        reference = {'local_test': 'pipeline'}
+        scope = {'storage_kind': 'local', 'library_id': 'test', 'storage_namespace': 'test'}
+        with TemporaryDirectory(dir=Path(gettempdir()).resolve()) as directory, \
+                patch.object(device_data, 'root', return_value=Path(directory)), \
+                patch.object(device_data, 'identity', return_value=scope), \
+                patch.object(device_data, 'personal', return_value=True), \
+                patch.object(pipeline_task_report.pipeline_references, 'checked_reference', side_effect=lambda value: value):
+            core = LocalWorkCore()
+            core.root = Path(directory) / 'work'
+            positions = [{'key': 'collect', 'name': '检索'}, {'key': 'curate', 'name': '归档'}]
+            frozen = {'pipeline_work': {'reference': reference, 'asset': {'pipeline': {
+                'positions': positions, 'states': [{'key': 'done', 'kind': 'done', 'name': '已完成'}]}}},
+                'pipeline_input': {'objective': '采集热门条目'}, 'pipeline_lineage': []}
+            timestamp = '2026-12-09T00:00:00+00:00'
+            with core.repository.connect() as connection:
+                task = connection.execute("INSERT INTO tasks(employee_reference,title,payload_json,state,created_at,updated_at) "
+                                          "VALUES('{}','热门条目','{}','ready',?,?)", (timestamp, timestamp)).lastrowid
+                workflow = connection.execute("INSERT INTO workflow_runs(task_id,state,cursor_key,snapshot_json,created_at,updated_at) "
+                                              "VALUES(?,'running','collect',?,?,?)", (task, json.dumps(frozen), timestamp, timestamp)).lastrowid
+            stages = []
+            for key, title, document in (
+                    ('collect', '检索记录', rich_documents.from_markdown('抓到 6 条。\n\n## 岗位交接记录\n后端 BAD_INPUT')),
+                    ('curate', '采集报告', {'schema': rich_documents.SCHEMA, 'sources': {
+                        'github': {'label': 'GitHub', 'data': [{'项目': 'a/b', 'Star': 3}]}}, 'blocks': [
+                        {'id': 'lead', 'type': 'markdown', 'props': {'text': '**结论**：编码智能体最热。'}, 'children': []},
+                        {'id': 'count', 'type': 'metric', 'props': {'label': '有效条目', 'value': '6'}, 'children': []},
+                        {'id': 'table', 'type': 'dataTable', 'props': {'source': 'github', 'title': 'GitHub'}, 'children': []},
+                        {'id': 'notes', 'type': 'markdown', 'props': {'text': '## 数据口径\n快照\n\n## 岗位交接记录\n412'}, 'children': []}]})):
+                stage = core.create_agent_document(title, '草稿')
+                saved = rich_documents.write(core, name=title, document=document, document_id=stage['id'],
+                                             base_revision=stage['revision'], author='agent')
+                with core.repository.connect() as connection:
+                    run = connection.execute("INSERT INTO employee_runs(workflow_run_id,position_key,attempt,state,input_json,"
+                                             "output_json,created_at,updated_at) VALUES(?,?,1,'completed','{}','{}',?,?)",
+                                             (workflow, key, timestamp, timestamp)).lastrowid
+                    meta = json.loads(connection.execute('SELECT meta_json FROM artifacts WHERE id=?', (saved['id'],)).fetchone()[0])
+                    meta['work_report'] = {'workflow_id': workflow, 'employee_run_id': run}
+                    connection.execute('UPDATE artifacts SET meta_json=? WHERE id=?', (json.dumps(meta), saved['id']))
+                    ref = {'id': stage['id'], 'artifact_id': saved['id'], 'revision': saved['revision'],
+                           'sha256': meta['sha256'], 'name': title}
+                    connection.execute('UPDATE employee_runs SET output_json=? WHERE id=?',
+                                       (json.dumps({'output': {}, 'report_references': [ref]}), run))
+                stages.append(run)
+            frozen['pipeline_lineage'] = stages
+            with core.repository.connect() as connection:
+                connection.execute("UPDATE workflow_runs SET state='completed',cursor_key='done',snapshot_json=? WHERE id=?",
+                                   (json.dumps(frozen), workflow))
+            receipt = pipeline_task_report.open_report(core, reference, workflow)
+            document = json.loads(core.document_detail(receipt['document_id'])['content'])
+            blocks = document['blocks']
+            self.assertEqual(blocks[0]['props']['text'], '**结论**：编码智能体最热。')
+            self.assertEqual([block['type'] for block in blocks[:3]], ['markdown', 'metric', 'dataTable'])
+            self.assertEqual(document['sources'][blocks[2]['props']['source']]['data'], [{'项目': 'a/b', 'Star': 3}])
+            self.assertNotIn('heading', [block['type'] for block in blocks])
+            self.assertFalse(any(block['id'] == 'task-report-body' for block in blocks))
+            folded = [block for block in blocks if block['type'] == 'toggleListItem']
+            self.assertEqual([block['content'][0]['text'] for block in folded], ['任务目标', '过程记录 · 检索记录'])
+            text = json.dumps(document, ensure_ascii=False)
+            self.assertNotIn('412', text)
+            self.assertNotIn('BAD_INPUT', text)
+            self.assertNotIn('当前环节', text)
+            self.assertEqual(text.count('编码智能体最热'), 1)
+
+    def test_delivery_sections_keep_metrics_and_charts(self):
+        document = {'schema': rich_documents.SCHEMA, 'sources': {'rows': {'label': 'rows', 'data': [{'name': 'a', 'value': 1}]}},
+                    'blocks': [{'id': 'm', 'type': 'metric', 'props': {'label': '条目', 'value': '1'}, 'children': []},
+                               {'id': 'c', 'type': 'barChart', 'props': {'source': 'rows', 'x': 'name', 'y': 'value'}, 'children': []},
+                               {'id': 'j', 'type': 'jsonData', 'props': {'source': 'rows'}, 'children': []}]}
+        sources = {}
+        parts = pipeline_task_delivery._blocks(None, document, 1, {'title': '结果', 'output': 'x'}, 'k', {}, sources)
+        self.assertEqual([part['type'] for part in parts], ['metric', 'barChart', 'jsonData'])
+        self.assertEqual(set(sources), {parts[1]['id'], parts[2]['id']})
+        rich_documents.validate({'schema': rich_documents.SCHEMA, 'blocks': parts, 'sources': sources})
+
     def test_current_human_review_opens_video_and_audio_in_the_original_task_report(self):
         reference = {'local_test': 'pipeline'}
         scope = {'storage_kind': 'local', 'library_id': 'test', 'storage_namespace': 'test'}

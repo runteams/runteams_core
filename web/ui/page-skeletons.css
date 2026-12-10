@@ -76,6 +76,13 @@
 .route-sk-balance{padding:28px;border:1px solid var(--border-default);border-radius:18px;display:flex;flex-direction:column;gap:20px;margin-bottom:32px}
 .route-sk-amount{width:220px;height:44px;max-width:85%}
 .route-sk-region .route-sk-paragraph:last-child{margin-bottom:0}
+.trash-table-skeleton :is(.route-sk-trash-heading,.route-sk-trash-type,.route-sk-trash-name,.route-sk-trash-date){height:9px;max-width:100%}
+.trash-table-skeleton .route-sk-trash-heading{width:34px}
+.trash-table-skeleton .route-sk-trash-icon{width:14px;height:14px;border-radius:4px}
+.trash-table-skeleton .route-sk-trash-type{width:42px}
+.trash-table-skeleton .route-sk-trash-name{width:108px}
+.trash-table-skeleton .trash-row:nth-child(odd) .route-sk-trash-name{width:134px}
+.trash-table-skeleton .route-sk-trash-date{width:66px}
 .route-sk-stage-employee{display:flex;align-items:center;gap:6px;min-height:38px;padding:3px 6px}
 .route-sk-stage-avatar{width:26px;height:26px;flex:none;border-radius:8px}
 .route-sk-stage-copy{display:grid;gap:5px;flex:1;min-width:0}
@@ -125,7 +132,7 @@
 /* Partially loaded rows retain their confirmed buttons. Only the row's chrome
    and the boundary touching an unknown row are suppressed, not sibling actions. */
 /* Pure legacy page headings use the same boundary rule as their loading rows. */
-:is(.docs-table:has(.skeleton-docs-row)>.docs-thead,.skeleton-trash-page .trash-list-columns){border-top-color:transparent!important;border-bottom-color:transparent!important}
+.docs-table:has(.skeleton-docs-row)>.docs-thead{border-top-color:transparent!important;border-bottom-color:transparent!important}
 
 /* Keep the header slots stable when the startup frame hands off to the workspace. */
 #app :is(.pending-page,#rgPipelineHead,.conversation-main) .workspace-header-loading {

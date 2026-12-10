@@ -443,7 +443,7 @@ async function accountSettingsSave(key,value){
  if(key==='default_effort'){const [id,model]=String(previous.default_model||'').split('::'),channel=S.channels.find(c=>String(c.id)===id),item=channel&&channelCatalog(channel).models.find(row=>row.value===model);if(!channel||!modelChannelAvailable(channel)||!item||!((item.efforts||[]).length?(item.efforts||[]).includes(value):value===''))return;}
  const patch={[key]:value};if(key==='default_model')patch.default_effort=value?next.default_effort:'';
  delete failures[section];S.settingsPreferencePending=true;S.settingsPreferenceRetry={key};accountSettingsPaint();
- try{const result=await RunTeamsHost.settings.save(patch);if(context!==settingsContext())return;if(result.error)throw Object.assign(Error(result.error),{code:result.code});if(result.ok!==true||!result.settings||typeof result.settings!=='object'||Array.isArray(result.settings)||Object.entries(patch).some(([field,expected])=>result.settings[field]!==expected))throw Error('设置未能保存');S.settingsPreferences=result.settings;S.settingsPreferenceRetry=null;accountSettingsSyncInteraction();if(['notification_timing','confirmation','information','failure','completion','sound'].includes(key)&&typeof accountNotifyPreferencesChanged==='function')accountNotifyPreferencesChanged();}
+ try{const result=await RunTeamsHost.settings.save(patch);if(context!==settingsContext())return;if(result.error)throw Object.assign(Error(result.error),{code:result.code});if(result.ok!==true||!result.settings||typeof result.settings!=='object'||Array.isArray(result.settings)||Object.entries(patch).some(([field,expected])=>result.settings[field]!==expected))throw Error('设置未能保存');S.settingsPreferences=result.settings;S.settingsPreferenceRetry=null;if(section==='models'&&S.modelCatalogReady&&!S._modelCatalogPendingIds?.size&&typeof saveModelCatalogSnapshot==='function')saveModelCatalogSnapshot(S.modelCatalog);accountSettingsSyncInteraction();if(['notification_timing','confirmation','information','failure','completion','sound'].includes(key)&&typeof accountNotifyPreferencesChanged==='function')accountNotifyPreferencesChanged();}
  catch(error){if(context===settingsContext())failures[section]={key,value,readOnly:error.code==='mutation_outcome_unknown'};}
  finally{if(context===settingsContext()){S.settingsPreferencePending=false;S.settingsPreferenceRetry=null;accountSettingsPaint();}}
 }
@@ -669,8 +669,10 @@ function accountModelDefaults(){
   const skeleton=(key,label)=>`<span class="skeleton-block channel-default-skeleton" role="status" aria-label="${label}"${modelChannelAttrs(key,null,'-aria-label')} aria-busy="true"></span>`;
   return accountSettingsRow(modelLabel,skeleton('defaultModelLoading','正在读取默认模型'))+accountSettingsRow(reasoningLabel,skeleton('defaultReasoningLoading','正在读取默认思考强度'));
  }
- const prefs=accountSettingsPrefs(),channels=(S.channels||[]).filter(modelChannelAvailable);
- const items=channels.flatMap(channel=>(channelCatalog(channel).models||[]).map(model=>({value:String(channel.id)+'::'+model.value,label:model.display_name||model.value})));
+ const order=channel=>providerDefinition(channel.provider)?.ui_order??(channel.provider==='codex'?10:999);
+ const prefs=accountSettingsPrefs(),selectable=RunTeamsModelChannels.selectableChannels(S).sort((a,b)=>order(a)-order(b));
+ const channels=(S.channels||[]).filter(modelChannelAvailable).sort((a,b)=>order(a)-order(b));
+ const items=selectable.flatMap(channel=>channel.models.map(model=>({value:String(channel.id)+'::'+model.value,label:model.label})));
  const value=prefs.default_model||'',channel=channels.find(item=>String(item.id)===value.split('::')[0]),model=value.split('::')[1],known=items.some(item=>item.value===value);
  const choices=[...(value&&!known?[{value,label:'当前默认模型不可用',labelKey:'modelChannel.defaultUnavailable',disabled:true}]:[]),{value:'',label:'旗舰模型（自动）',labelKey:'modelChannel.automatic'},...items];
  const disabled=!accountSettingsEditable()||S.modelCatalogLoading||!S.modelCatalogReady||!!S.modelCatalogError;

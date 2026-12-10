@@ -66,9 +66,10 @@ APPROVAL_REQUEST_SCHEMA['description'] = (
 SUBMITTED_HUMAN_REQUEST_SCHEMA = copy.deepcopy(HUMAN_REQUEST_SCHEMA)
 SUBMITTED_HUMAN_REQUEST_SCHEMA['required'].append('blocker')
 SUBMITTED_HUMAN_REQUEST_SCHEMA['description'] = (
-    'Ask only when a concrete blocker needs human action. State the required action and what you checked. '
-    'Options must resolve that dependency, and each option must specify how to collect its input. '
-    'Mark at most one recommended. Replies do not authorize an approval or select a workflow route.'
+    'Include whenever submitting status="blocked" or status="needs_human" so the user understands what happened and what to do next. '
+    'Write in plain user language (avoid internal handoff jargon): state the concrete blocker and impact, ask one clear question, '
+    'and provide 2-3 feasible options (marking at most one recommended) with how to collect any needed input. '
+    'Replies do not authorize an approval or select a workflow route.'
 )
 
 INPUT_SCHEMA = {'type': 'object', 'properties': {
@@ -76,7 +77,11 @@ INPUT_SCHEMA = {'type': 'object', 'properties': {
     'delivery_key': {'type': 'string', 'pattern': '^[a-z][a-z0-9_-]{0,79}$'},
     'directory_field': {'type': 'string', 'description': 'Key of the configured directory_path containing the final file, or work_output for this job’s output folder.'},
     'path': {'type': 'string', 'minLength': 1, 'maxLength': 2000, 'description': 'Final file path relative to that directory.'},
-    'operation_id': {'type': 'string'}, 'report_id': {'type': 'integer', 'minimum': 1},
+    'operation_id': {
+        'type': 'string',
+        'pattern': '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+        'description': 'Required for submit: a lowercase UUID string (e.g. 550e8400-e29b-41d4-a716-446655440000). Generate a fresh UUID for a new submission and reuse it only when retrying that exact submission.',
+    }, 'report_id': {'type': 'integer', 'minimum': 1},
     'result': {'type': 'object', 'properties': {
         'status': {'type': 'string', 'enum': ['completed','blocked','needs_human','failed']},
         'title': {'type': 'string', 'minLength': 1, 'maxLength': 80, 'pattern': r'^[^\r\n]+$',
@@ -825,7 +830,7 @@ def _submission(core, connection, row, frozen, operation_id, result):
     try:
         if str(uuid.UUID(operation_id)) != operation_id:raise ValueError()
     except (ValueError, TypeError, AttributeError):
-        raise ContractError('请使用原结果提交编号。') from None
+        raise ContractError('operation_id 必须是小写 UUID（例如 550e8400-e29b-41d4-a716-446655440000）；首次提交请新生成一个小写 UUID，重试同一提交时复用原 UUID。') from None
     result = _result(frozen['package'], frozen['pipeline_work'], result)
     existing = frozen.get('pipeline_submission')
     request = {'operation_id': operation_id, 'result': result, 'visit': frozen['pipeline_visit']}

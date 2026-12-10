@@ -12,7 +12,9 @@
 .overview-standard[role=button]{cursor:text;border-radius:4px}
 .overview-standard>:first-child{margin-top:0}.overview-standard>:last-child{margin-bottom:0}
 .overview-examples,.overview-footer,.overview-version-actions{display:flex;align-items:center;gap:8px}
-.overview-examples{flex-wrap:wrap;gap:6px}.overview-examples button{flex:1 0 max-content;max-width:100%;min-height:28px;padding:5px 10px;border-radius:6px;background:var(--surface-subtle);font-size:12px;overflow-wrap:anywhere}
+.overview-examples{flex-wrap:wrap;gap:6px}.overview-examples button{flex:1 0 max-content;max-width:100%;min-height:28px;padding:5px 10px;border-radius:6px;background:var(--overview-example-background,var(--surface-subtle));font-size:12px;overflow-wrap:anywhere}
+.overview-examples>button:not(:disabled):is(:hover,:focus-visible){background:var(--surface-hover);color:var(--text-primary);box-shadow:inset 0 0 0 1px var(--border-control)}
+.overview-examples>button:focus-visible{outline:2px solid var(--control-focus);outline-offset:2px}
 .overview-loading-bar{display:block;width:100%;height:32px;border-radius:6px}
 .asset-overview .overview-section>:is([data-skeleton-region="overview-activity"],[data-skeleton-region="overview-automation"]),
 .asset-overview :is(.overview-section,.overview-section .settings-section-content)>:is(.rt-empty-state,.employee-automation-list){min-block-size:104px}

@@ -88,10 +88,25 @@
   RunTeamsEmployeeDrawerHeader.toggleSection(button,selection.workCollapsed||=new Set());
   (selection.workSections??={})[button.dataset.settingsSectionKey]=button.getAttribute('aria-expanded')==='true';
  }
+ function objectiveLocaleEn(){
+  if(typeof RunTeamsLocale==='undefined')return false;
+  const lang=typeof RunTeamsLocale.language==='function'?RunTeamsLocale.language():RunTeamsLocale.language;
+  return String(lang||'').toLowerCase().startsWith('en');
+ }
+ function toggleObjective(button){
+  const box=button?.closest?.('.source-work-objective');if(!box)return;
+  const clamped=box.classList.toggle('is-clamped');
+  const en=objectiveLocaleEn();
+  button.setAttribute('aria-expanded',clamped?'false':'true');
+  button.textContent=clamped?(en?'Show more':'展开全部'):(en?'Show less':'收起');
+ }
  function taskDescriptionMarkup(work,title){
   const objective=work?.task?.payload_json?.objective;
   if(typeof objective!=='string'||!objective.trim()||[title,work.task.title].includes(objective.trim()))return '';
-  return `<div class="detail-drawer-identity-details source-work-objective">${prose(objective)}</div>`;
+  const long=objective.trim().length>90||objective.includes('\n');
+  const en=objectiveLocaleEn();
+  const toggle=long?`<button type="button" class="source-work-objective-toggle" aria-expanded="false" onclick="RunTeamsWorkRecords.toggleObjective(this)">${en?'Show more':'展开全部'}</button>`:'';
+  return `<div class="detail-drawer-identity-details source-work-objective${long?' is-clamped':''}">${prose(objective)}${toggle}</div>`;
  }
  function taskProgressMarkup(work,{content='',project=work.task?.payload_json?.context?.project_name,actions='',status=''}){
   const projectMarkup=project?`<span class="source-work-project" title="${esc(project)}"><span aria-hidden="true">${ICON('folder')}</span><span>${esc(project)}</span></span>`:'';
@@ -1058,14 +1073,22 @@
   if(activity.approval_pending)lines.push(text('liveApproval','工具操作等待确认'));
   const notes=(activity.notes||[]).filter(note=>agentWorkTextVisible(note,run.state==='running')).slice(compact?-1:-8).reverse();
   lines.push(...notes);
+  const stepLabels={command:['liveCommand','命令'],file:['liveFile','文件操作'],search:['liveSearch','搜索'],tool:['liveTool','工具操作']};
+  const stepStates={running:['liveRunning','{step}进行中'],completed:['liveCompleted','{step}已完成'],failed:['liveFailed','{step}失败']};
   if(!compact){
-   const stepLabels={command:['liveCommand','命令'],file:['liveFile','文件操作'],search:['liveSearch','搜索'],tool:['liveTool','工具操作']};
-   const stepStates={running:['liveRunning','{step}进行中'],completed:['liveCompleted','{step}已完成'],failed:['liveFailed','{step}失败']};
    for(const step of (activity.steps||[]).slice(-8).reverse()){
     if(!Object.hasOwn(stepLabels,step.kind)||!Object.hasOwn(stepStates,step.status))continue;
     lines.push(text(...stepStates[step.status],{step:text(...stepLabels[step.kind])}));
    }
    if(!lines.length&&run.state==='running')return `<p class="source-work-muted" data-app-i18n="workRecords.liveAwaitingProgress">${esc(text('liveAwaitingProgress','等待员工发出首条工作进展。'))}</p>`;
+  }else if(!lines.length&&run.state==='running'){
+   // Models that call tools silently without prose commentary (e.g. Gemini/ACP) still emit steps;
+   // surface the latest step so the running progress area is never blank.
+   for(const step of (activity.steps||[]).slice(-8).reverse()){
+    if(!Object.hasOwn(stepLabels,step.kind)||!Object.hasOwn(stepStates,step.status))continue;
+    lines.push(text(...stepStates[step.status],{step:text(...stepLabels[step.kind])}));
+    break;
+   }
   }
   return lines.map((line,index)=>taskProgressText(line,compact?run:null,`activity-${index}`)).join('');
  }
@@ -1450,7 +1473,7 @@
  },true);
  window.setInterval?.(()=>refreshVisibleTask(),2000);
  window.addEventListener('focus',()=>refreshVisibleTask(true));
- window.RunTeamsWorkRecords=Object.freeze({controlTask,taskPhase,taskDetailState,taskNotice,taskStatus,taskNeedsRecovery,taskRepairNeeded,taskExecutionDescription,taskExecutionOutcome,taskHistory,taskButton,taskConfirmButton,taskRecoveryActions,openTaskRepair,sectionCopy,taskSection,toggleTaskSection,taskControlMarkup,taskDetail,taskActivityMarkup,refreshEmployeeTask,continueEmployeeTask,employeeTaskRecord,openEmployeeTask,readResults,listTime,timeMarkup,stateMarkup,prose,failureReasonMarkup,systemFailureText,rowMarkup,deliveryFileRowMarkup,deliveryMoreMarkup,taskFileMetadata,taskFileMetadataMarkup,overviewDeliveryRowMarkup,deliveryMenu,revealDelivery,canPreviewExternalDelivery,externalDeliveryPreview,externalTaskAction,trashDelivery,refreshTaskDeliveries,taskRowMarkup,taskResults,activityPreviews,taskDeliveries,taskDeliveriesMarkup,openTaskFile,taskFileMenu,attemptsMarkup,executionPosition,overviewExecutionRole,executionSummary,currentExecutionOutsideHistory,hasFailureReason,missingFailureReason,executionSectionMarkup,toggleExecutionSection,toggleEarlierExecutions,runtimeMarkup,focusAttemptControl,openAttempt,openAttemptFromDescription,retryAttempt,refreshOpenAttempt,attemptSection,attemptFilesMarkup,openAttemptFile,toggleAttemptSection,returnFromAttempt,returnToTasks,openCurrentTask,scopeForPanel,activeForPanel,workbenchReturn,openFromWorkbench,returnToWorkbench,toggle,refreshForPanel,capture,position,restore,loadReport,reportSectionStatus,reportMarkup,reportActionMarkup,openReport,openOrigin,originTaskPending,returnFromOrigin,liveActivityMarkup});
+ window.RunTeamsWorkRecords=Object.freeze({controlTask,taskPhase,taskDetailState,taskNotice,taskStatus,taskNeedsRecovery,taskRepairNeeded,taskExecutionDescription,taskExecutionOutcome,taskHistory,taskButton,taskConfirmButton,taskRecoveryActions,openTaskRepair,sectionCopy,taskSection,toggleTaskSection,toggleObjective,taskControlMarkup,taskDetail,taskActivityMarkup,refreshEmployeeTask,continueEmployeeTask,employeeTaskRecord,openEmployeeTask,readResults,listTime,timeMarkup,stateMarkup,prose,failureReasonMarkup,systemFailureText,rowMarkup,deliveryFileRowMarkup,deliveryMoreMarkup,taskFileMetadata,taskFileMetadataMarkup,overviewDeliveryRowMarkup,deliveryMenu,revealDelivery,canPreviewExternalDelivery,externalDeliveryPreview,externalTaskAction,trashDelivery,refreshTaskDeliveries,taskRowMarkup,taskResults,activityPreviews,taskDeliveries,taskDeliveriesMarkup,openTaskFile,taskFileMenu,attemptsMarkup,executionPosition,overviewExecutionRole,executionSummary,currentExecutionOutsideHistory,hasFailureReason,missingFailureReason,executionSectionMarkup,toggleExecutionSection,toggleEarlierExecutions,runtimeMarkup,focusAttemptControl,openAttempt,openAttemptFromDescription,retryAttempt,refreshOpenAttempt,attemptSection,attemptFilesMarkup,openAttemptFile,toggleAttemptSection,returnFromAttempt,returnToTasks,openCurrentTask,scopeForPanel,activeForPanel,workbenchReturn,openFromWorkbench,returnToWorkbench,toggle,refreshForPanel,capture,position,restore,loadReport,reportSectionStatus,reportMarkup,reportActionMarkup,openReport,openOrigin,originTaskPending,returnFromOrigin,liveActivityMarkup});
  window.addEventListener('runteams:business-scope-will-change',()=>saved.clear());
  window.addEventListener('runteams:languagechange',()=>{
   for(const time of document.querySelectorAll('time[data-work-record-time]')){

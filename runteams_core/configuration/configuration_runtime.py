@@ -27,7 +27,7 @@ def observe(field):
         value={'kind':'mcp','manifest_sha256':runtime.manifest_sha256}
     else:
         from runteams_core.employees.source_employee_runtime import resolve_runtime
-        value={'kind':'model-channel','runtime':resolve_runtime({'provider':key,'model':'','effort':''})}
+        value={'kind':'model-channel','runtime':resolve_runtime({'provider':key,'model':'','effort':''},strict_provider=True)}
     device_data.check(scope)
     return {'schema':SCHEMA,'owner':schedule_binding(scope),'key':key,**value}
 

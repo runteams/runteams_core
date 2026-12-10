@@ -38,3 +38,5 @@ directory or an existing archive under
 ## RunTeams 界面改动
 
 修改用户可见的界面、交互或文案前，先在对话中直接贴出 mock 截图，展示受影响的页面和相关状态。等用户确认后再实现改动。
+
+中文和英文界面的文案、布局与验收遵循 [界面排版规则](docs/ui-localization.md)。

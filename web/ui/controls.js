@@ -324,6 +324,43 @@ function updateCsel(id,items,value){ const cfg=_csel[id];if(cfg)cfg.items=items;
 const _runtimeCselConfigs=new Map();
 let _runtimeCselCleanup=null;
 
+function runtimeModelListItems(channels){
+  const def=provider=>typeof providerDefinition==='function'?providerDefinition(provider):null;
+  const order=provider=>def(provider)?.ui_order??(provider==='codex'?10:999);
+  const normalized=(channels||[]).map(c=>{
+    const models=(c.models||[]).filter(m=>m&&m.value!=null&&String(m.value)!=='');
+    if(!models.length)return null;
+    const known=typeof S!=='undefined'?S.channels?.find(ch=>String(ch.id)===String(c.id)):null;
+    const provider=c.provider||known?.provider||'';
+    const label=def(provider)?.label||c.provider_label||known?.provider_label||c.name||provider;
+    return {id:c.id,provider,label,models,order:order(provider)};
+  }).filter(Boolean).sort((a,b)=>a.order-b.order);
+  const items=[];
+  for(const c of normalized){
+    items.push({head:true,label:c.label,provider:c.provider});
+    for(const m of c.models){
+      items.push({value:`${c.id}::${m.value}`,label:m.label||m.display_name||m.value,...(m.disabled?{disabled:true}:{})});
+    }
+  }
+  return items;
+}
+
+function runtimeEffortListItems(levels){
+  return (levels||[]).map(item=>{
+    if(item&&typeof item==='object')return {...item,label:item.label||EFFORT_LABELS[item.value]||item.value};
+    return {value:item,label:EFFORT_LABELS[item]||item};
+  }).filter(item=>item.value!=null&&String(item.value)!=='');
+}
+
+function runtimeSetBusy(ids,busy){
+  for(const id of ids||[]){
+    const el=document.getElementById(id);
+    if(!el)continue;
+    if(busy)el.setAttribute('aria-busy','true');
+    else el.removeAttribute('aria-busy');
+  }
+}
+
 /* module-function:runtimeCselState */
 function runtimeCselState(id,options=null){
   const cfg=options||_runtimeCselConfigs.get(id),state=cfg?.getState?.()||{};
@@ -331,6 +368,16 @@ function runtimeCselState(id,options=null){
   const efforts=(state.efforts||[]).filter(item=>!item.head&&item.value!=null&&String(item.value)!=='');
   const selected=efforts.find(item=>String(item.value)===String(state.effort)),fallback=efforts.find(item=>String(item.value)===String(state.defaultEffort))||efforts.find(item=>item.value==='high')||efforts[Math.floor(efforts.length/2)];
   return {...state,effort:selected?.value??fallback?.value??'',effortLabelValue:state.effort,effortLabel:state.effortLabel||(state.efforts||[]).find(item=>String(item.value||'')==='')?.label,models,efforts,disabled:!!(cfg?.disabled||state.disabled),cfg};
+}
+
+function runtimeModelAvailable(state){
+  if(!state.value)return false;
+  if(state.status&&state.status!=='ready')return false;
+  return state.models.some(item=>!item.head&&!item.disabled&&String(item.value)===String(state.value));
+}
+
+function runtimeHasEffort(state){
+  return state.efforts.length>0||(!runtimeModelAvailable(state)&&Boolean(state.effortLabelValue));
 }
 
 function runtimeModelCopy(state){
@@ -374,7 +421,7 @@ function runtimeCsel(id,options){
   const state=runtimeCselState(id,options);
   if((!S.modelCatalogReady&&!state.preview)||state.loading)return options.pendingMarkup??RunTeamsStaticPages.runtimePending();
   const model=runtimeModelCopy(state),effort=runtimeEffortCopy(state,state.efforts.find(item=>String(item.value)===String(state.effort))),key=esc(id);
-  const hasEffort=state.efforts.length>0;
+  const hasEffort=runtimeHasEffort(state);
   const content=`<span class="sr-only" id="${key}_title" data-app-i18n="runtimeSelector.title">模型与思考强度</span><span class="runtime-model" id="${key}_model"${runtimeCopyAttrs(model)}>${esc(model.text)}</span><span class="runtime-effort" id="${key}_effort"${hasEffort?'':' hidden'}${runtimeCopyAttrs(effort)}>${esc(effort.text)}</span>`;
   return `<button type="button" class="csel runtime-csel" id="${key}" data-menu-trigger="quiet" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="${key}_title ${key}_model${hasEffort?' '+key+'_effort':''}"${state.saving?' aria-busy="true"':''}${state.disabled?' disabled aria-disabled="true"':''} onclick="runtimeCselOpen(event,'${key}')">${content}${ICON('chev')}</button>`;
 }
@@ -390,12 +437,12 @@ function runtimeCselOpen(event,id){
   menu.className='runtime-popover';menu.setAttribute('aria-label','模型与思考强度');
   menu.dataset.appI18nAriaLabel='runtimeSelector.title';document.body.appendChild(menu);
   _popAnchor=event.currentTarget;setMenuTriggerActive(_popAnchor,true);_popAnchor.setAttribute('aria-haspopup','dialog');
-  let view=state.value&&state.efforts.length?'effort':'models',pending=false,closed=false;
+  let view=runtimeModelAvailable(state)&&state.efforts.length?'effort':'models',pending=false,closed=false;
   const originConfig=state.cfg,read=()=>runtimeCselState(id,originConfig),anchor=()=>document.getElementById(id);
   const updateTrigger=(restore=false)=>{
     const current=anchor(),s=restore?runtimeCselState(id):read();if(!current)return;
-    const hasEffort=s.efforts.length>0;
-    const choosing=hasEffort&&!restore&&view==='effort'&&!closed;
+    const hasEffort=runtimeHasEffort(s);
+    const choosing=s.efforts.length>0&&runtimeModelAvailable(s)&&!restore&&view==='effort'&&!closed;
     const model=choosing?{key:'runtimeSelector.chooseEffort',text:'选择强度'}:runtimeModelCopy(s);
     const effort=runtimeEffortCopy(s,s.efforts.find(item=>String(item.value)===String(s.effort))),effortText=current.querySelector('.runtime-effort');
     if(!effortText)return;
@@ -407,7 +454,7 @@ function runtimeCselOpen(event,id){
   const position=()=>{if(closed)return;const current=anchor();if(!current){closePop();return;}_popAnchor=current;setMenuTriggerActive(current,true);current.setAttribute('aria-haspopup','dialog');updateTrigger();const rect=current.getBoundingClientRect(),gap=8,margin=8,w=menu.offsetWidth,h=menu.offsetHeight;menu.style.left=Math.max(margin,Math.min((rect.left+rect.right-w)/2,window.innerWidth-w-margin))+'px';const above=rect.top-h-gap;menu.style.top=(above>=margin?above:Math.min(rect.bottom+gap,Math.max(margin,window.innerHeight-h-margin)))+'px';};
   const submit=async(kind,value)=>{
     const current=read();if(closed||pending||current.saving||current.disabled||anchor()?.disabled){if(current.disabled)closePop();return;}
-    if(kind==='effort'&&!current.efforts.some(item=>String(item.value)===String(value)))return;
+    if(kind==='effort'&&(!runtimeModelAvailable(current)||!current.efforts.some(item=>String(item.value)===String(value))))return;
     if(kind==='model'&&!current.models.some(item=>!item.head&&!item.disabled&&String(item.value)===String(value)))return;
     pending=true;menu.setAttribute('aria-busy','true');menu.querySelectorAll('button,input').forEach(el=>el.disabled=true);
     try{
@@ -437,16 +484,39 @@ function runtimeCselOpen(event,id){
     finally{pending=false;if(!closed){menu.removeAttribute('aria-busy');menu.querySelectorAll('button,input').forEach(el=>el.disabled=read().disabled||el.dataset.fixedDisabled==='true');}}
   };
   const preview=index=>{const s=read(),i=Math.max(0,Math.min(index,s.efforts.length-1));const copy=runtimeEffortCopy(s,s.efforts[i]);runtimeSetCopy(menu.querySelector('.runtime-strength-value'),copy);const input=menu.querySelector('.runtime-range');if(input){input.value=String(i);runtimeSetCopy(input,copy,'aria-valuetext');}const pct=s.efforts.length>1?i/(s.efforts.length-1):0;menu.querySelector('.runtime-track-fill').style.width=`calc(14px + (100% - 28px) * ${pct})`;menu.querySelector('.runtime-slider-thumb').style.left=`calc(14px + (100% - 28px) * ${pct})`;menu.querySelectorAll('.runtime-slider-tick').forEach((el,j)=>el.classList.toggle('passed',j<=i));};
+  let renderedModels=[];
   function render(){
     if(closed)return;const s=read(),model=runtimeModelCopy(s),index=s.efforts.findIndex(item=>String(item.value)===String(s.effort)),effort=runtimeEffortCopy(s,s.efforts[index]),canReset=s.efforts.some(item=>String(item.value)===String(s.defaultEffort));
-    if(view==='models'||!s.efforts.length){
+    const prevList=menu.querySelector('.runtime-model-list'),prevScroll=prevList?prevList.scrollTop:0;
+    const activeEl=document.activeElement,wasInMenu=!!(activeEl&&menu.contains?.(activeEl));
+    const focusedModelValue=wasInMenu&&activeEl?.dataset?.modelIndex!=null?renderedModels[Number(activeEl.dataset.modelIndex)]?.value:null;
+    const focusedMore=wasInMenu&&activeEl?.classList?.contains?.('runtime-more-models');
+    renderedModels=s.models;
+    if(view==='models'||!s.efforts.length||!runtimeModelAvailable(s)){
       view='models';
-      menu.classList.add('runtime-model-list-view');menu.innerHTML=`<div class="runtime-model-title" data-app-i18n="runtimeSelector.chooseModel">选择模型</div><div class="runtime-model-list" role="group" aria-label="可用模型" data-app-i18n-aria-label="runtimeSelector.availableModels">${s.models.map((item,i)=>{
-        if(item.head){const logo=item.provider?providerBrandIcon(item.provider):'';return `<div class="runtime-model-channel">${logo?`<span class="runtime-provider-icon" data-provider="${esc(item.provider)}" aria-hidden="true">${logo}</span>`:''}<span>${esc(item.label)}</span></div>`;}
-        return `<button type="button" class="runtime-model-option${String(item.value)===String(s.value)?' selected':''}" data-model-index="${i}"${item.disabled?' disabled data-fixed-disabled="true"':''} aria-pressed="${String(item.value)===String(s.value)}"><span>${esc(item.label)}</span><span class="runtime-model-check" aria-hidden="true">${String(item.value)===String(s.value)?ICON('check'):''}</span></button>`;
-      }).join('')}${!allSupportedAgentChannelsReady()?'<button type="button" class="runtime-more-models" data-app-i18n="runtimeSelector.moreModels">更多模型</button>':''}</div><p class="runtime-selection-error" role="status"></p>`;
+      const def=provider=>typeof providerDefinition==='function'?providerDefinition(provider):null;
+      const order=provider=>def(provider)?.ui_order??(provider==='codex'?10:999);
+      const pendingList=(typeof RunTeamsModelChannels!=='undefined'&&typeof S!=='undefined'&&RunTeamsModelChannels.pendingChannels?.(S)||[])
+        .map(c=>({provider:c.provider||'',label:def(c.provider)?.label||c.provider_label||c.name||c.provider||'',order:order(c.provider)}))
+        .sort((a,b)=>a.order-b.order);
+      const pendingMarkup=pendingList.map(c=>{
+        const logo=c.provider?providerBrandIcon(c.provider):'';
+        return `<div class="runtime-model-channel runtime-model-channel-loading" role="status" aria-live="polite"><span>${esc(c.label)}</span><span class="runtime-channel-tail">${logo?`<span class="runtime-provider-icon" data-provider="${esc(c.provider)}" aria-hidden="true">${logo}</span>`:''}<span class="runtime-channel-loading-dot" aria-hidden="true"></span></span></div>`;
+      }).join('');
+      let currentProvider='';
+      menu.classList.add('runtime-model-list-view');menu.innerHTML=`<div class="runtime-model-list" role="group" aria-label="可用模型" data-app-i18n-aria-label="runtimeSelector.availableModels">${s.models.map((item,i)=>{
+        if(item.head){currentProvider=item.provider||'';return '';}
+        const provider=item.provider||currentProvider||(typeof S!=='undefined'?S.channels?.find(c=>String(c.id)===String(item.value||'').split('::')[0])?.provider:'')||'';
+        const logo=provider?providerBrandIcon(provider):'';
+        return `<button type="button" class="runtime-model-option${String(item.value)===String(s.value)?' selected':''}" data-model-index="${i}"${item.disabled?' disabled data-fixed-disabled="true"':''} aria-pressed="${String(item.value)===String(s.value)}"><span class="runtime-model-option-label">${esc(item.label)}</span>${logo?`<span class="runtime-provider-icon" data-provider="${esc(provider)}" aria-hidden="true">${logo}</span>`:''}</button>`;
+      }).join('')}${pendingMarkup}</div>${!allSupportedAgentChannelsReady()?`<div class="runtime-more-models-footer"><button type="button" class="runtime-more-models"><span data-app-i18n="runtimeSelector.moreModels">更多模型</span>${ICON('chev')}</button></div>`:''}<p class="runtime-selection-error" role="status"></p>`;
       menu.querySelectorAll('[data-model-index]').forEach(el=>el.onclick=()=>submit('model',s.models[Number(el.dataset.modelIndex)]?.value));
       const more=menu.querySelector('.runtime-more-models');if(more)more.onclick=()=>{closePop();openAgentChannels();};
+      const nextList=menu.querySelector('.runtime-model-list');if(nextList&&prevScroll)nextList.scrollTop=prevScroll;
+      if(focusedModelValue!=null){
+        const idx=s.models.findIndex(item=>!item.head&&String(item.value)===String(focusedModelValue));
+        if(idx>=0)menu.querySelector(`[data-model-index="${idx}"]:not(:disabled)`)?.focus({preventScroll:true});
+      }else if(focusedMore){more?.focus({preventScroll:true});}
     }else{
       menu.classList.remove('runtime-model-list-view');menu.innerHTML=`<div class="runtime-effort-header${canReset?' has-reset':''}"><button type="button" class="runtime-model-switch" aria-labelledby="runtime_model_switch_label runtime_model_switch_value"><span id="runtime_model_switch_label" class="sr-only" data-app-i18n="runtimeSelector.changeModel">切换模型</span><span class="runtime-strength-value${s.efforts.length?' adjustable':''}" aria-live="polite"${runtimeCopyAttrs(effort)}>${esc(effort.text)}</span><span class="runtime-model-line"><span id="runtime_model_switch_value"${runtimeCopyAttrs(model)}>${esc(model.text)}</span>${ICON('chev')}</span></button></div>${canReset?`<button type="button" class="runtime-reset" aria-label="恢复模型默认思考强度" title="恢复模型默认思考强度" data-app-i18n-aria-label="runtimeSelector.reset" data-app-i18n-title="runtimeSelector.reset"><svg class="i runtime-reset-glyph" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
 <path d="M13.3326 7.33333C13.2748 6.11022 12.7979 4.94424 11.982 4.03121C11.1661 3.11819 10.0608 2.51373 8.85185 2.31935C7.6429 2.12497 6.40388 2.3525 5.34288 2.96375C4.28188 3.57499 3.46351 4.53271 3.02523 5.67606C2.58694 6.81941 2.55543 8.07876 2.93599 9.2426C3.31654 10.4064 4.08599 11.4039 5.11509 12.0674C6.1442 12.731 7.37029 13.0202 8.58745 12.8865C9.80461 12.7528 10.9387 12.2044 11.7993 11.3333M8.66593 7.33333H13.3326V2.66666" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -458,9 +528,10 @@ function runtimeCselOpen(event,id){
     menu.querySelectorAll('button,input').forEach(el=>el.disabled=s.disabled||pending||el.disabled);window.RunTeamsLocale?.apply(menu);position();
   }
   _popKey=e=>{if(e.key==='Escape'){e.preventDefault();const target=anchor();closePop();target?.focus();return;}if(e.key==='Tab'){const controls=[...menu.querySelectorAll('button:not(:disabled),input:not(:disabled)')];const first=controls[0],last=controls[controls.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}if(view==='models'&&['ArrowDown','ArrowUp','Home','End'].includes(e.key)){const rows=[...menu.querySelectorAll('.runtime-model-option:not(:disabled),.runtime-more-models')],index=rows.indexOf(document.activeElement);if(!rows.length)return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?rows.length-1:(index+(e.key==='ArrowDown'?1:-1)+rows.length)%rows.length;rows[next].focus();}};
-  document.addEventListener('keydown',_popKey);document.addEventListener('pointerdown',popMenuOutsidePointer,true);window.addEventListener('resize',position);window.addEventListener('scroll',position,true);window.addEventListener('runteams:languagechange',position);
+  const onCatalogUpdate=()=>{if(closed||pending)return;render();};
+  document.addEventListener('keydown',_popKey);document.addEventListener('pointerdown',popMenuOutsidePointer,true);window.addEventListener('resize',position);window.addEventListener('scroll',position,true);window.addEventListener('runteams:languagechange',position);window.addEventListener('runteams:model-catalog-updated',onCatalogUpdate);
   const observer=new MutationObserver(()=>{if(closed)return;if(!anchor()||read().disabled||anchor().disabled){closePop();return;}position();});observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled','inert']});
-  _runtimeCselCleanup=()=>{closed=true;observer.disconnect();updateTrigger(true);window.removeEventListener('resize',position);window.removeEventListener('scroll',position,true);window.removeEventListener('runteams:languagechange',position);};
+  _runtimeCselCleanup=()=>{closed=true;observer.disconnect();updateTrigger(true);window.removeEventListener('resize',position);window.removeEventListener('scroll',position,true);window.removeEventListener('runteams:languagechange',position);window.removeEventListener('runteams:model-catalog-updated',onCatalogUpdate);};
   render();
   if(view==='models'){
     const selected=menu.querySelector('.runtime-model-option.selected:not(:disabled)')||menu.querySelector('.runtime-model-option:not(:disabled)');

@@ -140,11 +140,14 @@ def _blocks(core, document, root, section, key, attachments, sources):
                 raise ContractError('交付物中的视频附件格式不一致。')
             attachments[file['id']] = {field: file[field] for field in ('name', 'type', 'data')}
             parts.append({'id': block_id, 'type': 'video', 'props': props, 'children': []})
-        elif block['type'] == 'dataTable':
+        elif block['type'] in {'dataTable', 'barChart', 'jsonData'}:
+            # Data blocks keep their snapshot so the delivery stays sortable and chartable.
             if props.get('source'):
                 sources[block_id] = document['sources'][props['source']]
                 props['source'] = block_id
-            parts.append({'id': block_id, 'type': 'dataTable', 'props': props, 'children': []})
+            parts.append({'id': block_id, 'type': block['type'], 'props': props, 'children': []})
+        elif block['type'] == 'metric':
+            parts.append({'id': block_id, 'type': 'metric', 'props': props, 'children': []})
         elif block['type'] not in {'columns', 'column'}:
             text = rich_documents.narrative({**document, 'blocks': [{**block, 'children': []}]})
             if section.get('start_heading') and (start := at_heading(text, section['start_heading'])):
@@ -183,13 +186,27 @@ def _review_output(connection, identifier, review_run):
     return {review_run: json.loads(row['output_json'])} if row else {}
 
 
-def compose_current(core, connection, identifier, frozen, document, *, review_run=None, review_label=''):
-    """Show the reports needed for the current decision and the accepted stage results."""
+def compose_current(core, connection, identifier, frozen, document, *, review_run=None, review_label='',
+                    finished=False, process_label='过程记录'):
+    """Show the reports needed for the current decision and the accepted stage results.
+
+    A finished task leads with the last accepted report as the deliverable. The host status line
+    is dropped, and the objective and earlier stage reports follow as collapsed process records.
+    """
     outputs = _accepted_outputs(connection, identifier, frozen)
     accepted = _report_refs(outputs)
     pending = _report_refs(_review_output(connection, identifier, review_run))
     if pending:
         accepted = [(run, ref) for run, ref in accepted if run != review_run]
+    deliver = finished and not pending
+    head, lead, tail, merged = document['blocks'], None, [], dict(document['sources'])
+    leading = deliver
+
+    def arranged(lead_blocks, tail_blocks):
+        if lead_blocks is None:
+            return head + tail_blocks
+        return lead_blocks + [block for block in head if block['id'] != 'task-report-body'] + tail_blocks
+
     attachments = {}
     for index, (run, ref) in enumerate(reversed(accepted + pending)):
         artifact = connection.execute('SELECT trashed_at FROM artifacts WHERE id=?', (ref['artifact_id'],)).fetchone()
@@ -213,28 +230,40 @@ def compose_current(core, connection, identifier, frozen, document, *, review_ru
         under_review = run == review_run
         if under_review:
             name = f'{review_label} · {name}'
-        expanded = index == 0 or under_review
-        title = {'id': prefix + 'title-section', 'type': 'heading' if expanded else 'toggleListItem',
-                 'props': {'level': 2} if expanded else {},
-                 'content': [{'type': 'text', 'text': name, 'styles': {}}], 'children': []}
-        if expanded:
-            parts = [title, *source['blocks']]
+        if leading:
+            # The document title already names the task, so the deliverable needs no extra stage heading.
+            next_lead, next_tail = source['blocks'], tail
         else:
-            title['children'] = source['blocks']
-            parts = [title]
-        candidate = {**document, 'blocks': document['blocks'] + parts, 'sources': {**document['sources'], **sources}}
+            if deliver:
+                name = f'{process_label} · {name}'
+            expanded = not deliver and (index == 0 or under_review)
+            title = {'id': prefix + 'title-section', 'type': 'heading' if expanded else 'toggleListItem',
+                     'props': {'level': 2} if expanded else {},
+                     'content': [{'type': 'text', 'text': name, 'styles': {}}], 'children': []}
+            if expanded:
+                parts = [title, *source['blocks']]
+            else:
+                title['children'] = source['blocks']
+                parts = [title]
+            next_lead, next_tail = lead, tail + parts
+        leading = False
+        candidate = {**document, 'blocks': arranged(next_lead, next_tail), 'sources': {**merged, **sources}}
         try:
             rich_documents.validate(candidate)
         except ContractError:
             # An individually valid report may exceed the combined reader's size or nesting limit.
             link = f"[{name}](runteams://document/{ref['artifact_id']})"
-            previous = document['blocks'][0]
-            previous['props']['text'] += '\n\n' + link
+            if deliver:
+                tail = tail + [{'id': prefix + 'link', 'type': 'markdown', 'props': {'text': link}, 'children': []}]
+            else:
+                previous = head[0]
+                previous['props']['text'] += '\n\n' + link
             continue
         for asset_id in media:
             file = rich_document_assets.read_for_projection(core, ref['id'], asset_id)
             attachments[asset_id] = {key: file[key] for key in ('name', 'type', 'data')}
-        document = candidate
+        lead, tail, merged = next_lead, next_tail, candidate['sources']
+    document = {**document, 'blocks': arranged(lead, tail), 'sources': merged}
     if not accepted and not pending:
         last = next((output for output in reversed(outputs.values()) if output.get('summary')), None)
         if last:
