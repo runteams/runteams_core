@@ -1370,7 +1370,9 @@ def employee_call(arguments, context):
     from runteams_core.storage import device_data
     from runteams_core.storage import product_store
     from runteams_core.work.device_work_services import current as device_work_service
-    if not isinstance(arguments, dict) or set(arguments) - set(INPUT_SCHEMA['properties']):raise ContractError('岗位交接参数无效。')
+    if not isinstance(arguments, dict):raise ContractError('岗位交接参数无效。')
+    extra = sorted(set(arguments) - set(INPUT_SCHEMA['properties']))
+    if extra:raise ContractError('岗位交接参数无效：不支持的字段 ' + '、'.join(extra) + '；仅支持：' + '、'.join(sorted(INPUT_SCHEMA['properties'])) + '。')
     scope = device_data.identity()
     from runteams_core.foundation.identity.work_identity import principal
     if context.get('actor_id') != principal(scope) or not device_data.personal():raise PermissionError('原岗位身份未能确认。')
