@@ -72,3 +72,24 @@ jobs:
           python -B -X utf8 -m runteams_core.devtools.prepare_creator_builder --tools "$env:RUNNER_TEMP/builder-input" --output "$env:RUNNER_TEMP/builder" --sdk-archive "$env:RUNNER_TEMP/RunTeams-Creator-SDK.zip" --mcp-runtime "$env:RUNNER_TEMP/mcp-runtime" --mcp-libraries "$env:RUNNER_TEMP/mcp-host"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$env:RUNNER_TEMP/builder/esbuild.exe" --version
+  notify-official:
+    needs: [core, native-runtime]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify runteams-official to sync core lock
+        env:
+          TOKEN: ${{ secrets.OFFICIAL_SYNC_TOKEN }}
+          TARGET_REPO: ${{ vars.RUNTEAMS_OFFICIAL_REPOSITORY || 'runteams/runteams-official' }}
+          CORE_SHA: ${{ github.sha }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "OFFICIAL_SYNC_TOKEN is not configured; skipping automatic official lock sync."
+            exit 0
+          fi
+          curl --fail --silent --show-error -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${TARGET_REPO}/dispatches" \
+            -d "{\"event_type\":\"core-main-updated\",\"client_payload\":{\"commit\":\"${CORE_SHA}\"}}"
