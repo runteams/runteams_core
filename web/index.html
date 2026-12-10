@@ -101,7 +101,7 @@
 <script src="/modules/account.js?v=default-model-copy-20261104.wallet-copy-20261104.language-device-copy-20261105.mcp-tests.composio-sessions.model-catalog-notice.quota-coalescing.workspace-read.locale-review.standard-read-failure"></script>
 
 
-<link rel="stylesheet" href="/ui/source-pipelines.css?v=pipeline-chat-fade-20261121.role-empty.placement.pipeline-chat-dispatch-20261130.empty-role-art.empty-role-caption.empty-role-status.compact-caption.pipeline-task-project-footer.task-pause-footer.configuration-inset.shared-asset-overview.no-card-project">
+<link rel="stylesheet" href="/ui/source-pipelines.css?v=pipeline-chat-fade-20261121.role-empty.placement.pipeline-chat-dispatch-20261130.empty-role-art.empty-role-caption.empty-role-status.compact-caption.pipeline-task-project-footer.task-pause-footer.configuration-inset.shared-asset-overview.no-card-project.inline-card-status">
 <script src="/vendor/lottie-light.min.js?v=5.13.0"></script>
 <script src="/ui/pipeline-status-motion.js?v=20261104"></script>
 <script src="/ui/header-status.js?v=shared-header-20261104.employee-task-status-only-20261105.four-task-indicators"></script>
@@ -6077,7 +6077,7 @@ function coreWorkflowCard(workflow,phase){
  const objective=String(payload.objective||"").trim(),resultSummary=workflow.state==="completed"?String(workflow.summary||"").trim():"";
  const rawFact=resultSummary||objective,fact=rawFact===title?"":rawFact;
  const summary=fact?`<div class="ex">${esc(fact)}</div>`:"";
- const titleOnly=!summary,running=workflow.state==="running",attention=["blocked","needs_human","needs_approval","failed"].includes(workflow.state),selected=(S.sel?.type==="core-workflow"&&Number(S.sel.id)===Number(workflow.id))||(S.sel?.type==="core-employee-run"&&Number(S.sel.workflowId)===Number(workflow.id))||(S.sel?.type==="source-pipeline"&&S.sel.id==="work"&&!!RunTeamsSourcePipelines.current()&&Number(S.sel.workflowId)===Number(workflow.id)),seenKey=`core-workflow-${Number(workflow.id)}`,isnew=!_seenCards.has(seenKey);_seenCards.add(seenKey);const status=coreWorkflowCardStatus(workflow.list_state,phase,workflow.id,workflow.state);return `<div class="card core-workflow-card ${titleOnly?'title-only':''} ${isnew?'isnew':''} ${running?'run':''} ${attention?'attention':''} ${selected?'sel':''}" role="button" tabindex="0" data-workflow-id="${Number(workflow.id)}" onclick="coreWorkflowCardClick(event,${Number(workflow.id)})" oncontextmenu="if(RunTeamsSourcePipelines.current())RunTeamsSourcePipelines.cardMenu(event,${Number(workflow.id)})" onkeydown="RunTeamsSourcePipelines.cardKeydown(event,${Number(workflow.id)});if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();this.click()}"><div class="card-head">${cardTitleHtml(title,!authoredTitle&&workflow.pipeline_reference?{key:"pipelineBoard.taskNumber",vars:{id:String(workflow.task_id)}}:undefined)}${status}</div>${summary}${RunTeamsSourcePipelines.cardFeedback(workflow)}</div>`;
+ const titleOnly=!summary,running=workflow.state==="running",attention=["blocked","needs_human","needs_approval","failed"].includes(workflow.state),selected=(S.sel?.type==="core-workflow"&&Number(S.sel.id)===Number(workflow.id))||(S.sel?.type==="core-employee-run"&&Number(S.sel.workflowId)===Number(workflow.id))||(S.sel?.type==="source-pipeline"&&S.sel.id==="work"&&!!RunTeamsSourcePipelines.current()&&Number(S.sel.workflowId)===Number(workflow.id)),seenKey=`core-workflow-${Number(workflow.id)}`,isnew=!_seenCards.has(seenKey);_seenCards.add(seenKey);const status=coreWorkflowCardStatus(workflow.list_state,phase,workflow.id,workflow.state);return `<div class="card core-workflow-card ${titleOnly?'title-only':''} ${isnew?'isnew':''} ${running?'run':''} ${attention?'attention':''} ${selected?'sel':''}" role="button" tabindex="0" data-workflow-id="${Number(workflow.id)}" onclick="coreWorkflowCardClick(event,${Number(workflow.id)})" oncontextmenu="if(RunTeamsSourcePipelines.current())RunTeamsSourcePipelines.cardMenu(event,${Number(workflow.id)})" onkeydown="RunTeamsSourcePipelines.cardKeydown(event,${Number(workflow.id)});if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();this.click()}"><div class="card-head">${cardTitleHtml(title,!authoredTitle&&workflow.pipeline_reference?{key:"pipelineBoard.taskNumber",vars:{id:String(workflow.task_id)}}:undefined,status)}</div>${summary}${RunTeamsSourcePipelines.cardFeedback(workflow)}</div>`;
 }
 function coreWorkflowCardClick(event,id){if(RunTeamsSourcePipelines.current())return RunTeamsSourcePipelines.openWork(id);if(Date.now()<_suppressCoreWorkflowClickUntil){event.preventDefault();event.stopPropagation();return;}openCoreWorkflow(id);}
 
@@ -9019,9 +9019,11 @@ const SYSTEM_TERMINAL_OUTCOMES=new Set(["需人工","阻塞"]);
 const EXECUTION_STATUS_LABELS=Object.freeze({queued:"正在准备",running:"进行中",pausing:"正在暂停",paused:"已暂停",upgrading:"正在应用岗位更新",cancelling:"正在停止",succeeded:"已完成",done:"已完成",failed:"运行失败",cancelled:"已停止",interrupted:"意外中断",rate_limited:"等待额度恢复",transient:"等待网络恢复",rejected:"验收未通过",needs_input:"等待你的回复",blocked:"需要处理",protocol_error:"结果提交失败",waiting:"等待你确认"});
 
 const _seenCards=new Set();   // 只让「首次出现」的卡入场,整页重渲染时已见过的卡不再重播动画
-function cardTitleHtml(title,copy){
+function cardTitleHtml(title,copy,trailing=""){
   const value=String(title||""),placeholder=!value.trim();
-  return `<div class="tt"${placeholder?' data-placeholder="true"':''}${copy?` data-app-i18n="${esc(copy.key)}" data-app-i18n-vars="${esc(JSON.stringify(copy.vars))}"`:''}>${esc(placeholder?"新页面":value)}</div>`;
+  const attrs=`${placeholder?' data-placeholder="true"':''}${copy?` data-app-i18n="${esc(copy.key)}" data-app-i18n-vars="${esc(JSON.stringify(copy.vars))}"`:''}`;
+  const label=esc(placeholder?"新页面":value);
+  return trailing?`<div class="tt"><span class="tt-text"${attrs}>${label}</span>${trailing}</div>`:`<div class="tt"${attrs}>${label}</div>`;
 }
 
 let _cardDrag=null;
