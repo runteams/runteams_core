@@ -598,7 +598,7 @@ body{font-size:var(--interface-font-size)}
 
 /* Conversation identity elements share a 4px inter-item gap. */
 :is(.conversation-main,.body.conversation-drawer-under-header>#rgPipelineHead) .conversation-panel-header{column-gap:4px}
-:is(.conversation-main,.body.conversation-drawer-under-header>#rgPipelineHead) :is(.conversation-panel-heading,.conversation-panel-title-wrap){gap:4px!important}
+:is(.conversation-main,.body.conversation-drawer-under-header>#rgPipelineHead) :is(.conversation-panel-heading,.conversation-panel-title-wrap){gap:4px}
 /* Keep the compact session glyph and preserve the name control padding. */
 :is(.conversation-main,.body.conversation-drawer-under-header>#rgPipelineHead) .conversation-panel-title-wrap>.conversation-employee-session{width:15px;min-width:15px;flex:0 0 15px;padding-inline:0;margin-left:0}
 :is(.conversation-main,.body.conversation-drawer-under-header>#rgPipelineHead) .conversation-panel-name.pipeline-title,:is(.conversation-main,.body.conversation-drawer-under-header>#rgPipelineHead) .conversation-panel-title-wrap>.pipeline-title-input{padding-inline:6px}

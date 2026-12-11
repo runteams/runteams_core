@@ -535,7 +535,7 @@
 :is(.account-settings-page,.model-channel-guide) .channel-card{position:relative;display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;min-height:56px;gap:8px;padding:0;margin:0;border:0;border-radius:0;background:none;box-shadow:none}
 :is(.account-settings-page,.model-channel-guide) .channel-card.linked:is(:hover,:focus-within){background:none}
 /* Keep group dividers visible when the skeleton styles clear row borders. */
-:is(.account-settings-page,.model-channel-guide) .channel-list:not(.channel-list-plain)>.channel-card+.channel-card{border-top:1px solid var(--border-default)!important}
+:is(.account-settings-page,.model-channel-guide) .channel-list:not(.channel-list-plain)>.channel-card+.channel-card{border-top:1px solid var(--border-default)}
 :is(.account-settings-page,.model-channel-guide) .channel-logo{align-self:center;margin:0;width:24px;height:24px;min-width:24px;display:grid;place-items:center;border:0;padding:0;background:none}
 :is(.account-settings-page,.model-channel-guide) .channel-logo :is(img,svg){width:16px;height:16px;max-height:16px;object-fit:contain}
 :is(.account-settings-page,.model-channel-guide) .channel-logo.antigravity img{width:19px;height:19px;max-height:19px}
@@ -556,7 +556,7 @@
 :is(.account-settings-page,.model-channel-guide) .channel-quota-skeleton{width:calc(4ch + 2em + 4px);height:12px;border-radius:var(--radius-xs)}
 :is(.account-settings-page,.model-channel-guide) .channel-reset-skeleton{width:calc(11ch + 2em + 4px);height:12px;border-radius:var(--radius-xs)}
 :is(.account-settings-page,.model-channel-guide) .channel-connect{min-width:64px;border-radius:var(--radius-md)}
-:is(.account-settings-page,.model-channel-guide) .channel-more.btn{width:32px;height:32px;padding:0;border:0!important;border-radius:var(--radius-sm);background:transparent}
+:is(.account-settings-page,.model-channel-guide) .channel-more.btn{width:32px;height:32px;padding:0;border:0;border-radius:var(--radius-sm);background:transparent}
 :is(.account-settings-page,.model-channel-guide) .channel-more.btn .i{width:16px;height:16px}
 :is(.account-settings-page,.model-channel-guide) .channel-more.btn:is(:hover,:focus-visible,[aria-expanded="true"]){background:var(--surface-hover)}
 .account-settings-page #settingsModelDefaults{margin-bottom:0}
@@ -723,7 +723,7 @@ body>.menu.channel-account-menu{width:max-content;min-width:0;max-width:calc(100
 @media(max-width:700px){.account-settings-page .settings-tools-heading{flex-wrap:wrap;gap:12px;margin-bottom:20px}.account-settings-page .settings-tools-heading-actions{padding-top:0}.account-settings-page .settings-tools-toolbar{align-items:stretch;flex-direction:column;gap:16px;margin-bottom:16px}.account-settings-page .settings-tools-search{flex:auto;width:100%}.account-settings-page .settings-tools-tabs{justify-content:space-between}.account-settings-page .settings-tools-tabs button{padding:0 10px}.account-settings-page .settings-tool-row{padding-left:0;padding-right:0;gap:8px}.account-settings-page .settings-tool-name{display:block}.account-settings-page .settings-tool-name small{display:block}.account-settings-page .settings-tool-actions{flex-direction:column;gap:0}.account-settings-page .settings-tool-icon{width:36px;height:36px;flex-basis:36px}.account-settings-page .settings-tool-identity{gap:10px}}
 
 .account-settings-page #settingsToolsAdd>.i{transform:rotate(90deg);color:inherit}
-.account-settings-page #settingsPanel #settingsToolsAdd{background:var(--action-primary)!important;color:var(--action-on-primary)!important;border-color:transparent;border-radius:var(--radius-md)}
+.account-settings-page #settingsPanel #settingsToolsAdd{background:var(--action-primary);color:var(--action-on-primary);border-color:transparent;border-radius:var(--radius-md)}
 .account-settings-page #settingsPanel #settingsToolsAdd:is(:hover,[aria-expanded="true"],.menu-trigger-active){background:color-mix(in srgb,var(--action-primary) 90%,var(--surface))!important;color:var(--action-on-primary)!important}
 
 /* module-rule:settingsToolsReference */

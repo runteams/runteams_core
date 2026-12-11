@@ -1623,7 +1623,7 @@ select.ptbl-in{padding-right:20px}
   .drawer:not(.right-detail-drawer){position:fixed;top:58px;right:0;bottom:0;width:min(384px,88vw);z-index:30;box-shadow:var(--sh-lg);animation:drawerin var(--dur-3) var(--ease)}
 }
 @media (max-width:760px){
-  .body:where(:not(.source-pipeline-layout))[data-detail-open="true"]{grid-template-columns:0 0 minmax(0,1fr)!important}
+  .body:where(:not(.source-pipeline-layout))[data-detail-open="true"]{grid-template-columns:0 0 minmax(0,1fr)}
   .body.pipeline-layout:where(:not(.source-pipeline-layout))[data-detail-open="true"]{grid-template-rows:minmax(0,1fr)}
   .body:where(:not(.source-pipeline-layout))[data-detail-open="true"]>.rail,.body:where(:not(.source-pipeline-layout))[data-detail-open="true"]>.mid,.body:where(:not(.source-pipeline-layout))[data-detail-open="true"]>#rgWorkspaceTabs,.body:where(:not(.source-pipeline-layout))[data-detail-open="true"]>#rgRailControls{visibility:hidden;pointer-events:none}
   .body.pipeline-layout:where(:not(.source-pipeline-layout))[data-detail-open="true"]>#rgPipelineHead{display:none}
@@ -3583,14 +3583,14 @@ button.docs-title-open{padding:4px 0;text-align:start}
 .vhead .pipeline-title,
 .conversation-main .conversation-panel-heading h2,
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-heading h2{
-  letter-spacing:-.015em!important;
+  letter-spacing:-.015em;
 }
 
 /* 页眉和抽屉沿用左侧面板的分割线宽度。页眉只在抽屉打开时显示分割线。 */
 .body.pipeline-layout .vhead,
-.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-header{border-bottom:var(--workspace-divider-width,1px) solid transparent!important}
+.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-header{border-bottom:var(--workspace-divider-width,1px) solid transparent}
 .body.pipeline-layout[data-detail-open="true"] .vhead,
-.body.conversation-drawer-under-header[data-detail-open="true"]>#rgPipelineHead .conversation-panel-header{border-bottom-color:var(--line)!important}
+.body.conversation-drawer-under-header[data-detail-open="true"]>#rgPipelineHead .conversation-panel-header{border-bottom-color:var(--line)}
 .overview-pending-workspace>.overview-pending-drawer,
 .body:is(.pipeline-layout,.conversation-drawer-under-header)>#rgDrawer>.right-detail-drawer{border-left:var(--workspace-divider-width,1px) solid var(--workspace-divider,var(--line));box-shadow:none;background:var(--panel)}
 .body.pipeline-layout>#rgDrawer:before{display:none!important}
@@ -3614,17 +3614,17 @@ button.docs-title-open{padding:4px 0;text-align:start}
 }
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-context-icon,
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-context-icon>.av{
-  width:24px!important;
-  height:24px!important
+  width:24px;
+  height:24px
 }
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-heading h2{
   font-size:var(--fs-lg)!important;
-  line-height:calc(20px * var(--interface-font-scale,1))!important;
+  line-height:calc(20px * var(--interface-font-scale,1));
   font-weight:560!important
 }
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-actions button{}
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-actions .i{}
-.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-controls{display:flex!important;align-items:center;margin-left:auto!important;min-width:0;flex:0 0 auto}
+.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-controls{display:flex;align-items:center;margin-left:auto;min-width:0;flex:0 0 auto}
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-header-model,
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-header-effort{display:flex;align-items:center;min-width:0}
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-header-model .csel,
@@ -3807,14 +3807,14 @@ button.docs-title-open{padding:4px 0;text-align:start}
 .vhead,
 .conversation-main .conversation-panel-header,
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-header{
-  height:var(--workspace-head-h)!important;
+  height:var(--workspace-head-h);
   box-sizing:border-box!important;
-  gap:var(--workspace-head-gap)!important;
-  padding:0 var(--workspace-head-pad)!important;
+  gap:var(--workspace-head-gap);
+  padding:0 var(--workspace-head-pad);
 }
 .conversation-main .conversation-panel-header{border-bottom-color:transparent!important}
-.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-header{border-bottom:1px solid transparent!important}
-.body.conversation-drawer-under-header[data-detail-open="true"]>#rgPipelineHead .conversation-panel-header{border-bottom-color:var(--line)!important}
+.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-header{border-bottom:1px solid transparent}
+.body.conversation-drawer-under-header[data-detail-open="true"]>#rgPipelineHead .conversation-panel-header{border-bottom-color:var(--line)}
 .body.conversation-drawer-under-header>#rgDrawer .detail-drawer-tools{height:38px!important;padding:5px 10px!important;gap:4px!important}
 .body.conversation-drawer-under-header>#rgDrawer .detail-panel-collapse{width:28px!important;height:28px!important;border-radius:var(--radius-md)!important}
 .body.conversation-drawer-under-header>#rgDrawer .detail-panel-collapse .i{width:17px!important;height:17px!important}
@@ -3862,7 +3862,7 @@ button.docs-title-open{padding:4px 0;text-align:start}
 .conversation-main .conversation-panel-controls .csel .i,
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-controls .csel .i{width:13px!important;height:13px!important}
 .conversation-main .conversation-panel-controls,
-.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-controls{gap:6px!important}
+.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-controls{gap:6px}
 .conversation-main .conversation-header-settings,
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-header-settings{
   width:30px!important;
@@ -3995,13 +3995,13 @@ button.docs-title-open{padding:4px 0;text-align:start}
 .conversation-panel-title-wrap:has(> .pipeline-title-input){width:min(320px,100%);max-width:100%;min-width:0;flex:1 1 320px}
 .conversation-panel-title-wrap:has(> .pipeline-title-input) > .pipeline-title-input{width:auto;min-width:0;flex:1 1 auto}
 .conversation-main .conversation-panel-header,
-.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-header{gap:4px!important}
+.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-header{gap:4px}
 .conversation-main .conversation-panel-context-icon,
-.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-context-icon{margin-right:0;padding:0!important}
+.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-context-icon{margin-right:0;padding:0}
 .conversation-main .conversation-panel-heading,
-.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-heading{margin-left:0!important}
+.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-heading{margin-left:0}
 .conversation-main .conversation-panel-title-wrap,
-.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-title-wrap{gap:4px!important}
+.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-title-wrap{gap:4px}
 .conversation-main .conversation-panel-controls .csel:hover,
 .conversation-main .conversation-panel-controls .csel.menu-trigger-active,
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-controls .csel:hover,

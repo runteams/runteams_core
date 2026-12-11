@@ -5,7 +5,7 @@ const test = require('node:test');
 
 // Ratchet: the number of `!important` in first-party CSS may only go down.
 // When you remove some, lower BASELINE. Never raise it; fix the cascade instead.
-const BASELINE = 717;
+const BASELINE = 693;
 
 const web = path.resolve(__dirname, '../web');
 const skip = new Set(['vendor', 'rich-document', 'kit', 'fonts', 'provider-icons', 'worker-avatars', 'skill-icons']);
