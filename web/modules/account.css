@@ -435,7 +435,7 @@
 .channel-usage-dots>span:nth-child(3){animation:channel-usage-dot-three 1.5s step-end infinite}
 @keyframes channel-usage-dot-two{0%{opacity:0}33.333%,100%{opacity:1}}
 @keyframes channel-usage-dot-three{0%{opacity:0}66.667%,100%{opacity:1}}
-@media(prefers-reduced-motion:reduce){.channel-usage-dots>span{animation:none!important;opacity:1}}
+@media(prefers-reduced-motion:reduce){}
 
 /* Empty device composition stays centered as a whole, with no footer note or rule. */
 
