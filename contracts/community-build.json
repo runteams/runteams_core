@@ -660,7 +660,6 @@
     "web/ui/light-polish.css",
     "web/ui/load-failure.css",
     "web/ui/load-failure.js",
-    "web/ui/local-backups.js",
     "web/ui/locale-en.js",
     "web/ui/locale-zh-cn.js",
     "web/ui/locale.js",
