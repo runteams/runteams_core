@@ -306,8 +306,9 @@ class PipelineTaskReportTests(unittest.TestCase):
             self.assertEqual(document['sources'][blocks[2]['props']['source']]['data'], [{'项目': 'a/b', 'Star': 3}])
             self.assertNotIn('heading', [block['type'] for block in blocks])
             self.assertFalse(any(block['id'] == 'task-report-body' for block in blocks))
-            folded = [block for block in blocks if block['type'] == 'toggleListItem']
-            self.assertEqual([block['content'][0]['text'] for block in folded], ['任务目标', '过程记录 · 检索记录'])
+            self.assertEqual([block['type'] for block in blocks], ['markdown', 'metric', 'dataTable', 'markdown'])
+            self.assertNotIn('抓到 6 条', json.dumps(document, ensure_ascii=False))
+            self.assertNotIn('采集热门条目', json.dumps(document, ensure_ascii=False))
             text = json.dumps(document, ensure_ascii=False)
             self.assertNotIn('412', text)
             self.assertNotIn('BAD_INPUT', text)

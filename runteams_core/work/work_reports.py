@@ -27,7 +27,7 @@ INPUT_SCHEMA = {'type':'object','properties':{
     'report_id':{'type':'integer','minimum':1},
     'title':{'type':'string','minLength':1,'maxLength':200,'description':'Concise conclusion-first report title (aim <= 22 chars) for write, naming the concrete finding or deliverable rather than repeating the employee/team/stage name, task title, or generic labels; or optional media display name for an attach operation.'},
     'content':{'type':'string','minLength':1},
-    'document':{'type':'object','description':'Optional runteams.rich-document/1 content with blocks and sources snapshots saved with the document. It is not a live query.'},
+    'document':{'type':'object','description':'Optional runteams.rich-document/1 content with blocks and sources snapshots saved with the document. A table shows every record field unless sources.<key>.columns lists the ones to show, in order. It is not a live query.'},
     'workflow_id':{'type':'integer','minimum':1}, 'revision':{'type':'integer','minimum':1},
     'cursor':{'type':'integer','minimum':0}, 'observed_at':{'type':'string'}, 'source_url':{'type':'string'},
     'metrics':{'type':'object'}, 'visualization':reply_visualizations.INPUT,

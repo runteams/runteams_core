@@ -1,11 +1,11 @@
 export const clone=value=>JSON.parse(JSON.stringify(value));
-export function fromRows(rows=[]){
+export function fromRows(rows=[],shown){
  if(!Array.isArray(rows)||!rows.every(row=>row&&typeof row==='object'&&!Array.isArray(row)))throw Error('这份数据无法作为表格打开，原始内容仍保留。');
- const keys=[...new Set(rows.flatMap(Object.keys))];
+ const keys=shown?.length?shown:[...new Set(rows.flatMap(Object.keys))];
  return {columns:keys.map(id=>({id,name:id,type:rows.some(row=>typeof row[id]==='number')&&rows.every(row=>row[id]==null||typeof row[id]==='number')?'number':'text'})),rows:clone(rows)};
 }
-export function readModel(data,rows){
- if(!data)return fromRows(rows||[]);
+export function readModel(data,rows,shown){
+ if(!data)return fromRows(rows||[],shown);
  const model=JSON.parse(data);
  if(model.invalidCells!==undefined&&(!Array.isArray(model.invalidCells)||!model.invalidCells.every(cell=>Number.isInteger(cell.row)&&cell.row>=0&&cell.row<model.rows?.length&&typeof cell.id==='string'&&typeof cell.text==='string')))throw Error('编辑副本中的待修正数据无法读取，原始内容仍保留。');
  if(!Array.isArray(model.columns)||!Array.isArray(model.rows)||!model.columns.every(c=>typeof c.id==='string'&&typeof c.name==='string'&&['text','number'].includes(c.type))||new Set(model.columns.map(c=>c.id)).size!==model.columns.length||!model.rows.every(r=>r&&typeof r==='object'&&!Array.isArray(r)))throw Error('编辑副本暂时无法读取，原始内容仍保留。');

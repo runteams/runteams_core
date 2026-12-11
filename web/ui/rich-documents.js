@@ -38,7 +38,7 @@
   return `<main class="environment-page doc-reader-page rich-document-page"><header class="doc-reader-bar" oncontextmenu="documentReaderMoreMenu(event)">${documentReaderBackMarkup(state.doc)}<div class="doc-reader-bar-copy"><span class="doc-reader-bar-title" id="doc_bar_title"${documentReaderTitleAttributes(title)}>${esc(title.title)}</span></div><div class="doc-reader-actions" id="doc_reader_actions">${documentReaderActionsMarkup(state.doc)}</div></header><div id="doc_reader_stale">${documentReaderStaleMarkup()}</div><div class="rich-document-layout"><aside class="rich-document-outline-slot${S.docOutlineCollapsed?' is-collapsed':''}" id="rich_document_outline_slot"><nav class="doc-reader-outline open rich-document-outline${S.docOutlineCollapsed?' is-collapsed':''}" id="rich_document_outline" aria-label="文档大纲" data-app-i18n-aria-label="documentReader.outline">${outlineMarkup(state)}</nav></aside><div class="rich-document-body">${frame(state.richToken)}</div><div class="doc-reader-versions-slot ${S.docVersionsOpen?'':'is-hidden'}" id="doc_reader_versions_slot"><nav class="doc-reader-versions" id="doc_reader_versions" aria-label="历史版本" data-app-i18n-aria-label="employeeHistory.title">${documentReaderVersionsMarkup()}</nav></div></div></main>`;
  }
  function reportMarkup(doc,id){
-  const key=workspaceAccountCacheToken()+':'+id+':'+doc.revision;
+  const key=workspaceAccountCacheToken()+':'+id+':'+doc.revision+(doc.title_in_host?':titled-by-host':'');
   let saved=[...reports.values()].find(item=>item.key===key);
   if(!saved){saved={key,token:crypto.randomUUID(),doc:{...doc,editable:false},account:workspaceAccountCacheToken()};reports.set(saved.token,saved);}
   while(reports.size>40)reports.delete(reports.keys().next().value);

@@ -17,7 +17,7 @@
 
 .title-input{display:block;resize:none;overflow:hidden;white-space:pre-wrap;line-height:1.4;border-radius:0}
 .title-input:focus-visible{outline:0}
-.bn-editor .bn-block-content[data-content-type="heading"]{font-size:19px;line-height:1.5;font-weight:600;margin-top:24px;margin-bottom:10px}
+.bn-editor .bn-block-content[data-content-type="heading"]{font-size:19px;line-height:1.5;font-weight:600;margin-top:20px;margin-bottom:2px;padding-top:3px;padding-bottom:3px}
 .bn-editor .bn-block-content[data-content-type="heading"][data-level="1"]{font-size:25px}
 .bn-editor .bn-block-content[data-content-type="heading"][data-level="3"]{font-size:16px}
 .bn-editor .bn-block-content[data-content-type="paragraph"]{font-size:15px;line-height:1.85}

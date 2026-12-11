@@ -29,7 +29,7 @@ ENGLISH = {
     '已完成': 'Completed',
     '当前状态': 'Current status', '任务': 'Task', '创建任务': 'Task created',
     '状态待确认': 'Status needs review', '当前环节': 'Current stage', '任务目标': 'Task objective',
-    '待确认': 'Needs review', '过程记录': 'Process record',
+    '待确认': 'Needs review',
 }
 
 
@@ -219,7 +219,7 @@ def _plan(core, connection, identifier, *, reference=None, expected_root=None):
             if saved['lineage'] == digest(accepted):
                 rewrite = saved['text']
     if accepted is not None or review_run is not None:
-        # Layout 3: finished tasks lead with the deliverable and fold the process records.
+        # Layout 3: finished tasks lead with the deliverable.
         marker['delivery_lineage'] = digest({'layout': 3, **({'edited_text': rewrite} if rewrite else {}),
             **({'review_run': review_run} if review_run is not None else {}),
             'accepted': accepted, 'policy': policy,
@@ -261,8 +261,7 @@ def _compose(core, connection, identifier, plan, rewrite):
         document = _body(row, frozen)
         document, attachments = pipeline_task_delivery.compose_current(
             core, connection, identifier, frozen, document, review_run=plan['review_run'],
-            review_label=_label(frozen, '待确认'), finished=row['state'] == 'completed',
-            process_label=_label(frozen, '过程记录'))
+            review_label=_label(frozen, '待确认'), finished=row['state'] == 'completed')
     if rewrite is not None:
         # The user replaces the narrative; attachment identities still come from accepted work.
         def media(blocks):

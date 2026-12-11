@@ -32,6 +32,26 @@ REPLY_GUIDANCE = (
     'and distinguish inferences and recommendations from source facts.'
 )
 
+# Skill files are optional reading, so the standard every saved deliverable must meet travels here.
+WRITING_STANDARD = (
+    'This applies to every report or document you save. Task and role instructions add specifics.\n'
+    '- Write for the person who will use it, not about the work you did. Open with the answer: what you found '
+    'or made, and what it means for them.\n'
+    '- Keep only what changes their understanding or next action. Cut restatements of the request, process '
+    'narration, self-assessment, generic advice, and anything already said.\n'
+    '- Be specific: real names, figures, dates and examples from sources you checked, with judgment marked as '
+    'judgment. A sentence that would fit any subject is filler. When the material cannot support a conclusion, '
+    'say what is missing instead of padding.\n'
+    '- The title states the finding or names the deliverable, not the work status or the wording of the task.\n'
+    '- Let the content choose the form: paragraphs for reasoning, lists for parallel points or steps, a table '
+    'to compare several records on a few shared fields, a chart for a real numeric comparison. Use headings '
+    'only where a reader would scan for them, and do not hide content in collapsed sections.\n'
+    '- Show what the reader needs rather than raw records: choose the table columns, name links by what they '
+    'open, and keep audit detail in the internal handoff notes.\n'
+    '- Before saving, reread it as that person. Revise until they could act on it without asking you anything '
+    'and every section earns its place.'
+)
+
 
 def catalog(names, *, root=None):
     skill_root = ROOT if root is None else Path(root)
@@ -55,6 +75,8 @@ def revision(names=CHAT_SKILLS, *, root=None):
     digest.update(BASE_AGENT_INSTRUCTION.encode('utf-8'))
     if 'runteams-reply-content' in names:
         digest.update(REPLY_GUIDANCE.encode('utf-8'))
+    if 'runteams-work-report' in names:
+        digest.update(WRITING_STANDARD.encode('utf-8'))
     skill_root = ROOT if root is None else Path(root)
     for item in catalog(names, root=skill_root):
         directory = Path(item['location']).parent
@@ -80,6 +102,7 @@ def instructions(names=CHAT_SKILLS, *, required=None, root=None):
         'fixable save failures and explain what remains. A team position submits through its result contract '
         'and hands the user back to the original task document. Respect the original agreement for brief '
         'answers, discussion, specific formats, or no-save requests.'
+        '\n\n# Writing standard\n' + WRITING_STANDARD
         if 'runteams-work-report' in names else ''
     )
     return ('# RunTeams skills\n'

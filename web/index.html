@@ -4134,7 +4134,7 @@ function resultEvidenceIcon(item){
 function resultEvidenceBrowserMarkup(files,activeId){
   const single=files.length===1;
   const explorer=single?'':`<nav class="result-evidence-explorer" aria-label="依据资料" data-app-i18n-aria-label="workRecordDetail.evidence">${files.map(item=>`<button type="button" class="result-evidence-explorer-item${String(item.id)===String(activeId)?' active':''}" data-evidence-id="${esc(item.id)}" data-kind="${resultEvidencePreviewKind(item)}" aria-current="${String(item.id)===String(activeId)?'true':'false'}" onclick="selectResultEvidenceFile(this.dataset.evidenceId)">${ICON(resultEvidenceIcon(item))}<span${item.name?'':' data-app-i18n="workRecordDetail.untitledFile"'}>${esc(item.name||'未命名文件')}</span></button>`).join('')}</nav>`;
-  return `<div class="result-evidence-browser${single?' is-single':''}">${explorer}<section class="result-evidence-preview" aria-label="资料内容" data-app-i18n-aria-label="workRecordDetail.preview"><div class="result-evidence-preview-head" hidden><div class="result-evidence-preview-title"><button id="result_evidence_back" class="result-evidence-preview-back" type="button" aria-label="返回压缩包" title="返回压缩包" data-app-i18n-title="workRecordDetail.backToArchive" data-app-i18n-aria-label="workRecordDetail.backToArchive" hidden>${ICON('back')}</button><span id="result_evidence_name"></span></div><span id="result_evidence_size"></span></div><div id="result_evidence_content" class="result-evidence-preview-content"><span class="env-spinner" aria-hidden="true"></span><span data-app-i18n="workRecordDetail.loading">正在读取文件</span></div></section></div>`;
+  return `<div class="result-evidence-browser${single?' is-single':''}">${explorer}<section class="result-evidence-preview" aria-label="资料内容" data-app-i18n-aria-label="workRecordDetail.preview"><div class="result-evidence-preview-head" hidden><div class="result-evidence-preview-title"><button id="result_evidence_back" class="result-evidence-preview-back" type="button" aria-label="返回压缩包" title="返回压缩包" data-app-i18n-title="workRecordDetail.backToArchive" data-app-i18n-aria-label="workRecordDetail.backToArchive" hidden>${ICON('back')}</button><span id="result_evidence_name"></span></div><span id="result_evidence_size"></span></div><div id="result_evidence_content" class="result-evidence-preview-content"></div></section></div>`;
 }
 let _resultEvidenceLoadSequence=0;
 function resultEvidenceScope(){return JSON.stringify([_workspaceBusinessGeneration,workspaceAccountCacheToken()]);}
@@ -4225,7 +4225,9 @@ async function showResultEvidenceDocument(content,item,current){
   if(doc?.error||typeof doc?.content!=='string')throw Error('Document unavailable');
   content.className='result-evidence-preview-content is-document';
   if(RunTeamsRichDocuments.supported(doc)){
-    content.innerHTML=RunTeamsRichDocuments.reportMarkup(doc,id);
+    // A single file's dialog is already titled with its name.
+    const single=!!content.closest?.('.result-evidence-browser.is-single');
+    content.innerHTML=RunTeamsRichDocuments.reportMarkup(single?{...doc,title_in_host:true}:doc,id);
     const frame=content.querySelector('iframe');
     frame.tabIndex=0;
     frame.addEventListener('load',()=>frame.contentDocument?.addEventListener('keydown',closeResultEvidenceOnEscape));
@@ -4235,6 +4237,17 @@ async function showResultEvidenceDocument(content,item,current){
     content.innerHTML=`<div class="doc-reader-prose">${renderMarkdown(doc.content,{imageUrls:doc.native?.image_urls})}</div>`;
   }
   window.RunTeamsLocale?.apply(content);
+}
+// Each loading shape follows the layout of the content that replaces it.
+function resultEvidenceSkeletonMarkup(kind){
+  // The same shell and skeleton the embedded report reader shows while it mounts.
+  if(kind==='document')return `<div class="rich-frame-shell"><div class="rich-frame-loading">${documentReaderSkeletonMarkup(true,false,'workRecordDetail.reportLoading')}</div></div>`;
+  const shape=kind==='table'||kind==='archive'?kind:kind==='audio'?'audio':['image','video','pdf','html'].includes(kind)?'block':'lines';
+  const blocks=count=>'<span class="skeleton-block"></span>'.repeat(count);
+  const body=shape==='table'?`<div class="result-evidence-skeleton-row">${blocks(4)}</div>`.repeat(7):
+    shape==='archive'?`<div class="result-evidence-skeleton-row">${blocks(2)}</div>`.repeat(5):
+    blocks(shape==='lines'?12:1);
+  return `<div class="result-evidence-skeleton is-${shape}" role="status" aria-label="${esc(window.RunTeamsLocale?.t('workRecordDetail.loading',{},'正在读取文件')??'正在读取文件')}" data-app-i18n-aria-label="workRecordDetail.loading" aria-busy="true">${body}</div>`;
 }
 async function selectResultEvidenceFile(id){
   const host=document.querySelector('.result-evidence-modal');
@@ -4252,11 +4265,9 @@ async function selectResultEvidenceFile(id){
   host.querySelector('#result_evidence_name').textContent='';
   host.querySelector('#result_evidence_back').hidden=true;
   unmountResultEvidenceCode(content);content.querySelector('video,audio')?.pause();content.replaceChildren();
-  content.className='result-evidence-preview-content is-loading';
-  const spinner=document.createElement('span');spinner.className='env-spinner';spinner.setAttribute('aria-hidden','true');
-  const loading=resultEvidenceCopyNode('span','loading','正在读取文件');loading.setAttribute('role','status');
-  content.append(spinner,loading);
   const kind=resultEvidencePreviewKind(item);
+  content.className='result-evidence-preview-content '+(kind==='document'?'is-document':'is-loading');
+  content.innerHTML=resultEvidenceSkeletonMarkup(kind);
   const current=()=>sequence===_resultEvidenceLoadSequence&&host.isConnected&&session.scope===resultEvidenceScope()&&session.isCurrent();
   const download=host.querySelector('#result_evidence_download');
   if(download){
@@ -4360,7 +4371,7 @@ async function selectResultEvidenceFile(id){
     const showPlayer=()=>{
       if(!current())return;
       content.className='result-evidence-preview-content is-media';
-      spinner.remove();loading.remove();
+      content.querySelector('.result-evidence-skeleton')?.remove();
       player.hidden=false;player.controls=true;
     };
     player.hidden=kind==='audio';

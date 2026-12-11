@@ -35,8 +35,9 @@ def identity():
 
 
 def _binding():
-    from runteams_core.storage.storage_context import resolve
-    return resolve(Path(local_database.DB_PATH).resolve().parent / 'device-data')
+    from runteams_core.storage.storage_context import remember, resolve
+    return resolve(remember(('device-data', str(local_database.DB_PATH)),
+                            lambda: Path(local_database.DB_PATH).resolve().parent / 'device-data'))
 
 
 def assets():

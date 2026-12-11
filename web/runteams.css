@@ -4531,7 +4531,22 @@ button.docs-title-open{padding:4px 0;text-align:start}
 .result-evidence-preview-content.is-document{padding:10px clamp(16px,3vw,28px) 24px}
 .result-evidence-preview-content.is-document>.rich-frame-shell{height:auto}
 .result-evidence-preview-content.is-document>:is(.rich-frame-shell,.doc-reader-prose){max-width:760px;margin-inline:auto}
-.result-evidence-preview-content.is-loading,.result-evidence-preview-content.is-empty{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;padding:24px;color:var(--sub);font-size:calc(12px * var(--interface-font-scale,1));text-align:center}
+.result-evidence-preview-content.is-empty{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;padding:24px;color:var(--sub);font-size:calc(12px * var(--interface-font-scale,1));text-align:center}
+.result-evidence-preview-content.is-loading{overflow:hidden}
+.result-evidence-skeleton{box-sizing:border-box;height:100%;display:flex;flex-direction:column}
+.result-evidence-skeleton.is-lines{gap:12px;padding:22px 25px}
+.result-evidence-skeleton.is-lines>.skeleton-block:nth-child(3n){width:68%}
+.result-evidence-skeleton.is-lines>.skeleton-block:nth-child(4n){width:84%}
+.result-evidence-skeleton.is-block{padding:20px}
+.result-evidence-skeleton.is-block>.skeleton-block{flex:1;height:auto;border-radius:10px}
+.result-evidence-skeleton.is-audio{justify-content:center;padding:20px}
+.result-evidence-skeleton.is-audio>.skeleton-block{height:44px;width:min(360px,100%);margin-inline:auto}
+.result-evidence-skeleton.is-table{padding:clamp(8px,2vw,16px)}
+.result-evidence-skeleton.is-table>.result-evidence-skeleton-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;gap:28px;min-height:42px;padding:0 14px;border-bottom:1px solid var(--line)}
+.result-evidence-skeleton.is-archive{padding:9px 17px}
+.result-evidence-skeleton.is-archive>.result-evidence-skeleton-row{display:flex;align-items:center;gap:10px;min-height:43px;padding:0 4px;border-bottom:1px solid var(--line)}
+.result-evidence-skeleton.is-archive .skeleton-block:first-child{width:16px;height:16px;border-radius:4px}
+.result-evidence-skeleton.is-archive .skeleton-block:last-child{width:46%}
 .result-evidence-preview-content.is-empty b{color:var(--ink2);font-size:calc(13px * var(--interface-font-scale,1))}
 .result-evidence-preview-content .rt-empty-state-copy>.btn{align-self:center;margin-top:12px}
 .result-evidence-preview-content.is-empty a{color:var(--accent);font-weight:610;text-decoration:none}

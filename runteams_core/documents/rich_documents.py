@@ -40,8 +40,12 @@ def validate(value):
     sources = value['sources']
     if not isinstance(sources, dict) or len(sources) > 30: raise ContractError('文档数据快照无效。')
     for key, source in sources.items():
-        if not isinstance(key, str) or not isinstance(source, dict) or set(source) != {'label', 'data'} or not isinstance(source['label'], str):
+        if not isinstance(key, str) or not isinstance(source, dict) or set(source) - {'columns'} != {'label', 'data'} or not isinstance(source['label'], str):
             raise ContractError('文档数据快照无效。')
+        columns = source.get('columns')
+        if 'columns' in source and (not isinstance(columns, list) or not 1 <= len(columns) <= 20
+                or any(not isinstance(name, str) or not name for name in columns) or len(set(columns)) != len(columns)):
+            raise ContractError('表格显示列无效：columns 应为不重复的字段名列表。')
     seen = set()
     def reference(props):
         if (not isinstance(props,dict) or set(props)-{'documentId','blockId','label'} or

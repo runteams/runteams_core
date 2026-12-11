@@ -446,19 +446,10 @@ const RunTeamsEnvironment = (() => {
    }
    return externalOverviewDelivery(item,item.file.available?'open':'locate');
   }
-  if(item.document){
-   if(!item.file.taskReport)return openDocumentReaderById(item.id);
-   const isCurrent=()=>S.sel===selection;
-   try{
-    const detail=await api('/api/device/work/documents/'+item.id);
-    if(!isCurrent())return;
-    if(detail?.error)throw Error(detail.error);
-    deviceChatRemember(detail);
-    return await openDocumentReaderById(item.id,{detail});
-   }catch(error){if(isCurrent())toast(error.message,'err');}
-   return;
-  }
-  return openResultEvidenceFile(item.id,[item.file],{trigger:button,isCurrent:()=>S.sel===selection});
+  // Every deliverable opens in the file browser dialog, as it does from a task card.
+  const file=item.document?{...item.file,id:item.id,purpose:'document',
+   ...(item.file.taskReport?{storage_scope:'device'}:{})}:item.file;
+  return openResultEvidenceFile(item.id,[file],{trigger:button,isCurrent:()=>S.sel===selection});
  }
  function deliveryMenu(button){
   const selection=S.sel,item=active()&&button.isConnected&&deliveryItems().get(button.dataset.deliveryFile);

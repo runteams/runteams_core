@@ -200,13 +200,8 @@ test('overview lists finalized documents and files directly, with overflow only 
   bindDrawerSections(context);
   vm.runInContext(fs.readFileSync('web/ui/asset-overview.js', 'utf8'), context);
   const opened=[];
-  context.api=async route=>({id:Number(route.split('/').at(-1)),device_page_ids:[{resource:'documents',id:'10'}]});
-  context.deviceChatRemember=detail=>assert.equal(detail.device_page_ids[0].id,'10');
-  context.openDocumentReaderById=(id,options)=>{
-    if(id===10)assert.equal(options.detail.id,id);
-    opened.push(id);
-  };
-  context.openResultEvidenceFile=(id,files)=>opened.push([id,files[0].name]);
+  context.openDocumentReaderById=()=>assert.fail('deliverables open in the file browser dialog');
+  context.openResultEvidenceFile=(id,files)=>opened.push([id,files[0].name,files[0].purpose,files[0].storage_scope]);
   const hostSource=fs.readFileSync('web/index.html','utf8');
   for(const name of ['resultEvidencePreviewKind','resultEvidenceIcon']){
     vm.runInContext(hostSource.match(new RegExp('function '+name+'\\([^]*?\\n}'))[0],context);
@@ -258,13 +253,11 @@ test('overview lists finalized documents and files directly, with overflow only 
   }
   await context.window.RunTeamsAssetOverview.openDelivery('doc-10');
   context.window.RunTeamsAssetOverview.openDelivery('file-33');
-  assert.deepEqual(opened,[10,[33,'final.pdf']]);
+  assert.deepEqual(JSON.parse(JSON.stringify(opened)),[[10,'Final document','document','device'],[33,'final.pdf','deliverable',null]]);
   const revealed=[];
   let reveal;
   context.openMenu=(_button,[action])=>{assert.equal(action.labelKey,'pipelineWork.deliveryReveal');reveal=action.fn;};
-  const read=context.api;
   context.api=async route=>{
-    if(!route.endsWith('/reveal'))return read(route);
     revealed.push(route);
     return {ok:true};
   };
@@ -283,7 +276,7 @@ test('overview lists finalized documents and files directly, with overflow only 
   assert.match(sections()[0], /Third document.*settings-section-footer-action[^>]*aria-expanded="true".*收起/s);
   assert.match(sections()[1], /workRecords\.executions/);
   overview.openDelivery('doc-77');
-  assert.equal(opened.at(-1),77);
+  assert.equal(opened.at(-1)[0],77);
   overview.toggleDeliveries();
   assert.match(sections()[0], /settings-section-footer-action[^>]*aria-expanded="false".*查看全部/s);
   assert.doesNotMatch(sections()[0], /Third document/);

@@ -385,7 +385,7 @@
   const label=window.RunTeamsLocale?.t(labelKey,{},report?'任务报告':'文档')??(report?'任务报告':'文档');
   const metadata=`<small data-app-i18n="${labelKey}">${esc(label)}</small>`;
   return deliveryFileRowMarkup({name,key:overviewKey||'delivery-'+id,icon:'doc',style:'document',metadata,
-   attributes:overviewKey?'':`data-delivery-file="${esc(id)}" aria-haspopup="dialog"`,
+   attributes:overviewKey?'aria-haspopup="dialog"':`data-delivery-file="${esc(id)}" aria-haspopup="dialog"`,
    action:overviewKey?'RunTeamsAssetOverview.openDelivery(this.dataset.resultKey,this)':'RunTeamsWorkRecords.openTaskFile(this)',
    more:overviewKey?deliveryMoreMarkup(overviewKey,name,'RunTeamsAssetOverview.deliveryMenu(this)'):
     deliveryMoreMarkup(id,name,'RunTeamsWorkRecords.taskFileMenu(this)')});

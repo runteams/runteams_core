@@ -186,12 +186,19 @@ def _review_output(connection, identifier, review_run):
     return {review_run: json.loads(row['output_json'])} if row else {}
 
 
+def _files(blocks):
+    for block in blocks:
+        if block['type'] in {'image', 'video', 'file'}:
+            yield {**block, 'children': []}
+        yield from _files(block.get('children', []))
+
+
 def compose_current(core, connection, identifier, frozen, document, *, review_run=None, review_label='',
-                    finished=False, process_label='过程记录'):
+                    finished=False):
     """Show the reports needed for the current decision and the accepted stage results.
 
-    A finished task leads with the last accepted report as the deliverable. The host status line
-    is dropped, and the objective and earlier stage reports follow as collapsed process records.
+    A finished task is its last accepted report. The host status line, the objective and earlier
+    stage reports stay in the work records; only files delivered by earlier stages come along.
     """
     outputs = _accepted_outputs(connection, identifier, frozen)
     accepted = _report_refs(outputs)
@@ -205,7 +212,8 @@ def compose_current(core, connection, identifier, frozen, document, *, review_ru
     def arranged(lead_blocks, tail_blocks):
         if lead_blocks is None:
             return head + tail_blocks
-        return lead_blocks + [block for block in head if block['id'] != 'task-report-body'] + tail_blocks
+        return lead_blocks + [block for block in head
+                              if block['id'] not in {'task-report-body', 'task-objective'}] + tail_blocks
 
     attachments = {}
     for index, (run, ref) in enumerate(reversed(accepted + pending)):
@@ -233,10 +241,13 @@ def compose_current(core, connection, identifier, frozen, document, *, review_ru
         if leading:
             # The document title already names the task, so the deliverable needs no extra stage heading.
             next_lead, next_tail = source['blocks'], tail
+        elif deliver:
+            files = list(_files(source['blocks']))
+            if not files:
+                continue
+            next_lead, next_tail, sources = lead, tail + files, {}
         else:
-            if deliver:
-                name = f'{process_label} · {name}'
-            expanded = not deliver and (index == 0 or under_review)
+            expanded = index == 0 or under_review
             title = {'id': prefix + 'title-section', 'type': 'heading' if expanded else 'toggleListItem',
                      'props': {'level': 2} if expanded else {},
                      'content': [{'type': 'text', 'text': name, 'styles': {}}], 'children': []}
