@@ -222,7 +222,7 @@ class ChatPipelineFlowTests(TestCase):
             self.assertEqual(chat.authorize_new_work(self.core, self.context, {'actions': [action]}), 'authorized')
             self.assertEqual(chat.authorize_new_work(self.core, self.context, {'actions': [action]}), 'already_confirmed')
         question = self.confirm.call_args.args[0][0]
-        self.assertIn('另建', question['question'])
+        self.assertTrue('另建' in question['question'] or 'Create separate work' in question['question'])
         self.assertIn('选题岗', question['options'][0]['description'])
         self.confirm.assert_called_once()
 

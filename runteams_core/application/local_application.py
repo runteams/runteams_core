@@ -16,7 +16,8 @@ class LocalApplication:
     def __init__(self, data_directory):
         self.work_frame_host = 'work-' + secrets.token_hex(16) + '.localhost'
         directory = private_directory(Path(data_directory).expanduser()).resolve()
-        self._generation = 0
+        # This scope crosses the browser/HTTP boundary, which requires a string.
+        self._generation = '0'
         self.base = directory / 'device-data'
         self.provider = LocalLibrary(generation=self._generation)
         self.provider.work_factory=lambda **options:self.runtime.work_core(**options)

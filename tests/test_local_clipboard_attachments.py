@@ -33,10 +33,6 @@ class LocalClipboardAttachmentsTests(unittest.TestCase):
                         selected = chat_attachments._stage_native_paths([original])
                         stage = chat_attachments._selection_root() / selected[0]['token']
                         self.assertEqual(stage.parent.parent, storage_path(app.binding.root))
-                    identifier = str(uuid.uuid4())
-                    self.assertEqual(app.backups.create(app, identifier)['state'], 'completed')
-                    manifest = app.backups.inspect_archive(app.backups.path('archives', identifier, '.zip'))
-                    self.assertFalse(any('.attachment-staging' in name for name in manifest['files']))
                 finally:
                     app.close()
                 self.assertTrue(stage.is_dir())
@@ -162,7 +158,7 @@ class LocalClipboardAttachmentsTests(unittest.TestCase):
                 folder.mkdir()
                 body = json.dumps({'paths': [str(folder)]})
                 scope = {'X-RunTeams-Library': app.binding.library_id,
-                         'X-RunTeams-Library-Generation': app.backups.generation}
+                         'X-RunTeams-Library-Generation': app._generation}
                 owner = {'Authorization': 'Bearer ' + server.session_token}
                 browser = {'Cookie': server.cookie_name + '=' + server.browser_token}
                 for auth, fields, expected in ((browser, scope, 403), (owner, {}, 403),

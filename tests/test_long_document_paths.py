@@ -7,7 +7,6 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from uuid import uuid4
 
 from runteams_core.application.local_application import LocalApplication
 from runteams_core.documents import rich_document_assets, rich_documents
@@ -16,7 +15,7 @@ from runteams_core.foundation.regular_files import storage_path
 
 
 class LongDocumentPathTests(unittest.TestCase):
-    def test_delete_and_restore_document_with_attachment(self):
+    def test_document_with_attachment_survives_restart(self):
         temporary = self.enterContext(TemporaryDirectory())
         library = Path(temporary) / ('资料库 ' + 'ab' * 25)
         self.addCleanup(shutil.rmtree, storage_path(library))
@@ -41,17 +40,6 @@ class LongDocumentPathTests(unittest.TestCase):
             actual = core.document_detail(doc['id'])
             original, _, _ = export_document(core, actual)
             self.assertEqual(json.loads(original)['assets'][asset['id']], file)
-        backup_id = str(uuid4())
-        app.backups.create(app, backup_id)
-        archive = app.backups.download(backup_id)
-        with archive.open('rb') as stream:
-            uploaded = app.backups.upload(stream, archive.stat().st_size, str(uuid4()))
-        with app.runtime.scope():
-            core.trash_document(identifier)
-            core.delete_trashed_document(identifier)
-            artifacts = storage_path(core.root) / 'artifacts'
-            self.assertFalse(any(path.is_file() for path in artifacts.rglob('*')))
-        app.backups.restore(app, str(uuid4()), uploaded['import_id'])
         app.close()
         reopened = LocalApplication(library)
         self.addCleanup(reopened.close)

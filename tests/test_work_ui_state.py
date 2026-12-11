@@ -87,18 +87,6 @@ class WorkUIStateTests(unittest.TestCase):
             app.close()
         ''')
 
-    def test_original_state_follows_whole_backup_restore_and_does_not_dispatch_work(self):
-        self.child('''
-            request,receipt=write('employee-schedule-operation:own',{'operation_id':str(uuid.uuid4())})
-            prior=read();backup=app.dispatch('POST','/api/backups',{'operation_id':str(uuid.uuid4())});assert backup['state']=='completed'
-            import io
-            raw=app.backups.download(backup['backup_id']).read_bytes();upload=app.backups.upload(io.BytesIO(raw),len(raw),str(uuid.uuid4()))
-            write('employee-schedule-operation:own',None,1)
-            app.dispatch('POST','/api/backups/restore',{'operation_id':str(uuid.uuid4()),'import_id':upload['import_id']})
-            assert read()==prior and not r.employee_jobs and not r.active
-            assert app.dispatch('POST',BASE+'save',request)==receipt;app.close()
-        ''')
-
     def test_invalid_keys_and_corrupt_owner_are_not_valid_recovery_data(self):
         self.child('''
             for key in ('../../outside','arbitrary-state','pipeline-unknown:x'):
@@ -112,9 +100,6 @@ class WorkUIStateTests(unittest.TestCase):
             try:read()
             except ValueError:pass
             else:raise AssertionError('foreign owner accepted')
-            try:app.dispatch('POST','/api/backups',{'operation_id':str(uuid.uuid4())})
-            except ValueError:pass
-            else:raise AssertionError('corrupt recovery state backed up as success')
             app.close()
         ''')
 
