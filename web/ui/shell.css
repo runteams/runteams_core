@@ -543,7 +543,7 @@ button.csel.runtime-csel,.product-shell .conversation-main .conversation-compose
 html[data-theme="dark"] .runtime-slider-thumb { background:var(--text-primary); }
 .runtime-range { position:absolute;inset:0;width:100%;height:28px;opacity:0;cursor:pointer;margin:0;padding:0;appearance:none;-webkit-appearance:none;touch-action:none; }
 /* User-approved exception: this discrete slider has no visible focus frame. */
-#popmenu.runtime-popover .runtime-range:focus,#popmenu.runtime-popover .runtime-range:focus-visible,#popmenu.runtime-popover .runtime-slider:focus-within { outline:none!important;box-shadow:none!important; }
+#popmenu.runtime-popover .runtime-range:focus,#popmenu.runtime-popover .runtime-range:focus-visible,#popmenu.runtime-popover .runtime-slider:focus-within { outline:none!important;box-shadow:none; }
 .runtime-range::-webkit-slider-runnable-track { height:28px; }
 .runtime-range::-webkit-slider-thumb { appearance:none;-webkit-appearance:none;width:28px;height:28px; }
 .runtime-range::-moz-range-track { height:28px; }

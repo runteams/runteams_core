@@ -79,7 +79,7 @@
 /* This inline text field must not regain the native or global focused frame. */
 #modalHost .employee-schedule-editor #employee_schedule_name,
 #modalHost .employee-schedule-editor #employee_schedule_name:focus,
-#modalHost .employee-schedule-editor #employee_schedule_name:focus-visible{border:0!important;outline:0!important;box-shadow:none!important;appearance:none;-webkit-appearance:none;background:transparent;border-radius:0;padding:0;height:auto;min-height:0}
+#modalHost .employee-schedule-editor #employee_schedule_name:focus-visible{border:0;outline:0!important;box-shadow:none;appearance:none;-webkit-appearance:none;background:transparent;border-radius:0;padding:0;height:auto;min-height:0}
 #modalHost .employee-schedule-editor #employee_schedule_name::placeholder{color:var(--text-muted);opacity:1}
 
 .employee-automation-templates{margin-top:14px;padding-top:12px;border-top:1px solid var(--border-default)}

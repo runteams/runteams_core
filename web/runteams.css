@@ -3668,7 +3668,7 @@ button.docs-title-open{padding:4px 0;text-align:start}
   height:26px!important
 }
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-actions .i{width:13px!important;height:13px!important}
-.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-controls{display:flex!important;align-items:center!important;gap:2px!important;margin-left:auto!important;min-width:0;flex:0 0 auto}
+.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-controls{display:flex!important;align-items:center;gap:2px!important;margin-left:auto!important;min-width:0;flex:0 0 auto}
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-header-model,
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-header-effort{display:flex;align-items:center;min-width:0}
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-header-model .csel,
@@ -3869,7 +3869,7 @@ button.docs-title-open{padding:4px 0;text-align:start}
 .body.conversation-drawer-under-header>#rgDrawer .workspace-detail-head .tt,
 .body.conversation-drawer-under-header>#rgDrawer .core-employee-editor-name-line .tt{font-size:calc(21px * var(--interface-font-scale,1))!important;font-weight:650!important;line-height:1.2!important;letter-spacing:-.025em!important;color:var(--ink)!important}
 .body.conversation-drawer-under-header>#rgDrawer .workspace-detail-head .sub{margin-top:5px!important;font-size:var(--fs-sm)!important;line-height:1.4!important;font-weight:400!important;color:var(--ink)!important}
-.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-controls .csel{border:1px solid transparent!important;box-shadow:none!important}
+.body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-controls .csel{border:1px solid transparent!important;box-shadow:none}
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-controls .csel:hover,
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-controls .csel.menu-trigger-active{border-color:transparent!important}
 .vhead .pipeline-title,
