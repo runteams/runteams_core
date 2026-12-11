@@ -585,7 +585,7 @@ body{font-size:var(--interface-font-size)}
 .cmsg pre,.cmsg code,.doc-reader pre,.doc-reader code{font-size:var(--code-font-size)}
 
 /* Keep text hierarchy when the device's interface size changes. */
-.conversation-main .conversation-messages .cmessage-markdown{font-size:calc(14px * var(--interface-font-scale))}
+.conversation-main .conversation-messages .cmessage-markdown{font-size:var(--fs-lg)}
 .conversation-main .conversation-messages .cmessage-markdown pre,.conversation-main .conversation-messages .cmessage-markdown code,.rt-code-preview .cm-content,.rt-code-preview .cm-gutterElement{font-size:var(--code-font-size)}
 
 /* Code size is independent from the interface hierarchy. */

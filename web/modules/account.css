@@ -452,28 +452,28 @@
 .account-settings-page .settings-sidebar{min-height:0;overflow-y:auto;border-right:1px solid var(--border-default);padding:0 6px 24px}
 .account-settings-page .settings-sidebar-title{height:96px;display:flex;align-items:center;padding:32px 10px 0;font-size:calc(18px * var(--interface-font-scale));line-height:calc(24px * var(--interface-font-scale));font-weight:600}
 .account-settings-page .settings-nav-group{margin-bottom:20px}
-.account-settings-page .settings-nav-label{padding:0 10px;margin-bottom:8px;height:20px;line-height:calc(20px * var(--interface-font-scale));font-size:calc(12px * var(--interface-font-scale));color:var(--text-muted)}
+.account-settings-page .settings-nav-label{padding:0 10px;margin-bottom:8px;height:20px;line-height:calc(20px * var(--interface-font-scale));font-size:var(--fs-sm);color:var(--text-muted)}
 .account-settings-page .settings-sidebar nav{display:block}
-.account-settings-page .settings-sidebar nav button{width:100%;height:36px;display:flex;align-items:center;gap:8px;padding:0 12px;border:0;border-radius:var(--radius-md);text-align:left;background:none;font-size:calc(14px * var(--interface-font-scale));font-weight:400;line-height:calc(21px * var(--interface-font-scale));cursor:pointer}
+.account-settings-page .settings-sidebar nav button{width:100%;height:36px;display:flex;align-items:center;gap:8px;padding:0 12px;border:0;border-radius:var(--radius-md);text-align:left;background:none;font-size:var(--fs-lg);font-weight:400;line-height:calc(21px * var(--interface-font-scale));cursor:pointer}
 .account-settings-page .settings-sidebar nav button .i{flex:0 0 20px;width:20px;height:20px;stroke-width:1.25}
 .account-settings-page .settings-main{height:100%;min-width:0;min-height:0;overflow:hidden;background:var(--surface);padding-top:46px}
 .account-settings-page .account-panel{width:100%;height:100%;min-height:0;padding:20px max(20px,calc((100% - 720px)/2)) 40px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:auto;background:var(--surface)}
 .account-settings-page .settings-page-head{margin:0 0 48px;padding:0}
 .account-settings-page .settings-page-head h2{font-size:calc(24px * var(--interface-font-scale));line-height:calc(32px * var(--interface-font-scale));font-weight:600;letter-spacing:0;margin:0;outline:none}
-.account-settings-page .settings-page-head p{font-size:calc(13px * var(--interface-font-scale));line-height:calc(20px * var(--interface-font-scale));color:var(--text-muted);margin:10px 0 0}
+.account-settings-page .settings-page-head p{font-size:var(--fs-md);line-height:calc(20px * var(--interface-font-scale));color:var(--text-muted);margin:10px 0 0}
 .account-settings-page .settings-section{margin:0 0 40px;padding:0;border:0}
 .account-settings-page .settings-section:last-child{margin-bottom:0}
 .account-settings-page .settings-section-title-row{min-height:32px;display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin:0;padding:0 0 12px}
-.account-settings-page .settings-section-title-row h3{font-size:calc(14px * var(--interface-font-scale));line-height:calc(20px * var(--interface-font-scale));font-weight:500;letter-spacing:0;color:var(--text-primary);margin:0}
+.account-settings-page .settings-section-title-row h3{font-size:var(--fs-lg);line-height:calc(20px * var(--interface-font-scale));font-weight:500;letter-spacing:0;color:var(--text-primary);margin:0}
 .account-settings-page .settings-section-title-row .btn{margin-top:-4px}
 .account-settings-page .settings-row-group{overflow:hidden;border:1px solid color-mix(in srgb,var(--overlay-scrim) 6%,transparent);border-radius:var(--radius-xl);background:var(--surface)}
 .account-settings-page .settings-row{position:relative;min-height:52px;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:24px}
 .account-settings-page .settings-row+.settings-row:before{content:'';position:absolute;top:0;left:16px;right:16px;height:1px;background:color-mix(in srgb,var(--overlay-scrim) 7.5%,transparent)}
 .account-settings-page .settings-row-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
-.account-settings-page .settings-row-copy b,.account-settings-page .settings-link b{font-size:calc(13px * var(--interface-font-scale));line-height:calc(20px * var(--interface-font-scale));font-weight:400;overflow-wrap:anywhere}
-.account-settings-page .settings-row-copy small{font-size:calc(12px * var(--interface-font-scale));line-height:calc(18px * var(--interface-font-scale));font-weight:400;color:var(--text-muted);overflow-wrap:anywhere}
-.account-settings-page .settings-row-control{display:flex;align-items:center;justify-content:flex-end;gap:16px;flex:0 1 auto;min-width:0;font-size:calc(13px * var(--interface-font-scale));line-height:calc(19px * var(--interface-font-scale));text-align:right;overflow-wrap:anywhere}
-:is(.account-settings-page,:where(.model-channel-guide .channel-list)) .btn,.account-settings-page .csel{height:32px;min-height:32px;padding:0 12px;gap:6px;border:1px solid var(--field-border-rest);border-radius:var(--radius-md);font-size:calc(13px * var(--interface-font-scale));line-height:calc(18px * var(--interface-font-scale));font-weight:500;background:var(--surface);color:var(--text-secondary);box-shadow:none;white-space:nowrap;min-width:0;width:max-content;max-width:100%}
+.account-settings-page .settings-row-copy b,.account-settings-page .settings-link b{font-size:var(--fs-md);line-height:calc(20px * var(--interface-font-scale));font-weight:400;overflow-wrap:anywhere}
+.account-settings-page .settings-row-copy small{font-size:var(--fs-sm);line-height:calc(18px * var(--interface-font-scale));font-weight:400;color:var(--text-muted);overflow-wrap:anywhere}
+.account-settings-page .settings-row-control{display:flex;align-items:center;justify-content:flex-end;gap:16px;flex:0 1 auto;min-width:0;font-size:var(--fs-md);line-height:calc(19px * var(--interface-font-scale));text-align:right;overflow-wrap:anywhere}
+:is(.account-settings-page,:where(.model-channel-guide .channel-list)) .btn,.account-settings-page .csel{height:32px;min-height:32px;padding:0 12px;gap:6px;border:1px solid var(--field-border-rest);border-radius:var(--radius-md);font-size:var(--fs-md);line-height:calc(18px * var(--interface-font-scale));font-weight:500;background:var(--surface);color:var(--text-secondary);box-shadow:none;white-space:nowrap;min-width:0;width:max-content;max-width:100%}
 :is(.account-settings-page,:where(.model-channel-guide .channel-list)) .btn:hover,.account-settings-page .csel:hover{background:var(--surface-hover);color:var(--text-primary)}
 .account-settings-page .btn .i,.account-settings-page .csel>.i{width:12px;height:12px}
 .account-settings-page .csel .cv{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -486,19 +486,19 @@
 .account-settings-page .settings-switch span{display:block;width:16px;height:16px;border-radius:50%;background:var(--theme-light-surface);box-shadow:0 1px 2px color-mix(in srgb,var(--text-primary) 10%,transparent);transition:transform .12s}
 .account-settings-page .settings-switch[aria-checked="true"]{background:var(--icon-blue)}
 .account-settings-page .settings-switch[aria-checked="true"] span{transform:translateX(12px)}
-.account-settings-page .settings-footnote{color:var(--text-muted);font-size:calc(12px * var(--interface-font-scale));line-height:calc(18px * var(--interface-font-scale));margin:12px 16px 0}
+.account-settings-page .settings-footnote{color:var(--text-muted);font-size:var(--fs-sm);line-height:calc(18px * var(--interface-font-scale));margin:12px 16px 0}
 .account-settings-page .settings-section+.settings-footnote{margin-top:-20px}
 .account-settings-page .settings-row.settings-footnote{margin:0}
 .account-settings-page .settings-row-note{margin:0;padding:0 16px 12px}
-.account-settings-page .settings-inline-error{display:flex;align-items:center;justify-content:space-between;gap:16px;color:var(--status-danger);font-size:calc(12px * var(--interface-font-scale));line-height:calc(18px * var(--interface-font-scale));margin:0 0 16px}
+.account-settings-page .settings-inline-error{display:flex;align-items:center;justify-content:space-between;gap:16px;color:var(--status-danger);font-size:var(--fs-sm);line-height:calc(18px * var(--interface-font-scale));margin:0 0 16px}
 .account-settings-page .settings-row.settings-inline-error{margin:0}
-.account-settings-page .settings-preferences-loading{font-size:calc(12px * var(--interface-font-scale));color:var(--text-muted);margin-bottom:12px}
+.account-settings-page .settings-preferences-loading{font-size:var(--fs-sm);color:var(--text-muted);margin-bottom:12px}
 .account-settings-page .appearance-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;border:0;padding:0;background:none}
 .account-settings-page .appearance-option{display:block;position:relative;min-width:0;width:100%;height:auto;min-height:0;padding:0;border:0;border-radius:16px;background:none;box-shadow:none;text-align:center}
 .account-settings-page .appearance-preview{--preview-accent:var(--theme-light-border-default);position:relative;display:block;width:100%;height:auto;aspect-ratio:64/44;overflow:hidden;border:1px solid var(--border-default);border-radius:16px;background:var(--theme-light-surface);box-shadow:none}
 .account-settings-page .appearance-option.on .appearance-preview{border-width:2px;border-color:var(--control-focus);outline:none}
-.account-settings-page .appearance-option>span:nth-child(2){display:block;position:static;padding:0;margin:12px 0 0;font-size:calc(13px * var(--interface-font-scale));line-height:calc(19px * var(--interface-font-scale))}
-.account-settings-page .appearance-option b{font-size:calc(13px * var(--interface-font-scale));line-height:calc(19px * var(--interface-font-scale));font-weight:500;color:var(--text-primary)}
+.account-settings-page .appearance-option>span:nth-child(2){display:block;position:static;padding:0;margin:12px 0 0;font-size:var(--fs-md);line-height:calc(19px * var(--interface-font-scale))}
+.account-settings-page .appearance-option b{font-size:var(--fs-md);line-height:calc(19px * var(--interface-font-scale));font-weight:500;color:var(--text-primary)}
 .account-settings-page .appearance-radio{display:none}
 .account-settings-page .appearance-preview .preview-rail{position:absolute;left:0;top:0;bottom:0;width:19%;border:0;border-right:1px solid var(--theme-light-border-default);background:var(--theme-light-canvas)}
 .account-settings-page .appearance-preview .preview-rail:after{display:none}
@@ -521,7 +521,7 @@
 .account-settings-page .preview-half.dark .preview-card.one{left:-50%;width:94%;background:var(--theme-dark-border-strong);}
 .account-settings-page .preview-half .preview-card.two{display:none}
 .account-settings-page .settings-title-action{position:relative;height:0;display:flex;justify-content:flex-end;top:-61px}
-.account-settings-page .settings-extension-status{font-size:calc(12px * var(--interface-font-scale));color:var(--text-muted);white-space:nowrap}
+.account-settings-page .settings-extension-status{font-size:var(--fs-sm);color:var(--text-muted);white-space:nowrap}
 .account-settings-page .settings-actions{display:flex;align-items:center;gap:10px;margin-top:24px}
 .account-settings-page .settings-link{color:var(--text-primary);text-decoration:none;cursor:pointer}
 .account-settings-page .settings-link:hover{background:var(--surface-hover)}
@@ -541,15 +541,15 @@
 :is(.account-settings-page,.model-channel-guide) .channel-logo.antigravity img{width:19px;height:19px;max-height:19px}
 :is(.account-settings-page,.model-channel-guide) .channel-logo:is(.minimax,.kimi) img{width:22px;height:22px;max-height:22px}
 :is(.account-settings-page,.model-channel-guide) .channel-main{min-width:0;min-height:0;align-self:center;display:block}
-:is(.account-settings-page,.model-channel-guide) .channel-name{min-width:0;display:flex;flex-wrap:nowrap;align-items:baseline;gap:8px;font-size:calc(14px * var(--interface-font-scale));line-height:20px;font-weight:500}
+:is(.account-settings-page,.model-channel-guide) .channel-name{min-width:0;display:flex;flex-wrap:nowrap;align-items:baseline;gap:8px;font-size:var(--fs-lg);line-height:20px;font-weight:500}
 :is(.account-settings-page,.model-channel-guide) .channel-name-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit}
-:is(.account-settings-page,.model-channel-guide) .channel-version{flex:0 1 auto;min-width:0;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(12px * var(--interface-font-scale));line-height:16px;font-weight:400;color:var(--text-muted)}
+:is(.account-settings-page,.model-channel-guide) .channel-version{flex:0 1 auto;min-width:0;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-sm);line-height:16px;font-weight:400;color:var(--text-muted)}
 :is(.account-settings-page,.model-channel-guide) .channel-version-skeleton{flex:0 1 104px;width:104px;height:12px;align-self:center;border-radius:var(--radius-xs)}
 :is(.account-settings-page,.model-channel-guide) .channel-control-skeleton{display:flex;align-items:center;gap:12px}
 :is(.account-settings-page,.model-channel-guide) .channel-action-skeleton{width:64px;height:32px;border-radius:var(--radius-md)}
 :is(.account-settings-page,.model-channel-guide) .channel-more-skeleton{width:32px;height:32px;border-radius:var(--radius-sm)}
 :is(.account-settings-page,.model-channel-guide) .channel-actions{position:static;align-self:center;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:12px;margin:0;background:none}
-:is(.account-settings-page,.model-channel-guide) .channel-usage-inline{display:flex;align-items:center;flex-wrap:nowrap;gap:12px;margin:0;min-height:0;max-width:none;color:var(--text-muted);font-size:calc(12px * var(--interface-font-scale));line-height:16px;font-weight:400;white-space:nowrap}
+:is(.account-settings-page,.model-channel-guide) .channel-usage-inline{display:flex;align-items:center;flex-wrap:nowrap;gap:12px;margin:0;min-height:0;max-width:none;color:var(--text-muted);font-size:var(--fs-sm);line-height:16px;font-weight:400;white-space:nowrap}
 :is(.account-settings-page,.model-channel-guide) .channel-balance,:is(.account-settings-page,.model-channel-guide) .channel-reset{display:inline-flex;align-items:center;gap:4px;min-height:16px;white-space:nowrap}
 :is(.account-settings-page,.model-channel-guide) .channel-balance>span:last-child{min-width:4ch;text-align:right}
 :is(.account-settings-page,.model-channel-guide) .channel-reset>span:first-child{min-width:11ch;text-align:right}
@@ -590,7 +590,7 @@
 }
 .menu.settings-select-menu{width:max-content;min-width:0;max-width:min(360px,calc(100vw - 16px));padding:6px;border-radius:var(--radius-xl);border:1px solid var(--border-default);box-shadow:0 4px 20px color-mix(in srgb,var(--text-primary) 14%,transparent);z-index:170}
 .menu.settings-select-menu a{min-height:32px;height:32px;padding:6px 8px;border-radius:var(--radius-sm);gap:8px}
-.menu.settings-select-menu .menu-copy b{font-size:calc(13px * var(--interface-font-scale));line-height:calc(19px * var(--interface-font-scale));font-weight:400}
+.menu.settings-select-menu .menu-copy b{font-size:var(--fs-md);line-height:calc(19px * var(--interface-font-scale));font-weight:400}
 .menu.settings-select-menu a:is(:hover,.selected,.active){background:var(--surface-hover);color:var(--text-primary)}
 .menu.settings-select-menu .menu-check .i{width:14px;height:14px}
 .menu.settings-select-menu .menu-check{background:none}
@@ -599,10 +599,10 @@ body>.menu.channel-account-menu{width:max-content;min-width:0;max-width:calc(100
 .settings-extension-dialog .install-command{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 .settings-extension-dialog > .mf{flex-wrap:wrap}
 @media(max-width:900px){.account-settings-page .account-panel{padding-left:20px;padding-right:20px}.account-settings-page .settings-row{gap:16px}}
-@media(max-width:600px){.account-settings-page .settings-sidebar nav button{padding:0 8px;gap:6px;font-size:calc(12px * var(--interface-font-scale))}.account-settings-page .settings-sidebar nav button .i{width:17px;height:17px;flex-basis:17px}.account-settings-page .account-panel{padding-left:16px;padding-right:16px}.account-settings-page .settings-row{flex-wrap:wrap;gap:10px}.account-settings-page .settings-row-control{margin-left:auto}.account-settings-page .appearance-options{gap:8px}.account-settings-page .appearance-option b{font-size:calc(11px * var(--interface-font-scale))}.account-settings-page .appearance-preview{border-radius:var(--radius-md)}.account-settings-page .settings-row-copy{flex-basis:100%}}
+@media(max-width:600px){.account-settings-page .settings-sidebar nav button{padding:0 8px;gap:6px;font-size:var(--fs-sm)}.account-settings-page .settings-sidebar nav button .i{width:17px;height:17px;flex-basis:17px}.account-settings-page .account-panel{padding-left:16px;padding-right:16px}.account-settings-page .settings-row{flex-wrap:wrap;gap:10px}.account-settings-page .settings-row-control{margin-left:auto}.account-settings-page .appearance-options{gap:8px}.account-settings-page .appearance-option b{font-size:var(--fs-xs)}.account-settings-page .appearance-preview{border-radius:var(--radius-md)}.account-settings-page .settings-row-copy{flex-basis:100%}}
 @media(prefers-reduced-motion:reduce){.account-settings-page .settings-switch span{transition:none}}
 
-#settingsWorkspace button.csel[data-menu-trigger]{border-color:var(--field-border-rest);height:32px;font-size:calc(13px * var(--interface-font-scale));line-height:calc(18px * var(--interface-font-scale))}
+#settingsWorkspace button.csel[data-menu-trigger]{border-color:var(--field-border-rest);height:32px;font-size:var(--fs-md);line-height:calc(18px * var(--interface-font-scale))}
 .account-settings-page .appearance-preview .preview-card.one{box-shadow:none}
 .account-settings-page .appearance-preview .preview-card.one:before,.account-settings-page .appearance-preview .preview-card.one:after{content:'';position:absolute;left:0;height:100%;border-radius:inherit;background:inherit}
 .account-settings-page .appearance-preview .preview-card.one:before{top:200%;width:60%}
@@ -693,7 +693,7 @@ body>.menu.channel-account-menu{width:max-content;min-width:0;max-width:calc(100
 .account-settings-page .settings-tools-heading-actions>.pri:hover{background:color-mix(in srgb,var(--action-primary) 90%,var(--surface));color:var(--action-on-primary)}
 .account-settings-page .settings-tools-toolbar{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:28px;min-height:34px}
 .account-settings-page .settings-tools-tabs{display:flex;align-items:center;gap:4px;flex-shrink:0}
-.account-settings-page .settings-tools-tabs button{display:flex;align-items:center;gap:6px;height:32px;padding:0 16px;border:0;border-radius:var(--radius-md);background:transparent;color:var(--text-secondary);font-size:calc(13px * var(--interface-font-scale));cursor:pointer;white-space:nowrap}
+.account-settings-page .settings-tools-tabs button{display:flex;align-items:center;gap:6px;height:32px;padding:0 16px;border:0;border-radius:var(--radius-md);background:transparent;color:var(--text-secondary);font-size:var(--fs-md);cursor:pointer;white-space:nowrap}
 .account-settings-page .settings-tools-tabs button:hover,.account-settings-page .settings-tools-tabs button[aria-selected="true"]{background:var(--surface-hover);color:var(--text-primary)}
 .account-settings-page .settings-tools-tabs small{font-size:inherit;color:var(--text-muted);font-variant-numeric:tabular-nums}
 .account-settings-page .settings-tools-search{width:244px;min-width:120px;flex:0 1 244px}
@@ -704,21 +704,21 @@ body>.menu.channel-account-menu{width:max-content;min-width:0;max-width:calc(100
 .account-settings-page .settings-tool-icon>img{width:100%;height:100%;object-fit:contain}
 .account-settings-page .settings-tool-icon .i{width:24px;height:24px;color:var(--text-secondary)}
 .account-settings-page .settings-tool-copy{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
-.account-settings-page .settings-tool-name{display:flex;align-items:baseline;gap:10px;font-size:calc(14px * var(--interface-font-scale));line-height:calc(20px * var(--interface-font-scale));font-weight:500;min-width:0;overflow-wrap:anywhere}
-.account-settings-page .settings-tool-name small{color:var(--text-muted);font-size:calc(11px * var(--interface-font-scale));font-weight:400;white-space:nowrap}
-.account-settings-page .settings-tool-description{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-secondary);font-size:calc(13px * var(--interface-font-scale));line-height:calc(20px * var(--interface-font-scale))}
+.account-settings-page .settings-tool-name{display:flex;align-items:baseline;gap:10px;font-size:var(--fs-lg);line-height:calc(20px * var(--interface-font-scale));font-weight:500;min-width:0;overflow-wrap:anywhere}
+.account-settings-page .settings-tool-name small{color:var(--text-muted);font-size:var(--fs-xs);font-weight:400;white-space:nowrap}
+.account-settings-page .settings-tool-description{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-secondary);font-size:var(--fs-md);line-height:calc(20px * var(--interface-font-scale))}
 .account-settings-page .settings-tool-actions{display:flex;align-items:center;gap:16px;flex-shrink:0}
 .account-settings-page .settings-tool-actions>.btn{border-color:transparent;background:none}
 .account-settings-page .settings-tool-actions>.btn:hover{background:var(--surface)}
-.account-settings-page .settings-tools-notice{display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:calc(13px * var(--interface-font-scale));line-height:20px;color:var(--text-muted);margin:0 10px 16px}
+.account-settings-page .settings-tools-notice{display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:var(--fs-md);line-height:20px;color:var(--text-muted);margin:0 10px 16px}
 .account-settings-page .settings-tools-notice.settings-inline-error{color:var(--status-danger)}
 .account-settings-page .settings-tools-empty{padding:72px 16px;text-align:center;color:var(--text-muted)}
 .account-settings-page .settings-tools-empty h3{margin:0 0 8px;font-size:calc(16px * var(--interface-font-scale));font-weight:500;color:var(--text-primary)}
-.account-settings-page .settings-tools-empty p{font-size:calc(13px * var(--interface-font-scale));line-height:22px;margin:0 0 16px}
+.account-settings-page .settings-tools-empty p{font-size:var(--fs-md);line-height:22px;margin:0 0 16px}
 .account-settings-page .settings-tools-more{display:flex;margin:20px auto 0}
-.account-settings-page .settings-tools-results{display:block;text-align:center;color:var(--text-muted);font-size:calc(12px * var(--interface-font-scale));margin:12px 0}
+.account-settings-page .settings-tools-results{display:block;text-align:center;color:var(--text-muted);font-size:var(--fs-sm);margin:12px 0}
 .account-settings-page .settings-tools-results:empty{display:none}
-.account-settings-page .settings-tools-catalog-label{font-size:calc(14px * var(--interface-font-scale));font-weight:500}
+.account-settings-page .settings-tools-catalog-label{font-size:var(--fs-lg);font-weight:500}
 @media(max-width:1100px){.account-settings-page .settings-tools-toolbar{gap:12px}.account-settings-page .settings-tools-tabs button{padding:0 12px}.account-settings-page .settings-tool-actions{gap:8px}.account-settings-page .settings-tool-row{gap:12px}}
 @media(max-width:700px){.account-settings-page .settings-tools-heading{flex-wrap:wrap;gap:12px;margin-bottom:20px}.account-settings-page .settings-tools-heading-actions{padding-top:0}.account-settings-page .settings-tools-toolbar{align-items:stretch;flex-direction:column;gap:16px;margin-bottom:16px}.account-settings-page .settings-tools-search{flex:auto;width:100%}.account-settings-page .settings-tools-tabs{justify-content:space-between}.account-settings-page .settings-tools-tabs button{padding:0 10px}.account-settings-page .settings-tool-row{padding-left:0;padding-right:0;gap:8px}.account-settings-page .settings-tool-name{display:block}.account-settings-page .settings-tool-name small{display:block}.account-settings-page .settings-tool-actions{flex-direction:column;gap:0}.account-settings-page .settings-tool-icon{width:36px;height:36px;flex-basis:36px}.account-settings-page .settings-tool-identity{gap:10px}}
 
@@ -733,16 +733,16 @@ body>.menu.channel-account-menu{width:max-content;min-width:0;max-width:calc(100
 .account-settings-page .settings-skill-row .settings-tool-icon{border-radius:50%;background:transparent}
 .account-settings-page .settings-skill-row{min-height:72px}
 .account-settings-page .tools-section{margin:0 0 28px}
-.account-settings-page .tools-section>h3{font-size:calc(14px * var(--interface-font-scale));font-weight:500;line-height:22px;margin:0 0 12px}
+.account-settings-page .tools-section>h3{font-size:var(--fs-lg);font-weight:500;line-height:22px;margin:0 0 12px}
 .account-settings-page .tools-row-group{border:1px solid var(--border-default);border-radius:var(--radius-xl);padding:0 16px;overflow:hidden}
 .account-settings-page .tools-mcp-row,.account-settings-page .tools-contained-skill{display:flex;align-items:center;gap:16px;min-height:64px;padding:12px 0}
 .account-settings-page .tools-mcp-row+.tools-mcp-row,.account-settings-page .tools-contained-skill+.tools-contained-skill,.account-settings-page .tools-fact-row+.tools-fact-row{border-top:1px solid var(--border-default)}
-.account-settings-page .tools-mcp-name{display:flex;align-items:baseline;gap:12px;flex:1;min-width:0;padding:0;border:0;background:none;text-align:left;cursor:pointer;color:var(--text-primary);font-size:calc(14px * var(--interface-font-scale))}
+.account-settings-page .tools-mcp-name{display:flex;align-items:baseline;gap:12px;flex:1;min-width:0;padding:0;border:0;background:none;text-align:left;cursor:pointer;color:var(--text-primary);font-size:var(--fs-lg)}
 .account-settings-page .tools-mcp-name>span{overflow-wrap:anywhere}
-.account-settings-page .tools-mcp-name>small{color:var(--text-muted);font-size:calc(11px * var(--interface-font-scale));white-space:nowrap}
+.account-settings-page .tools-mcp-name>small{color:var(--text-muted);font-size:var(--fs-xs);white-space:nowrap}
 .tools-state-control{display:inline-flex;flex:none}
 .account-settings-page .tools-readonly-switch:disabled{opacity:1;cursor:default}
-.account-settings-page .tools-breadcrumb{display:flex;align-items:center;gap:10px;min-height:32px;margin:0 0 32px;color:var(--text-primary);font-size:calc(13px * var(--interface-font-scale));min-width:0}
+.account-settings-page .tools-breadcrumb{display:flex;align-items:center;gap:10px;min-height:32px;margin:0 0 32px;color:var(--text-primary);font-size:var(--fs-md);min-width:0}
 .account-settings-page .tools-breadcrumb>.i{width:14px;height:14px;color:var(--text-muted);flex:none}
 .account-settings-page .tools-breadcrumb>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .account-settings-page .settings-tools-back{border:0;border-radius:var(--radius-md);padding:6px 8px;margin-left:-8px;background:none;color:var(--text-muted);font:inherit;cursor:pointer;white-space:nowrap}
@@ -753,12 +753,12 @@ body>.menu.channel-account-menu{width:max-content;min-width:0;max-width:calc(100
 .account-settings-page .tools-hero-icon .i{width:32px;height:32px}
 .account-settings-page .tools-detail-title{flex:1;min-width:0}
 .account-settings-page .tools-detail-title h2{font-size:calc(24px * var(--interface-font-scale));line-height:1.35;font-weight:600;margin:0 0 6px;overflow-wrap:anywhere}
-.account-settings-page .tools-detail-title p{margin:0;font-size:calc(13px * var(--interface-font-scale));line-height:1.6;color:var(--text-secondary);overflow-wrap:anywhere}
+.account-settings-page .tools-detail-title p{margin:0;font-size:var(--fs-md);line-height:1.6;color:var(--text-secondary);overflow-wrap:anywhere}
 .account-settings-page .tools-detail-title p:empty{display:none}
 .account-settings-page .tools-detail-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
-.account-settings-page .tools-detail-actions>a{font-size:calc(13px * var(--interface-font-scale));border:1px solid var(--border-default);border-radius:var(--radius-md);padding:6px 12px;color:var(--text-primary);text-decoration:none}
+.account-settings-page .tools-detail-actions>a{font-size:var(--fs-md);border:1px solid var(--border-default);border-radius:var(--radius-md);padding:6px 12px;color:var(--text-primary);text-decoration:none}
 .account-settings-page .tools-detail-actions>a:hover{background:var(--surface-hover)}
-.account-settings-page .tools-fact-row{display:grid;grid-template-columns:160px minmax(0,1fr);gap:16px;align-items:baseline;padding:18px 0;font-size:calc(13px * var(--interface-font-scale));line-height:20px}
+.account-settings-page .tools-fact-row{display:grid;grid-template-columns:160px minmax(0,1fr);gap:16px;align-items:baseline;padding:18px 0;font-size:var(--fs-md);line-height:20px}
 .account-settings-page .tools-fact-row dt{color:var(--text-secondary)}
 .account-settings-page .tools-fact-row dd{margin:0;color:var(--text-primary);overflow-wrap:anywhere}
 .account-settings-page .tools-fact-row a{color:inherit;text-decoration:none}
@@ -778,9 +778,9 @@ body>.menu.channel-account-menu{width:max-content;min-width:0;max-width:calc(100
 .tools-skill-dialog .settings-switch[aria-checked="true"] span{transform:translateX(12px)}
 .tools-skill-dialog .tools-skill-intro h2{font-size:calc(22px * var(--interface-font-scale));line-height:1.4;font-weight:600;margin:0 0 8px;overflow-wrap:anywhere}
 .tools-skill-dialog .tools-skill-intro h2>span{font-weight:400;color:var(--text-muted);margin-left:6px}
-.tools-skill-dialog .tools-skill-intro p{font-size:calc(14px * var(--interface-font-scale));line-height:1.6;color:var(--text-secondary);margin:0 0 8px;overflow-wrap:anywhere}
-.tools-skill-dialog .tools-skill-intro small{font-size:calc(12px * var(--interface-font-scale));color:var(--text-muted)}
-.tools-skill-dialog .tools-skill-markdown{padding:20px;border:1px solid var(--border-default);border-radius:var(--radius-xl);background:var(--surface-subtle);font-size:calc(14px * var(--interface-font-scale));line-height:1.7;overflow-wrap:anywhere}
+.tools-skill-dialog .tools-skill-intro p{font-size:var(--fs-lg);line-height:1.6;color:var(--text-secondary);margin:0 0 8px;overflow-wrap:anywhere}
+.tools-skill-dialog .tools-skill-intro small{font-size:var(--fs-sm);color:var(--text-muted)}
+.tools-skill-dialog .tools-skill-markdown{padding:20px;border:1px solid var(--border-default);border-radius:var(--radius-xl);background:var(--surface-subtle);font-size:var(--fs-lg);line-height:1.7;overflow-wrap:anywhere}
 .tools-skill-dialog .tools-skill-markdown>:first-child{margin-top:0}
 .tools-skill-dialog .tools-skill-markdown>:last-child{margin-bottom:0}
 .tools-skill-dialog .tools-skill-markdown pre{max-width:100%;overflow:auto}
@@ -833,14 +833,14 @@ body:has(#settingsToolsAdd[aria-expanded="true"])>#popmenu.settings-select-menu 
  .account-settings-page #settingsOrganizationIdentity .settings-row:has([data-app-i18n="officialOrganization.noOrganization"]){flex-direction:column;align-items:flex-start}
  .account-settings-page #settingsOrganizationIdentity .settings-row:has([data-app-i18n="officialOrganization.noOrganization"]) .settings-row-control{margin-left:0}
 }
-.account-settings-page .organization-asset-note{margin:12px 0 0;color:var(--text-secondary);font-size:calc(13px * var(--interface-font-scale));line-height:1.5}
+.account-settings-page .organization-asset-note{margin:12px 0 0;color:var(--text-secondary);font-size:var(--fs-md);line-height:1.5}
 .account-settings-page .organization-member:first-child{border-top:0}
 .account-settings-page .organization-stepper input::-webkit-inner-spin-button{appearance:none;margin:0}
 
 /* module-rule:organizationInvitations */
 .account-settings-page .organization-invitation{padding:20px;margin-bottom:12px;display:flex;flex-direction:column;gap:12px}
 .account-settings-page .organization-invitation h4{margin:0;font-size:calc(16px * var(--interface-font-scale));line-height:24px;font-weight:500}
-.account-settings-page .organization-invitation p{margin:0;font-size:calc(13px * var(--interface-font-scale));line-height:20px;color:var(--text-secondary);overflow-wrap:anywhere}
+.account-settings-page .organization-invitation p{margin:0;font-size:var(--fs-md);line-height:20px;color:var(--text-secondary);overflow-wrap:anywhere}
 .account-settings-page .organization-invitation .organization-actions{justify-content:flex-end}
 
 .account-settings-page .organization-invitation .btn.ghost{border-color:transparent;background:transparent}
