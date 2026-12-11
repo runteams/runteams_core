@@ -19,7 +19,10 @@ def main():
     if (not isinstance(request,dict) or request.get('schema')!='runteams.local-build-request/1' or request.get('builder_profile')!='mcp'):
         raise CreatorContractError('invalid_build_request')
     job = Path(request['job'])
-    cancelled = lambda: os.getppid() != request['parent_pid'] or (job / 'cancel').exists()
+    # A changed parent means the app is gone, on POSIX only. Windows never reparents,
+    # a venv launcher sits between the two there, and the app's job ends this process.
+    orphaned = lambda: os.name != 'nt' and os.getppid() != request['parent_pid']
+    cancelled = lambda: orphaned() or (job / 'cancel').exists()
     try:
         builder, identity = load_worker(Path(request['tools']), cancelled=cancelled,profile=request['builder_profile'])
         if request.get('mcp_runtime') and request.get('builder_profile')=='mcp':

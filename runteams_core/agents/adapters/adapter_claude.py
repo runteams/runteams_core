@@ -38,6 +38,7 @@ def resolve_claude():
 
 class ClaudeCodeAdapter(WorkerAdapter):
     name = "claude-code"
+    final_on_result = True
 
     def __init__(self, executable=None, config_dir=None):
         self.executable = executable
@@ -214,6 +215,8 @@ class ClaudeCodeAdapter(WorkerAdapter):
                     "model": ev.get("model") or None,
                     "native_tool_results": list(native_tool_results),
                 }
+                # Nothing follows the result event; the caller need not wait for the pipe to close.
+                break
         if native_tool_results and "native_tool_results" not in meta:
             meta["native_tool_results"] = list(native_tool_results)
         return result_text, is_error, meta

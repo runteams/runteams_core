@@ -49,6 +49,9 @@ def validate_execution_profile(value):
 class WorkerAdapter(ABC):
     #: 适配器标识,如 "claude-code" / "codex" / "qwen-code"
     name = "base"
+    #: 这家 CLI 的 result 事件之后不再有输出。True 时 runner 不再等管道关闭，
+    #: 只给进程一小段时间自行退出。
+    final_on_result = False
 
     @abstractmethod
     def build_argv(self, prompt, *, execution_profile, mode, model,
