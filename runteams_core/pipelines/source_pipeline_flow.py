@@ -1352,7 +1352,9 @@ def employee_call(arguments, context):
         from runteams_core.work.work_reports import _agent_document
         reports = _reports(core,connection,frozen)
         if operation in ('read_report', 'export_report') and set(arguments) == {'operation', 'report_id'}:
-            if type(arguments['report_id']) is not int or not any(r['id'] == arguments['report_id'] for r in reports):raise PermissionError('这份汇报不属于当前获准交接的工作。')
+            if type(arguments['report_id']) is not int or not any(r['id'] == arguments['report_id'] for r in reports):
+                allowed = '、'.join(str(r['id']) for r in reports) or '无'
+                raise PermissionError(f'这份汇报不属于当前获准交接的工作。可读取的 report_id：{allowed}。')
             reference=next(r for r in reports if r['id']==arguments['report_id'])
             document=core.historical_document_detail(reference['artifact_id'])
             if not document or document['revision']!=reference['revision'] or hashlib.sha256(document['content'].encode()).hexdigest()!=reference['sha256']:
@@ -1362,7 +1364,13 @@ def employee_call(arguments, context):
                     raise ContractError('请选择带有原生附件的工作汇报。')
                 return {'reference': reference, 'resource': pipeline_intermediates.export_report(core, identifier, cid, document)}
             return {'document': _agent_document(document), 'read_only': True}
-        if operation != 'read' or set(arguments) != {'operation'}:raise ContractError('请选择读取交接、读取汇报或提交结果。')
+        if operation != 'read' or set(arguments) != {'operation'}:
+            fields = {'read': (), 'submit': ('operation_id', 'result'), 'read_report': ('report_id',),
+                      'export_report': ('report_id',), 'link_delivery': ('delivery_key', 'directory_field', 'path'),
+                      'temporary_directory': ()}
+            if operation not in fields:
+                raise ContractError('请选择读取交接、读取汇报或提交结果：operation 应为 ' + '、'.join(fields) + '。')
+            raise ContractError(f'岗位交接参数无效：{operation} 需要且仅接受 ' + '、'.join(('operation', *fields[operation])) + '。')
         role = {'context': frozen['pipeline_work'], 'package': frozen['package']}
         payload = payload_for(core, connection, frozen, role)
         stage = payload['context']['pipeline_stage']

@@ -41,7 +41,7 @@ def _arguments(value):
         raise ContractError('汇报参数无效。')
     operation = value.get('operation')
     if operation not in ('read','write',*ATTACHMENTS):
-        raise ContractError('请选择读取或保存汇报。')
+        raise ContractError('请选择读取或保存汇报：operation 应为 ' + '、'.join(('read', 'write', *ATTACHMENTS)) + '。')
     if operation in ATTACHMENTS:
         if 'revision' in value:
             raise ContractError('添加附件请使用 base_revision，值为刚读取的 document.revision。')
@@ -49,15 +49,15 @@ def _arguments(value):
             raise ContractError('添加附件只接受 operation、report_id、base_revision、path 和可选的 title。')
         if not _ATTACHMENT_REQUIRED <= value.keys() or not isinstance(value['path'],str):
             raise ContractError('添加附件需要 report_id、base_revision 和 output 下的文件 path。')
-    elif set(value)-{'operation','report_id','title','content','document','visualization','path','base_revision'}:
-        raise ContractError('汇报参数无效。')
+    elif extra := set(value)-{'operation','report_id','title','content','document','visualization','path','base_revision'}:
+        raise ContractError('汇报参数无效：不支持的字段 ' + '、'.join(sorted(extra)) + '。')
     for key,minimum in [('report_id',1),('base_revision',0)]:
         if key in value and (type(value[key]) is not int or value[key]<minimum):
             raise ContractError(f'汇报参数 {key} 无效。')
     if operation not in ATTACHMENTS and 'path' in value:
         raise ContractError('请使用对应的添加附件操作。')
     if value['operation']=='write':
-        if 'base_revision' not in value:raise ContractError('保存汇报需要刚读取的版本；首次创建使用0。')
+        if 'base_revision' not in value:raise ContractError('保存汇报需要刚读取的版本 base_revision（即读取结果的 document.revision）；首次创建使用0。')
         if not isinstance(value.get('content'),str) or not value['content'].strip():
             raise ContractError('汇报正文不能为空。')
         if len(value['content'].encode())>2*1024*1024:raise ContractError('汇报正文超过2 MB。')
@@ -236,7 +236,10 @@ def _operate(core, arguments, binding, *, owner=nullcontext(), output_directory=
         items=catalog(core,workflow_id=binding.get('workflow_id')) if binding.get('workflow_id') else catalog(core,reference=binding['employee_reference'],chat_id=binding['chat_id'])
         if binding.get('employee_run_id'):items=[i for i in items if i['binding'].get('employee_run_id')==binding['employee_run_id']]
         selected=next((item for item in items if item['id']==args.get('report_id')),None)
-        if args.get('report_id') and selected is None:raise PermissionError('这份汇报不属于当前工作。')
+        if args.get('report_id') and selected is None:
+            own='、'.join(str(item['id']) for item in items[:20]) or '无'
+            raise PermissionError(f'这份汇报不属于当前工作。当前工作的 report_id：{own}；新建汇报不要带 report_id。'
+                                  '上游岗位交接的汇报用 runteams_pipeline_work 的 read_report 读取。')
         if selected is None:
             candidates=[item for item in items if binding.get('workflow_id') or item['binding'].get('message_id')==binding.get('message_id')]
             if binding.get('workflow_id') or args.get('operation')=='read' or not args.get('title'):

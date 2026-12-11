@@ -111,7 +111,9 @@ def tools(names=None):
 
 
 def mcp_definitions(names=None):
-    return [tool.mcp_definition() for tool in tools(names)]
+    # Claude Code defers MCP schemas by default, so the model guesses arguments
+    # for these control-plane tools. Other MCP clients ignore the metadata.
+    return [{**tool.mcp_definition(), '_meta': {'anthropic/alwaysLoad': True}} for tool in tools(names)]
 
 
 def codex_dynamic_definitions(names=None):

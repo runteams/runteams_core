@@ -69,9 +69,13 @@ def bound(chat_id, actor_id=None):
 
 def _validate(schema, arguments):
     from jsonschema import Draft202012Validator
-    if (not isinstance(arguments,dict) or len(canonical(arguments))>96*1024 or
-            next(Draft202012Validator(schema).iter_errors(arguments),None)):
-        raise ContractError('智能体团队工作请求无效。')
+    from jsonschema.exceptions import best_match
+    if not isinstance(arguments,dict):raise ContractError('智能体团队工作请求无效：参数应为对象。')
+    if len(canonical(arguments))>96*1024:raise ContractError('智能体团队工作请求无效：内容超过 96 KB。')
+    error=best_match(Draft202012Validator(schema).iter_errors(arguments))
+    if error:
+        where='.'.join(map(str,error.absolute_path)) or '参数'
+        raise ContractError(f'智能体团队工作请求无效：{where}：{error.message[:300]}')
 
 
 def _asset(core, ref):
@@ -138,7 +142,9 @@ def read(core, chat_id, arguments, *, actor_id=None):
     fields={'list':{'limit','cursor'},'read':{'workflow_id'},
         'read_report':{'workflow_id','report_id','revision'},'contract':{'start_column_key'},'receipt':{'operation_id'}}[operation]
     required=fields if operation in ('read','read_report','receipt') else set()
-    if set(arguments)-{'operation'}-fields or not required<=set(arguments):raise ContractError('工作读取参数不完整或包含多余字段。')
+    if set(arguments)-{'operation'}-fields or not required<=set(arguments):
+        expected=('需要 ' if required else '仅可带 ')+('、'.join(sorted(fields)) or '无')
+        raise ContractError(f'工作读取参数不完整或包含多余字段：{operation} 除 operation 外{expected}。')
     if operation=='contract':
         saved,asset,revision=_asset(core,ref)
         contract=control.dispatch_contract(core,ref,arguments.get('start_column_key'))

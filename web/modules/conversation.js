@@ -202,6 +202,14 @@ function agentWorkStepDescription(step){
     if(args.action==='import')return {label:'导入资料',icon:'folder',group:'import',category:'import'};
     return {label:'处理资源',icon:'edit',group:'resource',category:'resource'};
   }
+  const teamActions={
+    runteams_pipeline_work:{submit:['提交岗位结果','edit'],link_delivery:['登记交付文件','folder'],temporary_directory:['准备临时目录','folder'],other:['查看岗位交接','search']},
+    runteams_work_report:{read:['读取工作汇报','search'],other:['保存工作汇报','edit']},
+    runteams_pipeline_workspace:{other:['查看团队任务','search']},
+    runteams_propose_pipeline_work:{other:['安排团队任务','edit']},
+    runteams_handle_pipeline_work:{other:['处理团队任务','wrench']},
+  }[nativeTool];
+  if(teamActions){const [label,icon]=teamActions[Object.hasOwn(teamActions,args.operation)?args.operation:'other'];return {label,icon,category:'operation'};}
   if(['runteams_get_context','runteams_get_environment','runteams_get_employee','runteams_get_task'].includes(nativeTool))return {label:'查看资料',icon:'search',group:'explore',category:'inspect'};
   const native=String(meta.tool||raw),known={Read:['读取文件','search','read'],Glob:['查看文件','folder','list'],Grep:['搜索资料','search','search'],Bash:['运行命令','term','command'],Edit:['更新文件','edit','edit'],Write:['更新文件','edit','edit'],MultiEdit:['更新文件','edit','edit'],WebSearch:['搜索资料','search','search'],WebFetch:['浏览网页','globe','browse']};
   if(kind==='tool'&&known[native]){const [label,icon,category]=known[native];return {label,icon,group:'explore',category};}
@@ -324,6 +332,15 @@ const agentWorkVerbKeys=new Map([
   ["更新文件", "edit"],
   ["浏览网页", "browse"],
   ["执行操作", "operation"],
+  ["提交岗位结果", "stageSubmit"],
+  ["登记交付文件", "stageDelivery"],
+  ["准备临时目录", "stageDirectory"],
+  ["查看岗位交接", "stageRead"],
+  ["读取工作汇报", "reportRead"],
+  ["保存工作汇报", "reportSave"],
+  ["查看团队任务", "teamRead"],
+  ["安排团队任务", "teamPropose"],
+  ["处理团队任务", "teamHandle"],
   ["提交", "submit"],
   ["读取技能", "readSkill"],
 ]);
