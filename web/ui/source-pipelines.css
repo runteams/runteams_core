@@ -19,10 +19,10 @@
  mask-image:linear-gradient(to bottom,transparent,#000 22px);
 }
 .pipeline-chat-dock .conversation-main .rail-assistant-scroll {
- flex:1 1 auto;max-height:min(320px,45cqh);padding:12px 10px!important;background:transparent;
+ flex:1 1 auto;max-height:min(320px,45cqh);padding:12px 10px;background:transparent;
 }
 .pipeline-chat-dock .conversation-main .rail-assistant-input {
- z-index:1;padding:0!important;background:transparent;pointer-events:auto;
+ z-index:1;padding:0;background:transparent;pointer-events:auto;
  filter:drop-shadow(0 5px 10px rgb(31 43 56 / 12%));
 }
 .pipeline-chat-dock .rail-assistant-input>.overview-examples{margin-block-end:8px}
@@ -30,16 +30,16 @@
 #rgWorkspaceContent .pipeline-chat-dock .conversation-main .rail-assistant-input .conversation-composer {
  --editor-padding-right:17px;--editor-padding-bottom:8px;
  --composer-editor-inset-top:10px;--composer-editor-inset-start:14px;
- min-height:0!important;background:var(--surface)!important;
+ min-height:0;background:var(--surface);
 }
 #rgWorkspaceContent .pipeline-chat-dock .rail-assistant-input .conversation-composer .ccomposer-editor {
- height:auto!important;min-height:calc(1lh + var(--composer-editor-inset-top) + var(--editor-padding-bottom))!important;
- max-height:min(120px,20cqh)!important;
- line-height:1.6!important;
- padding:var(--composer-editor-inset-top) var(--editor-padding-right) var(--editor-padding-bottom) var(--composer-editor-inset-start)!important;
+ height:auto;min-height:calc(1lh + var(--composer-editor-inset-top) + var(--editor-padding-bottom));
+ max-height:min(120px,20cqh);
+ line-height:1.6;
+ padding:var(--composer-editor-inset-top) var(--editor-padding-right) var(--editor-padding-bottom) var(--composer-editor-inset-start);
 }
 #rgWorkspaceContent .pipeline-chat-dock .conversation-composer .cfoot {
- height:39px;min-height:39px;padding:0 6px 3px var(--composer-footer-inset-start)!important;
+ height:39px;min-height:39px;padding:0 6px 3px var(--composer-footer-inset-start);
 }
 .pipeline-chat-dock .conversation-main .conversation-scroll-shell[inert] {
  visibility:hidden;pointer-events:none;opacity:0;
@@ -219,7 +219,7 @@
  }
  .body.source-pipeline-layout .rail-resize-handle{left:var(--pipeline-rail-width)}
  .body.source-pipeline-layout[data-detail-open="true"]{
-  grid-template-columns:0 minmax(0,1fr) min(360px,62%)!important;
+  grid-template-columns:0 minmax(0,1fr) min(360px,62%);
  }
  .body.source-pipeline-layout[data-detail-open="true"]>:is(#rgRail,#rgRailControls),
  .body:has(.overview-pending-workspace>.pending-pipeline)>:is(#rgRail,#rgRailControls){display:none}

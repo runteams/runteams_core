@@ -18,15 +18,15 @@
 }
 /* Catalog pages share one content track and title/description contract. */
 .product-shell .list-page { container-type:inline-size; container-name:list-page; scrollbar-width:thin; }
-.product-shell .list-page-content { width:100%; max-width:var(--list-content-max)!important; margin:0 auto!important; padding:var(--list-page-top) var(--list-page-side) var(--list-page-bottom)!important; box-sizing:border-box; min-width:0; }
+.product-shell .list-page-content { width:100%; max-width:var(--list-content-max); margin:0 auto; padding:var(--list-page-top) var(--list-page-side) var(--list-page-bottom); box-sizing:border-box; min-width:0; }
 .product-shell .list-page-header { flex:0 0 auto; }
 /* Identity and page controls use the same row, including loading placeholders. */
 .product-shell .list-page-header--controls { display:flex; align-items:center; justify-content:space-between; flex-wrap:nowrap; min-height:0; gap:24px; }
 .product-shell .list-page-header--controls>.list-page-heading { flex:1 1 auto; min-width:0; }
 .product-shell .list-page-header--controls>.list-page-controls { display:flex; flex:0 0 auto; align-items:center; justify-content:flex-end; flex-wrap:nowrap; width:auto; min-width:0; gap:12px; }
-.product-shell .list-page-header h1 { margin:0; color:var(--text-primary); font-size:var(--list-title-size)!important; font-weight:600!important; line-height:var(--list-title-line)!important; letter-spacing:-.02em; }
-.product-shell :is(.docs-page,.trash-page) .list-page-header h1 { font-weight:500!important; }
-.product-shell .list-page-header p { margin:var(--list-description-gap) 0 0!important; color:var(--text-secondary); font-size:var(--list-description-size)!important; line-height:var(--list-description-line)!important; }
+.product-shell .list-page-header h1 { margin:0; color:var(--text-primary); font-size:var(--list-title-size); font-weight:600; line-height:var(--list-title-line); letter-spacing:-.02em; }
+.product-shell :is(.docs-page,.trash-page) .list-page-header h1 { font-weight:500; }
+.product-shell .list-page-header p { margin:var(--list-description-gap) 0 0; color:var(--text-secondary); font-size:var(--list-description-size); line-height:var(--list-description-line); }
 .product-shell .list-page-header .trash-head-subline { align-items:flex-start; }
 .product-shell .list-page-header .sk-page-title { height:var(--list-title-line); }
 .product-shell .list-page-header .sk-page-subtitle { margin-top:var(--list-description-gap)!important; height:var(--list-description-line); }
@@ -46,11 +46,11 @@
   .product-shell .list-page-controls>.rt-search-field { flex:1; width:auto; }
 }
 @container list-page (max-width:600px) {
-  .product-shell .list-page-content { padding:var(--list-page-narrow-top) var(--list-page-narrow-side) 64px!important; }
+  .product-shell .list-page-content { padding:var(--list-page-narrow-top) var(--list-page-narrow-side) 64px; }
   .product-shell .list-page-scroll { padding-block-end:64px; }
 }
 @container list-page (max-width:320px) {
-  .product-shell .list-page-content { padding:24px 12px 56px!important; }
+  .product-shell .list-page-content { padding:24px 12px 56px; }
   .product-shell .list-page-scroll { padding-block-end:56px; }
   .product-shell .list-page-header--controls>.list-page-controls { flex-wrap:wrap; gap:8px; }
   .product-shell .list-page-controls>.rt-search-field { flex-basis:100%; }
@@ -97,7 +97,7 @@
 .employee-work-page-module { flex:none;font-size:var(--fs-lg);line-height:calc(20px * var(--interface-font-scale,1));font-weight:500; }
 .employee-work-page-close { flex:none;margin-left:auto; }
 .product-shell.pipeline-layout>#rgPipelineHead .conversation-panel-header { height:var(--workspace-head-h); border-bottom:var(--workspace-divider-width) solid transparent; }
-.product-shell:is(.pipeline-layout,.conversation-drawer-under-header)[data-detail-open="true"]>#rgPipelineHead .conversation-panel-header { border-bottom:var(--workspace-divider-width) solid var(--border-default)!important; }
+.product-shell:is(.pipeline-layout,.conversation-drawer-under-header)[data-detail-open="true"]>#rgPipelineHead .conversation-panel-header { border-bottom:var(--workspace-divider-width) solid var(--border-default); }
 .product-shell .rail-fixed { padding:0 11px 0 12px; }
 .product-shell .railtop { height:42px; padding:7px 0 0; align-items:flex-start; }
 :is(.product-shell .rail-mode-switch,.source-pipeline-add-picker .draft-picker-tabs) { height:var(--rail-mode-h); padding:3px; gap:2px; border-radius:var(--radius-md); background:var(--rail-active); }
@@ -299,9 +299,9 @@
 .product-shell .rail-bottom .railfoot-wrap:before,.product-shell .rail-bottom .railfoot-wrap:after { display:none; }
 .product-shell .rail-bottom .railfoot-row { position:relative; height:100%; padding:0 16px; gap:10px; isolation:isolate; --rail-account-tools-width:28px; }
 .product-shell .rail-bottom .railfoot-row:has(.rail-download) { --rail-account-tools-width:60px; }
-.product-shell .rail-bottom .railfoot { position:absolute; inset:0; width:100%; height:100%; min-height:0; padding:0 calc(26px + var(--rail-account-tools-width)) 0 16px; gap:10px; border-radius:0!important; }
+.product-shell .rail-bottom .railfoot { position:absolute; inset:0; width:100%; height:100%; min-height:0; padding:0 calc(26px + var(--rail-account-tools-width)) 0 16px; gap:10px; border-radius:0; }
 /* The shared menu-trigger rule includes an ID selector; this edge-to-edge target stays square. */
-#rgBody #rgRail .railfoot[aria-haspopup="menu"] { border-radius:0!important; }
+#rgBody #rgRail .railfoot[aria-haspopup="menu"] { border-radius:0; }
 .product-shell .rail-bottom .railfoot .me { width:30px; height:30px; flex:0 0 30px; border:0; background:var(--library-row); color:var(--text-secondary); font-size:var(--fs-sm); font-weight:500; }
 .product-shell .rail-bottom .railfoot-wrap.rail-settings-entry { height:auto; padding:8px 11px 8px 12px; }
 .product-shell .rail-settings-entry .rail-settings-button:focus-visible { outline:2px solid var(--control-focus); outline-offset:-2px; }
@@ -418,21 +418,21 @@
 /* Conversation headers only own navigation; existing runtime selectors live in
    the shared composer, matching the local library's 717 × 128 component. */
 .product-shell .employee-desk .conversation-header-action.conversation-employee-panel { width:61px!important; padding:0 8px; gap:5px; font-weight:500; }
-.product-shell .conversation-main .rail-assistant-input { padding:0 20px 20px!important; }
-.product-shell .conversation-main .conversation-composer { position:relative; display:flex!important; flex-direction:column; align-items:stretch!important; width:100%; max-width:717px; min-height:128px!important; margin:0 auto; padding:0!important; border:1px solid var(--border-default)!important; border-radius:18px!important; background:var(--canvas)!important; box-shadow:none!important; }
-.product-shell .conversation-main .conversation-composer .ccomposer-editor { flex:1 1 auto!important; min-height:82px!important; padding:var(--composer-editor-inset-top) 20px 10px var(--composer-editor-inset-start)!important; }
+.product-shell .conversation-main .rail-assistant-input { padding:0 20px 20px; }
+.product-shell .conversation-main .conversation-composer { position:relative; display:flex; flex-direction:column; align-items:stretch; width:100%; max-width:717px; min-height:128px; margin:0 auto; padding:0; border:1px solid var(--border-default); border-radius:18px; background:var(--canvas); box-shadow:none; }
+.product-shell .conversation-main .conversation-composer .ccomposer-editor { flex:1 1 auto; min-height:82px; padding:var(--composer-editor-inset-top) 20px 10px var(--composer-editor-inset-start); }
 .product-shell .conversation-main .conversation-composer .ccomposer-editor:before { left:var(--composer-editor-inset-start)!important; top:var(--composer-editor-inset-top)!important; transform:none!important; }
-.product-shell .conversation-main .conversation-composer .cfoot { position:static!important; pointer-events:auto; display:flex!important; align-items:center; height:44px; min-height:44px; padding:0 8px 8px var(--composer-footer-inset-start)!important; gap:12px; }
+.product-shell .conversation-main .conversation-composer .cfoot { position:static; pointer-events:auto; display:flex; align-items:center; height:44px; min-height:44px; padding:0 8px 8px var(--composer-footer-inset-start); gap:12px; }
 .product-shell .conversation-main .conversation-composer .cfoot-left { pointer-events:auto; display:flex; align-items:center; height:36px; flex:1; gap:5px; }
 .product-shell .conversation-main .conversation-composer .cfoot-right { display:flex; align-items:center; height:36px; }
-.product-shell .conversation-main .conversation-composer .copt { display:flex!important; }
+.product-shell .conversation-main .conversation-composer .copt { display:flex; }
 .product-shell .conversation-main .conversation-composer .copt.route { margin-left:auto; max-width:160px; }
 .product-shell .conversation-main .conversation-composer .copt-label { display:none; }
 .product-shell .conversation-main .conversation-composer .copt .csel { height:36px; padding:9px 8px; gap:4px; border-radius:18px; font:500 calc(12px * var(--interface-font-scale,1))/calc(18px * var(--interface-font-scale,1)) var(--ui); color:var(--text-secondary); background:transparent; border:0; }
 .product-shell .conversation-main .conversation-composer .copt .csel .i { width:12px; height:12px; }
 .product-shell .conversation-main .conversation-composer .copt.route .csel { min-width:101px; padding-right:6px; justify-content:space-between; }
 .product-shell .conversation-main .conversation-composer .copt.effort .csel { min-width:44px; }
-.product-shell .conversation-main .conversation-composer .cattach-btn { border:0; background:transparent!important; }
+.product-shell .conversation-main .conversation-composer .cattach-btn { border:0; background:transparent; }
 
 /* A narrow window cannot fit the 360px drawer and a usable conversation.
    Give the selected detail the workspace; its collapse control restores chat. */
@@ -453,12 +453,12 @@
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-controls .conversation-header-model button.csel,
 .product-shell .conversation-main .conversation-composer button.csel,
 .product-shell .conversation-main .conversation-composer button.cattach-btn){
-  border-radius:var(--menu-trigger-radius,8px)!important;color:var(--text-secondary)!important;
+  border-radius:var(--menu-trigger-radius,8px);color:var(--text-secondary);
 }
 .product-shell .conversation-main .conversation-composer .cfoot :is(.cattach-btn,.runtime-csel,.conversation-folder-trigger) { --menu-trigger-radius:999px; }
 :is(button[data-menu-trigger="quiet"],button[data-menu-trigger="icon"],
 .copt button.csel,.conversation-model-control button.csel,
-.conversation-main-header button.csel,.conversation-panel-controls button.csel){background:transparent!important;border-color:transparent;}
+.conversation-main-header button.csel,.conversation-panel-controls button.csel){background:transparent;border-color:transparent;}
 :is(button[data-menu-trigger],button[aria-haspopup="menu"],button.csel,
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-controls .conversation-header-model button.csel,
 .product-shell .conversation-main .conversation-composer button.csel,
@@ -589,7 +589,7 @@ body{font-size:var(--interface-font-size)}
 .conversation-main .conversation-messages .cmessage-markdown pre,.conversation-main .conversation-messages .cmessage-markdown code,.rt-code-preview .cm-content,.rt-code-preview .cm-gutterElement{font-size:var(--code-font-size)}
 
 /* Code size is independent from the interface hierarchy. */
-:is(pre,code,kbd,samp),.rt-resource-viewer .sp-code-editor,.rt-resource-viewer .cm-content,.rt-resource-viewer .cm-gutterElement,.rt-file-viewer .cm-content,.rt-file-viewer .cm-gutterElement{font-size:var(--code-font-size)!important;line-height:1.65}
+:is(pre,code,kbd,samp),.rt-resource-viewer .sp-code-editor,.rt-resource-viewer .cm-content,.rt-resource-viewer .cm-gutterElement,.rt-file-viewer .cm-content,.rt-file-viewer .cm-gutterElement{font-size:var(--code-font-size);line-height:1.65}
 
 /* Employee session entry and menu header action. */
 .conversation-panel-title-wrap>.conversation-employee-session{display:inline-flex;align-items:center;justify-content:center;width:15px;height:28px;min-width:15px;flex:0 0 15px;padding:0;margin-left:0}
@@ -618,10 +618,10 @@ body{font-size:var(--interface-font-size)}
 
 /* Employee and pipeline workspaces share the identity and action row. */
 .product-shell #rgPipelineHead .conversation-panel-header:is(.employee-desk,.workspace-header-loading) {
- padding:0 16px!important;gap:4px!important;width:100%;min-width:0;
+ padding:0 16px;gap:4px;width:100%;min-width:0;
 }
 .conversation-panel-header.employee-desk .conversation-panel-heading {min-width:0;flex:1}
-.conversation-panel-header.employee-desk .conversation-panel-title-wrap {gap:4px!important}
+.conversation-panel-header.employee-desk .conversation-panel-title-wrap {gap:4px}
 .conversation-panel-header.employee-desk .conversation-panel-controls {
  display:flex;align-items:center;gap:6px;flex:0 0 auto;margin-inline-start:auto;
 }

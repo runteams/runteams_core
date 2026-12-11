@@ -4,7 +4,7 @@
 /* module-rule:1 */
 .environment-page>*{max-width:none;margin:0}
 /* module-rule:10 */
-.environment-content{width:100%;max-width:1080px!important;margin:0 auto!important;padding:58px 40px 96px;box-sizing:border-box}
+.environment-content{width:100%;max-width:1080px;margin:0 auto;padding:58px 40px 96px;box-sizing:border-box}
 /* module-rule:11 */
 .environment-title{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:36px}
 /* module-rule:12 */
