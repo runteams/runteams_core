@@ -22,16 +22,16 @@ test('Windows appearance and language changes await native readback before the w
  try{
   await subject();
   const desktop=globalThis.RunTeamsLocalDesktop;
-  const save=desktop.saveAppearance('interface_font_size',16);
+  const save=desktop.saveAppearance('theme','dark');
   assert.equal(desktop.checkClose(),'pending');
-  assert.deepEqual(request.slice(2),['set','interface_font_size','16']);
+  assert.deepEqual(request.slice(2),['set','theme','dark']);
   const reply=result=>events.dispatchEvent(Object.assign(new Event('message'),{data:{
    kind:'desktop-settings',id:request[1],result
   }}));
-  reply({appearance:{interface_font_size:16}});await save;
+  reply({appearance:{theme:'dark'}});await save;
   assert.equal(desktop.checkClose(),'ready');
-  const failed=desktop.saveAppearance('interface_font_size',18);
-  reply({appearance:{interface_font_size:16}});await assert.rejects(failed);
+  const failed=desktop.saveAppearance('theme','light');
+  reply({appearance:{theme:'dark'}});await assert.rejects(failed);
   const language=desktop.saveLanguage('en');
   assert.deepEqual(request.slice(2),['set','language','en']);
   assert.equal(desktop.checkClose(),'pending');

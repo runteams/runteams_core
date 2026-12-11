@@ -156,10 +156,10 @@
   const items=[{label:'打开',labelKey:'pipelineBoard.open',icon:'eye',fn:own(()=>openFromLink(href))},
    {label:pinned?'取消置顶':'置顶',labelKey:pinned?'conversationDetail.unpin':'conversationDetail.pin',icon:pinned?'pin-off':'pin',fn:own(()=>toggleSidebarPin(id))}];
   const original=row.reference.schema==='runteams.local-pipeline-reference/1'&&row.allowed_modes?.includes('creator');
-  const installation=original?rows.find(item=>referenceKey(item.creator_reference)===id):row;
-  const extra=installation&&RunTeamsHost.assets.uninstallAction?.('pipeline',installation,original);
+  const installation=original?null:row;
+  const extra=installation&&RunTeamsHost.assets.uninstallAction?.('pipeline',installation,false);
   if(original){
-   items.push({label:extra?'将创作原件移到垃圾箱':'移到垃圾箱',labelKey:extra?'assetActions.trashOriginal':'pipelineBoard.trash',icon:'trash',fn:own(()=>trashFromSidebar(row,!!extra))});
+   items.push({label:'移到垃圾箱',labelKey:'pipelineBoard.trash',icon:'trash',fn:own(()=>trashFromSidebar(row,false))});
   }
   if(extra)items.push({divider:true},{...extra,fn:own(extra.fn)});
   const options=event.type==='contextmenu'?{at:{x:event.clientX,y:event.clientY}}:{align:'right'};
@@ -205,29 +205,19 @@
   const activeKey=referenceKey(target);
   let selected=false;
   const byId=new Map(catalog.filter(row=>!RunTeamsHost.assets?.placeholderPipeline?.(row)).map(row=>[referenceKey(row.reference),row]));
-  const statesById=new Map();
-  for(const [id,row] of byId){
-   const creator=referenceKey(row.creator_reference),visible=byId.has(creator)?creator:id;
-   const counts=statesById.get(visible)||{};
-   for(const [state,count] of Object.entries(row.work_states||{}))counts[state]=(counts[state]||0)+count;
-   statesById.set(visible,counts);
-  }
-  const ownerKey=referenceKey(byId.get(activeKey)?.creator_reference);
-  const visibleActiveKey=byId.has(ownerKey)?ownerKey:activeKey;
-  for(const [id,row] of byId){
-   const creator=referenceKey(row.creator_reference);
-   if(creator&&creator!==id&&byId.has(creator))byId.delete(id);
-  }
   const pins=new Set(sidebarPins());
   const ordered=[...pins].filter(id=>byId.has(id)).concat([...byId.keys()].filter(id=>!pins.has(id)));
   const menuAnchor=document.getElementById('popmenu')?._currentAnchor?.();
+  const marketLabel=esc(window.RunTeamsLocale?.t?.('assetOrigin.marketplace',{},'来自市场')||'来自市场');
   const html=ordered.map(id=>{
-   const row=byId.get(id),isCurrent=visibleActiveKey===id,menuOpen=menuAnchor?.closest('[data-pipeline-row]')?.dataset.pipelineRow===id;
+   const row=byId.get(id),isCurrent=activeKey===id,menuOpen=menuAnchor?.closest('[data-pipeline-row]')?.dataset.pipelineRow===id;
    const linkReference=isCurrent?target:row.reference;
+   const isMarket=row.reference.schema==='runteams.rented-pipeline-reference/1';
+   const marketIcon=isMarket?`<span class="rail-market-icon" role="img" title="${marketLabel}" aria-label="${marketLabel}" data-app-i18n-title="assetOrigin.marketplace" data-app-i18n-aria-label="assetOrigin.marketplace">${ICON('store')}</span>`:'';
    const statusId='rail-pipeline-status-'+row.page_id;
    const replyId=statusId+'-reply';
    selected||=isCurrent;
-   return `<div class="rl rail-source-pipeline-row" data-pipeline-row="${esc(id)}" oncontextmenu="RunTeamsSourcePipelines.sidebarMenu(event)" onkeydown="RunTeamsSourcePipelines.sidebarMenu(event)" onmouseenter="railMarqueeStart(this)" onmouseleave="railMarqueeStop(this)"><a class="pl${isCurrent?' on':''}${pins.has(id)?' pinned':''}" aria-current="${isCurrent?'page':'false'}" aria-label="${esc(row.name)}" aria-describedby="${esc(statusId)} ${esc(replyId)}" href="${esc(pageRoute(linkReference))}" onclick="event.preventDefault();RunTeamsSourcePipelines.openFromLink(this.href)"><span class="rail-pipeline-main">${sidebarAvatar(row.avatar_src)}<span class="nm rail-marquee"><span class="rail-marquee-text">${esc(row.name)}</span></span></span>${sidebarStatus(statusId,statesById.get(id))}<span class="rail-pipeline-reply" id="${esc(replyId)}"></span></a><button type="button" class="rail-source-pipeline-more rail-item-more${menuOpen?' menu-trigger-active':''}" data-menu-trigger="quiet" aria-haspopup="menu" aria-expanded="${menuOpen}" aria-label="${esc(row.name)}的更多操作" data-app-i18n-aria-label="pipelineBoard.rowActionsFor" data-app-i18n-vars="${esc(JSON.stringify({name:row.name}))}" onclick="RunTeamsSourcePipelines.sidebarMenu(event)">${ICON('more')}</button></div>`;
+   return `<div class="rl rail-source-pipeline-row" data-pipeline-row="${esc(id)}" oncontextmenu="RunTeamsSourcePipelines.sidebarMenu(event)" onkeydown="RunTeamsSourcePipelines.sidebarMenu(event)" onmouseenter="railMarqueeStart(this)" onmouseleave="railMarqueeStop(this)"><a class="pl${isCurrent?' on':''}${pins.has(id)?' pinned':''}" aria-current="${isCurrent?'page':'false'}" aria-label="${esc(row.name)}" aria-describedby="${esc(statusId)} ${esc(replyId)}" href="${esc(pageRoute(linkReference))}" onclick="event.preventDefault();RunTeamsSourcePipelines.openFromLink(this.href)"><span class="rail-pipeline-main">${sidebarAvatar(row.avatar_src)}<span class="nm rail-marquee"><span class="rail-marquee-text">${esc(row.name)}</span></span>${marketIcon}</span>${sidebarStatus(statusId,row.work_states)}<span class="rail-pipeline-reply" id="${esc(replyId)}"></span></a><button type="button" class="rail-source-pipeline-more rail-item-more${menuOpen?' menu-trigger-active':''}" data-menu-trigger="quiet" aria-haspopup="menu" aria-expanded="${menuOpen}" aria-label="${esc(row.name)}的更多操作" data-app-i18n-aria-label="pipelineBoard.rowActionsFor" data-app-i18n-vars="${esc(JSON.stringify({name:row.name}))}" onclick="RunTeamsSourcePipelines.sidebarMenu(event)">${ICON('more')}</button></div>`;
   }).join('');
   return {selected,markup:html+(RunTeamsHost.assets?.marketRows?.('pipeline')||''),failure:catalogFailure(token,ordered.length)};
  }
@@ -246,9 +236,6 @@
   for(const row of chats.values()){
    const id=referenceKey(row.context?.source_pipeline_workspace);
    if(id)mark(id,activity.replyStatus(S,row));
-  }
-  for(const row of rows){
-   mark(referenceKey(row.creator_reference),states.get(referenceKey(row.reference)));
   }
   for(const slot of slots){
    const kind=states.get(slot.closest('[data-pipeline-row]').dataset.pipelineRow);
@@ -406,9 +393,7 @@
    s.data=data;
    try{sessionStorage.setItem(routeHintKey(),JSON.stringify({page_id:entry.page_id,reference:entry.reference}));}catch{}
    s.loading=false;s.recovering=!!recovery;
-   if(s.data===version?.workspace)s.creationMode=version.creationMode;
    if(!recovery)finishRecovery(s,true);
-   RunTeamsHost.pipeline?.readCreationMode(s);
    render();
    let taskDetail;
    const openResults=matches(s)&&panelQuery.get('results')==='1'&&window.RunTeamsSourcePipelinePanels;
@@ -725,10 +710,9 @@
   const canRename=!disabled&&s.data.ui.mode==='creator'&&s.reference.schema==='runteams.local-pipeline-reference/1';
   const titleAttributes=`${s.data?.name||s.name?'':' data-app-i18n="pipelineBoard.pipeline"'}${canRename?` role="button" tabindex="0" data-pipeline-rename data-app-i18n-aria-label="pipelineBoard.rename" data-app-i18n-vars="${esc(JSON.stringify({name}))}"`+' aria-label="'+esc(name)+'，编辑团队名称" onclick="RunTeamsSourcePipelines.editName(event)" onkeydown="RunTeamsSourcePipelines.editName(event)"':''}`;
   const icon=`<span class="conversation-panel-context-icon bot">${pipelineIcon(s)}</span>`;
-  const mode=disabled?'':RunTeamsHost.pipeline.creationModeControl(s);
   const sessions=disabled?'':conversationEmployeeSessionControl(dockPanel(s));
   const heading=RunTeamsShell.workspaceHeading(name,titleAttributes,sessions+statusMarkup(s)+boardRefreshStatus(s),canRename);
-  const controls=`<div class="conversation-panel-controls">${recoveryStatus(s)}${runtimeAction(s,disabled)}${mode}${RunTeamsAssetOverview.trigger(disabled)}</div>`;
+  const controls=`<div class="conversation-panel-controls">${recoveryStatus(s)}${runtimeAction(s,disabled)}${RunTeamsAssetOverview.trigger(disabled)}</div>`;
   return RunTeamsShell.pageHeader(icon+heading,controls,true);
  }
  function headerWarning({busy,description,title,titleKey,label,labelKey,detail='',action,className=''}){

@@ -22,7 +22,7 @@ def document(raw,nonce,library_id=None):
     if library_id is not None:
         display='<meta name="runteams-library-id" content="'+str(uuid.UUID(library_id))+'">'
         text=text.replace('<!-- runteams-device-display-scope -->',display,1)
-    text=text.replace('<!-- runteams-host-prelude -->','<script src="/community/application.js"></script><script src="/ui/local-backups.js"></script>',1)
+    text=text.replace('<!-- runteams-host-prelude -->','<script src="/community/application.js"></script>',1)
     def tag(match):
         value=match.group(0)
         source=re.search(r'(?:src|href)="([^"?]+)',value.split('>',1)[0])

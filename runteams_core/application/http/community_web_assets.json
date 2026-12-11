@@ -235,10 +235,6 @@
     "web/ui/load-failure.js",
     "text/javascript; charset=utf-8"
   ],
-  "/ui/local-backups.js": [
-    "web/ui/local-backups.js",
-    "text/javascript; charset=utf-8"
-  ],
   "/ui/locale-en.js": [
     "web/ui/locale-en.js",
     "text/javascript; charset=utf-8"

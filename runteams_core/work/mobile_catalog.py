@@ -36,21 +36,9 @@ def projection(*, visible=None, include_columns=False):
 
     rows, _ = catalog_entries()
     by_id = {pipeline_key(row['reference']): row for row in rows if visible is None or visible(row)}
-    aliases = defaultdict(list)
-    for identifier, row in by_id.items():
-        creator = row.get('creator_reference')
-        if creator:
-            owner = pipeline_key(creator)
-            if owner != identifier and owner in by_id:
-                aliases[owner].append(identifier)
-    hidden = {key for keys in aliases.values() for key in keys}
     result = []
     for identifier, row in by_id.items():
-        if identifier in hidden:
-            continue
         entry = {'id': identifier, 'name': row['name'][:160], 'revision': row['revision']}
-        if identifier in aliases:
-            entry['aliases'] = aliases[identifier]
         if include_columns:
             try:
                 entry['columns'] = _columns(json.dumps(row['reference'], sort_keys=True), row['revision'])

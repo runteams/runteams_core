@@ -50,7 +50,6 @@ class LocalServer(ThreadingHTTPServer):
     def serve_forever(self, poll_interval=0.5):
         if (self.application.binding.root/'work/runteams.db').is_file() or any((self.application.binding.root/(kind+'-schedules')/'schedules.sqlite3').is_file() for kind in ('employee','pipeline')):
             self.application.runtime.activate_employee_host()
-        self.application.automatic_backups.start()
         stopping = threading.Event()
         threading.Thread(target=self.application.mobile_device.run, args=(stopping,), daemon=True,
                          name='runteams-mobile-relay').start()
@@ -67,7 +66,6 @@ class LocalServer(ThreadingHTTPServer):
             return super().serve_forever(poll_interval)
         finally:
             stopping.set()
-            self.application.automatic_backups.close()
 
     def server_bind(self):
         # HTTPServer's getfqdn performs DNS; this service has no DNS dependency.
@@ -229,11 +227,6 @@ class LocalHandler(BaseHTTPRequestHandler):
                     if parsed.query:
                         raise ValueError('导入参数无效。')
                     return self._json(200, knowledge_packages.receive_http(self, store, inspect_source))
-            backup_type=self.headers.get_all('Content-Type',[])
-            if self.command == 'POST' and (parsed.path in ('/api/backups/import','/api/backups/preview') or
-                                          parsed.path=='/api/backups/restore' and backup_type==['application/zip']):
-                from runteams_core.application.http import local_backup_http
-                return local_backup_http.receive(self,parsed,request_scope)
             if self.command == 'GET':
                 query = parse_qs(parsed.query, keep_blank_values=True, strict_parsing=True,
                                  max_num_fields=8)
@@ -291,8 +284,6 @@ class LocalHandler(BaseHTTPRequestHandler):
                         self.server.application.check()
                         result.send(self)
                     return
-            from runteams_core.application.http.local_backup_http import BackupDownload
-            if isinstance(result,BackupDownload):return self._backup_download(result,request_scope)
             from runteams_core.application.http.local_document_http import DocumentResponse
             if isinstance(result, DocumentResponse):
                 if result.filename:
@@ -338,23 +329,6 @@ class LocalHandler(BaseHTTPRequestHandler):
             return self._json(503, {'error': 'local_storage_unavailable'})
         except OSError:
             return self._json(503, {'error': 'local_storage_unavailable'})
-
-    def _backup_download(self, result, scope):
-        self.connection.settimeout(120)
-        with self.server.application.request(scope):
-            self.close_connection=True
-            with result.path.open('rb') as file:
-                self.send_response(200)
-                self.send_header('Content-Type','application/zip')
-                self.send_header('Content-Disposition',"attachment; filename*=UTF-8''"+quote(result.name,safe=''))
-                self.send_header('Content-Length',str(result.path.stat().st_size))
-                self.send_header('Cache-Control','no-store')
-                self.send_header('X-Content-Type-Options','nosniff')
-                self.send_header('Content-Security-Policy',"sandbox; default-src 'none'")
-                self.send_header('Connection','close');self.end_headers()
-                try:
-                    while chunk:=file.read(1024*1024):self.wfile.write(chunk)
-                except OSError:pass
 
     def _document_download(self, result):
         self.server.application.check()

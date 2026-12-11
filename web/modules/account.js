@@ -106,7 +106,7 @@ function generalSettingsPanel(){
  const text=(key,fallback)=>globalThis.RunTeamsLocale?.t(key,{},fallback)??fallback;
  const modifiedEnter=/Mac|iPhone|iPad/.test(globalThis.navigator?.platform||'')?text('general.metaEnter','⌘Enter 发送'):text('general.ctrlEnter','Ctrl+Enter 发送');
  const label=(key,fallback)=>`<span data-app-i18n="${key}">${esc(text(key,fallback))}</span>`;
- return `${settingsPageHead(text('general.title','通用'))}${accountSettingsNotice()}${accountNativeSettingsNotice()}${accountGeneralDisplayNotice()}${accountSettingsGroup(label('language.title','语言'),accountSettingsRow(label('language.interface','界面语言'),accountLanguageControl(),label('language.deviceOnly','本机保存界面语言，新任务默认用此语言沟通。'),'accountLanguageHint'))}${accountSettingsGroup(label('general.interaction','输入与交互'),accountSettingsRow(label('general.send_mode','发送方式'),accountSettingsSelect('send_mode',[{value:'enter',label:text('general.enter','Enter 发送')},{value:'meta-enter',label:modifiedEnter}],prefs.send_mode,!ready))+accountSettingsRow(label('general.allow_supplement','运行中允许补充要求'),accountSettingsSwitch('allow_supplement',prefs.allow_supplement,!ready),label('general.supplementHint','关闭后，新消息会等当前回复结束，再依次发送。')),accountSettingsFailureStatus('interaction'))}${accountSettingsGroup(label('general.runtime','启动与运行'),accountSettingsRow(label('general.launch_at_login','登录电脑时启动'),accountSettingsSwitch('launch_at_login',native?.launch_at_login,nativeDisabled),accountNativeSettingsBridge()?'':label('general.desktopOnly','在桌面应用中设置。'))+accountSettingsRow(label('general.restore_windows','启动时恢复上次打开的标签页'),accountSettingsSwitch('restore_windows',display.restore_windows,!!S.appearanceDisplayReadFailed||!!S.appearanceSaveFailures?.restore_windows?.readOnly),label('general.deviceOnly','仅在这台电脑保存'))+accountSettingsRow(label('general.prevent_sleep','任务运行时防止自动休眠'),accountSettingsSwitch('prevent_sleep',native?.prevent_sleep,nativeDisabled),accountNativeSettingsBridge()?'':label('general.desktopOnly','在桌面应用中设置。'))+accountSettingsRow(label('general.close_action','关闭窗口后'),accountSettingsSelect('close_action',[{value:'background',label:text('general.background','继续后台运行')},{value:'quit',label:text('general.quit','退出应用')}],native?.close_action||'quit',nativeDisabled),label('general.quitHint','退出应用或电脑休眠后，本机停止执行。')))}${globalThis.RunTeamsBackups?.markup()||''}${globalThis.RunTeamsLibraryContinuation?.markup()||''}`;
+ return `${settingsPageHead(text('general.title','通用'))}${accountSettingsNotice()}${accountNativeSettingsNotice()}${accountGeneralDisplayNotice()}${accountSettingsGroup(label('language.title','语言'),accountSettingsRow(label('language.interface','界面语言'),accountLanguageControl(),label('language.deviceOnly','本机保存界面语言，新任务默认用此语言沟通。'),'accountLanguageHint'))}${accountSettingsGroup(label('general.interaction','输入与交互'),accountSettingsRow(label('general.send_mode','发送方式'),accountSettingsSelect('send_mode',[{value:'enter',label:text('general.enter','Enter 发送')},{value:'meta-enter',label:modifiedEnter}],prefs.send_mode,!ready))+accountSettingsRow(label('general.allow_supplement','运行中允许补充要求'),accountSettingsSwitch('allow_supplement',prefs.allow_supplement,!ready),label('general.supplementHint','关闭后，新消息会等当前回复结束，再依次发送。')),accountSettingsFailureStatus('interaction'))}${accountSettingsGroup(label('general.runtime','启动与运行'),accountSettingsRow(label('general.launch_at_login','登录电脑时启动'),accountSettingsSwitch('launch_at_login',native?.launch_at_login,nativeDisabled),accountNativeSettingsBridge()?'':label('general.desktopOnly','在桌面应用中设置。'))+accountSettingsRow(label('general.restore_windows','启动时恢复上次打开的标签页'),accountSettingsSwitch('restore_windows',display.restore_windows,!!S.appearanceDisplayReadFailed||!!S.appearanceSaveFailures?.restore_windows?.readOnly),label('general.deviceOnly','仅在这台电脑保存'))+accountSettingsRow(label('general.prevent_sleep','任务运行时防止自动休眠'),accountSettingsSwitch('prevent_sleep',native?.prevent_sleep,nativeDisabled),accountNativeSettingsBridge()?'':label('general.desktopOnly','在桌面应用中设置。'))+accountSettingsRow(label('general.close_action','关闭窗口后'),accountSettingsSelect('close_action',[{value:'background',label:text('general.background','继续后台运行')},{value:'quit',label:text('general.quit','退出应用')}],native?.close_action||'quit',nativeDisabled),label('general.quitHint','退出应用或电脑休眠后，本机停止执行。')))}`;
 }
 
 /* module-function:accountGeneralDisplayNotice */
@@ -364,7 +364,7 @@ function accountSettingsFieldSkeleton(key,kind){
 function accountSettingsRow(label,control='',detail='',detailId=''){return `<div class="settings-row"><div class="settings-row-copy"><b>${label}</b>${detail?`<small${detailId?` id="${detailId}"`:''}>${detail}</small>`:''}</div>${control?`<div class="settings-row-control">${control}</div>`:''}</div>`;}
 function accountSettingsSwitch(key,value,disabled=false){disabled=disabled||!!accountSettingsFailure(key)?.readOnly;const skeleton=accountSettingsFieldSkeleton(key,'switch');if(skeleton)return skeleton;const busy=['launch_at_login','prevent_sleep'].includes(key)?S.nativeSettingsSaving&&S.nativeSettingsRetry?.key===key:S.settingsPreferencePending&&S.settingsPreferenceRetry?.key===key;return `<button id="settings_${key}" type="button" role="switch" aria-busy="${!!busy}" aria-label="${esc(globalThis.RunTeamsLocale?.t('general.'+key,{},accountSettingsLabels()[key]||key)??accountSettingsLabels()[key]??key)}" aria-checked="${!!value}" class="settings-switch" ${disabled?'disabled':''} onclick="accountSettingsToggle('${key}')"><span></span></button>`;}
 function accountSettingsLabels(){return {send_mode:'发送方式',allow_supplement:'运行中允许补充要求',restore_windows:'启动时恢复上次打开的标签页',launch_at_login:'登录电脑时启动',prevent_sleep:'任务运行时防止自动休眠',confirmation:'需要确认',information:'需要补充信息',failure:'工作失败',completion:'工作完成',sound:'播放提示音'};}
-function accountSettingsSelect(key,items,value,disabled=false){disabled=disabled||!!accountSettingsFailure(key)?.readOnly;const skeleton=accountSettingsFieldSkeleton(key,'select');if(skeleton)return skeleton;const labelKey=({default_model:'defaultModel',default_effort:'defaultReasoning'})[key],busy=labelKey&&S.settingsPreferencePending&&S.settingsPreferenceRetry?.key===key;return csel('settings_'+key,items,value,next=>accountSettingsSave(key,next),{disabled,menuVariant:'settingsSelect',menuAlign:'right'}).replace('aria-haspopup="menu"',`${key==='send_mode'?`title="${value==='meta-enter'?'Enter 换行':'Shift+Enter 换行'}" data-app-i18n-title="general.${value==='meta-enter'?'enterNewline':'shiftEnterNewline'}" `:''}aria-label="${esc((['send_mode','close_action'].includes(key)?globalThis.RunTeamsLocale?.t('general.'+key,{},accountSettingsLabels()[key]||'关闭窗口后'):null)||accountSettingsLabels()[key]||({interface_font_size:'界面字号',code_font_size:'代码字号',default_model:'默认模型',default_effort:'默认思考强度',notification_timing:'提醒时机',close_action:'关闭窗口后'}[key])||key)}" ${labelKey?modelChannelAttrs(labelKey,null,'-aria-label'):''}${busy?' aria-busy="true"':''} aria-haspopup="menu" onkeydown="accountSettingsSelectKey(event,'settings_${key}')"`);}
+function accountSettingsSelect(key,items,value,disabled=false){disabled=disabled||!!accountSettingsFailure(key)?.readOnly;const skeleton=accountSettingsFieldSkeleton(key,'select');if(skeleton)return skeleton;const labelKey=({default_model:'defaultModel',default_effort:'defaultReasoning'})[key],busy=labelKey&&S.settingsPreferencePending&&S.settingsPreferenceRetry?.key===key;return csel('settings_'+key,items,value,next=>accountSettingsSave(key,next),{disabled,menuVariant:'settingsSelect',menuAlign:'right'}).replace('aria-haspopup="menu"',`${key==='send_mode'?`title="${value==='meta-enter'?'Enter 换行':'Shift+Enter 换行'}" data-app-i18n-title="general.${value==='meta-enter'?'enterNewline':'shiftEnterNewline'}" `:''}aria-label="${esc((['send_mode','close_action'].includes(key)?globalThis.RunTeamsLocale?.t('general.'+key,{},accountSettingsLabels()[key]||'关闭窗口后'):null)||accountSettingsLabels()[key]||({default_model:'默认模型',default_effort:'默认思考强度',notification_timing:'提醒时机',close_action:'关闭窗口后'}[key])||key)}" ${labelKey?modelChannelAttrs(labelKey,null,'-aria-label'):''}${busy?' aria-busy="true"':''} aria-haspopup="menu" onkeydown="accountSettingsSelectKey(event,'settings_${key}')"`);}
 function accountSettingsSelectKey(event,id){if(event.isComposing)return;if(document.getElementById('popmenu')&&_popAnchor===event.currentTarget)return;if(['ArrowDown','ArrowUp','Enter',' '].includes(event.key)&&!event.currentTarget.disabled){event.preventDefault();event.stopPropagation();cselOpen(event,id);}}
 function accountSettingsPrefs(){return {send_mode:'enter',allow_supplement:true,notification_timing:'background',confirmation:true,information:true,failure:true,completion:true,sound:true,...S.settingsPreferences};}
 function accountSettingsEditable(){return !!RunTeamsHost.session.ready(S)&&S.settingsPreferencesState==='ready'&&!S.settingsPreferencePending;}
@@ -435,7 +435,7 @@ async function accountSettingsReadPreferences(force=false){
 function accountSettingsToggle(key){if(['launch_at_login','prevent_sleep'].includes(key)){accountSaveNativeSetting(key,!S.nativeSettings?.[key]);return;}const device=key==='restore_windows';accountSettingsSave(key,!(device?accountDeviceDisplayPrefs()[key]:accountSettingsPrefs()[key]));}
 async function accountSettingsSave(key,value){
  if(key==='close_action'){await accountSaveNativeSetting(key,value);return;}
- if(['interface_font_size','code_font_size','restore_windows'].includes(key)){if(key==='restore_windows'&&S.appearanceSaveFailures?.restore_windows?.readOnly)return;accountSaveDisplaySetting(key,value);return;}
+ if(key==='restore_windows'){if(S.appearanceSaveFailures?.restore_windows?.readOnly)return;accountSaveDisplaySetting(key,value);return;}
  const section=accountPreferenceSection(key);if(!section||!accountSettingsEditable()||accountSettingsFailure(key)?.readOnly)return;
  const context=settingsContext(),failures=accountSettingsFailures(),previous=accountSettingsPrefs(),next={...previous,[key]:value};
  if(section==='models'&&(!S.modelCatalogReady||S.modelCatalogLoading||S.modelCatalogError))return;
@@ -478,20 +478,19 @@ async function accountSettingsRetrySave(section){
  accountSettingsPaint();
 }
 
-function accountDeviceDisplayPrefs(){let value={};S.appearanceDisplayReadFailed=false;try{value=JSON.parse(localStorage.getItem('runteams_device_display_v1')||'{}')||{};}catch(error){S.appearanceDisplayReadFailed=true;}return {interface_font_size:[12,13,14,16,18].includes(value.interface_font_size)?value.interface_font_size:14,code_font_size:[11,12,13,14,16,18].includes(value.code_font_size)?value.code_font_size:13,restore_windows:value.restore_windows!==false};}
-function accountApplyDisplayPrefs(){const prefs=accountDeviceDisplayPrefs();if(S.appearanceDisplayReadFailed)return;document.documentElement.style.setProperty('--interface-font-size',prefs.interface_font_size+'px');document.documentElement.style.setProperty('--interface-font-scale',String(prefs.interface_font_size/14));document.documentElement.style.setProperty('--code-font-size',prefs.code_font_size+'px');}
+function accountDeviceDisplayPrefs(){let value={};S.appearanceDisplayReadFailed=false;try{value=JSON.parse(localStorage.getItem('runteams_device_display_v1')||'{}')||{};}catch(error){S.appearanceDisplayReadFailed=true;}return {restore_windows:value.restore_windows!==false};}
+function accountApplyDisplayPrefs(){accountDeviceDisplayPrefs();}
 function accountRestoreDesktopAppearance(appearance){
  if(!appearance)return;
- const {theme,...display}=appearance;
+ const {theme,restore_windows}=appearance;
  if(theme!==undefined){
   localStorage.setItem('runteams_device_theme',theme);
   S.account.theme=theme;applyAccountTheme(theme);
  }
- if(Object.keys(display).length){
+ if(restore_windows!==undefined){
   const saved=accountDeviceDisplayPrefs();
-  if(S.appearanceDisplayReadFailed)throw Error('无法读取字号');
-  localStorage.setItem('runteams_device_display_v1',JSON.stringify({...saved,...display}));
-  accountApplyDisplayPrefs();
+  if(S.appearanceDisplayReadFailed)throw Error('无法读取标签页恢复设置');
+  localStorage.setItem('runteams_device_display_v1',JSON.stringify({...saved,restore_windows}));
  }
 }
 async function accountPersistDesktopAppearance(key,value){
@@ -501,57 +500,48 @@ async function accountPersistDesktopAppearance(key,value){
  catch{
   const current=key==='theme'?S.account.theme:accountDeviceDisplayPrefs()[key];
   if(current!==value)return;
-  const message=key==='theme'?'主题已应用，保存失败':key==='restore_windows'?'未能保存标签页恢复设置。':'字号未能保存。请重新选择字号。';
+  const message=key==='theme'?'主题已应用，保存失败':'未能保存标签页恢复设置。';
   S.appearanceSaveFailures={...S.appearanceSaveFailures,[key]:{value,readOnly:false,message}};
   accountSettingsPaint();
  }
 }
 function accountSaveDisplaySetting(key,value){
- const allowed={interface_font_size:[12,13,14,16,18],code_font_size:[11,12,13,14,16,18],restore_windows:[true,false]};
+ const allowed={restore_windows:[true,false]};
  if(!allowed[key]?.includes(value))return;
  const previous=accountDeviceDisplayPrefs();if(S.appearanceDisplayReadFailed){accountSettingsPaint();return;}
  const next={...previous,[key]:value};let written=false;
- try{localStorage.setItem('runteams_device_display_v1',JSON.stringify(next));written=true;const saved=accountDeviceDisplayPrefs();if(S.appearanceDisplayReadFailed||saved[key]!==value)throw Error('设置未确认');if(S.appearanceSaveFailures)delete S.appearanceSaveFailures[key];accountApplyDisplayPrefs();void accountPersistDesktopAppearance(key,value);}
- catch(error){S.appearanceSaveFailures={...S.appearanceSaveFailures,[key]:{value,readOnly:written,message:key==='restore_windows'?(written?'标签页恢复设置保存待确认':'未能保存标签页恢复设置。'):(written?'字号保存待确认':'字号未能保存。请重新选择字号。')}};if(key==='restore_windows')toast(S.appearanceSaveFailures[key].message,'err',written?'general.restoreSaveUnknown':'general.restoreSaveFailed');}
+ try{localStorage.setItem('runteams_device_display_v1',JSON.stringify(next));written=true;const saved=accountDeviceDisplayPrefs();if(S.appearanceDisplayReadFailed||saved[key]!==value)throw Error('设置未确认');if(S.appearanceSaveFailures)delete S.appearanceSaveFailures[key];void accountPersistDesktopAppearance(key,value);}
+ catch(error){S.appearanceSaveFailures={...S.appearanceSaveFailures,[key]:{value,readOnly:written,message:written?'标签页恢复设置保存待确认':'未能保存标签页恢复设置。'}};toast(S.appearanceSaveFailures[key].message,'err',written?'general.restoreSaveUnknown':'general.restoreSaveFailed');}
  accountSettingsPaint();
 }
 function accountAppearanceLabel(key,fallback){return `<span data-app-i18n="${key}">${esc(globalThis.RunTeamsLocale?.t(key,{},fallback)??fallback)}</span>`;}
 function accountAppearanceNotice(){
- const failures=Object.entries(S.appearanceSaveFailures||{}),readFailed=S.appearanceDisplayReadFailed;
- if(!readFailed&&!failures.length)return '';
- const copy=readFailed?[['appearance.fontReadFailed','无法读取字号']]:failures.map(([field,item])=>{
-  if(field==='theme')return item.readOnly?['appearance.themeSaveUnknown','主题已应用，保存待确认']:['appearance.themeSaveFailed','主题已应用，保存失败'];
-  if(field==='restore_windows')return [item.readOnly?'general.restoreSaveUnknown':'general.restoreSaveFailed',item.message];
-  return item.readOnly?['appearance.fontSaveUnknown','字号保存待确认']:['appearance.fontSaveFailed','未能保存字号。'];
- });
- const reload=readFailed||failures.some(([,item])=>item.readOnly),action=reload?accountAppearanceLabel('general.reread','重新读取'):accountAppearanceLabel('appearance.retry','重试');
- const messages=[...new Set(copy.map(([key,fallback])=>accountAppearanceLabel(key,fallback)))].join(' ');
- return `<div class="settings-inline-error" role="alert"><span>${messages}</span><button class="btn" onclick="accountAppearanceRetry()">${action}</button></div>`;
+ const themeFailure=S.appearanceSaveFailures?.theme;
+ if(!themeFailure)return '';
+ const [key,fallback]=themeFailure.readOnly?['appearance.themeSaveUnknown','主题已应用，保存待确认']:['appearance.themeSaveFailed','主题已应用，保存失败'];
+ const action=themeFailure.readOnly?accountAppearanceLabel('general.reread','重新读取'):accountAppearanceLabel('appearance.retry','重试');
+ return `<div class="settings-inline-error" role="alert"><span>${accountAppearanceLabel(key,fallback)}</span><button class="btn" onclick="accountAppearanceRetry()">${action}</button></div>`;
 }
 function accountAppearanceSaveNotice(){const node=document.getElementById('appearanceSaveNotice');if(node)node.innerHTML=accountAppearanceNotice();}
 function accountAppearanceRetry(){
- const failures=Object.entries({...S.appearanceSaveFailures});
- if(S.appearanceDisplayReadFailed||failures.some(([,item])=>item.readOnly)){
-  const saved=accountDeviceDisplayPrefs();
-  if(!S.appearanceDisplayReadFailed){for(const [key,item]of failures){if(!item.readOnly)continue;let confirmed=false;if(key==='theme'){try{confirmed=localStorage.getItem('runteams_device_theme')===item.value;}catch(error){}}else confirmed=saved[key]===item.value;if(confirmed)delete S.appearanceSaveFailures[key];}accountApplyDisplayPrefs();}
+ const themeFailure=S.appearanceSaveFailures?.theme;
+ if(!themeFailure)return;
+ if(themeFailure.readOnly){
+  let confirmed=false;try{confirmed=localStorage.getItem('runteams_device_theme')===themeFailure.value;}catch(error){}
+  if(confirmed)delete S.appearanceSaveFailures.theme;
   accountSettingsPaint();return;
  }
- for(const [key,item]of failures){if(key==='theme')setAccountTheme(item.value);else accountSaveDisplaySetting(key,item.value);}
+ setAccountTheme(themeFailure.value);
 }
 function accountSyncDeviceAppearance(event){
  if(event.storageArea&&event.storageArea!==localStorage)return;
  if(event.key===null||event.key==='runteams_device_theme'){S.account.theme=loadAccountPrefs().theme;if(S.appearanceSaveFailures)delete S.appearanceSaveFailures.theme;applyAccountTheme(S.account.theme);}
- if(event.key===null||event.key==='runteams_device_display_v1'){if(S.appearanceSaveFailures)for(const key of ['interface_font_size','code_font_size','restore_windows'])delete S.appearanceSaveFailures[key];accountApplyDisplayPrefs();}
+ if(event.key===null||event.key==='runteams_device_display_v1'){if(S.appearanceSaveFailures)delete S.appearanceSaveFailures.restore_windows;accountDeviceDisplayPrefs();}
  if(event.key===null||['runteams_device_theme','runteams_device_display_v1'].includes(event.key))accountSettingsPaint();
 }
 function accountAppearanceSettings(){
- const prefs=accountDeviceDisplayPrefs(),label=accountAppearanceLabel;
- const fontRow=(key,title,values)=>{
-  const name='appearance.'+key,items=values.map(value=>({value,label:value+' px'}));
-  const control=accountSettingsSelect(key,items,prefs[key],!!S.appearanceDisplayReadFailed).replace('aria-label="','data-app-i18n-aria-label="'+name+'" aria-label="');
-  return accountSettingsRow(label(name,title),control);
- };
- return `${settingsPageHead(label('settingsNav.appearance','外观'))}<div id="appearanceSaveNotice" aria-live="polite">${accountAppearanceNotice()}</div><section class="settings-section">${settingsSectionHead(label('appearance.theme','主题'))}<div class="appearance-options">${appearanceOption('system',label('appearance.system','跟随系统'))}${appearanceOption('light',label('appearance.light','浅色'))}${appearanceOption('dark',label('appearance.dark','深色'))}</div></section>${accountSettingsGroup(label('appearance.text','文字'),fontRow('interface_font_size','界面字号',[12,13,14,16,18])+fontRow('code_font_size','代码字号',[11,12,13,14,16,18]))}`;
+ const label=accountAppearanceLabel;
+ return `${settingsPageHead(label('settingsNav.appearance','外观'))}<div id="appearanceSaveNotice" aria-live="polite">${accountAppearanceNotice()}</div><section class="settings-section">${settingsSectionHead(label('appearance.theme','主题'))}<div class="appearance-options">${appearanceOption('system',label('appearance.system','跟随系统'))}${appearanceOption('light',label('appearance.light','浅色'))}${appearanceOption('dark',label('appearance.dark','深色'))}</div></section>`;
 }
 function accountNotificationSettings(){
  const prefs=accountSettingsPrefs(),native=!!accountNativeNotificationBridge(),permission=native?S.nativeSettings?.notification_permission:typeof Notification!=='undefined'?Notification.permission:'unavailable',unsupported=permission==='unavailable',permissionUnknown=!!S.notificationPermissionError&&S.notificationPermissionRetry==='read',permissionUnreadable=native&&(!!S.nativeSettingsError||!!S.nativeSettingsLoading||!['default','granted','denied'].includes(permission)),off=unsupported||permissionUnreadable||permissionUnknown||!accountSettingsEditable()||prefs.notification_timing==='never';

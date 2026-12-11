@@ -66,7 +66,7 @@ internal sealed class DesktopSettings : IDisposable
         get { return String.Equals(Read(Startup, StartupName) as string, LaunchCommand, StringComparison.OrdinalIgnoreCase); }
     }
 
-    private static readonly string[] AppearanceKeys = { "theme", "interface_font_size", "code_font_size", "restore_windows" };
+    private static readonly string[] AppearanceKeys = { "theme", "restore_windows" };
 
     private static bool ValidLanguage(string value)
     {
@@ -90,10 +90,6 @@ internal sealed class DesktopSettings : IDisposable
     {
         if (key == "theme" && (value == "light" || value == "dark" || value == "system")) return value;
         if (key == "restore_windows" && (value == "true" || value == "false")) return value == "true";
-        if (key == "code_font_size" && value == "11") return 11;
-        if ((key == "interface_font_size" || key == "code_font_size") &&
-            (value == "12" || value == "13" || value == "14" || value == "16" || value == "18"))
-            return int.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
         return null;
     }
 

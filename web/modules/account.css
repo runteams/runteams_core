@@ -473,8 +473,8 @@
 .account-settings-page .settings-row-copy b,.account-settings-page .settings-link b{font-size:calc(13px * var(--interface-font-scale));line-height:calc(20px * var(--interface-font-scale));font-weight:400;overflow-wrap:anywhere}
 .account-settings-page .settings-row-copy small{font-size:calc(12px * var(--interface-font-scale));line-height:calc(18px * var(--interface-font-scale));font-weight:400;color:var(--text-muted);overflow-wrap:anywhere}
 .account-settings-page .settings-row-control{display:flex;align-items:center;justify-content:flex-end;gap:16px;flex:0 1 auto;min-width:0;font-size:calc(13px * var(--interface-font-scale));line-height:calc(19px * var(--interface-font-scale));text-align:right;overflow-wrap:anywhere}
-:is(.account-settings-page,:where(.model-channel-guide .channel-list)) .btn,.account-settings-page .csel{height:32px;min-height:32px;padding:0 10px;gap:6px;border:1px solid color-mix(in srgb,var(--overlay-scrim) 3.5%,transparent);border-radius:10px;font-size:calc(13px * var(--interface-font-scale));line-height:calc(18px * var(--interface-font-scale));font-weight:400;background:var(--surface);color:var(--text-primary);box-shadow:none;white-space:nowrap;min-width:0;width:auto}
-:is(.account-settings-page,:where(.model-channel-guide .channel-list)) .btn:hover,.account-settings-page .csel:hover{background:var(--surface-hover)}
+:is(.account-settings-page,:where(.model-channel-guide .channel-list)) .btn,.account-settings-page .csel{height:32px;min-height:32px;padding:0 12px;gap:6px;border:1px solid var(--field-border-rest);border-radius:8px;font-size:calc(13px * var(--interface-font-scale));line-height:calc(18px * var(--interface-font-scale));font-weight:500;background:var(--surface);color:var(--text-secondary);box-shadow:none;white-space:nowrap;min-width:0;width:max-content;max-width:100%}
+:is(.account-settings-page,:where(.model-channel-guide .channel-list)) .btn:hover,.account-settings-page .csel:hover{background:var(--surface-hover);color:var(--text-primary)}
 .account-settings-page .btn .i,.account-settings-page .csel>.i{width:12px;height:12px}
 .account-settings-page .csel .cv{min-width:0;overflow:hidden;text-overflow:ellipsis}
 :is(.account-settings-page,.model-channel-guide) :is(button,a):focus-visible{outline:1px solid var(--text-primary);outline-offset:2px}
@@ -563,9 +563,7 @@
 .account-settings-page #settingsModelDefaults .settings-row{min-height:56px;padding:10px 16px}
 .account-settings-page #settingsModelDefaults .settings-row:before{left:16px;right:16px;background:var(--border-default)}
 :is(.account-settings-page,.model-channel-guide) .channel-default-skeleton{display:block;width:96px;height:32px;border-radius:8px}
-.account-settings-page #settingsModelDefaults .csel{width:max-content;min-width:64px;max-width:100%;border-radius:8px}
-.account-settings-page :is(#settingsChannelConnections .channel-connect,#settingsModelDefaults .csel){padding-inline:12px;font-weight:500;color:var(--text-secondary)}
-.account-settings-page #settingsChannelConnections .channel-connect:not(:disabled){border-color:var(--field-border-rest)}
+.account-settings-page #settingsModelDefaults .csel{width:max-content;min-width:0;max-width:100%}
 .account-settings-page #settingsModelDefaults .csel .cv{max-width:380px}
 .account-settings-page #settingsModelDefaults .settings-row-control{max-width:70%}
 .channel-login-command{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -590,7 +588,7 @@
  .channel-list-plain .channel-actions{gap:8px}
  .channel-list-plain .channel-usage-inline{flex-direction:column;align-items:flex-end;gap:2px}
 }
-.menu.settings-select-menu{min-width:160px;padding:6px;border-radius:11px;border:1px solid var(--border-default);box-shadow:0 4px 20px color-mix(in srgb,var(--text-primary) 14%,transparent);z-index:170}
+.menu.settings-select-menu{width:max-content;min-width:0;max-width:min(360px,calc(100vw - 16px));padding:6px;border-radius:11px;border:1px solid var(--border-default);box-shadow:0 4px 20px color-mix(in srgb,var(--text-primary) 14%,transparent);z-index:170}
 .menu.settings-select-menu a{min-height:32px;height:32px;padding:6px 8px;border-radius:6px;gap:8px}
 .menu.settings-select-menu .menu-copy b{font-size:calc(13px * var(--interface-font-scale));line-height:calc(19px * var(--interface-font-scale));font-weight:400}
 .menu.settings-select-menu a:is(:hover,.selected,.active){background:var(--surface-hover);color:var(--text-primary)}
@@ -604,7 +602,7 @@ body>.menu.channel-account-menu{width:max-content;min-width:0;max-width:calc(100
 @media(max-width:600px){.account-settings-page .settings-sidebar nav button{padding:0 8px;gap:6px;font-size:calc(12px * var(--interface-font-scale))}.account-settings-page .settings-sidebar nav button .i{width:17px;height:17px;flex-basis:17px}.account-settings-page .account-panel{padding-left:16px;padding-right:16px}.account-settings-page .settings-row{flex-wrap:wrap;gap:10px}.account-settings-page .settings-row-control{margin-left:auto}.account-settings-page .appearance-options{gap:8px}.account-settings-page .appearance-option b{font-size:calc(11px * var(--interface-font-scale))}.account-settings-page .appearance-preview{border-radius:10px}.account-settings-page .settings-row-copy{flex-basis:100%}}
 @media(prefers-reduced-motion:reduce){.account-settings-page .settings-switch span{transition:none}}
 
-#settingsWorkspace button.csel[data-menu-trigger]{border-color:color-mix(in srgb,var(--overlay-scrim) 3.5%,transparent);height:32px;font-size:calc(13px * var(--interface-font-scale));line-height:calc(18px * var(--interface-font-scale))}
+#settingsWorkspace button.csel[data-menu-trigger]{border-color:var(--field-border-rest);height:32px;font-size:calc(13px * var(--interface-font-scale));line-height:calc(18px * var(--interface-font-scale))}
 .account-settings-page .appearance-preview .preview-card.one{box-shadow:none}
 .account-settings-page .appearance-preview .preview-card.one:before,.account-settings-page .appearance-preview .preview-card.one:after{content:'';position:absolute;left:0;height:100%;border-radius:inherit;background:inherit}
 .account-settings-page .appearance-preview .preview-card.one:before{top:200%;width:60%}
@@ -627,11 +625,8 @@ body>.menu.channel-account-menu{width:max-content;min-width:0;max-width:calc(100
 /* Settings surfaces follow the approved lightweight groups in both themes. */
 :root[data-theme="dark"] .account-settings-page .settings-row-group{border-color:color-mix(in srgb,var(--text-primary) 12%,transparent)}
 :root[data-theme="dark"] .account-settings-page .settings-row+.settings-row:before{background:color-mix(in srgb,var(--text-primary) 12%,transparent)}
-:root[data-theme="dark"] :is(.account-settings-page,:where(.model-channel-guide .channel-list)) :is(.btn,.csel):not(.appearance-option):not(.settings-switch):not(.settings-link):not(.channel-unlink):not(.channel-quota-retry):not(.pri){border-color:color-mix(in srgb,var(--text-primary) 8%,transparent)}
 .account-settings-page .btn.pri{background:var(--action-primary);color:var(--action-on-primary);border-color:var(--action-primary)}
-.account-settings-page .btn.pri:hover{background:color-mix(in srgb,var(--action-primary) 90%,var(--surface));border-color:color-mix(in srgb,var(--action-primary) 90%,var(--surface))}
-
-:root[data-theme="dark"] #settingsWorkspace button.csel[data-menu-trigger]{border-color:color-mix(in srgb,var(--text-primary) 8%,transparent)}
+.account-settings-page .btn.pri:hover{background:color-mix(in srgb,var(--action-primary) 90%,var(--surface));color:var(--action-on-primary);border-color:color-mix(in srgb,var(--action-primary) 90%,var(--surface))}
 
 /* Devices and native extensions use flat lists rather than form containers. */
 .account-settings-page :is(.settings-row-group:has(#accountDesktopDevices),#accountMobileStatus),.account-settings-page #settingsPanel:has(.settings-title-action) .settings-row-group{border:0;border-radius:0;background:none}
@@ -650,12 +645,8 @@ body>.menu.channel-account-menu{width:max-content;min-width:0;max-width:calc(100
 :root[data-theme="light"] .account-settings-page :is(.settings-page-head h2,.settings-section-title-row h3,.settings-link,.csel,.settings-row-control){color:color-mix(in srgb,var(--overlay-scrim) 88%,var(--surface))}
 :root[data-theme="light"] .account-settings-page :is(.settings-row-copy small,.settings-footnote,.settings-page-head p){color:color-mix(in srgb,var(--overlay-scrim) 54%,var(--surface))}
 :root[data-theme="light"] .account-settings-page .settings-switch:not([aria-checked="true"]){background:color-mix(in srgb,var(--overlay-scrim) 14%,var(--surface))}
-#settingsWorkspace :is(#accountLanguage,#settings_send_mode,#settings_close_action){height:32px;min-height:32px}
-#settingsWorkspace #accountLanguage{width:max-content;min-width:0;flex:none}
-#settingsWorkspace #accountLanguage .cv{flex:none;width:auto}
-body:has(#settingsWorkspace #accountLanguage[aria-expanded="true"])>.menu.settings-select-menu{width:max-content;min-width:0}
-#settingsWorkspace #settings_send_mode{min-width:114px}
-#settingsWorkspace #settings_close_action{min-width:132px}
+#settingsWorkspace :is(#accountLanguage,#settings_send_mode,#settings_close_action){height:32px;min-height:32px;width:max-content;min-width:0;flex:none}
+#settingsWorkspace .csel .cv{flex:0 1 auto;min-width:0;width:auto}
 
 /* The empty OTP hint is prose; entered codes retain their numeric spacing. */
 
@@ -679,8 +670,6 @@ body:has(#settingsWorkspace #accountLanguage[aria-expanded="true"])>.menu.settin
 :root:not([data-theme]) .account-settings-page .settings-switch[aria-checked="true"] span{background:var(--action-on-primary)}
 :root:not([data-theme]) .account-settings-page .settings-row-group{border-color:color-mix(in srgb,var(--text-primary) 12%,transparent)}
 :root:not([data-theme]) .account-settings-page .settings-row+.settings-row:before{background:color-mix(in srgb,var(--text-primary) 12%,transparent)}
-:root:not([data-theme]) :is(.account-settings-page,:where(.model-channel-guide .channel-list)) :is(.btn,.csel):not(.appearance-option):not(.settings-switch):not(.settings-link):not(.channel-unlink):not(.channel-quota-retry):not(.pri){border-color:color-mix(in srgb,var(--text-primary) 8%,transparent)}
-:root:not([data-theme]) #settingsWorkspace button.csel[data-menu-trigger]{border-color:color-mix(in srgb,var(--text-primary) 8%,transparent)}
 }
 
 /* Read-only identity labels retain space when names or email addresses wrap. */

@@ -1,4 +1,5 @@
 .work-status-icon {
+ display:inline-flex;align-items:center;justify-content:center;
  width:var(--work-status-icon-size,14px);height:var(--work-status-icon-size,14px);
  flex:none;color:light-dark(#344154,#DCE3ED);
 }

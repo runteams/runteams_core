@@ -20,7 +20,7 @@
 <script src="/ui/locale.js?v=workspace-chrome-20261104.locale-review"></script>
 <script data-runteams-appearance>
 // Device appearance setting: apply before styles and the first rendered frame.
-(()=>{try{const theme=localStorage.getItem('runteams_device_theme');if(theme==='light'||theme==='dark')document.documentElement.dataset.theme=theme;const saved=JSON.parse(localStorage.getItem('runteams_device_display_v1')||'{}')||{},size=[12,13,14,16,18].includes(saved.interface_font_size)?saved.interface_font_size:14,code=[11,12,13,14,16,18].includes(saved.code_font_size)?saved.code_font_size:13;document.documentElement.style.setProperty('--interface-font-size',size+'px');document.documentElement.style.setProperty('--interface-font-scale',String(size/14));document.documentElement.style.setProperty('--code-font-size',code+'px');}catch(error){}})();
+(()=>{try{const theme=localStorage.getItem('runteams_device_theme');if(theme==='light'||theme==='dark')document.documentElement.dataset.theme=theme;}catch(error){}})();
 </script>
 <link rel="stylesheet" href="/ui/tokens.css?v=conversation-status-only-20261026-1.card-indicator-colors" />
 <link rel="stylesheet" href="/runteams.css?v=pipeline-docked-layout-20261120.example-attachments.drawer-edge.pipeline-portraits.workflow-default.avatar-selection.render-file-previews" />
@@ -32,7 +32,7 @@
 <link rel="stylesheet" href="/modules/account.css?v=model-channel-copy-20261104.mcp-tests.composio-sessions" />
 
 
-<link rel="stylesheet" href="/ui/shell.css?v=drawer-cleanup-20261120.team-members.shared-task-indicators" />
+<link rel="stylesheet" href="/ui/shell.css?v=drawer-cleanup-20261120.team-members.shared-task-indicators.local-badge" />
 
 
 
@@ -78,7 +78,7 @@
 <script src="/ui/work-host.js?v=mounted-work-lease-20261114.workbench-sections.2.workbench-background.1.work-app-presentation.2.dynamic-workbench.1"></script>
 <script src="/ui/employee-windows.js?v=bound-work-settings-20261101-1.unified-employee-conversation"></script>
 <script src="/ui/detail-workspace.js?v=drawer-coordinator-20261028-1"></script>
-<link rel="stylesheet" href="/ui/work-status.css">
+<link rel="stylesheet" href="/ui/work-status.css?v=vcenter">
 <script src="/ui/work-status.js?v=four-task-indicators"></script>
 <script src="/ui/creator-work.js?v=work-on-open.employee-work-notices-20261104.shared-header-20261104.favorite-errors-20261104.work-drawer-copy-20261105.work-authorization-20261105.open-request.3.employee-workbench.2.work-apps.3.workbench-sections.2.work-app-presentation.2.drawer-skeleton.1.workbench-intro.1.dynamic-workbench.1.employee-work-entry.1.workbench-icon.2.sdk-workbench.eva-summary.1.asset-overview-20261120.locale-review"></script>
 <link rel="stylesheet" href="/ui/work-records.css?v=records-full-hover-meta-20261028-1.shared-header-20261104.task-record-content-20261105.shared-execution-ui-20261105.5.full-width-hover-20261105.task-detail.section-actions.shared-row-hover.drawer-row-gap.execution-list-footer.task-report.delivery-rows.delivery-description.handoff-context.execution-detail-layout.2.execution-outcome-titles.execution-runtime-header.execution-two-lines.execution-shared-sections.execution-report-scroll.delivery-role-heading.execution-compact-header.execution-record-readonly.2.execution-detail-skeleton.drawer-loading-skeletons.delivery-type-actions.delivery-single-line.delivery-row-spacing.delivery-buttons.record-project-metadata.record-list-titles.external-delivery.distinct-titles">
@@ -103,11 +103,11 @@
 <script src="/modules/account.js?v=default-model-copy-20261104.wallet-copy-20261104.language-device-copy-20261105.mcp-tests.composio-sessions.model-catalog-notice.quota-coalescing.workspace-read.locale-review.standard-read-failure"></script>
 
 
-<link rel="stylesheet" href="/ui/source-pipelines.css?v=pipeline-chat-fade-20261121.role-empty.placement.pipeline-chat-dispatch-20261130.empty-role-art.empty-role-caption.empty-role-status.compact-caption.pipeline-task-project-footer.task-pause-footer.configuration-inset.shared-asset-overview.no-card-project.inline-card-status">
+<link rel="stylesheet" href="/ui/source-pipelines.css?v=pipeline-chat-fade-20261121.role-empty.placement.pipeline-chat-dispatch-20261130.empty-role-art.empty-role-caption.empty-role-status.compact-caption.pipeline-task-project-footer.task-pause-footer.configuration-inset.shared-asset-overview.no-card-project.inline-card-status.vcenter">
 <script src="/vendor/lottie-light.min.js?v=5.13.0"></script>
 <script src="/ui/pipeline-status-motion.js?v=20261104"></script>
 <script src="/ui/header-status.js?v=shared-header-20261104.employee-task-status-only-20261105.four-task-indicators"></script>
-<script src="/ui/source-pipelines.js?v=visible-employees.route-receipt.board-first.pipeline-chat-motion-20261121.inline-activity.object-urls.owned-chats.canonical.short8.version-check.2.asset-missing-1.missing-art-2.mode-before-drawer.standard-read-failure.pipeline-avatars.pipeline-chat-dispatch-20261130.empty-role-art.empty-role-caption.empty-role-status.four-task-indicators.external-delivery-refresh.render-file-previews"></script>
+<script src="/ui/source-pipelines.js?v=visible-employees.route-receipt.board-first.pipeline-chat-motion-20261121.inline-activity.object-urls.owned-chats.canonical.short8.version-check.2.asset-missing-1.missing-art-2.mode-before-drawer.standard-read-failure.pipeline-avatars.pipeline-chat-dispatch-20261130.empty-role-art.empty-role-caption.empty-role-status.four-task-indicators.external-delivery-refresh.render-file-previews.no-creation-mode"></script>
 <script src="/ui/configuration-fields.js?v=task-revenuecat-20261106.configuration-autosave.silent-autosave.credential-filename.credential-selection.shared-credential-controls.credential-configured-field.explicit-credential-entry.direct-secret-input.reveal-saved-credential.masked-credential-edit.shared-config-input-style.asset-guide-polish-1"></script>
 <script src="/ui/configuration-form.js?v=shared-configuration-form-20261106.4.configuration-autosave.2.silent-autosave"></script>
 <script src="/ui/source-pipeline-panels.js?v=footer-order-20261120.inline-activity.shared-toolbar.market-states.chat-setup-2.role-empty.first-stage.stable-drawer.description.placement.remove-step.drawer.team-members.header-mode.standard-read-failure.pipeline-chat-dispatch-20261130.stop-detail.pipeline-task-project.structured-project-name.four-task-indicators.task-pause-footer.shared-asset-overview.distinct-titles"></script>
@@ -986,9 +986,6 @@ function workspaceRestoreSnapshot(key,options={}){
     if(S.sel?.type==="core-workflow"){const workflow=(S.coreWorkflows||[]).find(item=>Number(item.id)===Number(S.sel.id));if(workflow)updateDetailWorkspace({...S.sel,workflow});}
     if(S.sel?.type==="core-employee-run"){const workflow=(S.coreWorkflows||[]).find(item=>Number(item.id)===Number(S.sel.workflowId));const run=workflow?.employee_runs?.find(item=>Number(item.id)===Number(S.sel.id));if(workflow&&run)updateDetailWorkspace({...S.sel,workflow,run});}
     reconcileConversationWorkState(S.conversationPanel);if(S.conversationPanel)S.conversationPanel.workRequested=false;
-    if(S.surface==="source-pipeline"&&S.sourcePipelineWorkspace?.data){
-     RunTeamsHost.pipeline?.readCreationMode(S.sourcePipelineWorkspace);
-    }
     if(key==='docs:list'&&documentsReadKey()!==S.documentSources?.key)void refreshDocuments();
     S.activeWorkspaceKey=key;const restoreRoute=(pipelineKey?(snap.route||descriptor.route):chatRoute||newChatRoute||(snap.railMode==="assistant"?routeWithRailState(snap.route||descriptor.route,snap.conversationPanel?.id??"new"):(snap.route||descriptor.route||"/")));setAppUrl(restoreRoute,false);_workspaceSwitchRender=true;render();_workspaceSwitchRender=false;if(reloadDocument)loadDocumentReader(reloadDocument,++_documentOpenSequence);if(switchCurrent())_workspaceSwitchTarget="";return true;}
   // 冷启动后没有内存快照时，员工窗口不能退回通用 /chat/new；按窗口身份
@@ -8010,8 +8007,7 @@ function openConversationSessionMenu(anchor,{rows,selectedId,titleFor,select,isC
 
 function conversationPanelHeaderControls(panel){
  if(panel?.loading||panel?.error||!RunTeamsAssetOverview.employeeEligible(panel))return '';
- const mode=RunTeamsHost.assets.employeeCreationModeControl?.(panel,RunTeamsEmployeeDirectory.forPanel(panel))||'';
- return `<div class="conversation-panel-controls">${mode}${RunTeamsAssetOverview.trigger()}</div>`;
+ return `<div class="conversation-panel-controls">${RunTeamsAssetOverview.trigger()}</div>`;
 }
 
 function conversationPanelHeader(panel=S.conversationPanel,controls=""){
@@ -8768,10 +8764,16 @@ function botListActivityCopy(items,ownerKey){
 function botListRowCopy(heading,{icons,text}){
  return `<span class="bot-list-copy"><span class="bot-list-head">${heading}<span class="bot-list-status-icons">${icons}</span></span><small class="bot-list-now" title="${esc(text)}">${esc(text)}</small></span>`;
 }
+function botListMarketIcon(){
+ const label=esc(RunTeamsLocale.t('assetOrigin.marketplace',{},'来自市场'));
+ return `<span class="rail-market-icon" role="img" title="${label}" aria-label="${label}" data-app-i18n-title="assetOrigin.marketplace" data-app-i18n-aria-label="assetOrigin.marketplace">${ICON('store')}</span>`;
+}
 function botListDeskRow(entry,items=RunTeamsEmployeeDirectory.statuses(entry)){
  const item=entry.record,name=item.name;
  const key=encodeURIComponent(entry.key).replace(/'/g,'%27'),argument=`decodeURIComponent('${key}')`;
- const heading=`${RunTeamsHost.resources.origin(item)}<b>${esc(name)}</b>`;
+ const origin=entry.work?.origin||entry.asset?.origin||item.origin;
+ const marketIcon=!entry.source&&!entry.pipeline_groups?.length&&origin?.kind==='marketplace'?botListMarketIcon():'';
+ const heading=`<b>${esc(name)}</b>${marketIcon}`;
  return `<button type="button" class="bot-list-row rt-list-row is-${items[0].kind}" data-employee-key="${esc(entry.key)}" onclick="botListOpen(this)" oncontextmenu="RunTeamsEmployeeDirectory.rowMenu(event,${argument})" onkeydown="if(event.key==='ContextMenu'||(event.key==='F10'&&event.shiftKey))RunTeamsEmployeeDirectory.rowMenu(event,${argument})">${workerAvatarMarkup(item)}${botListRowCopy(heading,botListActivityCopy(items,entry.key))}</button>`;
 }
 
@@ -8827,7 +8829,8 @@ function botListGroupMarkup({key,name,employees}){
  const first=employees[0].entry.record,count=employees.length,expanded=!!botListSearchQuery()||_botListExpandedGroups.has(key);
  const id='employee-group-'+encodeURIComponent(key);
  const states=employees.map(({entry})=>RunTeamsEmployeeDirectory.statuses(entry));
- const heading=`<b>${esc(name)}</b><span class="bot-list-group-chevron" aria-hidden="true">${ICON('chev')}</span>`;
+ const marketIcon=employees.some(({entry})=>!!entry.team?.listing_id)?botListMarketIcon():'';
+ const heading=`<b>${esc(name)}</b>${marketIcon}<span class="bot-list-group-chevron" aria-hidden="true">${ICON('chev')}</span>`;
  const avatars=count===1?workerAvatarMarkup(first):
   `<span class="bot-list-group-avatars" aria-hidden="true">${employees.slice(0,3).map(({entry})=>`<span class="bot-list-group-avatar">${workerAvatarMarkup(entry.record)}</span>`).join('')}</span>`;
  return `<div class="bot-list-group">
