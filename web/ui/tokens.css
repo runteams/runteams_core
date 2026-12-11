@@ -280,6 +280,22 @@
   --s5: 20px;
   --s6: 24px;
   --s7: 32px;
+  /* Right-hand detail drawers: one geometry shared by every pipeline panel. */
+  --drawer-pad-x: var(--s5);
+  --drawer-pad-bottom: var(--s7);
+  --drawer-section-gap: var(--s6);
+  --drawer-summary-pad: var(--s2) var(--drawer-pad-x) var(--s4);
+  --drawer-tools-h: 38px;
+  --drawer-tools-pad: 5px 10px;
+  /* Type and radius scales: use these instead of raw px values. */
+  --fs-xs: calc(11px * var(--interface-font-scale,1));
+  --fs-sm: calc(12px * var(--interface-font-scale,1));
+  --fs-md: calc(13px * var(--interface-font-scale,1));
+  --fs-lg: calc(14px * var(--interface-font-scale,1));
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-xl: 12px;
   --r: 12px;
   --r-sm: 9px;
   --r-xs: 6px;

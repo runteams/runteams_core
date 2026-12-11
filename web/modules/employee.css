@@ -22,7 +22,7 @@
 .employee-settings-content{display:block;padding:20px}
 .employee-settings-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .employee-settings-section-heading h3{font-size:14px;line-height:20px;margin:0;font-weight:500}
-.employee-settings-text-action{border:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:12px;min-height:28px;padding:0 8px;border-radius:6px;cursor:pointer}
+.employee-settings-text-action{border:0;background:transparent;color:var(--text-secondary);font:inherit;font-size:12px;min-height:28px;padding:0 8px;border-radius:var(--radius-sm);cursor:pointer}
 .employee-settings-text-action:hover{background:var(--surface-hover)}
 .employee-settings-text-action:focus-visible{outline:2px solid var(--control-focus);outline-offset:2px}
 .employee-lifecycle{display:flex;flex-direction:column;gap:12px;min-width:0}

@@ -68,7 +68,7 @@
   }
 
   #rgBody[data-workspace-palette] > #rgDrawer > .right-detail-drawer {
-    border-left-color: var(--workspace-divider) !important;
+    border-left-color: var(--workspace-divider);
   }
 
   #rgBody[data-workspace-palette][data-detail-open="true"] > #rgPipelineHead .conversation-panel-header {
@@ -272,7 +272,7 @@
   #rgBody[data-workspace-palette] .conversation-panel-header .source-pipeline-runtime-action {
     min-height: 30px;
     padding: 0 8px;
-    border-radius: 7px;
+    border-radius:var(--radius-md);
     background: transparent;
   }
 
@@ -317,7 +317,7 @@
 
 #rgBody[data-workspace-theme="mist-lake"] .workspace-tab:not(.on) {
   background: var(--workspace-inactive-tab);
-  border-radius: 8px;
+  border-radius:var(--radius-md);
 }
 
 #rgBody[data-workspace-theme="mist-lake"] .workspace-tab:not(.on):is(:hover, :focus-within) {

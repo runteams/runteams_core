@@ -17,7 +17,7 @@
   gap:var(--search-gap);
   padding:0 var(--search-inset);
   border:1px solid var(--border-default);
-  border-radius:10px;
+  border-radius:var(--radius-md);
   background:var(--canvas);
   color:var(--text-faint);
   outline:none;
@@ -75,7 +75,7 @@
 :is(.product-shell,.ui-panel-motion-layer,#modalHost,#childModalHost,#railSearchHost,#popmenu) .rt-search-field--market {
   --search-height:52px; --search-inset:15px; --search-gap:12px;
   --search-icon:20px; --search-font:15px; --search-line:24px;
-  background:var(--surface); border-color:var(--border-strong); border-radius:8px;
+  background:var(--surface); border-color:var(--border-strong); border-radius:var(--radius-md);
 }
 .rt-search-field--market>.i { color:var(--text-muted); }
 .rt-search-field--market>input::-webkit-search-cancel-button { display:none; }

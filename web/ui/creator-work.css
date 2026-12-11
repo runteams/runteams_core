@@ -2,7 +2,7 @@
 .creator-work-viewport{flex:1;min-height:0;position:relative;overflow:hidden;background:var(--panel)}
 .creator-work-drawer>.right-detail-scroll>.creator-work-native-body{flex:1}
 .creator-work-native-body.is-mounted{padding:0}
-.creator-send-pending{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;margin-bottom:8px;border:1px solid var(--border-default);border-radius:10px;color:var(--text-secondary);background:var(--surface);font-size:12px}
+.creator-send-pending{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;margin-bottom:8px;border:1px solid var(--border-default);border-radius:var(--radius-md);color:var(--text-secondary);background:var(--surface);font-size:12px}
 .creator-send-pending button{flex:none}
 
 /* Full workspace preserves the conversation header and the same native view. */
