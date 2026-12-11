@@ -50,6 +50,24 @@ def _summary(run, *, missing_failure_reason='未记录具体失败原因。'):
     return _text(result.get('summary'))
 
 
+def _redundant_work_name(work_name, role):
+    name = str(work_name or '').strip()
+    owner = str(role or '').strip()
+    if not name:
+        return True
+    if not owner:
+        return False
+    low_name, low_owner = name.lower(), owner.lower()
+    if low_name == low_owner or low_owner in low_name:
+        return True
+    shared = 0
+    for left, right in zip(low_name, low_owner):
+        if left != right:
+            break
+        shared += 1
+    return shared >= 3
+
+
 def _title(run, position, shown=''):
     result = run['output_json']
     if run['state'] == 'canceled':
@@ -69,11 +87,14 @@ def _title(run, position, shown=''):
                 phrase = re.split(r'[，：]' if blocked else '：', sentence, maxsplit=1)[0].strip()
                 if 8 <= len(phrase) <= 48 and not re.search(r'[<>\x60\[\]]|://', phrase):
                     return phrase, None
-    name = run.get('work_name')
-    if shown and name in (position, run.get('employee_name')):
-        name = ''
-    title = name or (position if not shown else '')
-    return (title, None) if title else ('执行详情', 'workRecords.executionDetail')
+    owner = position or run.get('employee_name')
+    name = '' if _redundant_work_name(run.get('work_name'), owner) else run.get('work_name')
+    if name:
+        return name, None
+    attempt = run.get('attempt')
+    if isinstance(attempt, int) and attempt > 1:
+        return f'第 {attempt} 次', None
+    return '执行详情', 'workRecords.executionDetail'
 
 
 def _stage(run):

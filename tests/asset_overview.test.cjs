@@ -424,15 +424,15 @@ test('refresh keeps the employee chat drawer open while restoring its session', 
 
 test('pipeline activity uses the matching work record and keeps new board tasks visible', () => {
   const records = [
-    {key:'new',state:'ready',objective:'New task objective',updated_at:'2026-12-01T12:00:00Z'},
-    {key:'waiting',state:'needs_human',summary:''},
+    {key:'new',state:'ready',title:'GitHub 与 B 站各 3 条',objective:'New task objective',updated_at:'2026-12-01T12:00:00Z'},
+    {key:'waiting',state:'needs_human',title:'GitHub 与 B 站深挖',summary:''},
   ];
   const selection = {
     type:'source-pipeline',id:'settings',
     overviewWorkRevision:JSON.stringify(records.map(row=>[row.key,row.state,row.updated_at])),
     overviewRecords:[
       {key:'unrelated',state:'needs_human',summary:'Another task'},
-      {key:'waiting',state:'needs_human',summary:'Waiting for the editor to sign in',execution_position:{key:'review',name:'Review'}},
+      {key:'waiting',state:'needs_human',execution_title:'B 站接口返回 412 待确认',summary:'Waiting for the editor to sign in',execution_position:{key:'review',name:'Review'}},
     ],
   };
   const context = vm.createContext({
@@ -440,16 +440,16 @@ test('pipeline activity uses the matching work record and keeps new board tasks 
     RunTeamsEnvironment: {markup: () => ''},
     window:{},S:{sel:selection},esc:String,ICON:()=>'',RunTeamsEmployeeAutomation:{overviewSection:()=>''},
     RunTeamsSourcePipelines:{current:()=>null},
-    RunTeamsWorkRecords:{rowMarkup:row=>[row.summary,row.executionRole,row.updated_at,row.previousTime].filter(Boolean).join('|')},
+    RunTeamsWorkRecords:{rowMarkup:row=>[row.title,row.summary,row.executionRole,row.updated_at,row.previousTime].filter(Boolean).join('|')},
   });
   bindDrawerSections(context);
   vm.runInContext(fs.readFileSync('web/ui/asset-overview.js','utf8'),context);
   const render = () => context.window.RunTeamsAssetOverview.shell({title:'Pipeline',avatar:'',records});
-  assert.match(render(),/New task objective\|2026-12-01T12:00:00Z/);
-  assert.match(render(),/Waiting for the editor to sign in\|Review\|2026-12-01T12:00:00Z/);
+  assert.match(render(),/GitHub 与 B 站各 3 条\|New task objective\|2026-12-01T12:00:00Z/);
+  assert.match(render(),/B 站接口返回 412 待确认\|Waiting for the editor to sign in\|Review\|2026-12-01T12:00:00Z/);
   assert.doesNotMatch(render(),/Another task/);
   selection.overviewRecords[1].state='completed';
-  assert.doesNotMatch(render(),/Waiting for the editor to sign in/);
+  assert.doesNotMatch(render(),/Waiting for the editor to sign in|B 站接口返回 412 待确认/);
 });
 
 test('asset overviews share collapsible sections and the knowledge file row', async () => {
@@ -652,12 +652,17 @@ test('unconfigured device employee and pipeline chats use the verified conversat
     1: {status: 'ready', models: [{value: 'first'}], automatic_model: 'first'},
     2: {status: 'unknown', models: []},
   };
+  const host = {session: {workspace: () => false, displayScope: () => 'local'}};
   const context = vm.createContext({
+    window: {RunTeamsHost: host},
+    RunTeamsHost: host,
     S: state, accountSettingsPrefs: () => ({default_model: '2::chosen', default_effort: 'high'}),
     channelCatalog: channel => catalogs[channel.id],
     modelChannelAvailable: channel => catalogs[channel.id].status === 'ready',
     normalizedEffort: (_channel, _model, effort) => effort,
   });
+  vm.runInContext(fs.readFileSync('web/ui/model-channels.js', 'utf8'), context);
+  context.RunTeamsModelChannels = context.window.RunTeamsModelChannels;
   const shell = fs.readFileSync('web/index.html', 'utf8');
   for (const name of ['defaultChatConfig', 'normalizeConversationModelConfig']) {
     vm.runInContext(shell.match(new RegExp('function '+name+'\\([^]*?\\n}'))[0], context);

@@ -1056,7 +1056,10 @@ register(AgentTool(
         "type": "object",
         "properties": {
             "employee": {"type": "string"},
-            "title": {"type": "string"},
+            "title": {
+                "type": "string",
+                "description": "Short, distinctive task title (aim <= 20 chars) leading with what is specific to this assignment. Never prepend the employee/team name, generic role verbs, or a repeated prefix shared with prior tasks.",
+            },
             "objective": {"type": "string"},
             "context": {"type": "object", "additionalProperties": True},
             "inputs": {
@@ -1113,7 +1116,10 @@ register(AgentTool(
                 "items": {
                     "type": "object",
                     "properties": {
-                        "title": {"type": "string"},
+                        "title": {
+                            "type": "string",
+                            "description": "Short, distinctive task title (aim <= 20 chars) leading with each task's unique scope or batch. Never share a repeated boilerplate prefix across tasks.",
+                        },
                         "objective": {"type": "string"},
                         "context": {"type": "object", "additionalProperties": True},
                         "inputs": {

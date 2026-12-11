@@ -25,7 +25,7 @@ _ATTACHMENT_REQUIRED = {'operation', 'report_id', 'base_revision', 'path'}
 INPUT_SCHEMA = {'type':'object','properties':{
     'operation':{'type':'string','enum':['read','write',*ATTACHMENTS,'followup_list','followup_read','followup_append']},
     'report_id':{'type':'integer','minimum':1},
-    'title':{'type':'string','minLength':1,'maxLength':200,'description':'Report title for write, or optional media display name for an attach operation.'},
+    'title':{'type':'string','minLength':1,'maxLength':200,'description':'Concise conclusion-first report title (aim <= 22 chars) for write, naming the concrete finding or deliverable rather than repeating the employee/team/stage name, task title, or generic labels; or optional media display name for an attach operation.'},
     'content':{'type':'string','minLength':1},
     'document':{'type':'object','description':'Optional runteams.rich-document/1 content with blocks and sources snapshots saved with the document. It is not a live query.'},
     'workflow_id':{'type':'integer','minimum':1}, 'revision':{'type':'integer','minimum':1},
@@ -206,7 +206,8 @@ def _work_attachment(directory, relative, kind):
     return file, evidence
 
 
-def _operate(core, arguments, binding, *, owner=nullcontext(), output_directory=None):
+def _operate(core, arguments, binding, *, owner=nullcontext(), output_directory=None, owner_names=()):
+    from runteams_core.work.work_titles import clean_agent_title
     if arguments.get('operation') == 'write' and 'path' in arguments:
         if output_directory is None:
             raise ContractError('当前工作没有文件入口，请直接提交 Markdown 正文。')
@@ -221,6 +222,11 @@ def _operate(core, arguments, binding, *, owner=nullcontext(), output_directory=
         except UnicodeDecodeError as error:
             raise ContractError('工作成果需要 UTF-8 编码的 Markdown。') from error
     args=_arguments(arguments)
+    cleaned_write_title = (
+        clean_agent_title(args['title'], *owner_names)
+        if args.get('operation') == 'write' and args.get('title')
+        else None
+    )
     # This lock/transaction is the same serialization boundary as document edits.
     # It also makes a first-save retry resolve the same document key.
     reading = args['operation'] == 'read'
@@ -236,7 +242,8 @@ def _operate(core, arguments, binding, *, owner=nullcontext(), output_directory=
             if binding.get('workflow_id') or args.get('operation')=='read' or not args.get('title'):
                 selected=candidates[0] if len(candidates)==1 else None
             else:
-                selected=next((item for item in candidates if item['binding'].get('creation_title')==args['title'].strip()),None)
+                lookup_title = cleaned_write_title or args['title'].strip()
+                selected=next((item for item in candidates if item['binding'].get('creation_title') in (lookup_title, args['title'].strip())),None)
         if args['operation']=='read':
             if selected is None:return {'exists':False,'reports':[{**reference(i),'summary':i['summary']} for i in items[:20]]}
             doc=core.document_detail(selected['id'])
@@ -244,7 +251,7 @@ def _operate(core, arguments, binding, *, owner=nullcontext(), output_directory=
                     'internal_link':'runteams://document/'+str(selected['id'])}
         current=core.document_detail(selected['id']) if selected else None
         revision=int(current['revision']) if current else 0
-        title=((args.get('title') if args['operation']=='write' else None)
+        title=(cleaned_write_title
                or (current or {}).get('name') or '').strip()
         if not title:raise ContractError('首次保存汇报需要工作名称。')
         from runteams_core.documents import rich_documents
@@ -354,11 +361,14 @@ def employee_call(arguments, context):
             device_data.check(expected)
             return result
     output_directory=None
+    owner_names = [employee.get('name', '')]
     workflow_id=(session.get('context') or {}).get('employee_work',{}).get('workflow_id')
     if workflow_id:
         with work.repository.read_snapshot() as c:
-            row=c.execute('SELECT snapshot_json FROM workflow_runs WHERE id=?',(workflow_id,)).fetchone()
-        frozen=json.loads(row[0]) if row else {}
+            row=c.execute('SELECT w.snapshot_json, t.title FROM workflow_runs w JOIN tasks t ON t.id=w.task_id WHERE w.id=?',(workflow_id,)).fetchone()
+        frozen=json.loads(row['snapshot_json']) if row else {}
+        if row and row['title']:
+            owner_names.append(row['title'])
         if frozen.get('work_chat_id')!=session['id'] or not same(frozen.get('employee_reference'),employee['reference']):
             raise PermissionError('原工作归属未能确认。')
         binding['workflow_id']=workflow_id
@@ -369,6 +379,13 @@ def employee_call(arguments, context):
                 raise ContractError('岗位结果已经提交，汇报版本已固定；请先完成本次交接。')
             binding['employee_run_id']=frozen['employee_run_id']
             binding['kind']='pipeline_stage'
+            pipeline_def = ((frozen['pipeline_work'].get('asset') or {}).get('pipeline')) or {}
+            if pipeline_def.get('name'):
+                owner_names.append(pipeline_def['name'])
+            pos_key = frozen['pipeline_work'].get('position_key')
+            for pos in pipeline_def.get('positions') or ():
+                if pos.get('key') == pos_key and pos.get('name'):
+                    owner_names.append(pos['name'])
     if ((arguments.get('operation') == 'write' and 'path' in arguments)
             or (binding.get('kind') == 'pipeline_stage' and arguments.get('operation') in ATTACHMENTS)):
         from runteams_core.conversations.conversation_folders import runtime
@@ -377,7 +394,7 @@ def employee_call(arguments, context):
     with work.repository.audit_context(actor_id=principal(expected),source='agent_tool'):
         work._actor()
         result=_operate(work,arguments,binding,owner=employee_host.document_owner(session),
-                        output_directory=output_directory)
+                        output_directory=output_directory,owner_names=tuple(owner_names))
         if binding.get('kind') == 'pipeline_stage':
             from runteams_core.pipelines.pipeline_task_report import _root
             with work.repository.read_snapshot() as connection:

@@ -16,8 +16,8 @@
 }
 .work-record-list button.result-delivery-summary{cursor:pointer}
 .work-record-list .result-delivery-summary:focus-visible{outline:1px solid var(--text-secondary);outline-offset:-2px}
-.work-record-list .result-delivery-title{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;width:100%}
-.work-record-list :is(.result-delivery-title,.work-record-row-heading)>b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.work-record-list .result-delivery-title{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-width:0;width:100%}
+.work-record-list :is(.result-delivery-title,.work-record-row-heading)>b{flex:1;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow:hidden;text-overflow:ellipsis}
 .work-record-list .result-delivery-title>time{flex:none}
 .result-delivery-line{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;width:100%}
 .work-record-list .result-delivery-line>.i{width:12px;height:12px;flex:none;color:var(--sub)}
@@ -37,6 +37,9 @@
 .work-record-list button.result-delivery-summary:is(:hover,:focus-visible){background:var(--surface-hover)}
 .work-delivery-file{display:flex;gap:8px;border-radius:6px}
 .work-delivery-file-row:is(.is-media,.is-document) .work-delivery-file{gap:9px}
+.work-delivery-file-row.is-document .work-delivery-file{align-items:flex-start;padding-block:7px}
+.work-delivery-file-row.is-document .work-delivery-file-icon{margin-top:1px}
+.work-delivery-file .work-deliverable-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:18px}
 .work-delivery-file-icon{display:grid;place-items:center;flex:none;color:var(--text-secondary)}
 .work-delivery-file-icon>.i{width:15px;height:15px}
 .work-delivery-file-row:is(.is-media,.is-document) .work-delivery-file-icon{position:relative;width:44px;height:34px;overflow:hidden;border-radius:5px;background:var(--card-hover)}
@@ -52,16 +55,19 @@
 .work-delivery-more>.i{width:15px;height:15px}
 .work-delivery-more:hover,.work-delivery-more[aria-expanded=true]{background:var(--card-hover);color:var(--text-primary)}
 .work-delivery-more:focus-visible{outline:2px solid var(--text-secondary);outline-offset:-2px}
-.work-record-list .result-delivery-summary,.work-delivery-file{padding:5px 8px}
+.work-record-list .result-delivery-summary,.work-delivery-file{padding:6px 8px}
 .work-record-list .result-delivery-summary,.work-delivery-file-row:is(.is-media,.is-document) .work-delivery-file{min-height:52px}
 .work-record-list :is(.result-delivery-title,.work-record-row-heading)>b,
-.work-delivery-file .work-deliverable-title{font-size:calc(12px * var(--interface-font-scale,1));line-height:20px;font-weight:500;color:var(--text-primary)}
+.work-delivery-file .work-deliverable-title{font-size:calc(12px * var(--interface-font-scale,1));line-height:18px;font-weight:500;color:var(--text-primary)}
 .work-record-list .result-delivery-title>time,
 .work-record-list .result-delivery-conclusion,
 .work-delivery-file-copy small{font-size:calc(10px * var(--interface-font-scale,1));line-height:17px;color:var(--text-secondary)}
 .work-record-state{flex:none;display:inline-flex;align-items:center;max-width:100%;padding:3px 7px;border-radius:5px;background:var(--card-hover);color:var(--ink2);font-size:calc(11px * var(--interface-font-scale,1));line-height:17px;font-weight:400;white-space:nowrap}
 .work-record-list .result-delivery-summary .work-record-state{padding:1px 6px;font-size:calc(10px * var(--interface-font-scale,1))}
 .work-record-role{display:block;overflow:hidden;text-overflow:ellipsis}
+.work-record-meta-line{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;width:100%;margin-top:1px}
+.work-record-meta-line>.work-record-role{max-width:62%;flex:0 1 auto}
+.work-record-meta-line>.work-record-state:last-child{margin-inline-start:auto}
 .work-record-row-heading{display:flex;flex:1;align-items:center;gap:6px;min-width:0}
 .work-record-list .work-record-row-heading>b{flex:0 1 auto}
 .work-record-row-heading>.work-record-role{max-width:45%}

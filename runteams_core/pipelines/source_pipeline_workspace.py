@@ -218,13 +218,28 @@ def workspace(core, ref, active_ids=(), *, background_revision=None):
             error = launch_failure(connection, row, snapshot)
             indicator = task_indicator_state(connection, row, snapshot, active=row['id'] in runtime['active_workflow_ids'])
             payload = json.loads(row['payload_json'])
+            from runteams_core.work.work_titles import execution_outcome_title
+            submission_result = (snapshot.get('pipeline_submission') or {}).get('result') or {}
+            position_names = tuple(
+                str(stage.get('name') or '').strip()
+                for stage in asset['pipeline'].get('positions', ())
+                if str(stage.get('name') or '').strip()
+            )
+            execution_title = execution_outcome_title(
+                submission_result,
+                position_names=position_names,
+                task_title=row['title'],
+                pipeline_name=asset['pipeline'].get('name', ''),
+                state=row['state'],
+            )
             workflows.append({'id': row['id'], 'state': 'blocked' if error else row['state'], 'cursor_key': row['cursor_key'],
                               'task_indicator_state': indicator,
                               'list_state': indicator or (row['state'] if row['state'] in ('paused', 'completed') else None),
                               'created_at': row['created_at'], 'updated_at': row['updated_at'],
-                              'title': row['title'], 'objective': payload.get('objective', ''),
+                              'title': row['title'], 'execution_title': execution_title,
+                              'objective': payload.get('objective', ''),
                               'project_name': (payload.get('context') or {}).get('project_name', ''),
-                              'summary': error or (snapshot.get('pipeline_submission') or {}).get('result', {}).get('summary', ''),
+                              'summary': error or submission_result.get('summary', ''),
                               'pipeline_reference': ref, 'work_chat_id': snapshot.get('work_chat_id'),
                               'card_actions': capabilities(row, snapshot, active_ids, connection=connection)})
     with device_data.connect(readonly=True) as connection:

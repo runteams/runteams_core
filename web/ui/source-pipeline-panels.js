@@ -1969,7 +1969,7 @@ function taskReportDelivery(selection,hasFiles){
  const hasStageReport=(work.artifacts||[]).some(file=>(file.purpose||file.meta_json?.purpose)==='document');
  if(!s||!(work.task_delivery?.show_report??(!hasFiles||hasStageReport||work.state!=='completed')))return null;
  const id='task-report-'+work.id;
- const name=work.task?.title||selection.recordTitle||workText('title','任务');
+ const name=work.task_delivery?.report_name||work.task?.title||selection.recordTitle||workText('title','任务');
  const resolveDocumentId=async()=>{
   if(!owned(s)||S.sel!==selection)return null;
   const report=await host().request('task-report',{reference:s.reference,workflow_id:Number(work.id)});

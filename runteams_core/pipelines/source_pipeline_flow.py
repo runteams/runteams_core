@@ -85,7 +85,7 @@ INPUT_SCHEMA = {'type': 'object', 'properties': {
     'result': {'type': 'object', 'properties': {
         'status': {'type': 'string', 'enum': ['completed','blocked','needs_human','failed']},
         'title': {'type': 'string', 'minLength': 1, 'maxLength': 80, 'pattern': r'^[^\r\n]+$',
-                  'description': 'Short, single-line title in the user’s language. Name the concrete result or blocker supported by this execution.'},
+                  'description': 'Concise single-line outcome or blocker title (aim <= 22 chars) in the user’s language. Lead with the concrete result/metric achieved or specific blocker; never prepend the team name, stage name, or task card title.'},
         'setup_required': {'type': 'string', 'enum': [APPLE_DEVICE_SIGNING],
                            'description': 'Use apple_device_signing only when blocked on iPhone development signing, after identifying the missing team or signing materials.'},
         'human_request': SUBMITTED_HUMAN_REQUEST_SCHEMA,
@@ -362,7 +362,7 @@ def payload_for(core, connection, frozen, role, extra=None):
         if position['kind'] == 'approval' and position['key'] in stage['downstream_positions']
     ]
     stage['result_submission'] = ('Use runteams_pipeline_work read, then submit a typed result before finishing. '
-        'Include a short result.title naming the verified outcome or blocker, in the same language as the summary. '
+        'Include a concise result.title (aim <= 22 chars) leading with the verified outcome, key metric, or concrete blocker in the same language as the summary—never prepend the team name, stage name, or parent task title. '
         'When blocked on a user reply or choice, or a completed business outcome routes to wait-for-input, '
         'include result.human_request with a question and concrete options. '
         'When handing off to an approval in stage.downstream_approvals, include result.approval_request '
@@ -518,7 +518,15 @@ def _result(package, context, result):
         title = result['title']
         if not isinstance(title, str) or not title.strip() or len(title) > 80 or title.splitlines() != [title]:
             raise ContractError('岗位结果标题须为 80 字以内的单行文字。')
-        value['title'] = title.strip()
+        from runteams_core.work.work_titles import clean_agent_title
+        pipeline_def = ((context or {}).get('asset') or {}).get('pipeline') or {}
+        pos_key = (context or {}).get('position_key')
+        pos_names = [
+            pos.get('name', '')
+            for pos in pipeline_def.get('positions') or ()
+            if pos.get('key') == pos_key and pos.get('name')
+        ]
+        value['title'] = clean_agent_title(title, pipeline_def.get('name', ''), *pos_names, max_length=80) or title.strip()
     if 'setup_required' in result:
         if result['setup_required'] != APPLE_DEVICE_SIGNING or value['status'] not in ('blocked', 'needs_human'):
             raise ContractError('只有等待真机签名配置的岗位结果可声明此缺项。')

@@ -91,13 +91,20 @@ def execute(host, backend, job, asset, cancel_event=None):
         prior = c.execute('SELECT chat_id,status FROM occurrences WHERE id=?', (job['id'],)).fetchone()
         if prior is None or prior['chat_id'] or prior['status'] not in ('queued','running'):
             return
+        from runteams_core.work.work_titles import scheduled_run_title
+        run_title = scheduled_run_title(
+            snapshot['name'],
+            job.get('scheduled_for'),
+            schedule_kind=snapshot.get('schedule_kind', 'daily'),
+            schedule_config=snapshot.get('schedule'),
+        )
         if asset.get('local_package'):
             if backend.skip_trashed_employee(c, job, asset['local_package']['reference']):
                 return
             from runteams_core.employees.source_employee_runtime import create_chat
-            chat_id = create_chat(asset['local_package'],title=snapshot['name'],preferred_skill=payload['skill_key'])
+            chat_id = create_chat(asset['local_package'],title=run_title,preferred_skill=payload['skill_key'])
         else:
-            chat_id = current().scheduled_downloaded_chat(backend,asset,snapshot,payload,job)
+            chat_id = current().scheduled_downloaded_chat(backend,asset,{**snapshot,'name':run_title},payload,job)
         c.execute('UPDATE occurrences SET chat_id=? WHERE id=?', (chat_id, job['id']))
 
     return consume(host,backend,job,chat_id,payload,cancel_event)

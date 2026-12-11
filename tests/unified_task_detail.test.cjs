@@ -539,7 +539,8 @@ test('execution badges follow the current team’s position names and preserve r
   context.window.RunTeamsSourcePipelines = {taskWorkspace: () => workspace, referenceKey: ref => ref?.source_id};
 
   const row = ui.attemptsMarkup(work, [run]);
-  assert.match(row, /work-record-role" title="审计独立复核">审计独立复核/);
+  assert.match(row, /class="result-delivery-title"><b title="复核完成">复核完成<\/b>/);
+  assert.match(row, /class="work-record-meta-line"><span class="work-record-state work-record-role" title="审计独立复核">审计独立复核<\/span>/);
   assert.match(row, /已退回本地化审计/);
   assert.doesNotMatch(row, /旧复核岗位|复核员工/);
   const overview = {execution_position: {key: 'review', name: '旧复核岗位'}};
@@ -1104,4 +1105,62 @@ test('reopening a report reuses its saved version and loads a newer one when ava
   await ui.toggle();
   assert.equal(selection.reportDocuments[1].doc.revision, 3);
   assert.equal(reads.filter(path => path === '/api/core/documents/1').length, 1);
+});
+
+test('completed pipeline task delivery prefers report_name and run rows keep role badges off the title line', () => {
+  const {ui} = fixture();
+  const row = ui.rowMarkup({
+    key: 'workflow-9',
+    title: '去重归档 6 条 GitHub 与 B 站条目',
+    summary: '去重归档 6 条 GitHub 与 B 站条目：GitHub 前三均为 14 万 Star 以上框架。',
+    executionRole: '去重清洗与归档',
+    state: 'completed',
+  }, 'void 0');
+  assert.match(row, /<span class="result-delivery-title"><b title="去重归档 6 条 GitHub 与 B 站条目">去重归档 6 条 GitHub 与 B 站条目<\/b><\/span>/);
+  assert.match(row, /class="result-delivery-conclusion"[^>]*>GitHub 前三均为 14 万 Star 以上框架。<\/span>/);
+  assert.match(row, /class="work-record-meta-line"><span class="work-record-state work-record-role" title="去重清洗与归档">去重清洗与归档<\/span>/);
+
+  const panelsSource = fs.readFileSync('web/ui/source-pipeline-panels.js', 'utf8');
+  const fnSource = panelsSource.match(/function taskReportDelivery\([^]*?\n}/)[0];
+  const panelCtx = vm.createContext({
+    current: () => ({reference: {source_id: 'p1'}}),
+    owned: () => true,
+    host: () => ({request: async () => ({document_id: 88})}),
+    S: {},
+    workText: (_k, fallback) => fallback,
+  });
+  vm.runInContext(fnSource, panelCtx);
+  const delivery = panelCtx.taskReportDelivery({
+    workflow: {
+      id: 9,
+      state: 'completed',
+      task: {title: 'GitHub 与 B 站各 3 条'},
+      task_delivery: {show_report: true, report_name: 'openclaw 39 万 Star 领跑，B 站实操破百万播放'},
+      artifacts: [],
+    },
+  }, false);
+  assert.equal(delivery.name, 'openclaw 39 万 Star 领跑，B 站实操破百万播放');
+});
+
+test('run rows suppress work_name boilerplate duplicating the position and number retries clearly', () => {
+  const {context, ui} = fixture();
+  const reference = {source_id: 'reach-pipeline'};
+  const positions = [{key: 'curate', name: '去重清洗与归档'}];
+  const pipelineWork = {reference, asset: {pipeline: {positions}}};
+  const work = {id: 99, state: 'running', snapshot_json: {pipeline_work: pipelineWork}, events: []};
+  context.window.RunTeamsSourcePipelines = {
+    taskWorkspace: () => ({reference, data: {pipeline: {positions}}}),
+    referenceKey: ref => ref?.source_id,
+  };
+  const retryRun = {
+    id: 25, attempt: 5, position_key: 'curate', state: 'running',
+    work_name: '去重清洗并归档结构化采集报告',
+    input_json: {pipeline_work: pipelineWork}, output_json: {},
+  };
+  const firstRun = {...retryRun, id: 21, attempt: 1, state: 'failed', failure_reason: 'Tool action failed'};
+  const markup = ui.attemptsMarkup(work, [retryRun, firstRun]);
+  assert.doesNotMatch(markup, /去重清洗并归档结构化采集报告/);
+  assert.match(markup, /data-attempt-id="25"[^]*?<b title="第 5 次">第 5 次<\/b>/);
+  assert.match(markup, /data-attempt-id="21"[^]*?<b title="运行详情">运行详情<\/b>/);
+  assert.match(markup, /work-record-role" title="去重清洗与归档">去重清洗与归档<\/span>/);
 });

@@ -375,8 +375,10 @@ const RunTeamsEnvironment = (() => {
   const reports=new Map((S.sel.overviewRecords||[]).map(row=>[row.key,row]));
   const recent=(expanded?records:records.slice(0,previewLimit)).map(row=>{
    const report=reports.get(row.key);
-   const summary=report?.state===row.state&&report.summary||row.summary||row.objective;
-   return {...row,summary,executionRole:RunTeamsWorkRecords.overviewExecutionRole(report||row,workspace?.reference)};
+   const matched=report?.state===row.state;
+   const title=matched&&report.execution_title||row.execution_title||row.title;
+   const summary=matched&&report.summary||row.summary||row.objective;
+   return {...row,title,summary,executionRole:RunTeamsWorkRecords.overviewExecutionRole(report||row,workspace?.reference)};
   });
   if(expanded&&workspace)RunTeamsWorkRecords.activityPreviews(S.sel,workspace,recent);
   const list=recent.map((record,index)=>{

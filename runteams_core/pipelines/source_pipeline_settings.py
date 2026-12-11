@@ -352,6 +352,7 @@ def history(core, ref):
 
 def _overview_record(core, connection, row, task_id, frozen, reports):
     from runteams_core.pipelines import external_deliveries, pipeline_task_report
+    from runteams_core.work.work_titles import execution_outcome_title
     identifier = row['id']
     if row['state'] == 'recorded':
         return None
@@ -359,7 +360,10 @@ def _overview_record(core, connection, row, task_id, frozen, reports):
               'created_at': row['created_at'], 'updated_at': row['updated_at'],
               'project_name': row['project_name']}
     if row['state'] == 'completed':
-        record['delivery_document'] = pipeline_task_report.final_delivery_reference(core, {'task_id': task_id, 'task': row})
+        record['delivery_document'] = pipeline_task_report.final_delivery_reference(
+            core,
+            {'id': identifier, 'task_id': task_id, 'state': row['state'], 'snapshot_json': frozen, 'task': row},
+        )
         files, _ = external_deliveries.status(connection, identifier, frozen)
         if files:
             record['external_deliveries'] = files
@@ -370,6 +374,9 @@ def _overview_record(core, connection, row, task_id, frozen, reports):
     if attempt:
         key = attempt['position_key']
         order = json.loads(attempt['input_json'])
+        output = json.loads(attempt['output_json'])
+        pipeline_asset = ((order.get('pipeline_work') or {}).get('asset', {}).get('pipeline')
+                          or (frozen.get('pipeline_work') or {}).get('asset', {}).get('pipeline') or {})
         recorded = (order.get('pipeline_work') or {}).get('asset', {}).get('pipeline', {}).get('positions', [])
         frozen_positions = (frozen.get('pipeline_work') or {}).get('asset', {}).get('pipeline', {}).get('positions', [])
         stage = ((order.get('payload') or {}).get('context') or {}).get('pipeline_stage') or {}
@@ -377,9 +384,24 @@ def _overview_record(core, connection, row, task_id, frozen, reports):
                 or stage.get('position_name')
                 or next((item.get('name') for item in frozen_positions if item['key'] == key), None))
         record['execution_position'] = {'key': key, 'name': name}
+        position_names = tuple(
+            str(item.get('name') or '').strip()
+            for item in [*recorded, *frozen_positions]
+            if str(item.get('name') or '').strip()
+        )
+        execution_title = execution_outcome_title(
+            output,
+            position_names=(*position_names, name) if name else position_names,
+            task_title=row.get('title', ''),
+            pipeline_name=pipeline_asset.get('name', ''),
+            state=output.get('status') or row.get('state', 'completed'),
+        )
+        if execution_title:
+            record['execution_title'] = execution_title
         if not summary:
-            output = json.loads(attempt['output_json'])
             summary = output.get('summary') or next(iter(output.get('issues') or []), '')
+    elif row.get('execution_title'):
+        record['execution_title'] = row['execution_title']
     return {**record, 'summary': summary}
 
 

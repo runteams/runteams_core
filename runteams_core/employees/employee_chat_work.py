@@ -71,9 +71,10 @@ def _catalog_rows(rows, matches, core, reference, limit):
 
 def submit(core, binding, action, source):
     from runteams_core.employees.source_employee_runtime import validate
+    from runteams_core.work.work_titles import clean_agent_title
     package = validate(binding['package'])
     reference = checked_reference(binding['reference'])
-    title = str(action.get('title') or '').strip()
+    title = clean_agent_title(action.get('title'), binding['employee']['name'])
     objective = str(action.get('objective') or '').strip()
     if not title or not objective:
         raise ContractError('请提供工作名称和目标。')
@@ -649,6 +650,7 @@ def canonical_reference(reference):
 def delivery(core, job, reports, *, read_documents=None):
     from runteams_core.work.result_views import delivery_view, output_fields
     from runteams_core.work.work_reports import apply_to_delivery
+    from runteams_core.work.work_titles import execution_outcome_title
     work=detail(core,job['id'],read_documents=read_documents);attempts=[]
     for run in work['employee_runs']:
         output=run['output_json'];attempts.append({**run,'employee_name':run.get('employee_name',work['snapshot_json']['employee']['name']),
@@ -657,6 +659,24 @@ def delivery(core, job, reports, *, read_documents=None):
             'fields':output_fields(output['output'],{}) if output.get('output') else [],'actions':[]})
     result=apply_to_delivery(core,delivery_view({**job,'created_at':work['created_at'],'updated_at':work['updated_at'],'attempts':attempts},[]),reports)
     pipeline=work['snapshot_json'].get('pipeline_work')
+    if work['employee_runs']:
+        latest_run = work['employee_runs'][0]
+        pipeline_def = ((pipeline or {}).get('asset') or {}).get('pipeline') or {}
+        position_names = tuple(
+            str(item.get('name') or '').strip()
+            for item in pipeline_def.get('positions', ())
+            if str(item.get('name') or '').strip()
+        )
+        owner_names = (*position_names, latest_run.get('employee_name', work['snapshot_json']['employee']['name']))
+        outcome_title = execution_outcome_title(
+            latest_run['output_json'],
+            position_names=owner_names,
+            task_title=job.get('title', ''),
+            pipeline_name=pipeline_def.get('name', ''),
+            state=latest_run['state'],
+        )
+        if outcome_title:
+            result['execution_title'] = outcome_title
     if pipeline:
         # The record and both task entry points resolve the same authorized ledger row.
         result['pipeline_reference']=pipeline['reference']

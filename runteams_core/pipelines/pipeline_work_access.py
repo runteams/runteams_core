@@ -33,8 +33,10 @@ READ_SCHEMA = {'type':'object','properties':{
 PROPOSE_SCHEMA = {'type':'object','properties':{
     'operation_id':{'type':'string','pattern':'^[0-9a-f-]{36}$'},
     'title':{'type':'string','minLength':1,'maxLength':200,
-             'description':'Short, distinctive task title (aim <= 24 chars). Omit generic team action verbs; add a distinguishing tag (date, batch, or focus) when similar tasks exist.'},
-    'payload':{'type':'object'},'start_column_key':{'type':'string'}},
+             'description':'Short, distinctive task title (aim <= 20 chars). Lead directly with the concrete scope, batch, or variation of this run; never prepend the team name, generic team verbs, or a repeated "<topic> | " prefix shared with existing cards.'},
+    'payload':{'type':'object',
+               'description':'Task payload. Keep payload.objective to a concise 1-2 sentence scope for this run (aim <= 80 chars) stating only task-specific targets, counts, and special constraints; never copy numbered stage workflows, field checklists, deduplication rules, or reporting rules already in team skills.'},
+    'start_column_key':{'type':'string'}},
     'required':['operation_id','title','payload'],'additionalProperties':False}
 INTAKE_SCHEMA = {'type': 'object', 'properties': {
     'operation_id': PROPOSE_SCHEMA['properties']['operation_id'],
@@ -224,12 +226,15 @@ def _admission_id(chat_id, operation_id):
 
 
 def proposal(core, chat_id, arguments, *, actor_id=None, composer=True):
+    from runteams_core.work.work_titles import clean_agent_title
     ref=bound(chat_id,actor_id);_validate(PROPOSE_SCHEMA,arguments)
     _admission_id(chat_id,arguments['operation_id'])
     saved,asset,revision=_asset(core,ref)
     if saved['status']!='running':raise ContractError('智能体团队已暂停，不能交办新工作。')
+    title = (clean_agent_title(arguments['title'], asset['pipeline']['name'])
+             if composer else arguments['title'].strip()) or arguments['title'].strip()
     payload=copy.deepcopy(arguments['payload'])
-    work._request({'operation_id':arguments['operation_id'],'reference':ref,'title':arguments['title'],'payload':payload})
+    work._request({'operation_id':arguments['operation_id'],'reference':ref,'title':title,'payload':payload})
     if payload.get('module_bindings'):
         raise PermissionError('共享业务授权必须沿原资料入口检查。')
     contract=control.dispatch_contract(core,ref,arguments.get('start_column_key'))
@@ -261,7 +266,7 @@ def proposal(core, chat_id, arguments, *, actor_id=None, composer=True):
         raise PermissionError('作者页面不能借用用户会话的本机资料授权。')
     if set(payload.get('context',{})) & {'pipeline_stage','employee_work','pipeline_work','dispatch_authorization_event_id'}:
         raise PermissionError('任务内容不能声明岗位身份或交接授权。')
-    data={'operation_id':arguments['operation_id'],'reference':ref,'title':arguments['title'],'payload':payload,
+    data={'operation_id':arguments['operation_id'],'reference':ref,'title':title,'payload':payload,
         **({'start_column_key':arguments['start_column_key']} if 'start_column_key' in arguments else {})}
     work._request(data)
     parameters=asset['pipeline'].get('parameters',[])
@@ -272,7 +277,7 @@ def proposal(core, chat_id, arguments, *, actor_id=None, composer=True):
         validate_data(contract['input_schema'],payload.get('parameters',{}))
     data['payload']=payload
     action={'op':'create_pipeline_work',**data,'source_revision':revision,'generation':(saved['bundle'] or {}).get('generation',0)}
-    summary = '交给「'+asset['pipeline']['name']+'」处理「'+arguments['title']+'」'
+    summary = '交给「'+asset['pipeline']['name']+'」处理「'+title+'」'
     if goal := contract.get('delivery_goal'):
         selected = payload.get('parameters', {}).get(goal['parameter'], goal['default'])
         if isinstance(selected, str) and selected:
@@ -280,7 +285,9 @@ def proposal(core, chat_id, arguments, *, actor_id=None, composer=True):
     return {'summary':summary,'actions':[action],'count':1}
 
 
-def _intake_requests(arguments):
+def _intake_requests(arguments, pipeline_name=''):
+    from collections import Counter
+    from runteams_core.work.work_titles import _COMPOUND_DELIMITER, clean_agent_title
     _validate(INTAKE_SCHEMA, arguments)
     try:
         batch_id = uuid.UUID(arguments['operation_id'])
@@ -288,10 +295,17 @@ def _intake_requests(arguments):
             raise ValueError
     except ValueError:
         raise ContractError('请保留原工作操作编号。') from None
+    prefix_counts = Counter()
+    for card in arguments['cards']:
+        raw_title = ' '.join(str(card.get('title') or '').split()).strip()
+        match = _COMPOUND_DELIMITER.search(raw_title)
+        if match and 1 <= match.start() <= 32:
+            prefix_counts[raw_title[:match.start()].strip().lower()] += 1
+    shared_prefixes = tuple(prefix for prefix, count in prefix_counts.items() if count >= 2)
     titles, owners = set(), {}
     requests = []
     for index, card in enumerate(arguments['cards']):
-        title = card['title'].strip()
+        title = clean_agent_title(card['title'], pipeline_name, shared_prefixes=shared_prefixes) or card['title'].strip()
         if title in titles:
             raise ContractError('接单计划里的任务卡名称必须不同。')
         titles.add(title)
@@ -326,7 +340,7 @@ def conversation_proposal(core, chat_id, arguments, *, actor_id=None):
         return proposal(core, chat_id, arguments, actor_id=actor_id)
     if not guidance or 'cards' not in arguments:
         raise ContractError('请先读取团队接单合同，按合同一次提交同一委托的全部任务卡。')
-    requests = _intake_requests(arguments)
+    requests = _intake_requests(arguments, asset['pipeline']['name'])
     for request in requests:
         proposal(core, chat_id, request, actor_id=actor_id)
     action = {'op': 'create_pipeline_work', 'reference': ref, 'source_revision': revision,
@@ -337,8 +351,11 @@ def conversation_proposal(core, chat_id, arguments, *, actor_id=None):
 
 def committed(core, chat_id, arguments):
     """Recover the original admission even while paused; never starts work."""
+    from runteams_core.work.work_titles import clean_agent_title
     ref=bound(chat_id);_validate(PROPOSE_SCHEMA,arguments)
-    request={**copy.deepcopy(arguments),'reference':ref,'operation_id':_admission_id(chat_id,arguments['operation_id'])}
+    _,asset,_=_asset(core,ref)
+    title=clean_agent_title(arguments['title'],asset['pipeline']['name']) or arguments['title'].strip()
+    request={**copy.deepcopy(arguments),'title':title,'reference':ref,'operation_id':_admission_id(chat_id,arguments['operation_id'])}
     key,normalized=work._request(request)
     identifier=work._receipt(core,key,normalized)
     if identifier is None:return None
@@ -411,7 +428,7 @@ def apply_action(core, action, source):
     fields = {'op', 'reference', 'source_revision', 'generation'}
     if set(action) != fields | request.keys() or action['reference'] != ref:
         raise PermissionError('交办事项不属于当前智能体团队。')
-    requests = _intake_requests(request)
+    _intake_requests(request)
     stream = 'source-pipeline-workspace-operation:' + _admission_id(chat_id, request['operation_id'])
     with core.repository.connect() as connection:
         _authorization(connection, chat_id, source)
@@ -424,6 +441,7 @@ def apply_action(core, action, source):
             receipts = saved_receipt['run_cards']
             return f'已受理 {len(receipts)} 张任务卡', {'run_cards': receipts}
         saved, asset, revision = _asset(core, ref)
+        requests = _intake_requests(request, asset['pipeline']['name'])
         generation = (saved['bundle'] or {}).get('generation', 0)
         if (not asset['pipeline'].get('intake_guidance') or action['source_revision'] != revision
                 or action['generation'] != generation):

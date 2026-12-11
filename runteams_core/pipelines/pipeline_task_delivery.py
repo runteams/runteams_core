@@ -346,9 +346,17 @@ def task_deliveries(core, connection, identifier, frozen, state, cursor, artifac
 
     has_stage_report = any((item.get('purpose') or item['meta_json'].get('purpose')) == 'document'
                            for item in artifacts)
-    from runteams_core.pipelines.pipeline_task_report import visible
+    from runteams_core.pipelines.pipeline_task_report import delivery_title, visible
+    show_report = (state != 'completed' or not files or has_stage_report) and visible(connection, identifier)
+    extra = {}
+    if show_report and state == 'completed':
+        task_row = connection.execute(
+            'SELECT t.title FROM workflow_runs w JOIN tasks t ON t.id=w.task_id WHERE w.id=?',
+            (identifier,),
+        ).fetchone()
+        extra['report_name'] = delivery_title(connection, identifier, task_row[0] if task_row else '', frozen)
     return {'files': files, 'missing_external': missing if state == 'completed' or frozen.get('pipeline_delivery_pending') else [],
-            'show_report': (state != 'completed' or not files or has_stage_report) and visible(connection, identifier)}
+            'show_report': show_report, **extra}
 
 
 def files_for_task(core, connection, identifier, frozen, state, cursor):

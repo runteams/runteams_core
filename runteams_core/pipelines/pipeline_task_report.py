@@ -7,6 +7,7 @@ import sqlite3
 from runteams_core.documents import rich_document_assets, rich_documents
 from runteams_core.foundation.contracts import ContractError, digest
 from runteams_core.pipelines import pipeline_references
+from runteams_core.work.work_titles import distinct_report_title
 
 
 FINAL_DELIVERY_EVENT = 'workflow.delivery_pinned'
@@ -57,12 +58,74 @@ def _root(connection, task_id):
         "AND json_extract(meta_json,'$.pipeline_task_report.task_id')=?", (task_id,)).fetchone()
 
 
+def delivery_title(connection, identifier, fallback, frozen):
+    """Resolve the completed deliverable document's title from the accepted final position."""
+    from runteams_core.pipelines import pipeline_task_delivery
+
+    base = str(fallback or _label(frozen, '任务'))[:200]
+    accepted = frozen.get('pipeline_lineage')
+    if not accepted or pipeline_task_delivery.policy_for(frozen):
+        return base
+    outputs = pipeline_task_delivery._accepted_outputs(connection, identifier, frozen)
+    if not outputs:
+        return base
+    pipeline = ((frozen.get('pipeline_work') or {}).get('asset') or {}).get('pipeline') or {}
+    pipeline_name = str(pipeline.get('name') or '').strip()
+    position_names = tuple(
+        str(stage.get('name') or '').strip()
+        for stage in (pipeline.get('positions') or []) + (pipeline.get('states') or [])
+        if str(stage.get('name') or '').strip()
+    )
+    _, last_output = next(reversed(outputs.items()))
+    for ref in reversed(last_output.get('report_references') or ()):
+        artifact_id = ref.get('artifact_id')
+        raw_name = ref.get('name')
+        if type(artifact_id) is int:
+            artifact = connection.execute(
+                'SELECT name,trashed_at FROM artifacts WHERE id=?', (artifact_id,)).fetchone()
+            if not artifact or artifact['trashed_at']:
+                continue
+            raw_name = raw_name or artifact['name']
+        chosen = distinct_report_title(
+            raw_name,
+            position_names=position_names,
+            task_title=base,
+            pipeline_name=pipeline_name,
+        )
+        if chosen:
+            return chosen
+    chosen = distinct_report_title(
+        last_output.get('title'),
+        position_names=position_names,
+        task_title=base,
+        pipeline_name=pipeline_name,
+    )
+    return chosen or base
+
+
 def final_delivery_reference(core, work):
     """Read the canonical document link without composing a document during list rendering."""
+    fallback = (work.get('task') or {}).get('title')
     with core.repository.read_snapshot() as connection:
         root = _root(connection, work['task_id'])
-    if root and not root['trashed_at']:
-        return {'id': root['id'], 'name': work['task']['title']}
+        if not root or root['trashed_at']:
+            return None
+        identifier = work.get('id')
+        frozen = work.get('snapshot_json')
+        state = work.get('state')
+        if not isinstance(frozen, dict) or identifier is None or state is None:
+            row = connection.execute(
+                'SELECT id,state,snapshot_json FROM workflow_runs WHERE task_id=? ORDER BY id DESC LIMIT 1',
+                (work['task_id'],),
+            ).fetchone()
+            if row:
+                identifier = row['id']
+                state = row['state']
+                frozen = json.loads(row['snapshot_json']) if row['snapshot_json'] else {}
+        title = (delivery_title(connection, identifier, fallback, frozen or {})
+                 if state == 'completed' and identifier is not None
+                 else str(fallback or _label(frozen or {}, '任务'))[:200])
+    return {'id': root['id'], 'name': title}
 
 
 def _report_hidden(connection, identifier, root):
@@ -127,7 +190,6 @@ def _plan(core, connection, identifier, *, reference=None, expected_root=None):
     current = core.document_detail(root_id, include_content=False) if root_id else None
     if root_id and not current:
         raise PermissionError('原任务汇报无法读取。')
-    title = str(row['title'] or _label(frozen, '任务'))
     marker = {'task_id': row['task_id'], 'workflow_id': identifier, 'state': row['state']}
     if current and row['trashed_at']:
         return {'current': current, 'trashed': True}
@@ -143,6 +205,9 @@ def _plan(core, connection, identifier, *, reference=None, expected_root=None):
     policy = None
     if row['state'] == 'completed' and accepted:
         policy = pipeline_task_delivery.policy_for(frozen)
+    title = (delivery_title(connection, identifier, row['title'], frozen)
+             if row['state'] == 'completed' and accepted and not policy
+             else str(row['title'] or _label(frozen, '任务')))
     # A returned stage can shorten the accepted lineage. Its old material then leaves this document.
     rewrite = None
     if row['state'] == 'completed' and accepted:

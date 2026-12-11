@@ -227,9 +227,16 @@ class PipelineSchedules(EmployeeSchedules):
         failures=c.execute("SELECT status,workflow_id FROM occurrences WHERE schedule_id=? AND status='failed' AND workflow_id IS NOT NULL",(row['id'],))
         if open_run or any(status in ('waiting','blocked','interrupted') for _,status,_,_ in self.linked_workflow_outcomes(failures)):
             raise ContractError('这项自动化还有未完成或需要确认的运行。')
+        from runteams_core.work.work_titles import scheduled_run_title
         op=str(uuid.uuid5(uuid.NAMESPACE_URL,canonical([self.binding(),row['id'],scheduled])))
         payload=json.loads(row['payload']);position=payload.pop('start_column_key')
-        request={'operation_id':op,'reference':reference,'title':row['name'],'payload':payload,'start_column_key':position}
+        title = scheduled_run_title(
+            row['name'],
+            scheduled,
+            schedule_kind=row['schedule_kind'],
+            schedule_config=row['schedule'],
+        )
+        request={'operation_id':op,'reference':reference,'title':title,'payload':payload,'start_column_key':position}
         c.execute("INSERT OR IGNORE INTO occurrences(schedule_id,scheduled_for,operation_id,status,snapshot) VALUES(?,?,?,'queued',?)",(row['id'],scheduled,op,canonical(request)))
 
     def materialize_due_automations(self,limit=20,has_open_work=None):

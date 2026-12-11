@@ -298,14 +298,21 @@
  function rowMarkup({key,title,summary,state,updated_at,created_at,report_document,icon,role,executionRole,returnTo,previousTime},action,attributes=''){
   const value=String(summary||'');
   const literal=state==='failed'||report_document||role!==undefined;
-  const plain=(literal||!value?value:renderMarkdown(value,{plainText:true})).replace(/\s+/g,' ').trim();
+  let plain=(literal||!value?value:renderMarkdown(value,{plainText:true})).replace(/\s+/g,' ').trim();
   const name=title||text('untitled','未命名工作');
+  if(plain===name)plain='';
+  else if(name&&plain.startsWith(name)&&/^[：:。.!！]/u.test(plain.slice(name.length)))plain=plain.slice(name.length+1).trim();
   const badge=role===undefined?stateMarkup(state,returnTo):'';
   const description=plain?`<span class="result-delivery-conclusion"${icon||role!==undefined||executionRole!==undefined?` title="${esc(plain)}"`:''}>${esc(plain)}</span>`:'';
   const titleMarkup=`<b title="${esc(name)}">${esc(name)}</b>`;
   const headingRole=executionRole??role;
-  const heading=headingRole?`<span class="work-record-row-heading">${titleMarkup}<span class="work-record-state work-record-role" title="${esc(headingRole)}">${esc(headingRole)}</span></span>`:titleMarkup;
-  return `<div class="result-delivery" role="listitem"><button class="result-delivery-summary" type="button" data-result-key="${esc(key)}" ${attributes} onclick="${action}"><span class="result-delivery-title">${heading}${timeMarkup(updated_at||created_at,false,previousTime)}</span><span class="result-delivery-line">${icon?ICON(icon):''}${description}${badge}</span></button></div>`;
+  if(headingRole){
+   const roleMarkup=`<span class="work-record-state work-record-role" title="${esc(headingRole)}">${esc(headingRole)}</span>`;
+   const line=icon||description?`<span class="result-delivery-line">${icon?ICON(icon):''}${description}</span>`:'';
+   const meta=`<span class="work-record-meta-line">${roleMarkup}${badge}</span>`;
+   return `<div class="result-delivery" role="listitem"><button class="result-delivery-summary" type="button" data-result-key="${esc(key)}" ${attributes} onclick="${action}"><span class="result-delivery-title">${titleMarkup}${timeMarkup(updated_at||created_at,false,previousTime)}</span>${line}${meta}</button></div>`;
+  }
+  return `<div class="result-delivery" role="listitem"><button class="result-delivery-summary" type="button" data-result-key="${esc(key)}" ${attributes} onclick="${action}"><span class="result-delivery-title">${titleMarkup}${timeMarkup(updated_at||created_at,false,previousTime)}</span><span class="result-delivery-line">${icon?ICON(icon):''}${description}${badge}</span></button></div>`;
  }
  function taskFileRows(work){
   if(work.task_delivery)return work.task_delivery.files;
@@ -628,8 +635,9 @@
   const output=result.outputs?.[0],run=result.contributions?.find(item=>Number(item.id)===Number(output?.run_id));
   const ref=output?.kind==='reference'?result.references?.find(item=>item.key===output.key):null;
   const document=output?.kind==='document'?run?.artifacts?.find(item=>Number(item.id)===Number(output.id)):null;
+  const title=result.execution_title||result.title;
   const summary=result.summary||ref?.summary||document?.name||'';
-  return rowMarkup({...result,summary},'openResultDelivery(this.dataset.resultKey)');
+  return rowMarkup({...result,title,summary},'openResultDelivery(this.dataset.resultKey)');
  }
  const selectedResult=selection=>(selection?.data?.results||[]).find(row=>row.key===selection.resultKey);
  const workflowId=selection=>Number(selection?.workflow?.id||selectedResult(selection)?.workflow_id)||0;
@@ -748,7 +756,7 @@
   if(!Array.isArray(workflows))throw Error(text('tasksUnavailable','任务列表尚未载入，请重试。'));
   return {results:workflows.slice().reverse().map(work=>{
    if(!Number.isSafeInteger(Number(work.id))||work.pipeline_reference&&referenceKey(work.pipeline_reference)!==referenceKey(reference))throw Error(text('executionUnavailable','执行记录归属未能确认。'));
-   return {key:'workflow-'+work.id,workflow_id:Number(work.id),title:work.title,state:work.state,objective:work.objective,summary:work.summary||'',updated_at:work.updated_at,created_at:work.created_at};
+   return {key:'workflow-'+work.id,workflow_id:Number(work.id),title:work.title,execution_title:work.execution_title||'',state:work.state,objective:work.objective,summary:work.summary||'',updated_at:work.updated_at,created_at:work.created_at};
   })};
  }
  function pipelineExecutionPreview(work){
@@ -965,22 +973,38 @@
   }
   return '';
  }
- function executionTitle(run,shownOutcome=''){
+ function redundantWorkName(workName,role){
+  const name=String(workName||'').trim(),owner=String(role||'').trim();
+  if(!name)return true;
+  if(!owner)return false;
+  const lowName=name.toLowerCase(),lowOwner=owner.toLowerCase();
+  if(lowName===lowOwner||lowName.includes(lowOwner))return true;
+  const diff=[...lowOwner].findIndex((ch,i)=>lowName[i]!==ch);
+  return (diff===-1?lowOwner.length:diff)>=3;
+ }
+ function executionTitle(run,shownOutcome='',role=''){
   const result=run.output_json;
   const systemFailure=run.failure_reason||(result?.transport_status==='failed'&&!result.schema?failureReason(run):'');
   if(run.state==='failed'&&/^(?:Codex )?执行达到 \d+ 分钟上限/u.test(systemFailure||''))return {title:'执行超时中断',titleKey:'workRecords.executionTimedOut'};
   if(run.state==='canceled')return {title:'执行已取消',titleKey:'workRecords.executionCanceled'};
-  const title=result?.title,position=executionPosition(run);
-  const workName=shownOutcome&&run.work_name===(position||run.employee_name)?'':run.work_name;
+  const title=result?.title,position=executionPosition(run),owner=role||position||run.employee_name;
+  const workName=redundantWorkName(run.work_name,owner)?'':run.work_name;
   const recordedTitle=(title&&String(title).trim()!==shownOutcome&&title)||(!shownOutcome&&historicalOutcomeTitle(run))||
-   workName||(!shownOutcome&&position);
-  return recordedTitle?{title:recordedTitle}:{title:'运行详情',titleKey:'workRecords.executionDetail'};
+   workName||(!role&&!shownOutcome&&position);
+  if(recordedTitle)return {title:recordedTitle};
+  const attempt=Number(run.attempt);
+  if(Number.isSafeInteger(attempt)&&attempt>1){
+   const fallback=`第 ${attempt} 次`;
+   return {title:window.RunTeamsLocale?.t('pipelineWork.attemptIndex',{number:attempt},fallback)??fallback};
+  }
+  return {title:'运行详情',titleKey:'workRecords.executionDetail'};
  }
  function attemptsMarkup(work,attempts,start=0,end=attempts.length,kind='executions',shownOutcome=null){
   const rows=attempts.slice(start,end).map((run,index)=>{
    const previous=attempts[start+index-1];
    const shown=shownOutcome?.runId===run.id?shownOutcome.text:'';
-   const {title:recordedTitle,titleKey}=executionTitle(run,shown);
+   const role=executionRole(work,run);
+   const {title:recordedTitle,titleKey}=executionTitle(run,shown,role);
    const title=titleKey?(window.RunTeamsLocale?.t(titleKey,{},recordedTitle)??recordedTitle):recordedTitle;
    let summary=String(executionSummary(run)||'').trim();
    if(!summary)summary=String(executionFeedback(work,run)?.summary||'').trim();
@@ -992,7 +1016,7 @@
    else if(summary.startsWith(title)&&/^[：:。.!！]/u.test(summary.slice(title.length)))summary=summary.slice(title.length+1).trim();
    return rowMarkup({key:'attempt-'+run.id,title,
     summary,report_document:report,
-    executionRole:executionRole(work,run),...executionState(work,run),updated_at:run.updated_at,created_at:run.created_at,previousTime:previous?.updated_at||previous?.created_at||null},
+    executionRole:role,...executionState(work,run),updated_at:run.updated_at,created_at:run.created_at,previousTime:previous?.updated_at||previous?.created_at||null},
     'RunTeamsWorkRecords.openAttempt(Number(this.dataset.attemptId))',`data-attempt-id="${Number(run.id)}" data-attempt-focus="record-${Number(run.id)}"`);
   }).join('');
   return rows?`<div class="work-record-list work-execution-list" role="list" ${sectionCopy(kind).listAttrs}>${rows}</div>`:
@@ -1119,9 +1143,9 @@
   const fields=executionFields(run).filter(field=>!secret.has(field.key));
   const issues=output.issues||run.issues||[];
   const contribution={...run,summary:executionSummary(run),output:output.output||run.output||{},issues:run.state==='failed'&&Array.isArray(issues)?issues.filter(hasFailureReason):issues,work_done:output.work_done||run.work_done||[],fields,artifacts,actions:[]};
-  const feedback=executionFeedback(work,run);
+  const feedback=executionFeedback(work,run),role=executionRole(work,run);
   return {key:'attempt-'+id,workflow_id:workId,
-   ...executionTitle(run),executionRole:executionRole(work,run),
+   ...executionTitle(run,'',role),executionRole:role,
    ...executionState(work,run),summary:contribution.summary,created_at:run.created_at,updated_at:run.updated_at,
    attempts:[contribution],contributions:[contribution],outputs:fields.map(field=>({kind:'field',key:field.key,run_id:id})),references:[],
    handoff:executionHandoff(work,run,fields),feedback:feedback?.summary||'',

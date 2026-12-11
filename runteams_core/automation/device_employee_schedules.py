@@ -573,7 +573,14 @@ class EmployeeSchedules:
             c.execute('BEGIN IMMEDIATE')
             result = self.admitted(core, job['operation_id'])
             if result is None:
-                result = core.dispatch_task(snap['name'], json.loads(snap['payload']), employee_id=snap['employee_id'],
+                from runteams_core.work.work_titles import scheduled_run_title
+                run_title = scheduled_run_title(
+                    snap['name'],
+                    job.get('scheduled_for'),
+                    schedule_kind=snap.get('schedule_kind', 'daily'),
+                    schedule_config=snap.get('schedule'),
+                )
+                result = core.dispatch_task(run_title, json.loads(snap['payload']), employee_id=snap['employee_id'],
                     source={'kind': 'sdk_employee_schedule', 'schedule_id': job['schedule_id'], 'operation_id': job['operation_id']})
                 core.repository.event('employee-schedule:' + job['operation_id'], 'employee_schedule.admitted', result, connection=c)
         with self.connection(write=True) as c:

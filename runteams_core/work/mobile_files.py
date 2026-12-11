@@ -86,8 +86,8 @@ def _pipeline_items(core, connection, workflows):
             else _saved_item(identifier, item, item['meta_json']) for item in delivery['files']
         ]
         if delivery['show_report']:
-            items[identifier].append(_document_item(identifier, 'report', row['title'], kind='rich-document',
-                                                     readable=True))
+            items[identifier].append(_document_item(identifier, 'report', delivery.get('report_name') or row['title'],
+                                                     kind='rich-document', readable=True))
     return items
 
 
