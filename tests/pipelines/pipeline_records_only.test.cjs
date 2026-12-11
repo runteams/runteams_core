@@ -105,12 +105,12 @@ test('header rotates all task states before showing more of each state', () => {
   assert.equal(context.statusMarkup(state).length, 0);
 });
 
-test('sidebar prepares one slide per state and labels all groups in order', () => {
+test('sidebar keeps installed-team status on its own row and labels each group', () => {
   const team = {source_id: 'team'};
   const context = vm.createContext({
     rows: [
       {reference: team, name: 'Team', page_id: '1ateam00', work_states: {running: 2}},
-      {reference: {source_id: 'installed'}, creator_reference: team, work_states: {attention: 1}},
+      {reference: {source_id: 'installed'}, creator_reference: team, name: 'Installed', page_id: 'installed00', work_states: {attention: 1}},
     ],
     scope: () => 'library', catalogScope: 'library', current: () => null,
     referenceKey: ref => ref?.source_id, sidebarPins: () => [], catalogFailure: () => null,
@@ -123,9 +123,9 @@ test('sidebar prepares one slide per state and labels all groups in order', () =
   vm.runInContext(workspace.slice(workspace.indexOf(' function sidebarAvatar('), workspace.indexOf(' async function openFromLink(')), context);
   const view = context.sidebar({active: false}).markup;
   assert.match(view, /aria-describedby="rail-pipeline-status-1ateam00 rail-pipeline-status-1ateam00-reply"/);
-  assert.match(view, /title="1 项待处理 · 2 项进行中"/);
+  assert.match(view, /data-pipeline-row="team"[\s\S]*?title="2 项进行中"/);
+  assert.match(view, /data-pipeline-row="installed"[\s\S]*?title="1 项待处理"/);
   assert.match(view, /data-work-status-icon="needs_human"/);
-  assert.match(view, /data-rail-status-id="running"[^>]* hidden/);
   assert.doesNotMatch(view, /data-status-notice/);
   assert.match(context.sidebarStatus('status', {running: 1, failed: 1, interrupted: 2}), /data-work-status-icon="blocked"/);
   assert.match(context.sidebarStatus('status', {needs_human: 1}), /data-work-status-icon="blocked"/);
@@ -143,7 +143,7 @@ test('pipeline conversation status follows local and device questions independen
     return classes ? {classList: {contains: kind => classes.includes(kind)}} : null;
   },
     closest: () => ({dataset: {pipelineRow: id}})});
-  const [active, other] = ['team', 'other'].map(slot);
+  const [active, other] = ['installed', 'team'].map(slot);
   const remote = {id: 25, last_message_id: 40, awaiting_reply: true, awaiting_user_input: false,
     context: {source_pipeline_workspace: installed}};
   let turns = [remote];
@@ -168,10 +168,11 @@ test('pipeline conversation status follows local and device questions independen
   turns.push({...remote, id: 26, awaiting_user_input: false, context: {source_pipeline_workspace: team}});
   update([]);
   assert.match(active.innerHTML, /rail-chat-status waiting.*title="等待你回复".*data-icon="question"/);
-  assert.equal(other.innerHTML, '');
+  assert.equal(other.innerHTML, context.RunTeamsChatActivity.runningMarkup());
   turns.reverse();
   update([]);
   assert.equal(active.innerHTML, context.RunTeamsChatActivity.waitingMarkup());
+  assert.equal(other.innerHTML, context.RunTeamsChatActivity.runningMarkup());
 
   turns = [];
   const message = {role: 'bot', streaming: true};
@@ -195,6 +196,7 @@ test('pipeline conversation status follows local and device questions independen
   turns = [remote];
   update([panel]);
   assert.equal(active.innerHTML, '', 'A finished local reply supersedes the cached active turn');
+  assert.equal(other.innerHTML, '');
 });
 
 test('sidebar applies shared motion to every visible status and releases detached icons', () => {

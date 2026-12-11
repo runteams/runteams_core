@@ -15,6 +15,7 @@ for (const outcome of ['opened', 'directory unavailable', 'account changed']) {
       workspaceAccountCacheToken: () => 'account',
       workspaceDeviceStorageScope: () => 'library',
       RunTeamsHost: {session: {ready: () => true, actor: () => 'account'}},
+      initializeNewConversationModel: () => true,
       RunTeamsRoutes: {preview: () => ({kind: 'employee-work'})},
       RunTeamsRequests: {finishPage() {}},
       document: {addEventListener() {}}, addEventListener() {}, setInterval() {},

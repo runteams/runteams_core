@@ -106,7 +106,7 @@ test('task and execution drawers filter browser controls before limiting work no
     const html = liveActivityMarkup(run, compact);
     assert.equal(html, compact ? `<p>${progress}</p>` : `<p>${progress}</p><p>命令进行中</p><p>命令已完成</p>`);
     assert.equal(liveActivityMarkup({state: 'running', live_activity: {steps: [steps[1]]}}, compact),
-      compact ? '' : '<p>命令进行中</p>');
+      '<p>命令进行中</p>');
     assert.equal(liveActivityMarkup({state: 'running'}, compact),
       compact ? '' : '<p class="source-work-muted" data-app-i18n="workRecords.liveAwaitingProgress">等待员工发出首条工作进展。</p>');
     assert.match(liveActivityMarkup({state: 'completed', live_activity: {notes: [marker]}}, compact), /^$/);
