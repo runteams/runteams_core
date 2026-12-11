@@ -187,7 +187,8 @@ test('only the continuing product state localizes across interaction and stream 
   assert.equal(reply.trace.steps[0].output, label);
   assert.doesNotMatch(waiting(), /conversationDetail\.continuing/);
   host.applyAgentStreamEvent(reply, {kind: 'step', id: 'tool', label: 'Read', status: 'completed'});
-  assertContinuing();
+  // The finished action keeps the heading; a waiting line under it would blink at every call.
+  assert.doesNotMatch(waiting(), /conversation-waiting/);
   host.applyAgentStreamEvent(reply, {kind: 'work_delta', id: 'work', delta: 'tool path /tmp/example.md'});
   assertContinuing();
   host.applyAgentStreamEvent(reply, {kind: 'reply_delta', delta: label});
@@ -199,4 +200,49 @@ test('only the continuing product state localizes across interaction and stream 
   host.finalizeStoppedAgentMessage(reply);
   assert.equal(reply.trace.currentKey, '');
   assert.doesNotMatch(host.agentTraceMarkup(reply.trace, false), /conversation-waiting/);
+});
+
+test('a live reply keeps one action heading between tool calls instead of flipping to a summary', () => {
+  const host = vm.createContext({esc: String, ICON: () => '', conversationProgressLabel: value => `~${value}`,
+    conversationMarkdown: value => value, conversationWaitingMarkup: value => `<waiting>${value}</waiting>`});
+  vm.runInContext(source.slice(source.indexOf('function agentWorkStepDescription('),
+    source.indexOf('/* module-function:conversationSyncActionList */')) +
+    source.slice(source.indexOf('function agentTraceSeconds('),
+      source.indexOf('/* module-function:conversationApplyInteractionEvent */')), host);
+  const step = (id, tool, status) => ({id, label: tool, stepKind: 'tool', status, meta: {tool}});
+  const trace = {steps: [step('a', 'runteams_pipeline_workspace', 'running')], current: '正在继续处理'};
+  const headings = html => [...html.matchAll(/<span class="agent-work-label">([^<]*)<\/span><\/summary>|<span class="agent-work-label">(~[^<]*)<\/span>/g)]
+    .map(match => match[1] || match[2]);
+  const live = (hasReply = false) => host.agentTraceMarkup(trace, true, null, false, hasReply);
+
+  assert.deepEqual(headings(live()), ['~正在查看团队任务']);
+  trace.steps[0].status = 'completed';
+  assert.deepEqual(headings(live()), ['~正在查看团队任务']);
+  assert.doesNotMatch(live(), /<waiting>/);
+
+  trace.steps.push(step('b', 'runteams_propose_pipeline_work', 'completed'));
+  assert.deepEqual(headings(live()), ['~正在安排团队任务']);
+  assert.doesNotMatch(live(), /<waiting>/);
+  // Compaction and stopping still announce themselves, with the actions summarized.
+  assert.match(host.agentTraceMarkup(trace, true, null, true), /<waiting>正在停止/);
+
+  // Once the reply text starts, or the turn ends, the same actions read as a summary.
+  assert.match(live(true), /查看团队任务、安排团队任务/);
+  assert.doesNotMatch(live(true), /正在/);
+  trace.complete = true;
+  assert.doesNotMatch(host.agentTraceMarkup(trace, false), /正在/);
+});
+
+test('an answer streamed as work text is shown once after it arrives as the reply', () => {
+  const host = vm.createContext({});
+  vm.runInContext(source, host);
+  const text = (id, value) => ({type: 'text', id, text: value});
+  const trace = {steps: [], activity: [text('note', 'Checking the board.'), {type: 'step', id: 'a'}, text('answer', 'Done.\n')]};
+  const ids = value => Array.from(value.activity, item => item.id);
+
+  assert.deepEqual(ids(host.agentTraceBesideReply(trace, 'Done.')), ['note', 'a']);
+  // The saved trace is untouched, and different or absent reply text hides nothing.
+  assert.deepEqual(ids(trace), ['note', 'a', 'answer']);
+  assert.equal(host.agentTraceBesideReply(trace, 'Something else'), trace);
+  assert.equal(host.agentTraceBesideReply(trace, ''), trace);
 });

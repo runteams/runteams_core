@@ -7410,7 +7410,7 @@ function normalizeConversationModelConfig(panel){
   if(panel.model&&!unavailable)return false;
   if(unavailable){
     if(!S.modelCatalogReady||!RunTeamsModelChannels.hasSelectableModels(S))return false;
-    const config=defaultChatConfig(panel.scope_pipeline_id??null);
+    const config=defaultChatConfig(panel.scope_pipeline_id??null,chatRuntimeScopeOf(panel));
     if(!config.model)return false;
     const selected=S.channels.find(c=>String(c.id)===String(config.channel_id));
     panel.channel_id=config.channel_id;panel.model=config.model;
@@ -7429,7 +7429,7 @@ function normalizeConversationModelConfig(panel){
     if(preferred?.enabled&&channelCatalog(preferred).status==='unknown')return false;
   }
   if(panel.kind==='employee_design'||useDeviceDefault){
-    const config=defaultChatConfig(panel.scope_pipeline_id??null);
+    const config=defaultChatConfig(panel.scope_pipeline_id??null,chatRuntimeScopeOf(panel));
     if(!config.model)return false;
     const selected=S.channels.find(c=>String(c.id)===String(config.channel_id));
     panel.channel_id=config.channel_id;panel.model=config.model;
@@ -7642,7 +7642,31 @@ function syncChatEmptyState(box){
 /* module:conversation:scrollChat */
 function latestFlagshipModel(channel){return RunTeamsModelChannels.automaticModel(channelCatalog(channel));}
 
-function defaultChatConfig(scopePipelineId=null){
+// A new chat opens with the model and thinking level last chosen on the same page: the left panel, one team's page, one employee.
+const CHAT_RUNTIME_BY_PAGE_KEY="runteams_chat_runtime_by_page_v1";
+function chatRuntimeByPage(){try{const value=JSON.parse(localStorage.getItem(CHAT_RUNTIME_BY_PAGE_KEY)||"null");return value&&typeof value==="object"&&!Array.isArray(value)?value:{};}catch(e){return {};}}
+function chatRuntimeScopeOf(panel){
+  const context=panel?.context||{};
+  if(context.source_pipeline_workspace)return "pipeline:"+(RunTeamsSourcePipelines.referenceKey(context.source_pipeline_workspace)||"");
+  const employee=typeof RunTeamsEmployeeDirectory!=="undefined"?RunTeamsEmployeeDirectory.forPanel?.(panel)?.key:"";
+  return employee?"employee:"+employee:"rail";
+}
+function rememberPageRuntime(scope,choice){
+  if(!scope||scope.endsWith(":")||!choice?.channel_id||!choice.model)return;
+  const all=chatRuntimeByPage();delete all[scope];
+  all[scope]={channel_id:choice.channel_id,model:choice.model,reasoning_effort:choice.reasoning_effort||""};
+  const keys=Object.keys(all);for(const key of keys.slice(0,Math.max(0,keys.length-100)))delete all[key];
+  try{localStorage.setItem(CHAT_RUNTIME_BY_PAGE_KEY,JSON.stringify(all));}catch(e){}
+}
+function pageRuntime(scope){
+  const saved=scope&&!scope.endsWith(":")?chatRuntimeByPage()[scope]:null;
+  const channel=saved&&S.channels.find(item=>String(item.id)===String(saved.channel_id));
+  if(!channel||!modelChannelAvailable(channel)||!channelCatalog(channel).models.some(item=>item.value===saved.model))return null;
+  return {channel_id:channel.id,model:saved.model,reasoning_effort:normalizedEffort(channel,saved.model,saved.reasoning_effort)};
+}
+function defaultChatConfig(scopePipelineId=null,pageScope=""){
+  const remembered=pageRuntime(pageScope);
+  if(remembered)return {...remembered,scope_pipeline_id:scopePipelineId||null,extensions_enabled:false};
   const defaults=accountSettingsPrefs(),chosen=String(defaults.default_model||'').split('::'),configured=S.channels.find(item=>String(item.id)===chosen[0]);
   if(configured&&modelChannelAvailable(configured)&&channelCatalog(configured).models.some(item=>item.value===chosen[1]))return {channel_id:configured.id,model:chosen[1],reasoning_effort:normalizedEffort(configured,chosen[1],defaults.default_effort),scope_pipeline_id:scopePipelineId||null,extensions_enabled:false};
   const channel=preferredModelChannel(S.chatModelPrefs?.channel_id),model=channel?latestFlagshipModel(channel):'',effort=channel?normalizedEffort(channel,model,defaults.default_effort):'';
@@ -7657,7 +7681,7 @@ function initializeNewConversationModel(panel=S.conversationPanel){
     return changed;
   }
   if(panel.model)return false;
-  Object.assign(panel,defaultChatConfig(panel.scope_pipeline_id??null));return Boolean(panel.model);
+  Object.assign(panel,defaultChatConfig(panel.scope_pipeline_id??null,chatRuntimeScopeOf(panel)));return Boolean(panel.model);
 }
 
 /* module:conversation:rerenderChatKeepingDraft */
@@ -7821,7 +7845,7 @@ const CONVERSATION_DEBUG_PREVIEWS=[
 /* module:conversation:conversationDebugPanel */
 function setConversationDebugType(value){S.conversationDebugType=String(value||"");closePop();render();}
 /* module:conversation:conversationPanelFromSession */
-function newRailConversationPanel(purpose=''){const settled=S.modelCatalogReady&&!S._modelCatalogPendingIds?.size&&(S.settingsPreferencesState==='ready'||!!S.localLibrary),cfg=settled?defaultChatConfig(null):{channel_id:null,model:'',reasoning_effort:'',scope_pipeline_id:null,extensions_enabled:false},context={context_type:"general",intent:"general",ambient_disabled:true,...(purpose==='create-employee'?{purpose}:{})};return conversationPanelFromSession({...cfg,kind:"general",title:"新对话",context,messages:[]},{newDraftKey:Date.now()});}
+function newRailConversationPanel(purpose=''){const settled=S.modelCatalogReady&&!S._modelCatalogPendingIds?.size&&(S.settingsPreferencesState==='ready'||!!S.localLibrary),cfg=settled?defaultChatConfig(null,"rail"):{channel_id:null,model:'',reasoning_effort:'',scope_pipeline_id:null,extensions_enabled:false},context={context_type:"general",intent:"general",ambient_disabled:true,...(purpose==='create-employee'?{purpose}:{})};return conversationPanelFromSession({...cfg,kind:"general",title:"新对话",context,messages:[]},{newDraftKey:Date.now()});}
 
 async function restoreWorkspaceForRailChat(options={}){const standalone=["chat","chat-new"].includes(parseAppRoute().kind);if(!options.forceWorkspace&&S.chatId==null&&!standalone)return true;clearConversationAttachments("chat");clearConversationCapabilities("chat");S.chatId=null;S.chatMode="";S.chatMsgs=[];S.chatDraft="";resetDetailWorkspace();S.surface="team";const chat=S.conversationPanel?.id??"new";setAppUrl(routeWithRailState("/chat/new",chat),options.replace!==false);render();return true;}
 
@@ -8194,7 +8218,7 @@ function railConversation(options={}){
   if(disabled){const failed=!!panel.error,missing=panel.error==="这段对话已不存在",body=panel.loading&&RunTeamsLoadFailure.pending('retryConversationPanelLoad()')?RunTeamsLoadFailure.pending('retryConversationPanelLoad()'):failed?RunTeamsLoadFailure.markup({variant:'modal',title:missing?'这段对话已不存在':'无法读取对话',titleKey:missing?'conversationDetail.missing':'conversationDetail.loadFailed',label:'重试',labelKey:'conversationDetail.retry',busyLabelKey:'conversationDetail.loading',retry:'retryConversationPanelLoad()',error:panel.error}):RunTeamsSkeletons.region('conversation-messages');return `<section class="rail-assistant"${panel.loading?` aria-busy="true" aria-label="正在读取对话" data-app-i18n-aria-label="conversationDetail.loading"`:""}>${header}<div class="rail-assistant-scroll">${body}</div><div class="rail-assistant-input">${RunTeamsStaticPages.composer(null,{runtime:!employee})}</div></section>`;}
   const placeholderCopy=conversationPanelPlaceholderCopy(panel);
   const hasOptionsPrompt=!debugPreview&&panel.messages.some(message=>message.role!=="user"&&message.options&&message.options.length);
-  const channel=S.channels.find(c=>String(c.id)===String(panel.channel_id)),efforts=effortItems(channel,panel.model,panel.reasoning_effort,true),historyControls=debugPreview?"":conversationHistoryControls(panel),msgs=debugPreview?conversationMessageGalleryMarkup(panel.debug_gallery_groups):historyControls+conversationMessages(conversationDisplayMessages(panel),{chatId:panel.id,surface:"panel"}),thinking=panel.busy&&!panel.stopRequested&&!panel.stopping&&!panel.messages.some(message=>message.streaming)?conversationThinking(""):"",isEmpty=!panel.messages.length&&!panel.work?.length&&!historyControls&&!thinking,composer=conversationComposer({surface:"panel",inputId:"conversation_box",scopeControl:options.pipelineDock&&!isEmpty?RunTeamsSourcePipelines.messageToggle(options.pipelineDock):"",fileInputId:"conversation_files",busy:panel.busy,stopping:panel.stopping,placeholder:conversationPanelPlaceholder(panel,placeholderCopy),placeholderCopy,hideRuntime:employee,runtimeControl:employee?null:conversationRuntimeControl('panel',!!panel.busy),sendAction:"sendConversationPanel"});
+  const channel=S.channels.find(c=>String(c.id)===String(panel.channel_id)),efforts=effortItems(channel,panel.model,panel.reasoning_effort,true),historyControls=debugPreview?"":conversationHistoryControls(panel),msgs=debugPreview?conversationMessageGalleryMarkup(panel.debug_gallery_groups):historyControls+conversationMessages(conversationDisplayMessages(panel),{chatId:panel.id,surface:"panel"}),thinking=panel.busy&&!panel.stopRequested&&!panel.stopping&&!panel.messages.some(message=>message.streaming)&&!conversationReplyFinished(panel.messages)?conversationThinking(""):"",isEmpty=!panel.messages.length&&!panel.work?.length&&!historyControls&&!thinking,composer=conversationComposer({surface:"panel",inputId:"conversation_box",scopeControl:options.pipelineDock&&!isEmpty?RunTeamsSourcePipelines.messageToggle(options.pipelineDock):"",fileInputId:"conversation_files",busy:panel.busy,stopping:panel.stopping,placeholder:conversationPanelPlaceholder(panel,placeholderCopy),placeholderCopy,hideRuntime:employee,runtimeControl:employee?null:conversationRuntimeControl('panel',!!panel.busy),sendAction:"sendConversationPanel"});
   const debugDescriptor=conversationDebugDescriptor(),debugBar=debugPreview?`<div class="conversation-debug-banner"><span>${ICON("bug")}<span data-app-i18n="preview.debugLabel" data-app-i18n-vars="${esc(JSON.stringify({title:debugDescriptor.label}))}">预览：${esc(debugDescriptor.label)}</span></span><span><button type="button" onclick="setConversationDebugType('')"><span data-app-i18n="preview.debugExit">退出预览</span></button></span></div>`:"";
   const pending=debugPreview?'':conversationLocalTurnMarkup(panel.localTurnRecovery)+(typeof RunTeamsCreatorWork==='undefined'?'':RunTeamsCreatorWork.pendingMarkup(panel.id));
   if(!debugPreview&&panel.storage_scope==='device'){
@@ -8290,6 +8314,7 @@ async function sendConversationPanel(options={}){
     live.id=result.message_id||live.id;live.text=conversationResultText(live,result);live.systemNotice=result.system_notice||null;live.health=result.health||null;live.contextRefs=Array.isArray(result.context_refs)?result.context_refs:[];live.streaming=false;live.stopped=live.systemNotice?.kind==="stopped";live.trace.cancelled=live.stopped;live.trace.complete=true;live.trace.failed=!live.stopped&&!!(result.failed||result.incomplete);live.trace.finishedAt=Date.now();
     succeeded=!result.failed&&!result.incomplete&&!panel.stopRequested;
     {live.applied=result.applied||[];live.runCards=result.run_cards||[];if(result.name||result.avatar)panel.identity={name:result.name||panel.identity?.name,avatar:result.avatar||panel.identity?.avatar};panel.status=result.status||"active";}refreshLiveAgentMessage(live,"panel",panel);
+    const settle=async()=>{
     if(result.session?.context?.source_pipeline_workspace && !panel.context?.source_pipeline_workspace &&
        Number(panel.id)===Number(result.session.id) && businessGenerationAtSend===_workspaceBusinessGeneration){
       panel.context=result.session.context;deviceChatRemember(result.session);rememberConversationPanel(panel);
@@ -8299,6 +8324,12 @@ async function sendConversationPanel(options={}){
     try{await syncConversationWork(true);}catch(ignore){}
     try{const chats=await conversationChatDirectory(panel.id);if(chats.error)throw new Error(chats.error);S.chats=chats.chats||[];panel.title=conversationPanelTitle(panel);if(!S.localLibrary&&(!deviceChatKnown(panel.id)||(result.applied||[]).length||(result.run_cards||[]).length))await refreshCoreTeam();if(result.session){try{await RunTeamsHost.routes.readIndex?.({force:true});}catch(ignore){}adoptCreatedEmployeeConversation(panel,result.session,businessGenerationAtSend);}
     }catch(ignore){}
+    };
+    // The reply is on screen. Only a reply that created or adopted a conversation or employee must settle before
+    // the send ends; the list and task refreshes land behind it.
+    const adopting=!!result.session&&(!!result.session.employee||(!!result.session.context?.source_pipeline_workspace&&!panel.context?.source_pipeline_workspace));
+    if(adopting)await settle();
+    else void settle().then(()=>{if(businessGenerationAtSend===_workspaceBusinessGeneration&&!panel.busy)render();},()=>{});
     }
   }catch(e){
     if(!sameScope()){panel.busy=false;return {accepted,attempted,completed:false};}

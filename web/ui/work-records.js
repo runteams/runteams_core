@@ -266,7 +266,7 @@
   const {title,titleKey,actions='',sections,inputId='',retry}=view;
   const loading=selection.loading;
   const description=loading?'':taskDescriptionMarkup(selection.workflow,title);
-  const placeholder=loading?`<div class="detail-drawer-identity-details"><div class="task-loading-meta" aria-hidden="true">${RunTeamsSkeletons.shapes.line('meta').repeat(3)}</div></div>`:'';
+  const placeholder=loading?`<div class="detail-drawer-identity-details route-sk-task-description" aria-hidden="true">${RunTeamsSkeletons.shapes.line('copy').repeat(2)}${RunTeamsSkeletons.shapes.line('short')}</div>`:'';
   const heading=RunTeamsEmployeeDrawerHeader.identity({title,titleKey,avatar:'',
    namePlaceholder:loading?RunTeamsSkeletons.shapes.line('name'):'',
    descriptionDetails:description+placeholder});

@@ -109,10 +109,16 @@ function region(kind,count,labelKey){
 
   case 'pipeline-stage-employees':body=repeat(count||3,`<div class="route-sk-stage-employee" data-skeleton-row inert>${line('stage-avatar')}<div class="route-sk-stage-copy">${line('stage-name')}${line('stage-skill')}</div></div>`);break;
   case 'task-detail':case 'work-records':{
-   const group=kind==='task-detail'?line('drawer-section'):'';
    const record=`<div class="route-sk-work-record" data-skeleton-row inert><div>${line('name')}${line('meta')}</div><div>${line('short')}${line('meta')}</div></div>`;
-   body=group+repeat(count||3,record);break;
+   // A task reads as Results (one deliverable) then Runs; a bare record list is only the run history. The description sits in the heading.
+   const run=`<div class="route-sk-task-run" data-skeleton-row inert><div>${line('name')}${line('meta')}</div>${line('short')}<div>${line('tab')}${line('meta')}</div></div>`;
+   body=kind==='task-detail'?
+    `${line('drawer-section')}<div class="route-sk-task-delivery" data-skeleton-row>${line('large-icon')}<div>${line('name')}${line('meta')}</div></div>${line('drawer-section')}${run}`:
+    repeat(count||3,record);break;
   }
+  // A position reads as one routing section: a labelled choice and a link to more conditions.
+  case 'position-settings':
+   body=`${line('drawer-section')}<div class="route-sk-position-route">${line('meta')}${line('field')}</div><div class="route-sk-position-more">${line('meta')}</div>`;break;
   case 'source-list':body=repeat(count||4,row());break;
   case 'versions':body=repeat(count||3,row());break;
   case 'reviews':body=repeat(count||3,`<div class="route-sk-row" data-skeleton-row inert>${line('avatar')}${paragraph()}</div>`);break;

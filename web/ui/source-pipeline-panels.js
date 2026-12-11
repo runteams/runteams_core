@@ -280,7 +280,7 @@ function settingsContent(s,p,asset){
 function drawer(){const s=current();if(!s)return '';const p=state(s),positionKey=S.sel?.id==='position'?S.sel.positionKey:null,asset=p.draft||p.data?.asset,locked=s.data.ui.mode!=='creator'||!!p.pending||p.saving||p.commitRefresh;
  const settingsLoading=(p.loading||!positionKey)&&!p.data&&!asset&&!p.error;
  const editingRejectedStandard=!positionKey&&p.settingsEdit?.rejected;
- let body=settingsLoading?RunTeamsSkeletons.region(positionKey?'detail':'overview-configuration',undefined,'pipelineSettings.loading'):'';
+ let body=settingsLoading?RunTeamsSkeletons.region(positionKey?'position-settings':'overview-configuration',undefined,'pipelineSettings.loading'):'';
  if(asset){
   if(positionKey)body+=positionMarkup(asset,positionKey,locked||p.conflict);
   else body+=settingsContent(s,p,asset);
