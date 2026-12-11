@@ -200,11 +200,13 @@ class LocalHandler(BaseHTTPRequestHandler):
             return self._json(200, self.server.application.desktop_work_active())
         image_read = self.command == 'GET' and re.fullmatch(r'/api/chat/[1-9][0-9]*/attachment/[a-f0-9]{24}', parsed.path)
         archive_read = self.command == 'GET' and re.fullmatch(r'/api/backups/[a-f0-9-]{36}/download', parsed.path)
-        library=self.server.application.binding.library_id;generation=self.server.application.backups.generation
+        application=self.server.application
+        library=application.binding.library_id;generation=application._generation
+        generation_header=str(generation)
         expected=self.headers.get_all('X-RunTeams-Library',[])
         generations=self.headers.get_all('X-RunTeams-Library-Generation',[])
         exempt=parsed.path=='/api/library' or image_read or archive_read
-        if ((expected and expected!=[library]) or (generations and generations!=[generation])
+        if ((expected and expected!=[library]) or (generations and generations!=[generation_header])
                 or mode=='browser' and not exempt and (not expected or not generations)):
             return self._json(403,{'error':'library_scope_changed'})
         request_scope=None if parsed.path=='/api/library' else (library,generation)
@@ -261,7 +263,7 @@ class LocalHandler(BaseHTTPRequestHandler):
                     return self._json(200,self.server.application.runtime.browser_work(data,self.server.origin))
             if self.command == 'POST' and parsed.path == '/api/local-references/drop' and data:
                 # Only the desktop host can attest to paths from OS-backed file objects.
-                if mode != 'bearer' or expected != [library] or generations != [generation]:
+                if mode != 'bearer' or expected != [library] or generations != [generation_header]:
                     raise PermissionError('Native desktop selection required.')
                 if set(data) != {'paths'}:
                     raise ValueError('Invalid file selection.')
