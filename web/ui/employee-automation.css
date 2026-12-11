@@ -23,7 +23,7 @@
 
 .employee-schedule-editor [hidden]{display:none!important}
 
-.automation-editor.employee-schedule-editor{height:auto;max-height:calc(100dvh - 28px)}
+.automation-editor.employee-schedule-editor{}
 
 /* Creation uses one task editor and two equal summary rows. */
 .automation-editor.employee-schedule-editor{width:560px;max-width:calc(100vw - 32px);height:auto;max-height:calc(100dvh - 28px);border-radius:20px}
