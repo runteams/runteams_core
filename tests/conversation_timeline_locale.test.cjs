@@ -88,7 +88,8 @@ test('browser completion markers stay out of live and saved conversation activit
 });
 
 test('task and execution drawers filter browser controls before limiting work notes', () => {
-  const host = vm.createContext({window: {addEventListener() {}}, RUNTEAMS_LOCALES: {}, esc: String});
+  const host = vm.createContext({window: {addEventListener() {}}, RUNTEAMS_LOCALES: {}, esc: String,
+    renderMarkdown: value => `<p>${value}</p>`});
   vm.runInContext(readFileSync(join(__dirname, '../web/ui/locale-zh-cn.js'), 'utf8'), host);
   host.window.RunTeamsLocale = {t(key, vars, fallback) {
     return (host.RUNTEAMS_LOCALES['zh-CN'][key] ?? fallback).replace(/\{(\w+)\}/g, (_, name) => vars[name]);
@@ -115,7 +116,7 @@ test('task and execution drawers filter browser controls before limiting work no
 });
 
 test('historical contract failures localize only the matching system notice', () => {
-  const text = '✗ 操作未完成：智能体团队已更新，请按当前接单合同重新核对。';
+  const text = '✗ 操作未完成：智能体团队已更新，请按当前接单合同重新检查。';
   const key = 'conversationDetail.pipelineContractChanged';
   const notice = {kind: 'action_failed', text};
   const historical = {

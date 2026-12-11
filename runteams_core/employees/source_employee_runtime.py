@@ -77,7 +77,7 @@ def _validate_frozen_build(builds,state,files,artifacts):
                 current=_recheck_artifacts(files,directory(),pin,runtime)
                 if (current!=artifacts or load(profile='mcp')[1]!=pin or
                         runtime is not None and platform_runtime().manifest_sha256!=state['mcp_runtime_sha256']):
-                    raise ContractError('当前核验产物与原员工运行包不一致，请保留原工作核对。')
+                    raise ContractError('当前核验产物与原员工运行包不一致，请保留原工作处理。')
                 _revalidated_builds[key]=True
                 while len(_revalidated_builds)>64:_revalidated_builds.popitem(last=False)
             else:_revalidated_builds.move_to_end(key)
@@ -139,7 +139,7 @@ def describe_current_source(ref, store, scope, catalogs):
 
 def _catalog_employee(ref, revision, project, definitions):
     if ref['employee_source'] not in definitions['employees']:
-        raise ContractError('员工源码入口已不存在，请在原工程中核对。')
+        raise ContractError('员工源码入口已不存在，请在原工程中检查。')
     asset = definitions['employees'][ref['employee_source']]
     return {'reference': ref, 'revision': revision, 'asset': asset, 'project_name': project['name'],
             'skills': units(asset)}
@@ -223,7 +223,7 @@ def resolve_runtime(requirement, *, selection=None, catalogs=None, strict_provid
     preferred = choice[1] if configured and len(choice) == 2 and any(item['value'] == choice[1] for item in models) else ''
     model = selection['model'] if selection is not None else requested or preferred or model_channels.automatic_model(channel, models)
     if not any(item['value'] == model for item in models):
-        raise ContractError('员工指定的模型已不可用，请在原员工设置中核对。')
+        raise ContractError('员工指定的模型已不可用，请在原员工设置中检查。')
     effort = selection['effort'] if selection is not None else requirement.get('effort') or settings.get('default_effort') or ''
     model, effort = model_channels.normalize_selection(channel, model, effort, catalog=catalog)
     if not model or not any(item['value'] == model for item in models):
@@ -499,7 +499,7 @@ def prepare_build(store, source_id, revision, operation_id, *, cancel=None, save
                 # Another consumer may share this exact build; cancel this wait.
                 raise ContractError('本次工作准备已停止。')
             if time.monotonic() > deadline:
-                raise ContractError('员工暂未准备就绪，请核对原工作。')
+                raise ContractError('员工暂未准备就绪，请查看原工作。')
             time.sleep(.05);state = builds.read(key)
         if state['state'] != 'succeeded':
             raise ContractError('员工未能准备就绪：' + (state.get('diagnostic') or state.get('code') or '请检查已保存的员工资源。'))

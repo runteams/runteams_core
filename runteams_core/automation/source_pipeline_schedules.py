@@ -102,7 +102,7 @@ class PipelineSchedules(EmployeeSchedules):
                 asset=read(core,reference)['asset']
             positions=[{'key':p['key'],'name':p['name']} for p in asset['pipeline']['positions']]
         except (ValueError,ContractError,PermissionError):
-            positions=[];unavailable='智能体团队资产暂不可用，请核对版本；已有计划和记录仍保留。'
+            positions=[];unavailable='智能体团队资产暂不可用，请检查版本；已有计划和记录仍保留。'
         with self.connection() as c:
             rows=[] if c is None else [self.record(c,r) for r in c.execute(
                 'SELECT * FROM schedules WHERE reference=? AND deleted=0 ORDER BY id DESC',(canonical(reference),))]
@@ -226,7 +226,7 @@ class PipelineSchedules(EmployeeSchedules):
         open_run=c.execute("SELECT 1 FROM occurrences WHERE schedule_id=? AND status IN ('queued','running','waiting','blocked','interrupted')",(row['id'],)).fetchone()
         failures=c.execute("SELECT status,workflow_id FROM occurrences WHERE schedule_id=? AND status='failed' AND workflow_id IS NOT NULL",(row['id'],))
         if open_run or any(status in ('waiting','blocked','interrupted') for _,status,_,_ in self.linked_workflow_outcomes(failures)):
-            raise ContractError('这项自动化还有未完成或需要核对的运行。')
+            raise ContractError('这项自动化还有未完成或需要确认的运行。')
         op=str(uuid.uuid5(uuid.NAMESPACE_URL,canonical([self.binding(),row['id'],scheduled])))
         payload=json.loads(row['payload']);position=payload.pop('start_column_key')
         request={'operation_id':op,'reference':reference,'title':row['name'],'payload':payload,'start_column_key':position}
@@ -299,7 +299,7 @@ class PipelineSchedules(EmployeeSchedules):
                     except work.WorkAdmissionUnknown:
                         identifier=self._receipt(core,request)
                         if identifier is None:
-                            self.finish_automation_run(job['id'],'queued','沿原编号核对受理。');return
+                            self.finish_automation_run(job['id'],'queued','受理结果尚未确认。');return
                 with self.connection(write=True) as c:c.execute("UPDATE occurrences SET status='waiting',workflow_id=?,reason='' WHERE id=?",(identifier,job['id']))
                 self.controller_factory().wake()
             except source_pipeline_trash.PipelineTrashed:
@@ -335,7 +335,7 @@ class PipelineSchedules(EmployeeSchedules):
                     status,reason='skipped',SKIPPED_IN_TRASH
                 else:
                     status='interrupted' if identifier else row['status'] if row['status'] in ('blocked','interrupted') else 'queued'
-                    reason='原工作已不可读取，请核对工作记录。' if identifier else row['reason'] if status in ('blocked','interrupted') else '沿原编号等待受理。'
+                    reason='原工作已不可读取，请检查工作记录。' if identifier else row['reason'] if status in ('blocked','interrupted') else '沿原编号等待受理。'
                 self.record_outcome(row,status,identifier,reason)
                 tracking |= identifier is not None and status in ('waiting','blocked','interrupted')
             return tracking

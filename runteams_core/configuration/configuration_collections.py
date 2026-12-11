@@ -58,7 +58,7 @@ def _raw(value):
     store=Collections();verify_record(value,store.scope)
     selected={key:value[key] for key in ('collection_id','model_sha256','name')}
     raw=store.export_input(selected,value['record_versions'])
-    if hashlib.sha256(raw).hexdigest()!=value['sha256']:raise ValueError('原集合记录内容已变化，请核对原工作。')
+    if hashlib.sha256(raw).hexdigest()!=value['sha256']:raise ValueError('原集合记录内容已变化，请查看原工作。')
     return raw
 
 def verify(field,value):

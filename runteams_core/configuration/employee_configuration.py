@@ -31,7 +31,7 @@ class ConfigurationConflict(ValueError):
 class ConfigurationInvalid(ValueError):
     def __init__(self, errors):
         self.errors = errors
-        super().__init__('配置需要修改，请核对对应项目。')
+        super().__init__('配置需要修改，请检查对应项目。')
 
 
 def validate_values(definition, values, *, complete=True):
@@ -194,7 +194,7 @@ def verify_snapshot_record(definition, reference, revision, snapshot, scope):
         if field['type'] not in _configuration_schema.PRIVATE:
             if selected is not None:raise ValueError('普通配置不能持有资料授权。')
             continue
-        if (field.get('required') or state=='configured') and selected is None:raise ValueError('原配置缺少平台核对记录。')
+        if (field.get('required') or state=='configured') and selected is None:raise ValueError('原配置缺少平台检查记录。')
         if selected is None:continue
         if state!='configured':raise ValueError('配置状态与原记录不符。')
         if configuration_connections.supports(field):configuration_connections.verify_record(field,selected,scope,reference,revision)
@@ -211,7 +211,7 @@ def verify_snapshot_record(definition, reference, revision, snapshot, scope):
                     or type(selected['grant_id']) is not int or selected['grant_id']<1 or selected['kind']!=field['binding']['resource_kind']
                     or not isinstance(selected['identity'],str) or not re.fullmatch('[a-f0-9]{64}',selected['identity'])
                     or not isinstance(selected['fingerprint'],dict) or selected['fingerprint'].get('mode') not in ('git','file','snapshot')):raise ValueError('原文件资料记录无效。')
-        else:raise ValueError('此配置尚无可核对的接入记录。')
+        else:raise ValueError('此配置尚无可用的接入记录。')
     return copy.deepcopy(snapshot)
 
 
@@ -222,12 +222,12 @@ def _validate_snapshot(definition, reference, revision, snapshot, *, connection_
         if field['type'] in _configuration_schema.PRIVATE:
             selected = bindings.get(field['key'])
             if (field['type']=='runtime' or configuration_documents.supports(field)) and snapshot['states'][field['key']]=='configured' and selected is None:
-                raise ValueError('原运行条件缺少平台核对记录。')
+                raise ValueError('原运行条件缺少平台检查记录。')
             if field.get('required') and selected is None:
                 raise ConfigurationInvalid({field['key']: '此项还需配置。'})
             if selected is not None:
                 if field['type']=='runtime':
-                    if snapshot['states'][field['key']]!='configured':raise ValueError('原运行条件状态与核对记录不符。')
+                    if snapshot['states'][field['key']]!='configured':raise ValueError('原运行条件状态与检查记录不符。')
                     configuration_runtime.verify(field, selected)
                 elif configuration_documents.supports(field):
                     if snapshot['states'][field['key']]!='configured':raise ValueError('原文档状态与版本记录不符。')
@@ -235,7 +235,7 @@ def _validate_snapshot(definition, reference, revision, snapshot, *, connection_
                 elif configuration_collections.supports(field):configuration_collections.verify(field,selected)
                 elif configuration_credentials.supports(field):
                     try:configuration_credentials.select(field,selected)
-                    except ValueError:raise ConfigurationInvalid({field['key']:'本机凭据已不可用，请重新核对。'}) from None
+                    except ValueError:raise ConfigurationInvalid({field['key']:'本机凭据已不可用，请重新检查。'}) from None
                 else:local_binding(field, {k: v for k, v in selected.items() if k != 'fingerprint'},reference=reference,revision=revision,connection_asset=connection_asset)
                 if field['key'] in {f['key'] for f in _configuration_schema.managed_fields(definition)}:
                     from runteams_core.employees.managed_employee_data import verify
@@ -295,7 +295,7 @@ def _materialize(snapshot, workspace):
         grant = product_store.get_local_asset_grant(selected['grant_id'])
         ok, reason = local_assets.preflight(grant, key)
         if not ok or local_assets.fingerprint(grant) != selected.get('fingerprint'):
-            raise ConfigurationInvalid({key: reason or '资料内容已变化，请重新核对这次工作。'})
+            raise ConfigurationInvalid({key: reason or '资料内容已变化，请重新检查这次工作。'})
         destination = Path(tempfile.mkdtemp(prefix='input-', dir=directory))
         record, before = local_assets.mount(grant, destination)
         if before != selected['fingerprint']:
@@ -439,7 +439,7 @@ class ConfigurationStore:
     def reveal_credential(self, *, field, definition_sha256):
         self._check()
         if definition_sha256 != self.definition_sha256:
-            raise ConfigurationConflict('配置定义已更新，请重新核对。')
+            raise ConfigurationConflict('配置定义已更新，请重新检查。')
         declaration = next((f for f in _configuration_schema.fields(self.definition) if f['key'] == field), None)
         if declaration is None or not configuration_credentials.supports(declaration):
             raise ValueError('凭据配置项已变化。')
@@ -452,7 +452,7 @@ class ConfigurationStore:
     def credential(self, *, field, definition_sha256, value):
         self._check()
         if definition_sha256 != self.definition_sha256:
-            raise ConfigurationConflict('配置定义已更新，请重新核对。')
+            raise ConfigurationConflict('配置定义已更新，请重新检查。')
         selected = next((f for f in _configuration_schema.fields(self.definition) if f['key'] == field), None)
         if selected is None or not configuration_credentials.supports(selected):
             raise ValueError('凭据配置项已变化。')
@@ -524,10 +524,10 @@ class ConfigurationStore:
                     raise ConfigurationConflict('同一保存编号不能用于另一份配置。')
                 return receipt['result']
             if definition_sha256 != self.definition_sha256:
-                raise ConfigurationConflict('配置定义已更新，请保留输入并重新核对。')
+                raise ConfigurationConflict('配置定义已更新，请保留输入并重新检查。')
             row = self._load(connection)
             if row['revision'] != expected_revision:
-                raise ConfigurationConflict('配置已被修改，请保留输入并重新核对。')
+                raise ConfigurationConflict('配置已被修改，请保留输入并重新检查。')
             if onboarding:
                 from runteams_core.configuration.asset_onboarding import remaining_steps
                 _, _, states, _ = self._project({**row, 'bindings': {}}, runtime_states)
@@ -601,18 +601,18 @@ class ConfigurationStore:
                 row = self._load(connection)
             for key, supplied in checked.items():
                 if row['values'].get(key) not in (None, '', supplied):
-                    raise ConfigurationConflict('已保存的签名团队与本次验证不一致，请核对岗位配置。')
+                    raise ConfigurationConflict('已保存的签名团队与本次验证不一致，请检查岗位配置。')
             value = self._view({**row, 'values': {**row['values'], **checked},
                                 'types': {**row['types'], **{key: types[key] for key in checked}}})
         if not value['ready']:
-            raise ConfigurationInvalid({key: '此项还需核对。' for key, state in value['states'].items()
+            raise ConfigurationInvalid({key: '此项还需处理。' for key, state in value['states'].items()
                                         if state != 'configured'})
         bindings = {}
         for field in _configuration_schema.fields(self.definition):
             if field['type']=='runtime' and value['states'][field['key']]=='configured':
                 try:bindings[field['key']]=configuration_runtime.observe(field)
                 except (ValueError,PermissionError,OSError,RuntimeError):
-                    if field.get('required'):raise ConfigurationInvalid({field['key']:'运行环境暂不可用，请重新核对。'}) from None
+                    if field.get('required'):raise ConfigurationInvalid({field['key']:'运行环境暂不可用，请重新检查。'}) from None
                     value['states'][field['key']]='unavailable'
             if value['states'][field['key']] == 'configured' and field['key'] in value['bindings']:
                 from runteams_core.assets import local_assets

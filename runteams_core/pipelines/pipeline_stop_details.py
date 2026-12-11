@@ -20,7 +20,7 @@ def current_stop_event(state, cursor, visit, events):
 
 def _reason(*values):
     return next((text.strip() for text in values if isinstance(text, str) and text.strip() not in (
-        '', '请查看原工作对话。', '原工作结果需要核对，不会自动重发。')), '')
+        '', '请查看原工作对话。', '原工作结果不确定，不会自动重发。')), '')
 
 
 def _run_reason(run):
@@ -51,7 +51,7 @@ def _team_interruption(events, visit, run_id):
     return None
 
 
-def project(work):
+def project(work, *, continuable=False):
     state, cursor = work['state'], work['cursor_key']
     if state not in STOPPED:
         return None
@@ -82,7 +82,7 @@ def project(work):
     run_id = waiting.get('source_run_id') or frozen.get('employee_run_id')
     run = next((item for item in work.get('employee_runs', ()) if item['id'] == run_id
                 and item['position_key'] == (stage['position_key'] if parked else cursor)), None)
-    if work.get('can_continue_execution') and run and _rejected_resume(run):
+    if continuable and run and _rejected_resume(run):
         return {'kind': 'resume_launch_rejected', 'run_id': run_id, **timestamp}
     if (state == 'interrupted' and run
             and (run.get('output_json') or {}).get('transport_status') in ('canceled', 'cancelled')):

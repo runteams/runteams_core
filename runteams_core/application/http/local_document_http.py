@@ -172,7 +172,7 @@ def dispatch(core, method, path, data):
                 raise ContractError('这份表格无法编辑。')
             if detail['id']!=identifier:
                 if detail['content']!=data['content']:
-                    raise ContractError('表格已更新，请重新打开后核对。')
+                    raise ContractError('表格已更新，请重新打开后查看。')
                 result={'id':detail['id'],'created_revision':False}
             else:
                 result=core.save_document_edit(identifier,data['content'])

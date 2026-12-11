@@ -117,5 +117,5 @@ def call(arguments, context):
     except (ValueError, PermissionError) as exc:
         raise AgentToolError(str(exc)) from exc
     except (OSError, sqlite3.Error) as exc:
-        raise AgentToolError('暂时无法读取或保存岗位模型，请重新核对原设置。') from exc
+        raise AgentToolError('暂时无法读取或保存岗位模型，请重新检查原设置。') from exc
     return AgentToolResult('pipeline_position_models', '已返回岗位模型设置。', result)

@@ -7,11 +7,11 @@ from runteams_core.work.mobile_avatars import MobileAvatars
 PRIVATE_READ_KINDS = frozenset({'task_applications', 'assistance_read', 'work_conversation_read'})
 
 
-def project(connection, row, frozen, runtimes, active_ids=()):
+def project(connection, row, frozen, active_ids=()):
     control = mobile_task_control.projection(connection, row, frozen)
     return {
-        **mobile_task_view.card_fields(connection, row, frozen, runtimes, active_ids),
-        'decision': mobile_task_forms.project(connection, row, frozen, control),
+        **mobile_task_view.card_fields(connection, row, frozen, active_ids),
+        'decision': mobile_task_forms.project(connection, row, frozen),
         'task_configuration': mobile_task_forms.project_configuration(connection, row, frozen, active_ids),
         'task_control': control if not (control or {}).get('recheck') else None,
         'repair_available': mobile_task_assistance.available(connection, row),

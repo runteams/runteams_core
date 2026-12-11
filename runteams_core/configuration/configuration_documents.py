@@ -107,7 +107,7 @@ def _frozen(scope,core,value):
     verify_record(value,scope)
     root=_identifier(value['document_id']);item,raw=_export(core,root,value['revision_id'])
     if type(value['revision']) is not int or item['revision']!=value['revision'] or item['name']!=value['name'] or hashlib.sha256(raw).hexdigest()!=value['sha256']:
-        raise ValueError('原文档版本或附件已变化，请核对原工作。')
+        raise ValueError('原文档版本或附件已变化，请查看原工作。')
     return raw
 
 

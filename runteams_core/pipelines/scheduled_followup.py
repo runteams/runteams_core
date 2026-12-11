@@ -99,7 +99,7 @@ def operate(core, employee, scope, request):
         asset = (saved.get('bundle') or {}).get('asset', {})
         if (saved['status'] != 'running' or not any(member_reference(ref, m)==employee for m in asset.get('employees', []))
                 or not any(s['key']==state_key for s in asset.get('pipeline',{}).get('states',[]))):
-            raise PermissionError('请核对运行中的团队、复盘员工和目标状态。')
+            raise PermissionError('请检查运行中的团队、复盘员工和目标状态。')
         if op == 'followup_list':
             cursor = request.get('cursor',0)
             if type(cursor) is not int or cursor<0: raise ContractError('分页位置无效。')

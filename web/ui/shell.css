@@ -239,6 +239,25 @@
 }
 .rail-section-status>button:not(:disabled)+.rail-section-loading-mark { display:none; }
 .rail-section-status>button+.rail-section-loading-mark { position:absolute; }
+/* Sidebar lists keep their rows while refreshing; a manual retry spins in place. */
+:is(.rail-pipelines-navigation,.rail-recent,.rail-mode-top,[data-sidebar-pending])>.rail-section-status>button:disabled .rt-failure-retry-icon { display:flex; }
+:is(.rail-pipelines-navigation,.rail-recent,.rail-mode-top,[data-sidebar-pending])>.rail-section-status>.rail-section-loading-mark { display:none; }
+.rail-section-placeholder { display:flex; flex-direction:column; pointer-events:none; }
+.rail-placeholder-row { display:flex; align-items:center; gap:9px; height:32px; padding:0 9px; }
+.rail-placeholder-icon { flex:0 0 auto; width:16px; height:16px; border-radius:5px; background:color-mix(in srgb,var(--text-muted) 16%,transparent); }
+.rail-placeholder-bar { height:8px; border-radius:4px; background:color-mix(in srgb,var(--text-muted) 14%,transparent); }
+.rail-placeholder-row--employee { height:56px; gap:10px; }
+.rail-placeholder-row--employee>.rail-placeholder-icon { width:32px; height:32px; border-radius:10px; }
+.rail-placeholder-copy { display:flex; flex:1; min-width:0; flex-direction:column; gap:8px; }
+/* The startup employee list uses the same quiet tone, so it does not change style mid-load. */
+.boot-bot-row .skeleton-block { background:color-mix(in srgb,var(--text-muted) 14%,transparent); animation:none; }
+@media (prefers-reduced-motion:no-preference) {
+  .boot-bot-row { animation:rail-placeholder-pulse 1.6s ease-in-out infinite; }
+  .rail-placeholder-row { animation:rail-placeholder-pulse 1.6s ease-in-out infinite; }
+  .rail-placeholder-row:nth-child(2) { animation-delay:.12s; }
+  .rail-placeholder-row:nth-child(n+3) { animation-delay:.24s; }
+}
+@keyframes rail-placeholder-pulse { 50% { opacity:.45; } }
 .product-shell .rail-common-heading { justify-content:space-between; color:var(--text-muted); }
 .product-shell .rail-view-row { position:relative; }
 .product-shell .rail-view-link { padding-right:30px; }

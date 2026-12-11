@@ -39,7 +39,7 @@ test('a successful original read clears the cause and replaces the list with con
 });
 test('an obsolete scope cannot project a storage failure into the next workspace',async()=>{
  const c=fixture();let finish;c.api=()=>new Promise(resolve=>finish=resolve);const pending=c.refreshChatDirectory();
- const loading=c.railRecentReadStatus(true);assert.match(loading,/rail-section-loading-mark/);assert.doesNotMatch(loading,/data-read-retry/);
+ assert.equal(c.railRecentReadStatus(true),'','a refresh over cached rows is silent');
  c._workspaceBusinessGeneration++;assert.equal(c.railRecentReadStatus(true),'');
  finish({error:'full',code:'local_storage_full'});await pending;assert.notEqual(c.S.chatDirectoryErrorCode,'local_storage_full');assert.equal(c.S.chats[0].id,1);
 });

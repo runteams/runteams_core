@@ -44,7 +44,7 @@ def _operation(value):
     try:
         if str(uuid.UUID(value)) != value:raise ValueError()
     except (ValueError, TypeError, AttributeError):
-        raise MemoryError('请为本次记忆操作提供稳定 UUID；结果未知时先核对原操作。') from None
+        raise MemoryError('请为本次记忆操作提供稳定 UUID；结果未知时先检查原操作。') from None
     return value
 
 
@@ -81,7 +81,7 @@ def _bytes(path, maximum):
 def _json(path, maximum=160000):
     try:return json.loads(_bytes(path, maximum))
     except (UnicodeError, json.JSONDecodeError):
-        raise MemoryError('项目记忆文件损坏，请核对修订记录。') from None
+        raise MemoryError('项目记忆文件损坏，请检查修订记录。') from None
 
 
 def _write(path, data):
@@ -113,7 +113,7 @@ class MemoryStore:
     def root(self, *, create=False):
         self.check()
         if self.project.is_symlink() or self.project.resolve(strict=True) != self.project or not self.project.is_dir():
-            raise MemoryError('原项目工作文件夹已变化，请核对。')
+            raise MemoryError('原项目工作文件夹已变化，请检查。')
         base = _directory(self.project/'.runteams', create=create)
         return _directory(base/'memory', create=create)
 
@@ -125,7 +125,7 @@ class MemoryStore:
                 _directory(root/'revisions')
                 for path in root.iterdir():
                     if path.name not in ('.lock', 'revisions') and not re.fullmatch(r'\.head-[a-f0-9]{32}', path.name):
-                        raise MemoryError('发现已有记忆资料但没有共享入口，请先核对原文件；未按空记忆覆盖。')
+                        raise MemoryError('发现已有记忆资料但没有共享入口，请先检查原文件；未按空记忆覆盖。')
             return EMPTY
         value = _json(head, 4096)
         if not isinstance(value, dict) or set(value) != {'schema', 'revision'} or value['schema'] != SCHEMA:
@@ -163,13 +163,13 @@ class MemoryStore:
         if verify_index:
             index = _bytes(path/'MEMORY.md', 100000)
             if index != _index(value['entries']) or digest(index) != value.get('index_sha256'):
-                raise MemoryError('项目记忆索引已被外部修改，请核对修订。')
+                raise MemoryError('项目记忆索引已被外部修改，请检查修订。')
         return value
 
     def body(self, revision, key, item):
         topics = _directory(self.root()/'revisions'/revision/'topics')
         data = _bytes(topics/(key+'.md'), 16000)
-        if digest(data) != item['body_sha256']:raise MemoryError('记忆正文已被外部修改，请核对原修订。')
+        if digest(data) != item['body_sha256']:raise MemoryError('记忆正文已被外部修改，请检查原修订。')
         try:return data.decode('utf-8')
         except UnicodeError:raise MemoryError('项目记忆正文编码无效。') from None
 
@@ -289,7 +289,7 @@ class MemoryStore:
                 self.check()
                 destination = versions/new_revision
                 if destination.exists() or destination.is_symlink():
-                    if self.snapshot(new_revision) != manifest:raise MemoryError('原记忆快照需要核对。')
+                    if self.snapshot(new_revision) != manifest:raise MemoryError('原记忆快照需要确认。')
                     for topic, item in entries.items():self.body(new_revision, topic, item)
                     shutil.rmtree(stage)
                 else:os.replace(stage, destination)
@@ -385,11 +385,11 @@ def tool(arguments, context):
             source['evidence'] = _text(arguments.get('evidence'), '记忆依据', 1000, multiline=True)
             data = store.change(arguments, source)
         store.check()
-        return registry.AgentToolResult('project_memory', '已核对项目共享记忆。', data)
+        return registry.AgentToolResult('project_memory', '已检查项目共享记忆。', data)
     except (ValueError, PermissionError) as exc:
         raise registry.AgentToolError(str(exc)) from None
     except OSError as exc:
         if operation is not None:
-            return registry.AgentToolResult('project_memory', '记忆写入结果待核对，请读取原操作回执，不要换号重做。',
+            return registry.AgentToolResult('project_memory', '记忆写入结果待确认，请读取原操作回执，不要换号重做。',
                 {'schema': SCHEMA, 'state': 'unknown', 'operation_id': operation, 'reason': str(exc)})
         raise registry.AgentToolError(str(exc)) from None

@@ -381,7 +381,7 @@ class ApplicationTurn:
         link = self.composio('connect', toolkit=slug)
         account_id = link.get('connected_account_id')
         if not account_id:
-            raise ValueError('暂时无法核对本次授权。请在员工设置中连接。')
+            raise ValueError('暂时无法读取本次授权。请在员工设置中连接。')
         self.authorization_attempts.add(identifier)
         request_id = uuid.uuid4().hex
         url = link['redirect_url']
@@ -442,7 +442,7 @@ class ApplicationTurn:
             session = product_store.get_chat(chat_id, include_messages=False)
             reference = _reference(session) if session else None
             if not reference or device_data.epoch(chat_id) != epoch or storage_key(reference) != self.key:
-                raise PermissionError('员工对话已变化，请重新核对绑定。')
+                raise PermissionError('员工对话已变化，请重新检查绑定。')
             message = product_store.get_chat_message(chat_id, message_id)
             if (not message or message['role'] != 'user' or not isinstance(intent, str)
                     or len(intent.strip()) < 2 or intent.strip() not in message['text']):
@@ -451,7 +451,7 @@ class ApplicationTurn:
             if self.removed_bindings.get(identifier) == revision and row is None:
                 return {'state': 'already_disconnected', 'application': identifier}
             if row is None or revision != self.binding_revision(row):
-                raise AccountRequired('员工的应用绑定已变化，请重新核对当前应用和账号。')
+                raise AccountRequired('员工的应用绑定已变化，请重新检查当前应用和账号。')
             bindings({'action': 'employee-apps-set', 'employee': reference, 'row': row, 'remove': True})
         self.removed_bindings[identifier] = revision
         return {'state': 'disconnected', 'application': identifier, 'name': row['name']}

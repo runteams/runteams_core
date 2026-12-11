@@ -59,7 +59,7 @@ def _remove_chat_workspaces(core, job, protected):
     if not identities:
         return
     from runteams_core.conversations.conversation_folders import records
-    from runteams_core.employees.employee_workspaces import WORKSPACES
+    from runteams_core.employees.employee_workspaces import SKILL_COPIES, WORKSPACES, skill_copy_name
 
     root = device_data.root()
     chats = _work_chats()
@@ -79,6 +79,7 @@ def _remove_chat_workspaces(core, job, protected):
             path = storage_path(root / WORKSPACES / identity).resolve()
             if path not in protected_parents and not (set((path, *path.parents)) & protected):
                 remove_owned(core, WORKSPACES, identity, directory=True, root=root)
+                remove_owned(core, SKILL_COPIES, skill_copy_name(identity), directory=True, root=root)
 
 
 def attachment_files(core,rows,*,strict=True):

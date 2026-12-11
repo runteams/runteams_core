@@ -333,7 +333,7 @@ class DeviceWorkStorage:
     def assert_executable(self, workflow_run_id):
         with self.connect(readonly=True) as connection:
             if self.restore_blocks_execution(connection, workflow_run_id):
-                raise ContractError('这是从备份恢复的工作，请先核对原工作与外部操作结果再继续。')
+                raise ContractError('这是从备份恢复的工作，请先查看原工作与外部操作结果再继续。')
 
     def canonical_data(self, value):
         # The recursive conversion uses this storage's fixed root.

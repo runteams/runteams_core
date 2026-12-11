@@ -1397,7 +1397,7 @@ def _pipeline_workspace(arguments, context):
     from runteams_core.work.device_work_services import current as device_work_service
     from runteams_core.storage import device_data
     from runteams_core.foundation.identity.work_identity import principal
-    if context.get('actor_id')!=principal(device_data.identity()):raise AgentToolError('当前工作身份未能核对。')
+    if context.get('actor_id')!=principal(device_data.identity()):raise AgentToolError('当前工作身份无法读取。')
     try:data=read(device_work_service(),context.get('chat_id'),arguments,actor_id=context.get('actor_id'))
     except (ValueError,PermissionError) as error:raise AgentToolError(str(error)) from error
     if arguments['operation'] in ('read', 'read_report'):
@@ -1410,7 +1410,7 @@ def _propose_pipeline_work(arguments, context):
     from runteams_core.work.device_work_services import current as device_work_service
     from runteams_core.storage import device_data
     from runteams_core.foundation.identity.work_identity import principal
-    if context.get('actor_id')!=principal(device_data.identity()):raise AgentToolError('当前工作身份未能核对。')
+    if context.get('actor_id')!=principal(device_data.identity()):raise AgentToolError('当前工作身份无法读取。')
     try:
         core = device_work_service()
         data = conversation_proposal(core, context.get('chat_id'), arguments, actor_id=context.get('actor_id'))
@@ -1466,7 +1466,7 @@ def _verify_pipeline_signing(arguments, context):
 
     actor = context.get('actor_id')
     if actor != principal(device_data.identity()):
-        raise AgentToolError('当前工作身份未能核对。')
+        raise AgentToolError('当前工作身份无法读取。')
     try:
         receipt = resolve(current(), context.get('chat_id'), context.get('signing_assistance'), arguments,
                           actor_id=actor, cancel=context.get('cancel_event'))

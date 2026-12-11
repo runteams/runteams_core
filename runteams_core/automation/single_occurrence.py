@@ -112,7 +112,7 @@ def execute(host, *, kind, reference, turn_key, operation, arguments):
         prior = connection.execute('SELECT request,result FROM commands WHERE id=?', (command,)).fetchone()
         if prior:
             if prior['request'] != request:
-                raise ContractError('这次调整的内容已变化，请核对原操作。')
+                raise ContractError('这次调整的内容已变化，请刷新后查看结果。')
             return json.loads(prior['result'])
         row = connection.execute('SELECT * FROM schedules WHERE id=? AND reference=? AND deleted=0',
                                  (arguments['id'], canonical(reference))).fetchone()

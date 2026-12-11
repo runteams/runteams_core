@@ -65,6 +65,21 @@ class CodexAdapter(WorkerAdapter):
             argv += ["--image"] + image_paths
         return argv
 
+    def prepare_invocation(self, prompt, *, cwd, **options):
+        if os.name != "nt":
+            return self.build_argv(prompt, **options), None
+
+        # Windows caps a whole command line at 32767 characters; "-" reads the prompt from stdin.
+        def run(stdin, lines, on_event):
+            try:
+                stdin.buffer.write(prompt.encode("utf-8"))
+                stdin.close()
+            except BrokenPipeError:
+                pass  # An early CLI exit is reported from its own output.
+            return self.consume(lines, on_event)
+
+        return self.build_argv("-", **options), run
+
     def env(self, base_env):
         from runteams_core.agents.environment.cli_discovery import execution_env
         env = super().env(execution_env(self.name, self.executable, base_env))

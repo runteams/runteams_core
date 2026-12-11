@@ -182,8 +182,7 @@
  function taskConfirmButton(command,{disabled=false,attributes='',copy=['workflowDetail.confirm','确认并继续']}={}){
   return taskButton(command,{copy,icon:'check',disabled,attributes});
  }
- function taskRecoveryActions(primary='',{choices=false,disabled=false}={}){
-  if(choices)return primary;
+ function taskRecoveryActions(primary='',{disabled=false}={}){
   const repair=taskButton('RunTeamsWorkRecords.openTaskRepair()',{
    copy:['workflowDetail.repairWithAI','AI协助'],icon:'message-circle-more',primary:!primary,disabled,
   });
@@ -737,7 +736,7 @@
    copy:[workConversation.key,workConversation.label],icon:'chat',
   }):'';
   const actions=!selection.error&&!phase?
-   (needsRecovery?taskRecoveryActions(canAct?chatAction:''):taskControlMarkup(selection)):'';
+   (needsRecovery?(canAct&&chatAction||taskRecoveryActions()):taskControlMarkup(selection)):'';
   const notice=taskNotice(work,{phase,noNextStep:!summary&&!actions});
   const content=notice+taskExecutionDescription(work,summary,summaryRun)+(active?taskActivityMarkup(active):'');
   const progress={content,actions,status:taskStatus(work,phase)};
@@ -1069,10 +1068,11 @@
   const activity=run.live_activity||{};
   const lines=[];
   const questions=(activity.questions||[]).slice(compact?-1:-8);
-  for(const question of questions)lines.push(question||text('liveQuestion','等待你回复'));
+  // The employee writes questions and notes in Markdown; status lines are plain interface copy.
+  for(const question of questions)lines.push(question?{markdown:question}:text('liveQuestion','等待你回复'));
   if(activity.approval_pending)lines.push(text('liveApproval','工具操作等待确认'));
   const notes=(activity.notes||[]).filter(note=>agentWorkTextVisible(note,run.state==='running')).slice(compact?-1:-8).reverse();
-  lines.push(...notes);
+  lines.push(...notes.map(note=>({markdown:note})));
   const stepLabels={command:['liveCommand','命令'],file:['liveFile','文件操作'],search:['liveSearch','搜索'],tool:['liveTool','工具操作']};
   const stepStates={running:['liveRunning','{step}进行中'],completed:['liveCompleted','{step}已完成'],failed:['liveFailed','{step}失败']};
   if(!compact){
@@ -1090,7 +1090,15 @@
     break;
    }
   }
-  return lines.map((line,index)=>taskProgressText(line,compact?run:null,`activity-${index}`)).join('');
+  return lines.map((line,index)=>(line.markdown?taskProgressProse:taskProgressText)(
+   line.markdown||line,compact?run:null,`activity-${index}`)).join('');
+ }
+ // Markdown can hold blocks and links, so the whole description opens the run instead of a text button.
+ function taskProgressProse(value,run,focus){
+  const content=renderMarkdown(String(value)),id=Number(run?.id);
+  if(!Number.isSafeInteger(id)||id<=0)return content;
+  return `<div class="source-work-execution-description" onclick="RunTeamsWorkRecords.openAttemptFromDescription(event)">
+  <button type="button" class="sr-only" data-attempt-focus="${focus}-${id}" onclick="RunTeamsWorkRecords.openAttempt(${id})"><span data-app-i18n="pipelineWork.viewExecution">查看执行</span></button>${content}</div>`;
  }
  function taskActivityMarkup(run,{pipelineId}={}){
   const content=liveActivityMarkup(run,true);

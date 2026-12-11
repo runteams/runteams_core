@@ -49,12 +49,12 @@ def _workflow(connection, row, meta):
         attempt = connection.execute('SELECT workflow_run_id FROM employee_runs WHERE id=?',
                                      (row['employee_run_id'],)).fetchone()
         if attempt is None:
-            raise PermissionError('原交付的岗位归属无法核对。')
+            raise PermissionError('原交付的岗位归属无法读取。')
         identifiers.add(attempt[0])
     if not identifiers:
         return None, {}
     if len(identifiers) != 1 or any(type(identifier) is not int or identifier < 1 for identifier in identifiers):
-        raise PermissionError('原交付的工作归属无法核对。')
+        raise PermissionError('原交付的工作归属无法读取。')
     owner = connection.execute(
         'SELECT w.id,w.snapshot_json,t.pipeline_id,t.employee_id FROM workflow_runs w '
         'JOIN tasks t ON t.id=w.task_id WHERE w.id=? AND t.trashed_at IS NULL',
@@ -90,7 +90,7 @@ def _owner(connection, turn, row, meta):
                     and turn.reference.get('resource') == 'employees'
                     and meta.get('employee_id') == turn.reference.get('id')):
                 return None, {}
-    raise PermissionError('无法核对这份交付文档属于当前员工或智能体团队。')
+    raise PermissionError('无法读取这份交付文档属于当前员工或智能体团队。')
 
 
 def _formal(connection, workflow_id, frozen, root_id):
@@ -122,7 +122,7 @@ def _document(core, connection, turn, chain, *, with_revisions=False):
     if chain[0]['id'] != latest['id']:
         root_work_id, _ = _owner(connection, turn, *rows[0])
         if root_work_id != work_id:
-            raise PermissionError('原交付的版本链归属无法核对。')
+            raise PermissionError('原交付的版本链归属无法读取。')
     if not core.is_document_artifact(current, latest['name']):
         raise ContractError('这项交付是附件，不是可恢复的文档。')
     revisions = [
@@ -203,7 +203,7 @@ def _restore(core, turn, args):
         new_artifact = core.revert_document(chosen['artifact_id'],
                                             expected_current_revision=current['current_revision'])
         if new_artifact == current['current_artifact_id']:
-            raise ContractError('未能创建新的当前修订，请核对版本历史。')
+            raise ContractError('未能创建新的当前修订，请检查版本历史。')
         result = {'status': 'restored', 'document_id': identifier, 'name': current['name'],
                   'artifact_id': new_artifact, 'revision': current['current_revision'] + 1,
                   'restored_from_revision': chosen['revision'], 'source_revision_link': chosen['internal_link'],
@@ -245,5 +245,5 @@ def call(arguments, context):
     except (ValueError, PermissionError) as exc:
         raise AgentToolError(str(exc)) from exc
     except (OSError, sqlite3.Error) as exc:
-        raise AgentToolError('暂时无法读取或恢复修订，请核对原文档。') from exc
+        raise AgentToolError('暂时无法读取或恢复修订，请查看原文档。') from exc
     return AgentToolResult('delivery_revision', '已返回交付文档修订结果。', result)

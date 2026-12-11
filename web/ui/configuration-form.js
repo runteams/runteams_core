@@ -24,7 +24,7 @@ function markup({id,body,attrs=''}){
 }
 function footer({state,receiptAttrs='',inline=false}){
  if(!state.pending||state.saving)return '';
- const action=state.retry?['retrySave','重试保存']:['checkSave','核对保存结果'];
+ const action=state.retry?['retrySave','重试保存']:['checkSave','重试'];
  return '<footer class="configuration-save'+(inline?' configuration-save-inline':'')+'">'+
   '<span role="status" aria-live="polite">'+label('saveUnconfirmed','尚未确认是否保存')+'</span>'+
   '<button type="button" class="btn" '+receiptAttrs+'>'+label(...action)+'</button></footer>';
@@ -67,9 +67,15 @@ function holdInput(input,owned,paint){
 function revealErrors(groups,idFor,collapsedSections,errors){
  for(const group of groups)if(group.fields.some(field=>errors?.[field.key]))collapsedSections.delete(idFor(group));
 }
+// A lost reply is looked up at once; only a failed lookup is left to the user.
+async function transact(state,adapter,options={}){
+ const result=await attempt(state,adapter,options);
+ if(!options.receipt&&state.pending&&state.unknown&&!state.retry&&adapter.owned())return attempt(state,adapter,{receipt:true});
+ return result;
+}
 // Persist the immutable operation before sending. An uncertain response can only
 // be queried or retried with the same operation, values and expected revision.
-async function transact(state,adapter,{receipt=false}={}){
+async function attempt(state,adapter,{receipt=false}={}){
  if(state.saving)return;
  const active=document.activeElement;
  const focusedId=active?.id&&adapter.form?.()?.contains(active)?active.id:'';
@@ -88,7 +94,7 @@ async function transact(state,adapter,{receipt=false}={}){
    await adapter.accepted?.(receipt);
   }else{
    state.unknown=true;state.retry=result.status==='not_found';
-   state.error=state.retry?message('receiptMissing','找不到保存结果。你可以重试保存。'):message('receiptUnavailable','无法核对保存结果。请重试。');
+   state.error=state.retry?message('receiptMissing','没有保存成功，请重试保存。'):message('receiptUnavailable','无法读取保存结果。请重试。');
   }
  }catch(error){
   if(adapter.owned()){

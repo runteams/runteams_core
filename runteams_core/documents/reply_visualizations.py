@@ -23,7 +23,7 @@ MAX_BYTES = 95_000
 
 def _require(condition):
     if not condition:
-        raise ContractError('可视化的组件、字段或数据绑定无效，请核对 runteams-view v2 格式。')
+        raise ContractError('可视化的组件、字段或数据绑定无效，请检查 runteams-view v2 格式。')
 
 
 def _shape(value, required, optional=()):

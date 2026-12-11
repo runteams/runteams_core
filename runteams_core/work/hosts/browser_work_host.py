@@ -287,4 +287,4 @@ def handle(handler):
     except WorkClientExpired:return handler._json({'error':'工作界面已失效，请重新打开。','code':'work_client_expired'},403)
     except PermissionError:return handler._json({'error':'工作界面已失效，请重新打开。'},403)
     except (ValueError,TypeError,KeyError):return handler._json({'error':'工作界面请求无效。'},400)
-    except Exception:return handler._json({'error':'工作界面回执尚未确认，请重新核对。'},503)
+    except Exception:return handler._json({'error':'工作界面回执尚未确认，请重新检查。'},503)

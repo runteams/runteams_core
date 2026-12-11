@@ -27,8 +27,8 @@ ENGLISH = {
     '已暂停': 'Paused', '执行中断': 'Interrupted', '运行失败': 'Failed',
     '已完成': 'Completed',
     '当前状态': 'Current status', '任务': 'Task', '创建任务': 'Task created',
-    '状态待核对': 'Status needs review', '当前环节': 'Current stage', '任务目标': 'Task objective',
-    '待核对': 'Needs review', '过程记录': 'Process record',
+    '状态待确认': 'Status needs review', '当前环节': 'Current stage', '任务目标': 'Task objective',
+    '待确认': 'Needs review', '过程记录': 'Process record',
 }
 
 
@@ -84,7 +84,7 @@ def _body(row, frozen):
     objective = _text((frozen.get('pipeline_input') or {}).get('objective'), 2000)
     lines = []
     if row['state'] != 'canceled':
-        lines.append(f"**{label_text('当前状态')}**　{label_text(STATES.get(row['state'], '状态待核对'))}")
+        lines.append(f"**{label_text('当前状态')}**　{label_text(STATES.get(row['state'], '状态待确认'))}")
     if row['state'] != 'completed':
         # A finished task has no current stage; repeating the terminal column name adds no information.
         lines.append(f"**{label_text('当前环节')}**　{names.get(row['cursor_key'], '—')}")
@@ -196,7 +196,7 @@ def _compose(core, connection, identifier, plan, rewrite):
         document = _body(row, frozen)
         document, attachments = pipeline_task_delivery.compose_current(
             core, connection, identifier, frozen, document, review_run=plan['review_run'],
-            review_label=_label(frozen, '待核对'), finished=row['state'] == 'completed',
+            review_label=_label(frozen, '待确认'), finished=row['state'] == 'completed',
             process_label=_label(frozen, '过程记录'))
     if rewrite is not None:
         # The user replaces the narrative; attachment identities still come from accepted work.

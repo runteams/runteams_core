@@ -148,6 +148,8 @@
  }
  async function activate(key,{newSession=false,fromPage=false,savedHome}={}){
   const entry=current().find(row=>row.key===key);if(!entry)throw Error('员工目录已变化，请重新打开');
+  // An installed team member has no private conversation; its row opens the team.
+  if(entry.team){activationSequence++;await RunTeamsSourcePipelines.openReference(entry.team.reference);refreshBotList();return;}
   if(!fromPage&&!entry.source&&!newSession&&typeof workspaceEmployeeWindowIdentity==='function'){
    const identities=references(entry).map(referenceKey),existing=(S.workspaceWindows||[]).find(row=>identities.includes(workspaceEmployeeWindowIdentity(row.key)?.key));
    if(existing){
@@ -183,7 +185,7 @@
    if(reply.error||!reply.session)throw Error(reply.error||'员工暂时无法打开');
    const session=reply.session;
    if(session.kind!=='employee_design'||session.storage_scope!=='device'||
-      session.context?.creator_local_source_id!==entry.source.id||session.context?.creator_employee_source!==entry.source.path)throw Error('员工对话入口未能核对');
+      session.context?.creator_local_source_id!==entry.source.id||session.context?.creator_employee_source!==entry.source.path)throw Error('员工对话入口无法读取');
    if(newSession)localStorage.removeItem(receiptKey);
    const {messages,...summary}=session,existing=(S.chats||[]).find(row=>String(row.id)===String(session.id));
    const last=messages?.[messages.length-1],lastBot=messages?.slice().reverse().find(row=>row.role==='bot');
@@ -209,7 +211,8 @@
   return fields&&fields.every(field=>ref[field]!==undefined)?JSON.stringify(fields.map(field=>ref[field])):'';
  };
  const references=entry=>[entry?.reference,entry?.source?.reference,entry?.work?.native_asset?.employee_reference].filter(ref=>referenceKey(ref));
- const entryFor=value=>typeof value==='string'?current().find(row=>row.key===value)||null:current().find(row=>references(row).some(ref=>referenceKey(ref)===referenceKey(value)))||null;
+ // Reference lookups open conversations and settings, which team-member rows do not have.
+ const entryFor=value=>typeof value==='string'?current().find(row=>row.key===value)||null:current().find(row=>!row.team&&references(row).some(ref=>referenceKey(ref)===referenceKey(value)))||null;
  const assetEntry=id=>current().find(row=>Number(row.asset?.id)===Number(id)||Number(row.work?.id)===Number(id))||null;
  const panelReference=panel=>panel?.employee_binding?.reference||panel?.context?.source_employee||panel?.context?.employee_reference||panel?.work_employee?.reference||null;
  function forPanel(panel=S.conversationPanel){

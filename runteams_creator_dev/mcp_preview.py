@@ -40,7 +40,7 @@ def serve(preview,port=0,*,ready=None):
                 value=strict_json(self.rfile.read(length))
                 if set(value)!={'method','params'} or not isinstance(value['params'],dict):raise ValueError()
                 result=preview.message(value['method'],value['params']);status=200
-            except Exception:result={'ok':False,'error':'预览操作未获确认，请核对源码、授权和原结果。'};status=403
+            except Exception:result={'ok':False,'error':'预览操作未获确认，请检查源码、授权和原结果。'};status=403
             self.reply(status,json.dumps(result,ensure_ascii=False).encode(),{'Content-Type':'application/json','Cache-Control':'no-store'})
     server=ThreadingHTTPServer(('127.0.0.1',port),Handler);server.daemon_threads=True
     value={'url':'http://127.0.0.1:'+str(server.server_port),'scope':'local-code-development-preview',

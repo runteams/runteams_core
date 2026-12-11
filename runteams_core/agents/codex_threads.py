@@ -72,7 +72,7 @@ class TurnControl:
                 try:
                     command['result'] = command['accept'](turn_id)
                 except Exception:
-                    command['error'] = "补充已交给助手，但记录未保存，请重新载入对话核对"
+                    command['error'] = "补充已交给助手，但记录未保存，请重新载入对话检查"
             command['done'].set()
 
     def close(self):

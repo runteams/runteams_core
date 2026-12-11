@@ -94,7 +94,7 @@ class LocalBuilds(BuildArtifacts):
         """
         with self.revisions.locked():
             if self.revisions._head() != revision:
-                raise SourceConflict('源码已有更新，请核对当前保存的版本。')
+                raise SourceConflict('源码已有更新，请检查当前保存的版本。')
             state = strict_json(_read(self.job(key) / 'status.json', 128*1024))
             if (state.get('operation_key') != key or state.get('state') != 'succeeded' or
                     state.get('revision') != revision):
@@ -136,7 +136,7 @@ class LocalBuilds(BuildArtifacts):
         self.revisions.store.check_scope()
         if job.exists():
             previous=self.read(key)
-            if previous['revision']!=revision:raise SourceConflict('原构建请求绑定另一份源码修订，请先核对原结果。')
+            if previous['revision']!=revision:raise SourceConflict('原构建请求绑定另一份源码修订，请刷新后查看结果。')
             return previous
         self.status()
         fd=self.lock()
@@ -144,7 +144,7 @@ class LocalBuilds(BuildArtifacts):
         try:
             if job.exists():
                 previous=self.read(key)
-                if previous['revision']!=revision:raise SourceConflict('原构建请求绑定另一份源码修订，请先核对原结果。')
+                if previous['revision']!=revision:raise SourceConflict('原构建请求绑定另一份源码修订，请刷新后查看结果。')
                 return previous
             with self.revisions.locked():
                 if current_head and self.revisions._head()!=revision:

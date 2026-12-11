@@ -228,7 +228,7 @@ def call(arguments, context):
     except (ValueError, PermissionError) as exc:
         raise AgentToolError(str(exc)) from exc
     except FileNotFoundError as exc:
-        raise AgentToolError('资产已不可用，请核对当前资产及自动化状态。') from exc
+        raise AgentToolError('资产已不可用，请检查当前资产及自动化状态。') from exc
     except (OSError, sqlite3.Error) as exc:
-        raise AgentToolError('暂时无法读取或保存自动化，请核对原操作。') from exc
+        raise AgentToolError('暂时无法读取或保存自动化，请刷新后查看结果。') from exc
     return AgentToolResult('automation', '已返回自动化操作结果。', data)

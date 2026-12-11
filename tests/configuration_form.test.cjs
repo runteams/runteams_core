@@ -192,9 +192,9 @@ f.holdInput(focusInput,()=>true,()=>paints++);blur({relatedTarget:null});assert.
  const employeeSession={...employeeState({key:'fixture',source:{id:'source',path:'employees/fixture.json'}}),cacheKey:'scope-key',scope:'account',deviceScope:'device',data:structuredClone(native),draft:{app_id:'saved'},bindings:{token:{schema:'runteams.configuration-credential/1',key:'TOKEN_REFERENCE'}}};
  c.installEmployeeSession(employeeSession);c.S.sel={type:'employee-configuration',id:'fixture'};
  await c.employeeTransaction(employeeSession);
- assert.ok(employeeSession.pending);assert.equal(employeeSession.data.revision,0);
+
  assert.deepEqual(JSON.parse(JSON.stringify(http[0].body.bindings)),{token:{key:'TOKEN_REFERENCE'}},'Save contains only the credential binding reference');
- assert.ok(cache.size);await c.employeeTransaction(employeeSession,true);
+ // The lost reply is looked up in the same transaction.
  assert.equal(employeeSession.pending,null);assert.equal(employeeSession.data.values.app_id,'saved');assert.equal(employeeSession.data.revision,1);assert.equal(cache.size,0);
  assert.equal(http.filter(item=>item.method==='POST').length,1,'Receipt recovery must not duplicate a save');
  console.log('Four-panel composition, constraints, draft/focus handling, shared transaction faults and real employee/task adapter recovery passed.');

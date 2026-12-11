@@ -90,7 +90,7 @@ def resolve(base,scope):
         candidate=_read(path)
         if candidate and (candidate['deployment_id'],candidate['account_id'])==(deployment,account):
             recovered.append(candidate)
-    if len(recovered)>1:raise ValueError('本机数据存在多个身份目录，请先核对。')
+    if len(recovered)>1:raise ValueError('本机数据存在多个身份目录，请先检查。')
     if recovered:
         _publish(index,recovered[0]);return recovered[0]
     namespace=hashlib.sha256(('device-deployment/v1\n'+deployment+'\n'+account).encode()).hexdigest()

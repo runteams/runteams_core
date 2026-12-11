@@ -198,7 +198,7 @@ def read(core, chat_id, arguments, *, actor_id=None):
                         if not run_id or run_id in seen:continue
                         seen.add(run_id)
                         attempt=connection.execute('SELECT state FROM employee_runs WHERE id=? AND workflow_run_id=?',(run_id,row['id'])).fetchone()
-                        if not attempt:raise ContractError('岗位访问记录无法核对。')
+                        if not attempt:raise ContractError('岗位访问记录无法读取。')
                         attempts.append({'visit':visit['pipeline_visit'],'position_key':visit['pipeline_work']['position_key'],
                             'state':attempt['state'],'employee_run_id':run_id})
                     result={**_summary(row,frozen),'attempts':attempts,'reports':reports,
@@ -206,11 +206,11 @@ def read(core, chat_id, arguments, *, actor_id=None):
                 else:
                     selected=next((r for r in reports if r['id']==arguments['report_id'] and r['revision']==arguments['revision']),None)
                     if selected is None:raise PermissionError('这份汇报版本不属于当前智能体团队工作的正式交付。')
-                    if not selected['available']:raise ContractError('原正式汇报已删除或暂不可用，请核对原工作记录。')
+                    if not selected['available']:raise ContractError('原正式汇报已删除或暂不可用，请查看原工作记录。')
                     from runteams_core.work.work_reports import _agent_document
                     document=core.historical_document_detail(selected['artifact_id'])
                     if not document or document['revision']!=selected['revision'] or hashlib.sha256(document['content'].encode()).hexdigest()!=selected['sha256']:
-                        raise ContractError('原正式汇报的固定内容无法核对。')
+                        raise ContractError('原正式汇报的固定内容无法读取。')
                     result={'reference':selected,'document':_agent_document(document)}
     device_data.check(scope)
     return {**result,'read_only':True,'storage_scope':'device'}
@@ -231,7 +231,7 @@ def proposal(core, chat_id, arguments, *, actor_id=None, composer=True):
     payload=copy.deepcopy(arguments['payload'])
     work._request({'operation_id':arguments['operation_id'],'reference':ref,'title':arguments['title'],'payload':payload})
     if payload.get('module_bindings'):
-        raise PermissionError('共享业务授权必须沿原资料入口核对。')
+        raise PermissionError('共享业务授权必须沿原资料入口检查。')
     contract=control.dispatch_contract(core,ref,arguments.get('start_column_key'))
     if composer:
         from runteams_core.storage import product_store
@@ -249,7 +249,7 @@ def proposal(core, chat_id, arguments, *, actor_id=None, composer=True):
             grant=item.get('asset_grant_id')
             if grant is not None:
                 if not isinstance(grant,str) or not grant.isdecimal() or int(grant) not in available:
-                    raise PermissionError('任务资料不能携带未经核对的本机授权。')
+                    raise PermissionError('任务资料不能携带未经确认的本机授权。')
                 local_references.reference(int(grant))
         if mapping or source.get('local_references'):
             bindings,extra=local_references.bind_task({'asset_bindings':mapping},contract['assets'],source)
@@ -385,7 +385,7 @@ def _apply_card(core, action, source):
         if previous is None:
             saved,_,revision=_asset(core,ref)
             if action.get('source_revision')!=revision or action.get('generation')!=(saved['bundle'] or {}).get('generation',0):
-                raise ContractError('智能体团队已更新，请按当前岗位和输入重新核对交办事项。')
+                raise ContractError('智能体团队已更新，请按当前岗位和输入重新检查交办事项。')
             # Revalidate the same submitted fields; this does not supply a
             # professional conclusion, bypass pause, or approve an edge.
             proposal(core,chat_id,{k:action[k] for k in ('operation_id','title','payload','start_column_key') if k in action},
@@ -427,7 +427,7 @@ def apply_action(core, action, source):
         generation = (saved['bundle'] or {}).get('generation', 0)
         if (not asset['pipeline'].get('intake_guidance') or action['source_revision'] != revision
                 or action['generation'] != generation):
-            raise PipelineIntakeContractChanged('智能体团队已更新，请按当前接单合同重新核对。')
+            raise PipelineIntakeContractChanged('智能体团队已更新，请按当前接单合同重新检查。')
         receipts = []
         for card in requests:
             _, effect = _apply_card(core, {**card, 'op': action['op'], 'reference': ref,

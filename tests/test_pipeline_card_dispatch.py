@@ -364,7 +364,7 @@ class CardDispatchTests(TestCase):
                 route = f'/api/device/work/workflows/{identifier}/resume'
                 self.assertIsNone(detail(self.core, identifier, read_documents=lambda *_: [])['task_control_action'])
                 with patch.object(self.runtime, 'schedule_employee_work') as schedule:
-                    with self.assertRaisesRegex(ContractError, '请先核对原任务的执行记录'):
+                    with self.assertRaisesRegex(ContractError, '请刷新后查看结果'):
                         local_employee_http.dispatch(self.runtime, 'POST', route, identity)
                     schedule.assert_not_called()
                 self.assertIsNone(self.core.claim_workflow(identifier))
@@ -430,7 +430,7 @@ class CardDispatchTests(TestCase):
         self.assertIsNone(self.core.claim_workflow(identifier))
 
     def test_discarded_task_stays_in_its_terminal_column_after_trash_restore(self):
-        from runteams_core.pipelines.source_pipeline_workspace import task_list_state
+        from runteams_core.pipelines.pipeline_next_step import task_indicator_state
 
         self.state['bundle']['asset']['pipeline']['states'].append({'key': 'drop', 'kind': 'dropped', 'name': '丢弃'})
         result = work.create(self.core, {**self.command, 'start_column_key': 'drop'})
@@ -444,7 +444,7 @@ class CardDispatchTests(TestCase):
         with self.core.repository.connect() as connection:
             row = flow._row(connection, identifier)
             self.assertEqual(row['cursor_key'], 'drop')
-            self.assertIsNone(task_list_state(row, json.loads(row['snapshot_json']), 'running', {'second'}, False, None))
+            self.assertIsNone(task_indicator_state(connection, row, json.loads(row['snapshot_json'])))
 
     def test_card_operations_validate_ownership_replay_and_global_pause(self):
         from runteams_core.foundation.contracts import ContractError

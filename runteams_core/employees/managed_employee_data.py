@@ -72,7 +72,7 @@ def provision(config, field):
                             operation_id=str(uuid.uuid5(uuid.UUID(operation),'seed:'+item['key'])),
                             provenance={'source':'employee-managed-seed','employee_reference':config.reference,
                                 'original_provenance':item['provenance'],'source_revision':item['revision']})
-                        if not result['ok']:raise ValueError('原工作资料已变化，请重试核对。')
+                        if not result['ok']:raise ValueError('原工作资料已变化，请重试检查。')
                         count+=1
                     cursor=page['next_cursor']
                     if not cursor:break

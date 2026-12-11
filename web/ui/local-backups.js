@@ -1,7 +1,7 @@
 /* Backup controls in the existing settings rows; data stays in the host library. */
 (function(global){
  'use strict';
- const key='runteams_pending_backup';let loaded=false,busy=false,busyKind='',pending=null,notice='',error='',latest=null,safety=null,policy=null,automatic=[],automaticError='',selectedBackup='',automaticWaiting=false;
+ const key='runteams_pending_backup';let loaded=false,busy=false,busyKind='',pending=null,notice='',importBytes=null,error='',latest=null,safety=null,policy=null,automatic=[],automaticError='',selectedBackup='',automaticWaiting=false;
  let summaryRead=null;
  const text=(name,vars={})=>global.RunTeamsLocale.t('localBackup.'+name,vars);
  const label=(name,vars={})=>`<span data-app-i18n="localBackup.${name}"${Object.keys(vars).length?` data-app-i18n-vars="${esc(JSON.stringify(vars))}"`:''}>${esc(text(name,vars))}</span>`;
@@ -104,7 +104,7 @@
   if(busy||pending)return;
   if(file.size===0){report('importEmpty');paint();return;}
   if(file.size>512*1024*1024){report('importTooLarge');paint();return;}
-  busy=true;busyKind='import';error='';notice='';paint();let preview;
+  busy=true;busyKind='import';importBytes=file.size;error='';notice='';paint();let preview;
   try{
    preview=await RunTeamsApplication.uploadBackup(file,crypto.randomUUID(),'preview');
    if(!/^[0-9a-f]{64}$/.test(preview?.sha256))throw Error('backup_preview_invalid');
@@ -144,10 +144,11 @@
  function markup(){
   if(typeof S==='undefined'||!S.localLibrary)return '';
   initialize();const disabled=busy||!!pending,spin='<span class="env-spinner" aria-hidden="true"></span>';
+  const transfer=(direction,totalBytes)=>global.RunTeamsTransfer.content({direction,totalBytes,withSize:true});
   const backupAction=`<button class="btn" type="button" onclick="RunTeamsBackups.create()" ${disabled?'disabled':''}>${busy&&busyKind==='backup'?spin+label('creating'):label('create')}</button>`;
-  const restoreAction=`<button class="btn" type="button" id="localBackupRestore" onclick="RunTeamsBackups.choose()" ${disabled?'disabled':''}>${busy&&['import','restore'].includes(busyKind)?spin+label(busyKind==='import'?'readingFile':'restoring'):label('choose')}</button><input id="localBackupImport" type="file" accept=".zip,application/zip" hidden onchange="RunTeamsBackups.selected(this)">`;
+  const restoreAction=`<button class="btn" type="button" id="localBackupRestore" onclick="RunTeamsBackups.choose()" ${disabled?'disabled':''}>${busy&&busyKind==='import'?transfer('import',importBytes):busy&&busyKind==='restore'?spin+label('restoring'):label('choose')}</button><input id="localBackupImport" type="file" accept=".zip,application/zip" hidden onchange="RunTeamsBackups.selected(this)">`;
   const message=automaticWaiting?'automaticWaiting':notice;
-  const retry=`<button class="btn" onclick="RunTeamsBackups.check()">${label(pending?'checkOperation':'reload')}</button>`;
+  const retry=`<button class="btn" onclick="RunTeamsBackups.check()">${label(pending?'retry':'reload')}</button>`;
   const details=value=>value.detail&&value.detail!==text(value.name)?`<p class="rt-error-detail" translate="no">${esc(value.detail)}</p>`:'';
   const warning=value=>`<div class="settings-inline-error" role="alert"><div>${label(value.name)}${details(value)}</div>${retry}</div>`;
   const readFailed=error?.name==='readFailed'||error?.name==='libraryChanged'&&!pending;
@@ -163,5 +164,5 @@
   return accountSettingsGroup(label('title'),accountSettingsRow(label('library'),backupAction,label('libraryHint'))+accountSettingsRow(label('automatic'),toggle,label('automaticHint'))+retention+history+accountSettingsRow(label('restoreRow'),restoreAction,label('restoreHint'))+saved+previous)+status+(automaticError?warning(automaticError):'')+(pending&&!busy&&!error?retry:'');
  }
  global.RunTeamsBackups=Object.freeze({markup,create:start,savePolicy,downloadAutomatic,choose:()=>document.getElementById('localBackupImport')?.click(),selected,check,download,get pending(){return busy||!!pending;}});
- global.setInterval?.(()=>{if(S.localLibrary&&S.settingsTab==='general'&&!document.hidden&&document.getElementById('settingsWorkspace')&&!busy&&!pending)void check();},30000);
+ global.setInterval?.(()=>{if(S.localLibrary&&S.settingsTab==='general'&&!document.hidden&&document.getElementById('settingsWorkspace')&&!busy)void check();},30000);
 })(window);

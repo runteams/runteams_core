@@ -27,7 +27,7 @@ class WorkConnections(ConnectionCredentialRecords):
 
     def check(self):
         self.host.check();device_data.check(self.scope)
-        if not self.scope.get('library_id') or device_data.root()!=self.root:raise PermissionError('请在原本机资料库核对连接。')
+        if not self.scope.get('library_id') or device_data.root()!=self.root:raise PermissionError('请在原本机资料库检查连接。')
 
     def _owner(self,chat,package):
         self.check();owner,packages,_,bound=self.host._identity(chat)
@@ -77,7 +77,7 @@ class WorkConnections(ConnectionCredentialRecords):
     def authorize(self,chat,package,key,expected,*,credential_name=None,token=None,confirm=False):
         with self.lock:
             binding,descriptor,_=self._binding(chat,package,key)
-            if confirm is not True or expected!=digest(binding):raise PermissionError('请核对原工作、服务地址和授权范围后确认。')
+            if confirm is not True or expected!=digest(binding):raise PermissionError('请查看原工作、服务地址和授权范围后确认。')
             if token is not None:
                 if credential_name is not None:raise ValueError('请选择已有凭据或填写访问令牌。')
                 credential_name='SDK_'+key+'_'+digest(for_authority(binding))[:24]
@@ -101,7 +101,7 @@ class WorkConnections(ConnectionCredentialRecords):
     def revoke(self,chat,package,key,expected):
         with self.lock:
             binding,_,_=self._binding(chat,package,key)
-            if expected!=digest(binding):raise PermissionError('连接已变化，请重新核对原工作。')
+            if expected!=digest(binding):raise PermissionError('连接已变化，请重新查看原工作。')
             row=self._record(for_authority(binding))
             if row is not None and row['state']!='revoked':self._save({**row,'state':'revoked'})
             self.host._notice_changed();return self.state(chat,package)
@@ -118,7 +118,7 @@ class WorkConnections(ConnectionCredentialRecords):
                 self.host.session(chat,package)
                 from runteams_core.configuration.employee_configuration import ConfigurationInvalid
                 try:self.host.credential_configuration(chat,bound)
-                except (ConfigurationInvalid,ValueError):raise PermissionError('请先保存并核对此项服务配置。') from None
+                except (ConfigurationInvalid,ValueError):raise PermissionError('请先保存并检查此项服务配置。') from None
                 row,credential=self._current(binding);return row,credential
         with self.host.operation_scope():
             original,credential=current()

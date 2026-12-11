@@ -157,7 +157,7 @@ def _archive(core, connection, plans):
             summary.append(task)
             folder = f"工单-{task['task_id']}-{task['workflow_id']}"
             if not plan['reports']:
-                task['missing'].append({'reason': '原工单没有可核对的正式提交版本。'})
+                task['missing'].append({'reason': '原工单没有可用的正式提交版本。'})
             for index, entry in enumerate(plan['reports'], start=1):
                 pin = entry['pin']
                 name = pin.get('name') if isinstance(pin, dict) else None
@@ -166,7 +166,7 @@ def _archive(core, connection, plans):
                 try:
                     document = _report(core, connection, plan, entry)
                 except (ContractError, OSError, TypeError, KeyError):
-                    task['missing'].append({'name': label, 'reason': '提交时的汇报版本缺失或无法核对。'})
+                    task['missing'].append({'name': label, 'reason': '提交时的汇报版本缺失或无法读取。'})
                     continue
                 write(path + '/汇报.json', json.dumps(document, ensure_ascii=False, indent=2).encode())
                 write(path + '/汇报.md', rich_documents.narrative(document).encode())
@@ -176,7 +176,7 @@ def _archive(core, connection, plans):
                         file = rich_document_assets.read(core, pin['id'], identifier)
                     except (ContractError, OSError):
                         task['missing'].append({'name': asset_name or identifier, 'report': label,
-                                                'reason': '提交时的附件缺失或无法核对。'})
+                                                'reason': '提交时的附件缺失或无法读取。'})
                         continue
                     raw = base64.b64decode(file['data'].split(',', 1)[1])
                     filename = _safe_name(file['name'], '附件')

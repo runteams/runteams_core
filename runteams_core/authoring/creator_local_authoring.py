@@ -176,7 +176,7 @@ def _finish(revisions, root):
     else:
         result = revisions.commit(files,pending['base_revision'],pending['operation_key'])
     if tree(read_folder(root/'source')) != tree(files):
-        raise SourceConflict('源码文件仍在变化，已保留当前修订与未完成修改，请稍后核对。')
+        raise SourceConflict('源码文件仍在变化，已保留当前修订与未完成修改，请稍后查看。')
     (root/'pending.json').unlink()
     durable_files.sync_directory(root)
     return result
@@ -256,14 +256,14 @@ def recover(session, base_revision):
         if not (root/'pending.json').exists():return revisions.current()
         pending=_pending(root)
         if revisions.current()['revision'] != base_revision:
-            raise SourceConflict('源码已更新，请先核对最新版本。')
+            raise SourceConflict('源码已更新，请先检查最新版本。')
         # Explicit recovery can rebase a retained checkout after the user has
         # seen the conflict. Save as a new revision; never delete either version.
         files=read_folder(root/'source')
         operation='recover-'+digest({'pending':pending,'base':base_revision,'source':tree(files)})
         result=revisions.commit(files,base_revision,operation)
         if tree(read_folder(root/'source')) != tree(files):
-            raise SourceConflict('源码文件仍在变化，恢复内容已保留，请稍后核对。')
+            raise SourceConflict('源码文件仍在变化，恢复内容已保留，请稍后查看。')
         (root/'pending.json').unlink();durable_files.sync_directory(root)
         return result
     finally:os.close(fd)

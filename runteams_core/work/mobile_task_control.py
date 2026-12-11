@@ -6,10 +6,13 @@ from runteams_core.authoring.creator_contracts import digest
 from runteams_core.employees import task_pause
 from runteams_core.employees.employee_work_contracts import SCHEMA
 from runteams_core.foundation.contracts import ContractError
+from runteams_core.pipelines.pipeline_next_step import next_step
 from runteams_core.pipelines import source_pipeline_control, source_pipeline_flow, source_pipeline_trash
 from runteams_core.work.device_work import DeviceWorkStorage
 
 _RETRY_MODES = ('launch', 'retry')
+# The phone offers the same recovery as the desktop. A rerun that needs confirmation stays on the desktop.
+_CONTINUATIONS = {'restart': 'launch', 'retry': 'retry', 'continue': 'continue'}
 
 
 def projection(connection, row, frozen):
@@ -26,27 +29,17 @@ def projection(connection, row, frozen):
         saved = source_pipeline_control.read(None, pipeline['reference'], connection)
         if saved['status'] == 'pausing':
             return {'phase': 'pausing'}
-        if (state == 'paused' and saved['status'] == 'paused'
-                and not pause and not frozen.get('pipeline_card_pause') and frozen.get('pipeline_pause')):
+        if next_step(connection, row, frozen) == 'resume_team':
             return {'action': 'resume', 'token': f"team:{saved['revision']}"}
     if state == 'ready':
         return {'phase': 'resuming'} if frozen.get('task_resume_pending') else None
     if state in source_pipeline_flow.CONTINUABLE_STATES:
-        if not pipeline or (frozen.get('pipeline_execution') or {}).get('active'):
-            return None
-        saved = source_pipeline_control.read(None, pipeline['reference'], connection)
-        roles = (saved.get('bundle') or {}).get('roles', {})
-        if saved['status'] != 'running':
-            return None
-        retry = source_pipeline_flow.retry_mode(state, row['cursor_key'], frozen, roles,
-                                                launch_error=source_pipeline_flow.launch_failure(connection, row, frozen))
-        if retry == 'recheck':
+        step = next_step(connection, row, frozen)
+        if step == 'recheck':
             return {'recheck': True}
-        if retry in _RETRY_MODES:
-            return {'action': 'continue', 'token': _continuation_token(row, frozen, retry)}
-        if not source_pipeline_flow.can_continue_execution(state, row['cursor_key'], frozen, roles):
-            return None
-        return {'action': 'continue', 'token': _continuation_token(row, frozen)}
+        if step in _CONTINUATIONS:
+            return {'action': 'continue', 'token': _continuation_token(row, frozen, _CONTINUATIONS[step])}
+        return None
     action = task_pause.projected_action(None, connection, state, frozen)
     if not action:
         return None

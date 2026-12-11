@@ -15,7 +15,7 @@
  async function readItems(s){
   const result=await api(path+'read','POST',{},{readCurrent:true});if(!current(s))throw Error('资料库已改变，请重新打开。');
   if(result.error)throw Error(result.error);
-  if(result.schema!=='runteams.work-ui-state-list/1'||!result.items||typeof result.items!=='object'||Array.isArray(result.items))throw Error('原操作界面资料未能核对。');
+  if(result.schema!=='runteams.work-ui-state-list/1'||!result.items||typeof result.items!=='object'||Array.isArray(result.items))throw Error('原操作界面资料无法读取。');
   return result.items;
  }
  async function connect(reload=false){
@@ -51,7 +51,7 @@
   const result=await api(path+'save','POST',{key,value,operation_id,expected_revision});
   if(!current(s))throw Error('工作区已改变，旧回执不会应用到当前页面。');
   if(result.error)throw Object.assign(Error(result.error),{code:result.code,status:result.status});
-  if(result.operation_id!==operation_id||result.revision!==expected_revision+1)throw Error('界面保存回执待核对。');
+  if(result.operation_id!==operation_id||result.revision!==expected_revision+1)throw Error('界面保存回执待确认。');
   return result;
  }
  async function saveRow(s,row){

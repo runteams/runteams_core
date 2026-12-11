@@ -51,7 +51,7 @@ def operate(core,arguments):
    with device_data.connect(readonly=True) as seed_connection:
     seed_row=seed_connection.execute('SELECT value FROM device_settings WHERE key=?',('employee-document-seed:'+digest(owner)+':'+key,)).fetchone()
    seed=json.loads(seed_row[0]) if seed_row else {}
-   if seed and (seed.get('employee_reference')!=owner or seed.get('document_key')!=key):raise PermissionError('历史文档资料归属未能核对。')
+   if seed and (seed.get('employee_reference')!=owner or seed.get('document_key')!=key):raise PermissionError('历史文档资料归属无法读取。')
    return {'ok':True,'exists':False,'document_key':key,'revision':0,
            **({'seed_content':seed['content'],'seed_provenance':seed['provenance']} if seed else {})}
   meta=json.loads(c.execute('SELECT meta_json FROM artifacts WHERE id=?',(current['id'],)).fetchone()[0])

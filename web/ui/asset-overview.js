@@ -730,7 +730,8 @@ const RunTeamsEnvironment = (() => {
  }
  function knowledgeAddAction(s){
   const board=s.owner.reference&&RunTeamsSourcePipelines.current();
-  return RunTeamsEmployeeDrawerHeader.sectionAction({label:esc(knowledgeText('import')),action:'this.nextElementSibling.click()',
+  const label=s.uploading&&window.RunTeamsTransfer?RunTeamsTransfer.markup({direction:'import',variant:'inline',...s.progress}):esc(knowledgeText('import'));
+  return RunTeamsEmployeeDrawerHeader.sectionAction({label,action:'this.nextElementSibling.click()',
    disabled:s.busy||s.total===null||board?.recovering||!!board?.errorKey})+
    '<input type="file" hidden accept=".png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.wav,.mp3,.m4a,.ogg,.flac,.txt,.md,.markdown,.csv,.json,.srt,.vtt,.pdf,.doc,.docx,.xls,.xlsx" onchange="RunTeamsAssetOverview.uploadKnowledge(this.files[0])">';
  }
@@ -810,7 +811,7 @@ const RunTeamsEnvironment = (() => {
  }
  async function uploadKnowledge(file){
   const s=knowledgeState();if(!s||s.busy||!file)return;
-  s.uploading=true;s.busy=true;if(!employee())s.error='';render();
+  s.uploading=true;s.busy=true;s.progress={doneBytes:0,totalBytes:file.size};if(!employee())s.error='';render();
   try{
    const request=data=>RunTeamsSourcePipelines.request('asset-knowledge',{...s.owner,...data});
    const {upload}=await request({upload:'begin',name:file.name,size:file.size});
@@ -821,6 +822,7 @@ const RunTeamsEnvironment = (() => {
      if(knowledgeState()!==s)return;
      const {data}=await readChatFile({file:file.slice(offset,offset+block),name:file.name});
      await request({upload,offset,chunk:data});
+     s.progress={doneBytes:Math.min(file.size,offset+block),totalBytes:file.size};render();
     }
     if(knowledgeState()!==s)return;
     let result=await request({upload,replace:false});
@@ -863,9 +865,10 @@ const RunTeamsEnvironment = (() => {
   const versionLabel=publication?.versionPending?placeholder('version','skeleton.loading'):number?`<span class="overview-version-number">${number}</span>`:loading?placeholder('version','skeleton.loading'):'';
   let button='';
   if(publication){
-   const {labelKey,label,vars,action,id,disabled,popup,expanded,passive}=publication;
+   const {labelKey,label,vars,action,id,disabled,popup,expanded,passive,transfer}=publication;
    const caption=`<span data-app-i18n="${esc(labelKey)}"${vars?' data-app-i18n-vars="'+esc(JSON.stringify(vars))+'"':''}>${esc(label)}</span>`;
-   button=publication.checking||loading&&!number?placeholder('version-action',publication.checking?labelKey:'skeleton.loading'):
+   button=transfer&&window.RunTeamsTransfer?RunTeamsTransfer.markup({...transfer,variant:'inline'}):
+    publication.checking||loading&&!number?placeholder('version-action',publication.checking?labelKey:'skeleton.loading'):
     passive?`<span class="overview-version-status" role="status">${caption}</span>`:
     `<button type="button"${id?' id="'+esc(id)+'"':''} class="btn pri sm" onclick="${esc(action)}"${disabled?' disabled':''}${popup?' aria-haspopup="'+esc(popup)+'" aria-expanded="'+!!expanded+'"':''}>${caption}</button>`;
   }

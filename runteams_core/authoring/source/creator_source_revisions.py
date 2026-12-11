@@ -178,7 +178,7 @@ class Revisions:
     def files_at(self, revision):
         with self.locked():
             if revision != self.identity and revision not in [m['revision'] for m in self._history()]:
-                raise SourceConflict('源码基线已变化，请核对最新源码。')
+                raise SourceConflict('源码基线已变化，请检查最新源码。')
             return self._files(revision)
 
     def export(self, expected):
@@ -233,10 +233,10 @@ class Revisions:
             for previous in self._history():
                 if previous['revision'] == revision:
                     if previous['request_sha256'] != request_hash:
-                        raise SourceConflict('这次保存的内容已变化，请保留编辑后重新核对。')
+                        raise SourceConflict('这次保存的内容已变化，请保留编辑后重新处理。')
                     return {'revision': revision, 'source': previous['source'], 'original_revision': self.identity}
             if base != self._head():
-                raise SourceRevisionChanged('源码已在其他位置更新。当前编辑已保留，请先核对最新源码。')
+                raise SourceRevisionChanged('源码已在其他位置更新。当前编辑已保留，请先检查最新源码。')
             if not restoring:
                 from runteams_core.authoring.source.employee_starters import validate_edit
                 validate_edit(self._files(base), files)
@@ -257,7 +257,7 @@ class Revisions:
             if destination.exists() or destination.is_symlink():
                 previous, _ = self._revision(revision)
                 if previous.get('request_sha256') != request_hash:
-                    raise SourceConflict('这次保存的内容已变化，请重新核对。')
+                    raise SourceConflict('这次保存的内容已变化，请重新检查。')
             else:
                 raw = pack(files)
                 inspect(raw)  # Include file/directory collision checks before publication.

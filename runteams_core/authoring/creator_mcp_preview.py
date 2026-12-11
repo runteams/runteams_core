@@ -113,11 +113,11 @@ class MCPPreview:
         elif self.enabled:content='<p>此程序未提供界面。可以使用开发工具运行自测。</p>'
         else:content=(' <p>这是本机开发预览，不代表员工已发布或取得平台业务权限。</p>'
             '<p>启用后，作者程序会以你的普通用户身份运行，可能访问本机文件和网络。仅启用你信任的源码。</p>'
-            +('<p role="alert">原操作结果尚未确认。重新启用不会自动重发工具调用，请先核对原结果。</p>' if self.unknown else '')+
+            +('<p role="alert">原操作结果尚未确认。重新启用不会自动重发工具调用，请先查看原结果。</p>' if self.unknown else '')+
             '<label><input type="checkbox" id="trust"> 我信任并允许当前源码在本机运行。</label>'
             '<p><button class="rt-button rt-primary-button" id="enable" disabled>启用本机预览</button></p>'
             '<p id="error" role="alert"></p><script>document.getElementById("trust").onchange=e=>{document.getElementById("enable").disabled=!e.target.checked};'
-            'document.getElementById("enable").onclick=async()=>{const b=document.getElementById("enable");b.disabled=true;try{await window.runteamsUI.call("mcp.preview.enable",{});location.reload()}catch{document.getElementById("error").textContent="预览尚未启用，请核对运行资源和源码。";b.disabled=false}};</script>')
+            'document.getElementById("enable").onclick=async()=>{const b=document.getElementById("enable");b.disabled=true;try{await window.runteamsUI.call("mcp.preview.enable",{});location.reload()}catch{document.getElementById("error").textContent="预览尚未启用，请检查运行资源和源码。";b.disabled=false}};</script>')
         return ('<!doctype html><html lang="zh-CN" data-rt-ui><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+
             'body{padding:24px;margin:0}main{max-width:640px}p{line-height:1.7}</style><body data-rt-ui><main><h2>'+html.escape((self.built.get('compiled') or {}).get('project',{}).get('name') or self.built['manifest']['project_key'])+'</h2>'+content+'</main></body></html>').encode()
 

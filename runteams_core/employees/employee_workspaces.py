@@ -4,6 +4,8 @@ from runteams_core.storage import device_data
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.foundation.regular_files import storage_path
 WORKSPACES="employee-workspaces"
+# Windows rejects paths past 260 characters by default, so release copies stay short.
+SKILL_COPIES="sk"
 
 def _directory(path):
     directory = storage_path(path)
@@ -25,10 +27,19 @@ def workspace(chat_id):
     return path
 
 
+def skill_copy_name(identity):
+    """Short per-conversation folder, shared by creation and cleanup."""
+    return identity.replace('-', '')[:16]
+
+
 def skill_root(path, release_digest):
     """Keep each release's managed source separate from mutable work output."""
     if not isinstance(release_digest, str) or not re.fullmatch('[0-9a-f]{64}', release_digest):
         raise ContractError('员工发布摘要无效。')
+    work = storage_path(path)
+    if work.parent.name == WORKSPACES:
+        copies = _directory(work.parent.parent / SKILL_COPIES)
+        return _directory(_directory(copies / skill_copy_name(work.name)) / release_digest[:16])
     base = _directory(_directory(storage_path(path) / '.runteams') / 'releases')
     return _directory(_directory(base / release_digest) / 'skills')
 

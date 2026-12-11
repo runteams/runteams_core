@@ -69,7 +69,7 @@ def records(expected=None):
             raise ValueError('工作文件夹记录无效。')
         value = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {'defaults': {}, 'chats': {}}
         if not isinstance(value, dict) or set(value) != {'defaults', 'chats'} or any(not isinstance(value[k], dict) for k in value):
-            raise ValueError('工作文件夹记录无效，请核对本机数据。')
+            raise ValueError('工作文件夹记录无效，请检查本机数据。')
         before = json.dumps(value, sort_keys=True)
         yield value
         device_data.check(scope)

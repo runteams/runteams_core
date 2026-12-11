@@ -75,8 +75,8 @@ function accept(s,value){
  s.data=value;s.bindings=structuredClone(value.bindings||{});
 }
 function unavailableMessage(method,receipt){
- if(method==='POST')return message('saveInterrupted','尚未确认是否保存。你的修改仍在，请核对保存结果。');
- if(receipt)return message('receiptUnavailable','无法核对保存结果。请重试。');
+ if(method==='POST')return message('saveInterrupted','尚未确认是否保存。你的修改仍在，请刷新查看保存结果。');
+ if(receipt)return message('receiptUnavailable','无法读取保存结果。请重试。');
  return message('readUnavailable','无法读取配置。请重试。');
 }
 function responseError(value,status,method,receipt){
@@ -282,7 +282,7 @@ function fieldMarkup(s,field){
   titleKey:resourceError.key?'employeeSettings.'+resourceError.key:undefined,
   key:'configuration-resource:'+field.key,
   retry:'RunTeamsEmployeeConfiguration.retryResource(this,'+JSON.stringify(field.key)+')'}):'';
- const pickerActions=retry||(collection?(s.resourceBusy?'<p role="status">'+messageMarkup(message('loadingCollections','正在读取数据集合'))+'</p>':(!choices.length?'<p>'+messageMarkup(message('noMatchingCollections','没有匹配的数据集合。你可以新建一个。'))+'</p>':'')+'<label for="'+esc(collectionId(s,field.key))+'">'+messageMarkup(message('newCollectionName','集合名称'))+'</label><input class="inp" id="'+esc(collectionId(s,field.key))+'" data-collection-name="'+esc(field.key)+'" maxlength="80" value="'+esc(pending?s.resourcePending.name:s.collectionNames?.[field.key]||field.label)+'" '+(pending?'disabled':'')+'><button type="button" class="btn sm" data-collection-create="'+esc(field.key)+'" '+(locked?'disabled':'')+'>'+(pending?messageMarkup(message('checkCollection','核对创建结果')):messageMarkup(message('createCollection','新建并选择')))+'</button>'):resourceInput?(s.resourceBusy?'<p role="status">'+messageMarkup(message('loadingResources','正在读取资料'))+'</p>':!choices.length?'<p>'+ (documentInput?messageMarkup(message('noDocuments','没有可选文档。请先在「文档」中保存资料。')):messageMarkup(message('noCollections','没有可选的数据集合。')))+'</p>':''):'');
+ const pickerActions=retry||(collection?(s.resourceBusy?'<p role="status">'+messageMarkup(message('loadingCollections','正在读取数据集合'))+'</p>':(!choices.length?'<p>'+messageMarkup(message('noMatchingCollections','没有匹配的数据集合。你可以新建一个。'))+'</p>':'')+'<label for="'+esc(collectionId(s,field.key))+'">'+messageMarkup(message('newCollectionName','集合名称'))+'</label><input class="inp" id="'+esc(collectionId(s,field.key))+'" data-collection-name="'+esc(field.key)+'" maxlength="80" value="'+esc(pending?s.resourcePending.name:s.collectionNames?.[field.key]||field.label)+'" '+(pending?'disabled':'')+'><button type="button" class="btn sm" data-collection-create="'+esc(field.key)+'" '+(locked?'disabled':'')+'>'+(pending?messageMarkup(message('checkCollection','重试')):messageMarkup(message('createCollection','新建并选择')))+'</button>'):resourceInput?(s.resourceBusy?'<p role="status">'+messageMarkup(message('loadingResources','正在读取资料'))+'</p>':!choices.length?'<p>'+ (documentInput?messageMarkup(message('noDocuments','没有可选文档。请先在「文档」中保存资料。')):messageMarkup(message('noCollections','没有可选的数据集合。')))+'</p>':''):'');
  const f={...field,...(s.entry.pipeline_own?{pipelinePicker:true}:{}),disabled:locked,options:supported?options:field.options,
   ...(supported?{resourceAccess:collection?(field.binding.access==='read'?'view':'edit'):'copy',state:selectionPending?'pending':s.data.states[field.key]==='unavailable'?'expired':'',pickerOpen:(collection||resourceInput)&&(s.resourceOpen===field.key||pending),pickerActions}:{})};
  return publicFields(s).field(f,visibleValue(s,field),s.errors[field.key]);
@@ -506,7 +506,7 @@ function applicationRows(s){
   return applicationRow(row,account+(applications(s).some(saved=>applicationId(saved)===applicationId(row))?'<button type="button" class="btn ghost employee-application-more" data-menu-trigger="quiet" data-employee-app-menu="'+id+'" aria-haspopup="menu" aria-expanded="false"'+(pending?' disabled':'')+' aria-label="'+esc(copy('appsMore','更多操作')+' · '+row.name)+'">'+ICON('more')+'</button>':''));
  }).join('')+(!inTaskApplications(s)||!listed.length||taskApplicationRequirements(s).some(requirement=>!requirement.toolkits.length)?add():'')+
  (inTaskApplications(s)&&s.applicationCheckFailed?RunTeamsLoadFailure.markup({variant:'local',compact:true,
-  title:'暂时无法核对账号连接',titleKey:'employeeSettings.appsCheckFailed',
+  title:'暂时无法读取账号连接',titleKey:'employeeSettings.appsCheckFailed',
   retry:'RunTeamsEmployeeConfiguration.retryApplications(this)'}):'');
 }
 function ensureApplicationBindings(s){
@@ -847,7 +847,7 @@ function connectEmployeeComposio(s,row,reconnect,context=null){
    const url=new URL(link.redirect_url);
    if(!['https://connect.composio.dev','https://app.composio.dev'].includes(url.origin)||!url.pathname.startsWith('/link/')||url.username||url.password)
     throw messageError(message('appsInvalidAuth','无法识别授权地址。'));
-   if(!link.connected_account_id)throw messageError(message('appsAuthUnverified','暂时无法核对授权结果，请重试。'));
+   if(!link.connected_account_id)throw messageError(message('appsAuthUnverified','暂时无法读取授权结果，请重试。'));
    state.url=url.href;
    state.label=message('appsWaitingAuth','等待授权');
    paintState();
@@ -898,8 +898,8 @@ function configurationStatus(s){
  const status=(key,fallback)=>'<span class="configuration-status-label" role="status">'+messageMarkup(message(key,fallback))+'</span>';
  const action=(key,fallback,attrs)=>'<button type="button" class="btn sm configuration-status-action" '+attrs+'>'+messageMarkup(message(key,fallback))+'</button>';
  if(s.loading)return RunTeamsLoadFailure.sectionStatus({...loading,loading:true});
- if(s.saving)return s.checkingReceipt?status('checkingSaveShort','核对中'):status('savingShort','保存中');
- if(s.pending)return s.retry?action('retrySave','重试保存','data-config-receipt'):action('checkSaveShort','核对保存','data-config-receipt title="'+esc(copy('savePendingShort','保存待核对'))+'"');
+ if(s.saving)return s.checkingReceipt?status('checkingSaveShort','处理中'):status('savingShort','保存中');
+ if(s.pending)return s.retry?action('retrySave','重试保存','data-config-receipt'):action('checkSaveShort','重试','data-config-receipt title="'+esc(copy('savePendingShort','保存待确认'))+'"');
  if(s.conflict)return '';
  if(s.readFailure)return retry(s.readFailure.key==='savedReloadFailed'?message('savedReadFailedShort','已保存，读取失败'):message('readFailedShort','配置读取失败'));
  if(s.saveAction&&s.draft)return s.saveAction==='retry'?action('retrySave','重试保存','data-config-save title="'+esc(copy('saveFailedShort','保存失败'))+'"'):action('saveChanges','保存修改','data-config-save');
@@ -961,7 +961,7 @@ function queueSave(s){
 }
 async function save(retry=false,s=current(),scheduled=()=>true){if(s?.credentialQueue)await s.credentialQueue;
  if(!scheduled()||!owned(s)||s.saving||s.resourceBusy||s.loading||!s.data||(retry?!s.pending:s.pending||!s.draft))return;
- if(s.resourcePending){s.error=message('checkCollectionFirst','请先核对数据集合是否已创建，再保存配置。');paint(s);return;}
+ if(s.resourcePending){s.error=message('checkCollectionFirst','请先检查数据集合是否已创建，再保存配置。');paint(s);return;}
  if(s.conflict){s.error=message('reviewBeforeSave','请先查看最新配置，再保存修改。');paint(s);return;}
  await configurationTransaction(s);
 }
@@ -1024,7 +1024,7 @@ async function resourceRequest(s,field,body=null){
  }catch(error){
   if(!owned(s))throw Error('账户或员工已改变。');
   if(error.status)throw error;
-  throw messageError(body?message('collectionUnconfirmed','尚未确认数据集合是否创建。你可以核对创建结果。'):message('resourcesUnavailable','无法读取资料。请重试。'));
+  throw messageError(body?message('collectionUnconfirmed','尚未确认数据集合是否创建。你可以检查创建结果。'):message('resourcesUnavailable','无法读取资料。请重试。'));
  }
  if(!owned(s))throw Error('账户或员工已改变。');
  return value;
@@ -1150,15 +1150,17 @@ async function pickResource(s,key,retry=false){if(!s||s.saving||s.resourceBusy||
   if(!s.error)queueSave(s);
  }}
 }
-async function createCollection(s,key){if(!s||s.saving||s.resourceBusy||s.pending)return;capture(s);
- if(s.resourcePending&&s.resourcePending.field!==key){s.error=message('checkOtherCollection','请先核对另一个数据集合是否已创建。');paint(s);return;}
+async function createCollection(s,key,retried=false){if(!s||s.saving||s.resourceBusy||s.pending)return;capture(s);
+ if(s.resourcePending&&s.resourcePending.field!==key){s.error=message('checkOtherCollection','请先检查另一个数据集合是否已创建。');paint(s);return;}
  if(!s.resourcePending){const input=document.getElementById(collectionId(s,key)),name=input?.value?.trim();if(!name){s.error=message('collectionNameRequired','请输入集合名称。');paint(s);return;}
   s.resourcePending={...resourceTarget(s),...(s.entry.pipeline_reference?{pipeline_reference:s.entry.pipeline_reference}:{}),field:key,name,operation_id:crypto.randomUUID(),definition_sha256:s.data.definition_sha256};persist(s);}
  s.resourceBusy=true;s.error='';paint(s);
- try{const result=await resourceRequest(s,key,s.resourcePending);if(!owned(s))return;if(!result.selection?.collection_id)throw messageError(message("invalidCollectionResponse","尚未确认集合是否创建。请核对创建结果。"));
+ try{const result=await resourceRequest(s,key,s.resourcePending);if(!owned(s))return;if(!result.selection?.collection_id)throw messageError(message("invalidCollectionResponse","集合没有创建成功，请重试。"));
   s.bindings[key]=result.selection;s.draft=structuredClone(s.draft||s.data.values);s.resourcePending=null;s.resourceOpen=null;s.notice='';persist(s);
  }catch(error){if(owned(s))s.error=error.uiMessage||error.message;}
  finally{if(owned(s)){s.resourceBusy=false;paint(s);if(!s.error)queueSave(s);}}
+ // The same operation id makes one automatic resend safe.
+ if(!retried&&owned(s)&&s.error&&s.resourcePending)return createCollection(s,key,true);
 }
 async function pick(s,key){const field=s&&rows(s).find(f=>f.key===key);if(!s||s.saving||s.pending||!field)return;
  if(field.binding.provider==='local_collection'||field.binding.provider==='sdk_resource'&&['document','collection'].includes(field.binding.resource_kind))return pickResource(s,key);
@@ -1468,7 +1470,7 @@ async function showOnboarding(panel){
       comparable(base[key])===comparable(previousBase[key])))};
      if(!steps.length){finish();return;}
      position=Math.min(position,steps.length-1);
-     errors={_form:t('settingsUpdated','员工设置已更新。请核对当前内容后继续。')};
+     errors={_form:t('settingsUpdated','员工设置已更新。请检查当前内容后继续。')};
     }catch{}
    }
    const errorStep=steps.findIndex(step=>step.questions.some(question=>errors[question.field]));

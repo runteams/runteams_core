@@ -26,9 +26,9 @@ EXAMPLES = {'echo': {'text': 'Hello, RunTeams!'}, 'calculate': {'a': 7, 'b': 8}}
 ERRORS = {
     'authentication': '服务要求授权，或当前令牌权限不足。请检查连接凭据。',
     'connection': '无法读取 MCP 服务。请检查地址和凭据后重试。',
-    'outcome_unknown': '服务没有确认结果。请先到原服务核对，再决定是否重试。',
+    'outcome_unknown': '服务没有确认结果。请先到原服务检查，再决定是否重试。',
     'tool_error': 'MCP 服务拒绝了此次调用，请检查参数和权限。',
-    'response_too_large': '工具返回的内容太长，无法在此显示。请在原服务核对结果。',
+    'response_too_large': '工具返回的内容太长，无法在此显示。请在原服务查看结果。',
 }
 
 

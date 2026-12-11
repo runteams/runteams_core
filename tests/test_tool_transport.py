@@ -32,6 +32,17 @@ class ToolTransportTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), response)
 
+    def test_bridge_speaks_utf8_whatever_the_console_code_page(self):
+        from runteams_core.agents.tools.agent_tools_mcp import bridge_arguments
+        packet = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': '团队’s tool'}}
+        with serve_rpc(lambda received: {'jsonrpc': '2.0', 'id': 1, 'result': received['params']}) as (endpoint, capability):
+            result = subprocess.run([sys.executable, '-B', *bridge_arguments(endpoint)],
+                input=(json.dumps(packet, ensure_ascii=False) + '\n').encode('utf-8'), capture_output=True, timeout=15,
+                env={**os.environ, 'PYTHONUTF8': '0', 'PYTHONIOENCODING': 'cp1252',
+                     'RUNTEAMS_PROTOCOL_CAPABILITY': capability})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout.decode('utf-8'))['result'], packet['params'])
+
     def test_frozen_product_uses_its_existing_bridge_mode(self):
         from runteams_core.agents.tools.agent_tools_mcp import bridge_arguments
         with patch.object(sys, 'frozen', True, create=True):

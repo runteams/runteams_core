@@ -63,7 +63,7 @@
     awaitingReceipt=true;
     const response=await api('/api/core/documents/'+Number(state.doc.id),'POST',{content_model:'rich-document',name:data.name,document:data.document,base_revision:data.base_revision});
     if(S.docReader!==state||account!==workspaceAccountCacheToken()||!frame.isConnected)return false;
-    if(response?.error||response?.conflict)throw Object.assign(Error(response.error||'文档已变化，请重新打开后核对。'),{status:response.conflict?409:response.status,code:response.code});
+    if(response?.error||response?.conflict)throw Object.assign(Error(response.error||'文档已变化，请重新打开后查看。'),{status:response.conflict?409:response.status,code:response.code});
     if(!Number.isSafeInteger(response?.id)||response.id<1||!Number.isSafeInteger(response.revision)||response.revision<1)throw Error('尚未确认保存结果，请重试确认。');
     awaitingReceipt=false;
     if(response.device_page_ids)deviceChatRemember({device_page_ids:response.device_page_ids});
@@ -228,9 +228,14 @@
  async function downloadSaved(path,{handoff=false,fallbackName='',isCurrent=()=>true}={}){
   const scope=documentsBinding();
   const current=()=>scope===documentsBinding()&&isCurrent();
+  // Only a button that asked for it shows progress; menu items have none to hold.
+  const control=typeof document==='undefined'?null:document.activeElement;
+  const held=control?.dataset?.transferDownload===undefined?null:window.RunTeamsTransfer?.hold(control,{direction:'export'});
   try{
    const response=await fetch(path,{headers:RunTeamsHost.session.headers(S),redirect:'error'});
    if(!response.ok)throw Error();
+   const length=Number(response.headers.get('Content-Length'));
+   if(length>0)held?.update({totalBytes:length});
    const disposition=response.headers.get('Content-Disposition');
    const filename=disposition?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
    const plainName=disposition?.match(/(?:^|;\s*)filename\s*=\s*(?:"([^"]+)"|([^;]+))/i);
@@ -249,7 +254,7 @@
     else toast('无法导出文件。请重试。','err','fileBrowser.exportFailed');
    }
    return false;
-  }
+  }finally{held?.restore();}
  }
  function downloadDelivery(id){
   return downloadSaved(deviceWorkPath(`/api/core/documents/${id}/download`),{handoff:true});
@@ -326,7 +331,7 @@
  function createMenuItem(folder){
   const pending=creation?.account===workspaceAccountCacheToken()?creation:null;
   const [labelKey,label]=pending?.busy?['documentList.creating','正在创建文档']:
-    pending?.payload?['documentList.retryCreate','核对并打开文档']:['documentList.new','新建文档'];
+    pending?.payload?['documentList.retryCreate','打开文档']:['documentList.new','新建文档'];
   return {labelKey,label,icon:'plus',disabled:!!pending?.busy,fn:()=>create(folder)};
  }
  async function create(folder=S.docsFolder){
@@ -356,7 +361,7 @@
     if(rejected)operation.payload=null;
     if(samePage()){
      if(rejected)toast('无法创建文档。请重试。','err','documentList.createFailed');
-     else toast('创建尚未确认。请选择「核对并打开文档」。','err','documentList.createUnconfirmed');
+     else toast('创建尚未确认。请选择「打开文档」。','err','documentList.createUnconfirmed');
     }
     return;
    }
@@ -464,7 +469,7 @@ function documentReaderMoreMenu(event){
   const rich=!!S.docReader?.richToken;
   const items=[{label:"历史版本",labelKey:"employeeHistory.title",icon:"clock",selected:!!S.docVersionsOpen,fn:()=>rich?toggleRichDocumentVersions():toggleDocumentVersions()},
                {label:"导出",labelKey:"documentReader.export",icon:"download",fn:()=>rich&&doc.content_model==='rich-document'?RunTeamsRichDocuments.exportCurrent():exportCoreArtifact(S.docReader?.doc)}];
-  if(documentRestoreAttempt(S.docReader))items.splice(1,0,{label:'核对恢复结果',labelKey:'documentReader.restoreCheck',icon:'refresh',fn:()=>confirmRestoreDocumentRevision()});
+  if(documentRestoreAttempt(S.docReader))items.splice(1,0,{label:'继续恢复',labelKey:'documentReader.restoreCheck',icon:'refresh',fn:()=>confirmRestoreDocumentRevision()});
   if(doc.source!=="pipeline_task_report")items.push({label:"移到垃圾箱",labelKey:"documentList.trash",icon:"trash",fn:()=>trashDocumentFromReader()});
   if(S.docReader?.saveStatus==="error"&&(rich||docKind(doc)==='table'))items.push({divider:true},{label:"重试保存",labelKey:"employeeSettings.retrySave",icon:"refresh",fn:()=>rich?RunTeamsRichDocuments.retrySave():retryDocumentTableSave()});
   openMenu(event.currentTarget,items,{variant:"compactSelect",align:"right",...(event.type==="contextmenu"?{at:{x:event.clientX,y:event.clientY},align:"left"}:{})});

@@ -192,7 +192,7 @@ def write(core, *, name, document, document_id=None, base_revision=0, document_k
                      and data_view == meta.get('data_view') and previous_report == task_report)
         if base_revision != revision and not identical:
             return {'ok': False, 'conflict': True, 'current_revision': revision,
-                    'error': '文档已被更新。请先导出本页修改，再重新打开核对，避免覆盖他人的内容。'}
+                    'error': '文档已被更新。请先导出本页修改，再重新打开查看，避免覆盖他人的内容。'}
         if identical and not force_new: return core.document_detail(current['id'], include_content=False)
         if force_new and base_revision != revision:
             raise ContractError('文档已被更新，请重新读取版本后再恢复。')

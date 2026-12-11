@@ -385,7 +385,7 @@ function accountSettingsFailureStatus(section){
  const failure=accountSettingsFailures()[section];
  if(!failure)return '';
  return RunTeamsLoadFailure.sectionStatus({
-  title:failure.readOnly?'保存待核对':'保存失败',
+  title:failure.readOnly?'保存待确认':'保存失败',
   titleKey:failure.readOnly?'settingsRecovery.saveUnknown':'settingsRecovery.saveFailed',
   key:'settings-save-'+section,retry:`accountSettingsRetrySave('${section}')`,focusFallback:'#settings_'+failure.key
  });
@@ -1513,7 +1513,7 @@ async function accountComposioRun(event,index){
  const fields={toolkit:item.slug,tool:row.name,version:row.version,account:row.no_auth?'':item.account,arguments:args};
  const fingerprint=JSON.stringify(fields);
  // A lost browser response reuses the same admission instead of resending a write.
- if(form.composioUnknown){host.innerHTML=toolsCopy('composioUnknown','结果待确认。请先在原应用中核对。重新进入应用会发起新的调用。');globalThis.RunTeamsLocale?.apply(host);return;}
+ if(form.composioUnknown){host.innerHTML=toolsCopy('composioUnknown','结果待确认。请先在原应用中检查。重新进入应用会发起新的调用。');globalThis.RunTeamsLocale?.apply(host);return;}
  if(form.composioFingerprint!==fingerprint||!form.composioOperation){form.composioOperation=crypto.randomUUID();form.composioFingerprint=fingerprint;}
  button.disabled=true;host.innerHTML=toolsCopy('mcpTesting','正在测试');globalThis.RunTeamsLocale?.apply(host);
  try{const {result}=await accountComposioRequest(state,'test',{...fields,operation_id:form.composioOperation});
@@ -1525,7 +1525,7 @@ async function accountComposioRun(event,index){
 }
 
 globalThis.RunTeamsLocale?.register('zh-CN',{
- 'settingsRecovery.saveUnknown':'保存待核对',
+ 'settingsRecovery.saveUnknown':'保存待确认',
  'settingsRecovery.saveFailed':'保存失败',
  'settingsRecovery.preferencesFailed':'设置读取失败',
  'settingsRecovery.modelsLoading':'刷新模型目录',

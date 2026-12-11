@@ -101,7 +101,7 @@ def prepare(runtime, chat, data, operation, digest, *, capabilities=None, rewind
                 saved = runtime.store.get_chat(chat['id'])
                 confirmed = next((m for m in saved['messages'] if m.get('metadata', {}).get('local_turn_id') == operation), None)
             except Exception:
-                raise attachments.AttachmentCommitUnknown('消息保存结果待确认，请重新打开原对话核对。') from error
+                raise attachments.AttachmentCommitUnknown('消息保存结果待确认，请重新打开原对话查看。') from error
             if confirmed is None:
                 raise
             if confirmed['metadata'].get('local_turn_request_sha256') != digest:

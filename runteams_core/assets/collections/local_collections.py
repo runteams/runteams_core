@@ -52,7 +52,7 @@ class Collections:
         if row is None or row['revoked']:
             raise PermissionError('数据集合不存在或已停止授权。')
         if digest(strict_json(row['schema_json'].encode())) != row['schema_sha256']:
-            raise ValueError('数据集合结构未能核对。')
+            raise ValueError('数据集合结构无法读取。')
         return row
 
     def select(self, field, selection):
@@ -329,7 +329,7 @@ def employee_call(arguments, context):
     message = next((m for m in reversed(session.get('messages') or []) if m.get('role') == 'user'), None)
     snapshot = context.get('employee_configuration_snapshot')
     if not snapshot or not message or message.get('metadata', {}).get('employee_configuration') != snapshot:
-        raise PermissionError('这项工作未取得可核对的数据配置。')
+        raise PermissionError('这项工作未取得可用的数据配置。')
     config = employee_host.configuration(session['id'])
     snapshot = employee_host.validate_configuration_snapshot(config.definition, config.reference, config.definition_revision, snapshot)
     action = arguments['operation']; store = Collections()

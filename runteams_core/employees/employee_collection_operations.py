@@ -31,7 +31,7 @@ def dispatch(method,body,*,importing=False):
         manager = nullcontext(current().downloaded_configuration(int(body['employee_id'])))
     with manager as config:
         if method == 'POST' and body['definition_sha256'] != config.definition_sha256:
-            raise ValueError('配置已更新，请保留原创建请求后核对。')
+            raise ValueError('配置已更新，请保留原创建请求后处理。')
         field = next((f for f in fields(config.definition) if f['key'] == body['field']), None)
         from runteams_core.configuration import configuration_documents, configuration_collections
         if field and configuration_documents.supports(field):

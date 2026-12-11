@@ -53,7 +53,7 @@
   const canReadDuringRecovery=recoveryReads.has(action)||
    ['asset-knowledge','external-delivery'].includes(action)&&RunTeamsRequests.isRead(path,'POST',data);
   if(board?.data&&recoveryBlocked(board)&&!canReadDuringRecovery&&referenceKey(data.reference)===referenceKey(board.reference))
-   throw Error('请先核对上次的操作记录。');
+   throw Error('请先检查上次的操作记录。');
   const token=scope(),configuration=action==='configuration'||action==='employee-configuration'||action==='work-configuration';
   const control=action==='control'||action==='control-operation',edit=action==='edit'||action==='edit-operation',flow=['flow','flow-operation','card','card-operation'].includes(action);let reply;
   const work=action==='work';
@@ -68,7 +68,7 @@
    }
    if((configuration||control||edit||flow)&&error.status>=400&&error.status<500)error.confirmedReply=true;
    if(error.code||(configuration||control||edit||flow||externalDelivery)&&error.status)throw error;
-   throw Object.assign(Error((['dispatch','control','create','edit','flow'].includes(action)||action==='employee-configuration'&&data.action==='save')?'尚未收到服务回执，请核对原操作。':'本机团队暂时无法读取，请重试。'),{cause:error});
+   throw Object.assign(Error((['dispatch','control','create','edit','flow'].includes(action)||action==='employee-configuration'&&data.action==='save')?'尚未收到服务回执，请刷新后查看结果。':'本机团队暂时无法读取，请重试。'),{cause:error});
   }
   if(token!==scope())throw Error('工作区已改变，请重新打开团队。');
   if(reply?.error&&workScopeChanged(reply))throw Object.assign(Error('library_scope_changed'),{code:'library_scope_changed'});
@@ -434,8 +434,9 @@
   if(ready){
    if(s.errorKey){s.error='';delete s.errorKey;}
    restorePendingCommands(s);
+   void reconcilePendingCommands(s);
   }else{
-   s.error='无法核对上次的操作记录';s.errorKey='pipelineBoard.recoveryReadFailed';
+   s.error='无法读取上次的操作记录';s.errorKey='pipelineBoard.recoveryReadFailed';
   }
   if(!recoveryBlocked(s))void prepareDock(s);
  }
@@ -446,9 +447,38 @@
  function restorePendingCommands(s){
   s.pending=loadPending(s);
   if(s.pending){s.composer={position:s.pending.start_column_key,title:s.pending.title||'',parameters:s.pending.payload?.parameters||{},loading:false};s.pendingComposer=s.composer;}
-  s.admissionUnknown=!!s.pending;
   s.controlPending=loadControl(s);
-  s.controlUnknown=!!s.controlPending;
+ }
+ // After a restart only read what happened. Work never starts without the user asking again.
+ async function reconcilePendingCommands(s){
+  const control=s.controlPending,admission=s.pending;
+  if(control)try{
+   const receipt=await request('control-operation',control);
+   if(matches(s)&&s.controlPending===control&&!s.controlBusy){
+    RunTeamsWorkState.removeItem(controlKey(s));s.controlPending=null;
+    s.controlError=receipt.status==='unknown'?{key:'controlNotApplied'}:'';
+    render();
+   }
+  }catch{/* The retry button settles it once the service answers. */}
+  if(admission)try{
+   const receipt=await request('operation',admission);
+   if(!matches(s)||s.pending!==admission||s.sending)return;
+   if(receipt.status==='unknown')s.submitError={key:'taskUnconfirmed'};
+   else{
+    RunTeamsWorkState.removeItem(pendingKey(s));
+    if(s.composer===s.pendingComposer)s.composer=null;
+    s.pending=null;s.pendingComposer=null;s.submitError='';
+    await refresh({afterEdit:true});
+   }
+   render();
+  }catch{/* The retry button settles it once the service answers. */}
+ }
+ // Send once. A lost reply is settled by the operation's own receipt, so nothing is ever applied twice.
+ async function deliver(send,lookup,command,retrying){
+  if(!retrying)try{return await request(send,command);}
+  catch(error){if(error.confirmedReply&&error.code!=='operation_unknown')throw error;}
+  const receipt=await request(lookup,command);
+  return receipt.status==='unknown'?request(send,command):receipt;
  }
  async function retryRecovery(){
   const s=current();if(!s?.data||!s.errorKey||s.retryingRecovery)return;
@@ -714,8 +744,8 @@
   if(!s.data||!recoveryBlocked(s))return '';
   const busy=s.recovering||s.retryingRecovery;
   return headerWarning({busy,description:'pipeline-recovery-description',
-   title:busy?'正在核对操作记录':s.error,titleKey:busy?'pipelineBoard.recoveryReading':s.errorKey,
-   label:busy?'正在核对操作记录':'重试核对操作记录',labelKey:busy?'pipelineBoard.recoveryReading':'pipelineBoard.retryRecovery',
+   title:busy?'正在读取操作记录':s.error,titleKey:busy?'pipelineBoard.recoveryReading':s.errorKey,
+   label:busy?'正在读取操作记录':'重试',labelKey:busy?'pipelineBoard.recoveryReading':'pipelineBoard.retryRecovery',
    detail:'<span data-app-i18n="pipelineBoard.recoveryReadHint">仍可查看任务和成果。</span>'+
     (busy?'':'<span data-app-i18n="pipelineBoard.recoveryRetryHint">点击图标重试。</span>'),
    action:'RunTeamsSourcePipelines.retryRecovery()'});
@@ -736,15 +766,9 @@
  function workspaceFeedback(s){
   if(!s?.data)return '';
   let runtime='';
-  if(s.controlBusy==='checking'){
-   runtime='<p class="source-pipeline-runtime-checking" role="status" tabindex="-1" data-app-i18n="pipelineBoard.checking">正在核对</p>';
-  }else if(s.controlBusy!=='submitting'&&(s.controlPending||s.controlError)){
-   runtime=`<div class="source-pipeline-runtime-message">${operationError(s.controlError||{key:'controlCheckHint'})}</div>`;
-   if(s.controlPending){
-    const [label,key,action]=s.controlCanRetry?['重试操作','retryControl','retryControl()']:
-     ['检查操作状态','checkControl',`control('${s.controlPending.action}')`];
-    runtime+=`<button type="button" class="btn" data-pipeline-runtime-recovery ${s.errorKey?'disabled':''} onclick="RunTeamsSourcePipelines.${action}" data-app-i18n="pipelineBoard.${key}">${label}</button>`;
-   }
+  if(!s.controlBusy&&(s.controlPending||s.controlError)){
+   runtime=`<div class="source-pipeline-runtime-message">${operationError(s.controlError||{key:'controlUnconfirmed'})}</div>`;
+   if(s.controlPending)runtime+=`<button type="button" class="btn" data-pipeline-runtime-recovery ${s.errorKey?'disabled':''} onclick="RunTeamsSourcePipelines.retryControl()" data-app-i18n="pipelineBoard.retryControl">重试</button>`;
   }
   return runtime?`<div class="source-pipeline-workspace-feedback"><div class="source-pipeline-runtime-feedback">${runtime}</div></div>`:'';
  }
@@ -770,7 +794,7 @@
     s.data.upstream_issues&&Object.hasOwn(s.data.upstream_issues,column.key)
     ? `<span class="pipeline-upstream-warning" role="img" aria-label="缺少上游岗位" title="请在上游岗位的「工作下游」中选中此岗位。" data-app-i18n-aria-label="pipelineBoard.upstreamMissing" data-app-i18n-title="pipelineBoard.upstreamHint">${ICON('alert')}</span>` : '';
    const more=locked?'':`<button type="button" class="column-more" data-menu-trigger="quiet" aria-haspopup="menu" aria-expanded="false" title="更多列操作" aria-label="${name}的更多操作" data-app-i18n-title="pipelineBoard.columnActions" data-app-i18n-aria-label="pipelineBoard.columnActionsFor" data-app-i18n-vars="${esc(JSON.stringify({name:column.name}))}" data-position="${key}" onclick="RunTeamsSourcePipelinePanels.columnMenu(event,this.dataset.position)">${ICON('more')}</button>`;
-   const check=canCheck?`<button type="button" class="addcard core-add-task" data-position="${key}" onclick="RunTeamsSourcePipelines.compose(this.dataset.position)">${ICON('check')}<span data-app-i18n="pipelineBoard.checkTask">核对任务状态</span></button>`:'';
+   const check=canCheck?`<button type="button" class="addcard core-add-task" data-position="${key}" onclick="RunTeamsSourcePipelines.compose(this.dataset.position)">${ICON('check')}<span data-app-i18n="pipelineBoard.unsentTask">有任务未提交成功</span></button>`:'';
    const draft=!locked&&s.composer?.position===column.key?composeCard(s,column):
     !locked&&deferred&&(deferred.autoStartAt||deferred.submitError||deferred.error)?queuedComposeCard(s,column,deferred):check;
    const emptyRole=accepts&&!items.length&&!draft?
@@ -1017,7 +1041,6 @@
   const active=()=>ownsTask(s);
   if(s.embeddedTask&&!s.controlPending){
    s.controlPending=loadControl(s);
-   s.controlUnknown=!!s.controlPending;
    if(recoveryBlocked(s)||s.controlPending&&s.controlPending.action!==action){render();return;}
   }
   if(action!=='pause'&&!s.controlPending&&warnRoutingIssues(s.data))return;
@@ -1025,21 +1048,16 @@
   const previous=s.controlPending,focus=document.activeElement?.matches?.('.source-pipeline-runtime-action,[data-pipeline-runtime-recovery]');
   s.controlPending||={operation_id:crypto.randomUUID(),reference:s.reference,action,expected_revision:s.data.runtime.revision,...(action==='update'?{source_revision:s.data.source_revision}:{})};
   const command=s.controlPending;try{RunTeamsWorkState.setItem(controlKey(s),JSON.stringify(command));}catch(error){s.controlError={key:'controlNotSent',detail:error.message};s.controlPending=previous;render();return;}
-  const checking=!!s.controlUnknown;
-  if(!checking)s.controlLabelKey=runtimeLabelKey(s.data);
-  s.controlBusy=checking?'checking':'submitting';render();
-  if(checking&&focus&&document.activeElement===document.body)
-   document.querySelector('.source-pipeline-runtime-checking')?.focus({preventScroll:true});
+  const retrying=!!previous;
+  if(!retrying)s.controlLabelKey=runtimeLabelKey(s.data);
+  s.controlBusy='submitting';render();
   try{
    if(RunTeamsWorkState.pending)await RunTeamsWorkState.flush(controlKey(s));
-   const result=await request(checking?'control-operation':'control',command);
+   const result=await deliver('control','control-operation',command,retrying);
    if(!active())return;
    if(result?.operation_id!==command.operation_id)throw Error('Invalid pipeline action receipt');
-   if(checking&&result.status==='unknown'){
-    s.controlCanRetry=true;s.controlError={key:'controlRetryHint'};return;
-   }
    if(result.status!=='committed'||result.receipt?.action!==command.action)throw Error('Unconfirmed pipeline action');
-   RunTeamsWorkState.removeItem(controlKey(s));s.controlPending=null;s.controlUnknown=false;s.controlCanRetry=false;s.controlError='';
+   RunTeamsWorkState.removeItem(controlKey(s));s.controlPending=null;s.controlError='';
    if(['start','pause'].includes(command.action)&&result.state){
     s.data.runtime=result.state;delete s.controlLabelKey;render();
    }
@@ -1049,27 +1067,24 @@
    await refresh({afterEdit:true});
   }catch(error){
    if(active()){
-    s.controlCanRetry=false;s.controlUnknown=checking||error.code==='operation_unknown'||!error.confirmedReply;
-    if(!s.controlUnknown){RunTeamsWorkState.removeItem(controlKey(s));s.controlPending=null;await refresh();}
-    s.controlError={key:checking?'controlReadFailed':s.controlUnknown?'controlCheckHint':'controlFailed',detail:s.controlUnknown&&(error.cause||!error.confirmedReply&&!error.code)?'':error.message};
+    const lost=error.code==='operation_unknown'||!error.confirmedReply;
+    if(!lost){RunTeamsWorkState.removeItem(controlKey(s));s.controlPending=null;await refresh();}
+    s.controlError={key:lost?'controlUnconfirmed':'controlFailed',detail:lost&&(error.cause||!error.confirmedReply&&!error.code)?'':error.message};
    }
   }
   finally{
    s.controlBusy=false;
    if(s.data.runtime.status!=='pausing')delete s.controlLabelKey;
-   if(s.controlPending&&!active())s.controlUnknown=true;
    if(active()){
     render();
-    if(focus&&(document.activeElement===document.body||document.activeElement?.matches('.source-pipeline-runtime-checking'))){
+    if(focus&&document.activeElement===document.body){
      const target=document.querySelector('[data-pipeline-runtime-recovery]:not(:disabled),.source-pipeline-runtime-action:not(:disabled)');
      target?.focus({preventScroll:true});
     }
    }
   }
  }
- function checkControl(){const s=taskWorkspace();if(!s?.controlPending||s.controlBusy)return;s.controlUnknown=true;return control(s.controlPending.action);}
- async function retryControl(){const s=taskWorkspace();if(!s?.controlPending||!s.controlCanRetry||s.controlBusy)return;s.controlUnknown=false;s.controlCanRetry=false;return control(s.controlPending.action);}
- async function retryAdmission(){const s=current();if(!s?.pending||!s.canRetryAdmission||s.sending)return;s.admissionUnknown=false;s.canRetryAdmission=false;return submit();}
+ async function retryControl(){const s=taskWorkspace();if(!s?.controlPending||s.controlBusy)return;return control(s.controlPending.action);}
  const controlKey=s=>'runteams.pipeline-control:'+s.storageScope+':'+referenceKey(s.reference);
  const pendingKey=s=>'runteams.pipeline-admission:'+s.storageScope+':'+referenceKey(s.reference);
  function readPendingCommand(s,key,valid,errorKey,fallback){
@@ -1338,9 +1353,8 @@
   f.busy=true;f.error='';f.errorKey='';render();
   try{
    if(RunTeamsWorkState.pending)await RunTeamsWorkState.flush(f.key);
-   let result=await request(f.unknown?'card-operation':'card',command);
+   const result=await deliver('card','card-operation',command,f.unknown);
    if(!sameScope(s))return null;
-   if(result.status==='unknown')result=await request('card',command);
    if(result.operation_id!==command.operation_id||result.status!=='committed'||Number(result.workflow?.id)!==Number(id))throw Error('任务回执尚未确认。');
    RunTeamsWorkState.removeItem(f.key);f.pending=null;f.unknown=false;
    const trashed=command.action==='trash'&&!!result.workflow.trashed_at;
@@ -1539,7 +1553,7 @@
   let body=c.needsInput?coreTaskParameterFields(parameters,c.parameters,'source_pipeline'):'';
   if(c.error)body=RunTeamsLoadFailure.markup({variant:'section',title:'无法读取任务输入',titleKey:'pipelineBoard.inputFailed',labelKey:'employeeHistory.retry',busyLabelKey:'pipelineBoard.inputLoading',error:c.error,retry:`RunTeamsSourcePipelines.compose(${JSON.stringify(c.position)},true)`});
   if(pending)body=`<p data-app-i18n="pipelineBoard.pendingHint">输入已保存。任务创建成功后会出现在看板上。</p>`;
-  const action=c.needsInput||pending?`<button class="btn sm" type="button" data-task-submit onclick="${pending&&s.canRetryAdmission?'RunTeamsSourcePipelines.retryAdmission()':'RunTeamsSourcePipelines.submit()'}" ${busy||c.loading||c.error||!pending&&s.data.runtime.status!=='running'?'disabled':''} data-app-i18n="pipelineBoard.${busy?(s.admissionUnknown?'checking':'submitting'):pending?(s.canRetryAdmission?'retryAdmission':'checkTask'):'createTask'}">${busy?(s.admissionUnknown?'正在核对':'正在提交'):pending?s.canRetryAdmission?'重试提交':'核对任务状态':'交给团队'}</button>`:'';
+  const action=c.needsInput||pending?`<button class="btn sm" type="button" data-task-submit onclick="RunTeamsSourcePipelines.submit()" ${busy||c.loading||c.error||!pending&&s.data.runtime.status!=='running'?'disabled':''} data-app-i18n="pipelineBoard.${busy?'submitting':pending?'retryAdmission':'createTask'}">${busy?'正在提交':pending?'重试提交':'交给团队'}</button>`:'';
   const status=operationError(c.submitError||s.pendingComposer===c&&s.submitError),compact=!body&&!status&&!busy,queueStatus=composeStatus(column);
   const loading=c.loading?'<span class="skeleton-block source-pipeline-input-loading" role="status" aria-label="正在读取任务输入" data-app-i18n-aria-label="pipelineBoard.inputLoading" title="正在读取任务输入" data-app-i18n-title="pipelineBoard.inputLoading"></span>':'';
   const queued=c.autoStartAt?`<span class="card-status queue" data-start-pending title="${esc(queueStatus.label)}" aria-label="${esc(queueStatus.label)}" data-app-i18n-title="${queueStatus.key}" data-app-i18n-aria-label="${queueStatus.key}"><i class="d"></i></span>`:'';
@@ -1549,7 +1563,8 @@
   if(!s||!sameScope(s)||recoveryBlocked(s)||s.sending||s.pending&&s.pendingComposer&&s.pendingComposer!==composer)return;
   const form=matches(s)&&s.composer===composer?document.getElementById('source_pipeline_task'):null;
   const selection=S.sel,focused=form&&document.activeElement?.closest?.('.source-pipeline-inline-task');
-  if(!s.pending){
+  const retrying=!!s.pending;
+  if(!retrying){
    const c=composer;if(!c||c.loading||c.error||!c.contract)return;
    if(form)composeDraft(form);stopComposerTimer(c);const title=String(c.title||'').trim();
    if(!title){cancelCompose();return;}
@@ -1561,22 +1576,20 @@
    const command={operation_id:crypto.randomUUID(),reference:s.reference,start_column_key:c.position,title,
     ...(language?{language_policy:{communication_language:language}}:{}),
     payload:{schema:'runteams.task-input/v2',objective:title,context:{},parameters,inputs:[],module_bindings:{},asset_bindings:{}}};
-   RunTeamsWorkState.setItem(pendingKey(s),JSON.stringify(command));s.pending=command;s.pendingComposer=composer;s.admissionUnknown=false;
+   RunTeamsWorkState.setItem(pendingKey(s),JSON.stringify(command));s.pending=command;s.pendingComposer=composer;
    }catch(error){s.submitError={key:'taskNotSent',detail:error.message,detailKey:error.detailKey,detailVars:error.detailVars};composer.submitError=s.submitError;if(matches(s))render();return;}
   }
   s.sending=true;s.submitError='';composer.submitError='';if(matches(s))render();
   let completedTask;
   try{
-   if(RunTeamsWorkState.pending)await RunTeamsWorkState.flush(pendingKey(s));const reply=await request(s.admissionUnknown?'operation':'dispatch',s.pending);if(!sameScope(s))return;
-   if(reply.status==='unknown'){s.canRetryAdmission=true;s.submitError={key:'taskRetryHint'};return;}
-   RunTeamsWorkState.removeItem(pendingKey(s));s.pending=null;s.pendingComposer=null;s.admissionUnknown=false;if(s.composer===composer)s.composer=null;
+   if(RunTeamsWorkState.pending)await RunTeamsWorkState.flush(pendingKey(s));const reply=await deliver('dispatch','operation',s.pending,retrying);if(!sameScope(s))return;
+   RunTeamsWorkState.removeItem(pendingKey(s));s.pending=null;s.pendingComposer=null;if(s.composer===composer)s.composer=null;
    if(s.composerDrafts&&composer)delete s.composerDrafts[composer.position];
    completedTask=(reply.result||reply).workflow?.id;
    if(matches(s))await refresh({afterEdit:true});
-  }catch(error){if(sameScope(s)){s.canRetryAdmission=false;s.admissionUnknown=error.code==='operation_unknown'||!error.confirmedReply;if(!s.admissionUnknown){RunTeamsWorkState.removeItem(pendingKey(s));s.pending=null;s.pendingComposer=null;}s.submitError={key:s.admissionUnknown?'taskCheckHint':'taskFailed',detail:error.message};composer.submitError=s.submitError;}}
+  }catch(error){if(sameScope(s)){const lost=error.code==='operation_unknown'||!error.confirmedReply;if(!lost){RunTeamsWorkState.removeItem(pendingKey(s));s.pending=null;s.pendingComposer=null;}s.submitError={key:lost?'taskUnconfirmed':'taskFailed',detail:error.message};composer.submitError=s.submitError;}}
   finally{
    s.sending=false;
-   if(s.pending&&!matches(s))s.admissionUnknown=true;
    if(matches(s)){
     render();
     if(focused&&document.activeElement===document.body){
@@ -1756,18 +1769,16 @@
  }
  const operationErrorFallback={
    "controlNotSent": "无法在这台电脑上保存操作。请重试。",
-   "controlRetryHint": "暂未查到操作结果",
+   "controlNotApplied": "上次的操作没有生效",
    "flowReadFailed": "无法读取上次的任务操作。",
    "flowMoved": "任务已更新，已显示最新进度。",
    "flowMovedRefresh": "任务已更新。请重新打开任务查看最新进度。",
    "flowInputInvalid": "请检查输入后重试。",
    "flowDraftFailed": "无法在本机保存输入。请保留此页并重试。",
-   "controlCheckHint": "操作结果待确认",
-   "controlReadFailed": "无法检查操作状态",
+   "controlUnconfirmed": "没有收到结果，请重试",
    "controlFailed": "无法完成操作。请查看当前状态后重试。",
    "taskNotSent": "无法准备任务。草稿仍在，请检查输入后重试。",
-   "taskRetryHint": "尚未确认任务是否已创建。重试不会重复创建任务。",
-   "taskCheckHint": "尚未确认任务是否已创建。请先核对结果。",
+   "taskUnconfirmed": "任务没有提交成功。重试不会重复创建任务。",
    "taskFailed": "无法创建任务。请查看详情后重试。",
    "taskNameRequired": "请输入任务名称。",
    "taskObjectiveRequired": "请描述任务要完成什么。"
@@ -1824,5 +1835,5 @@
  document.addEventListener('visibilitychange',()=>{syncSidebarMotion();syncCardMotion();if(document.hidden)stopActivity();else void pollWorkspace();});
  document.addEventListener('animationend',finishSidebarSlide);
  document.addEventListener('animationcancel',finishSidebarSlide);
- window.RunTeamsSourcePipelines={newDiscussion,sessionMenu,pipelineIcon,cardFeedback,cardKeydown,cardMenu,cardCommand,taskCardControl,editCard,draftMenu,restoreCard,taskWorkspace,openEmployeeTask,workCommitted,workContext,ensureWorkContext,request,select,operationError,current,sameScope,refreshCatalog,readCatalog,pageRoute,catalogState,items:()=>catalogScope===scope()?rows.slice():[],sidebar,sidebarAvatar,sidebarMenu,syncSidebarMotion,syncCardMotion,captureCardMoves,syncSidebarReplyActivity,openRoute,openFromLink,openVersion,refresh,retryRecovery,openReference,key,referenceKey,boot,header,editName,editIcon,board,workspace,conversation,dockPanel,quickQuestionChips,insertQuickQuestion,messageToggle,toggleMessages,revealOnSend,animateComposer,retryBoard,control,compose,composeDraft,cancelCompose,composerKeydown,composerFocusin,composerFocusout,submit,openWork,retryWork,refreshOpenWork,applyWorkReply,syncActivity,retainActivity,drawer,reset,newPipeline,checkControl,retryControl,retryAdmission};
+ window.RunTeamsSourcePipelines={newDiscussion,sessionMenu,pipelineIcon,cardFeedback,cardKeydown,cardMenu,cardCommand,taskCardControl,editCard,draftMenu,restoreCard,taskWorkspace,openEmployeeTask,workCommitted,workContext,ensureWorkContext,request,select,operationError,current,sameScope,refreshCatalog,readCatalog,pageRoute,catalogState,items:()=>catalogScope===scope()?rows.slice():[],sidebar,sidebarAvatar,sidebarMenu,syncSidebarMotion,syncCardMotion,captureCardMoves,syncSidebarReplyActivity,openRoute,openFromLink,openVersion,refresh,retryRecovery,openReference,key,referenceKey,boot,header,editName,editIcon,board,workspace,conversation,dockPanel,quickQuestionChips,insertQuickQuestion,messageToggle,toggleMessages,revealOnSend,animateComposer,retryBoard,control,compose,composeDraft,cancelCompose,composerKeydown,composerFocusin,composerFocusout,submit,openWork,retryWork,refreshOpenWork,applyWorkReply,syncActivity,retainActivity,drawer,reset,newPipeline,retryControl};
 })();

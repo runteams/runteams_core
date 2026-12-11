@@ -767,7 +767,7 @@ def snapshot_tree(chat_id, item):
     root = Path(_chat_dir(chat_id)).resolve() / identifier
     original = Path(_contained_path(chat_id, item.get('stored_name'), require_file=item['kind'] != 'folder'))
     if original.parent != root or (item['kind'] == 'folder' and not storage_path(original).is_dir()):
-        raise ValueError('原附件无法核对。')
+        raise ValueError('原附件无法读取。')
     return tree_bytes(storage_path(root))
 
 

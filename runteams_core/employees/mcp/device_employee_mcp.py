@@ -230,7 +230,7 @@ class EmployeeMCPWork:
                 raise PermissionError('本机员工工作引用已变化。')
             return value
         if ((work/'.runteams/mcp-runtime-state.json').exists() or (work/'.runteams/mcp-calls').exists()):
-            raise ContractError('程序的原工作引用缺失，请保留文件并核对。')
+            raise ContractError('程序的原工作引用缺失，请保留文件并处理。')
         return None
 
     def load(self, chat, *, pin=False):
@@ -266,7 +266,7 @@ class EmployeeMCPWork:
         if not packages:raise ContractError('本机员工程序引用缺失。')
         release = employee['active_release']
         if not employee.get('local_package') and (release['id'] != session['employee_release_id'] or release['digest'] != session['employee_release_digest']):
-            raise ContractError('员工工作版本已变化，请重新核对。')
+            raise ContractError('员工工作版本已变化，请重新检查。')
         if pin and packages and not path.exists():
             self._write(path, {'scope':work_scope(self.scope), 'chat_identity':device_data.epoch(chat), 'employee':employee})
             # Establish new MCP work without inheriting a legacy all-access thread.
@@ -390,7 +390,7 @@ class EmployeeMCPWork:
             row = self.pending.get(key)
             if (expected != self._authorization_digest(chat,binding,packages) or row is None or row['chat'] != chat
                     or row['binding'] != binding or row['authorization'] != expected or decision not in ('accept','decline','cancel')):
-                raise PermissionError('本次确认已失效，请核对当前工作。')
+                raise PermissionError('本次确认已失效，请检查当前工作。')
             if row['done'].is_set() and row['decision'] != decision: raise ValueError('本次确认已经处理。')
             row['decision'] = decision; row['done'].set(); self._notice_changed()
         return {'answered':True}
@@ -443,7 +443,7 @@ class EmployeeMCPWork:
             from runteams_core.configuration.employee_configuration import ConfigurationInvalid
             def shared():
                 try:return self.credential_configuration(chat,binding)
-                except ConfigurationInvalid:raise PermissionError('请先核对本次工作的凭据配置。') from None
+                except ConfigurationInvalid:raise PermissionError('请先检查本次工作的凭据配置。') from None
             with credential_lease(chat,required,check,shared) as values:yield values
         return bound
 

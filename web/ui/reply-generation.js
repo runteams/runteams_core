@@ -18,7 +18,7 @@ globalThis.RunTeamsReplyGeneration=(()=>{
    const value={version:2,title:owner.title,data:owner.data,spec:parseOutput(result?.reply)};validate(value);emit('complete','AI 已生成展示描述。','complete');return value;
   }
   async function generate({data,title,prompt,config}){
-   if(run)throw Error(copy('alreadyRunning','上一轮尚未结束，请先停止或核对状态。'));
+   if(run)throw Error(copy('alreadyRunning','上一轮尚未结束，请先停止或检查状态。'));
    // Validate a snapshot without choosing a presentation for the model.
    const snapshot=JSON.parse(JSON.stringify(data));validate({version:2,title,data:snapshot,spec:{root:'input',elements:{input:{type:'Detail',props:{title,value:{$state:'/data'}},children:[]}}}});
    run={data:snapshot,title,config,id:null,accepted:false,stopping:false};emit('starting','正在准备模型调用','starting');onOutput('');const owner=run;let result=null,terminal=false,finishing=false;
@@ -36,25 +36,25 @@ globalThis.RunTeamsReplyGeneration=(()=>{
      else if(event.type==='error'){terminal=true;throw Error(event.message||copy('requestFailed','模型调用失败。'));}
     });
     if(run!==owner)return;
-    if(!terminal)throw Error(copy('interrupted','连接中断，需核对本轮生成状态。'));finishing=true;return finish(result);
+    if(!terminal)throw Error(copy('interrupted','连接中断，需确认本轮生成状态。'));finishing=true;return finish(result);
    }catch(error){
     if(run!==owner&&!finishing)return;
     if(!run||terminal||!run.id||!run.accepted&&[400,403,404,409,413,415,422].includes(error.status)){persist(null);run=null;emit('error',error.message);}
-    else{persist(run);emit('uncertain','连接中断，本轮可能仍在生成。请核对状态，避免重复调用。','uncertain');}
+    else{persist(run);emit('uncertain','连接中断，本轮可能仍在生成。请刷新查看状态，避免重复调用。','uncertain');}
     throw error;
    }
   }
   async function stop(){if(!run)return;run.stopping=true;persist(run);emit('stopping','正在停止生成','stopping');if(run.id){const result=await request(`/api/chat/${run.id}/cancel`,'POST',{});if(result?.error){emit('uncertain',result.error);throw Error(result.error);}}}
   async function recover(saved){
-   if(!run&&saved)run=saved;if(!run?.id)throw Error(copy('nothingToRecover','没有待核对的生成任务。'));emit('recovering','正在核对原生成任务','recovering');
+   if(!run&&saved)run=saved;if(!run?.id)throw Error(copy('nothingToRecover','没有待确认的生成任务。'));emit('recovering','正在读取原生成任务','recovering');
    try{
     const value=await request('/api/chat/'+run.id);if(value?.error)throw Error(value.error);
     const messages=value.messages||[],last=[...messages].reverse().find(m=>m.role==='bot'||m.role==='assistant');
     if(last)return finish({reply:last.text??last.content??'',failed:last.metadata?.failed,incomplete:last.metadata?.stopped});
     const active=await request(`/api/chat/${run.id}/interaction`);if(active?.error)throw Error(active.error);
     if(active.active===false){persist(null);run=null;emit('stopped','原生成任务已结束，未取得完整展示结果。可以重新生成。','ended');return;}
-    emit('uncertain','原生成任务仍在运行，可稍后核对或停止。','stillRunning');
-   }catch(error){if(run)emit('uncertain','暂时无法核对原任务：'+error.message,'recoverFailed',{error:error.message});else emit('error',error.message);throw error;}
+    emit('uncertain','原生成任务仍在运行，可稍后查看或停止。','stillRunning');
+   }catch(error){if(run)emit('uncertain','暂时无法读取原任务：'+error.message,'recoverFailed',{error:error.message});else emit('error',error.message);throw error;}
   }
   return {generate,stop,recover,get pending(){return run!==null;}};
  }

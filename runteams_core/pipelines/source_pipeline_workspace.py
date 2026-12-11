@@ -81,7 +81,7 @@ def catalog(core):
 
 
 def _catalog_work_states(core, entries):
-    from runteams_core.pipelines.source_pipeline_flow import task_indicator_state
+    from runteams_core.pipelines.pipeline_next_step import task_indicator_state
 
     counts = {canonical(entry['reference']): {} for entry in entries}
     if not counts:
@@ -183,40 +183,11 @@ def preferences(ref, data=None):
         return value
 
 
-def task_list_state(row, frozen, runtime, positions, active, retry):
-    from runteams_core.pipelines.source_pipeline_flow import can_continue_execution
-
-    state = row['state']
-    if state == 'ready':
-        return 'ready'
-    if state in ('running', 'paused', 'completed'):
-        return state
-    if state in ('failed', 'interrupted'):
-        return 'blocked'
-    if state == 'needs_approval':
-        return 'attention'
-    if state not in ('blocked', 'needs_human'):
-        return None
-    can_continue = can_continue_execution(state, row['cursor_key'], frozen, positions)
-    if state == 'needs_human' and can_continue:
-        return 'blocked'
-    waiting = frozen.get('pipeline_waiting') or {}
-    can_respond = (waiting.get('kind') == 'result'
-                   and (waiting.get('result') or {}).get('status') in ('blocked', 'needs_human'))
-    can_prepare = (not frozen.get('send_admitted') and (frozen.get('pipeline_setup_required')
-                   or (frozen.get('pipeline_handoff') or {}).get('requires_user_input_or_authorization')))
-    if runtime == 'running' and not active and not frozen.get('pipeline_recovery_pending'):
-        if can_continue:
-            return 'attention'
-        if can_respond or can_prepare or retry in ('retry', 'launch'):
-            return 'attention'
-    return 'blocked'
-
-
 def workspace(core, ref, active_ids=(), *, background_revision=None):
     from runteams_core.assets.workspace_background import display_fields
     from runteams_core.pipelines.pipeline_card_actions import capabilities
-    from runteams_core.pipelines.source_pipeline_flow import launch_failure, retry_mode, task_indicator_state
+    from runteams_core.pipelines.pipeline_next_step import task_indicator_state
+    from runteams_core.pipelines.source_pipeline_flow import launch_failure
     core._actor()
     ref = pipeline_references.checked_reference(ref)
     revision, asset, files = _definition(ref)
@@ -239,27 +210,23 @@ def workspace(core, ref, active_ids=(), *, background_revision=None):
             "WHERE t.trashed_at IS NULL AND json_extract(w.snapshot_json,'$.pipeline_work.reference.source_id')=? "
             "AND json_extract(w.snapshot_json,'$.pipeline_work.reference.pipeline_source')=? ORDER BY w.id",
             (ref['source_id'], ref['pipeline_source'])).fetchall()
-        positions = {item['key'] for item in runtime['positions'] if item['kind']=='employee'}
-        active = set(runtime['active_workflow_ids'])
         workflows = []
         for row in rows:
             snapshot = json.loads(row['snapshot_json'])
             if (snapshot.get('pipeline_work') or {}).get('reference') != ref:
                 raise PermissionError('工作不属于这个智能体团队。')
             error = launch_failure(connection, row, snapshot)
-            retry = retry_mode(row['state'], row['cursor_key'], snapshot, positions,
-                               active=row['id'] in active, launch_error=error)
+            indicator = task_indicator_state(connection, row, snapshot, active=row['id'] in runtime['active_workflow_ids'])
             payload = json.loads(row['payload_json'])
             workflows.append({'id': row['id'], 'state': 'blocked' if error else row['state'], 'cursor_key': row['cursor_key'],
-                              'task_indicator_state': task_indicator_state(connection, row, snapshot),
-                              'list_state': task_list_state(row, snapshot, runtime['status'], positions, row['id'] in active, retry),
+                              'task_indicator_state': indicator,
+                              'list_state': indicator or (row['state'] if row['state'] in ('paused', 'completed') else None),
                               'created_at': row['created_at'], 'updated_at': row['updated_at'],
                               'title': row['title'], 'objective': payload.get('objective', ''),
                               'project_name': (payload.get('context') or {}).get('project_name', ''),
                               'summary': error or (snapshot.get('pipeline_submission') or {}).get('result', {}).get('summary', ''),
                               'pipeline_reference': ref, 'work_chat_id': snapshot.get('work_chat_id'),
-                              'card_actions': capabilities(row, snapshot, active_ids, connection=connection),
-                              'retry_mode': retry})
+                              'card_actions': capabilities(row, snapshot, active_ids, connection=connection)})
     with device_data.connect(readonly=True) as connection:
         ui = _ui(connection, ref)
         chat_id = _existing_chat_id(connection, ref) if background_revision is None else None
@@ -518,7 +485,7 @@ def create(core, data):
         if operation != data['operation_id']:
             raise ValueError()
     except (ValueError, TypeError, AttributeError):
-        raise ContractError('请沿原创建操作核对结果。') from None
+        raise ContractError('请刷新后重试。') from None
     if not isinstance(data['name'], str) or not data['name'].strip() or len(data['name']) > 80:
         raise ContractError('请填写不超过 80 字的智能体团队名称。')
     if 'end_name' in data:
@@ -541,7 +508,7 @@ def create(core, data):
     pipeline_key = 'p-' + uuid.UUID(operation).hex
     path = 'pipelines/' + pipeline_key + '.json'
     if path in files:
-        raise ContractError('智能体团队源码入口已存在，请核对原创建结果。')
+        raise ContractError('智能体团队源码入口已存在，请检查原创建结果。')
     operation_key = 'pipeline-create-' + operation
     reserved = revisions.operation_files(operation_key)
     policy = strict_json(reserved[path])['pipeline'].get('routing_policy') if reserved and path in reserved else PIPELINE_FLOW_ORDER

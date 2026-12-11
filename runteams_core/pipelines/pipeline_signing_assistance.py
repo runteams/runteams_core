@@ -179,7 +179,7 @@ def resolve(core, chat_id, assistance, arguments, *, actor_id=None, cancel=None)
             return receipt
         row, frozen = access._row(connection, reference, identifier)
         if _target(row, frozen) != target:
-            raise ContractError('任务已经更新，请核对当前阻塞。')
+            raise ContractError('任务已经更新，请检查当前阻塞。')
     evidence = verify(target['bundle_id'], arguments['app_path'], arguments['device'])
     if cancel is not None and cancel.is_set():
         raise ContractError('协助已停止，未更新任务。')
@@ -191,7 +191,7 @@ def resolve(core, chat_id, assistance, arguments, *, actor_id=None, cancel=None)
             return receipt
         row, frozen = access._row(connection, reference, identifier)
         if _target(row, frozen) != target:
-            raise ContractError('任务已经更新，请核对当前阻塞。')
+            raise ContractError('任务已经更新，请检查当前阻塞。')
         if cancel is not None and cancel.is_set():
             raise ContractError('协助已停止，未更新任务。')
         core.repository.storage.assert_executable(identifier)

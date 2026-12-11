@@ -291,7 +291,7 @@ def request(core, data, active_ids=(), *, edit_visible_fields=False):
             if not current or not current['editable']:
                 raise ContractError('当前任务不能修改凭据。' if action=='credential' else '当前任务不能显示凭据。')
             if data['expected_revision'] != current['revision']:
-                return {'error':'任务或配置已更新，请重新读取后核对。','code':'task_configuration_conflict'},409
+                return {'error':'任务或配置已更新，请重新读取后检查。','code':'task_configuration_conflict'},409
             field = next((p for p in declarations if p['key']==data['field'] and p['type']=='secret'),None)
             if not field:raise ContractError('本任务未声明此凭据。')
             store, identities = credential_store(row, frozen, declarations)
@@ -313,9 +313,9 @@ def request(core, data, active_ids=(), *, edit_visible_fields=False):
         core.repository.storage.assert_executable(row['id'])
         current = project(row, frozen, active_ids, declarations)
         if not current:raise ContractError('这项任务没有声明任务配置。')
-        if not current['editable']:raise ContractError('当前任务正在执行、等待结果核对或已经结束，不能修改配置。')
+        if not current['editable']:raise ContractError('当前任务正在执行、等待结果检查或已经结束，不能修改配置。')
         if data['expected_revision'] != current['revision']:
-            return {'error': '任务或配置已更新，请重新读取后核对。', 'code': 'task_configuration_conflict'}, 409
+            return {'error': '任务或配置已更新，请重新读取后检查。', 'code': 'task_configuration_conflict'}, 409
         values = data['values']
         if edit_visible_fields:
             editable = {field['key']: field for field in editable_task_fields(row, frozen, current['fields'])}

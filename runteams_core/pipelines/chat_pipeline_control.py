@@ -271,7 +271,7 @@ def _confirm_update(turn, preview, policy):
         'retain_retired_position': ('原岗位撤除，保持暂停', 'Stay paused at a retired position'),
         'approval_requires_compatible_position': ('审批岗位变更，可能阻止更新', 'Changed approval position may block update'),
         'retain_in_flight_execution': ('保留原执行和工作对话', 'Keep the original execution and chat'),
-        'reconciliation_before_execution': ('恢复前先核对原执行', 'Reconcile the original attempt before execution'),
+        'reconciliation_before_execution': ('恢复前先检查原执行', 'Reconcile the original attempt before execution'),
         'retain_task_pause': ('保持工单单独暂停', 'Keep individually paused tasks paused'),
         'revalidate_waiting': ('复核等待中的工单', 'Revalidate waiting work'),
         'revalidate_in_place': ('按更新后的岗位复核', 'Revalidate in the updated position'),
@@ -356,7 +356,7 @@ def _execute(core, runtime, arguments, policy):
             raise ContractError('你选择了保持暂停。若要恢复，请在下一条消息明确提出。')
         if operation == 'resume' and (update := runtime.requests.get('apply_update')):
             if control.control_operation(core, update, active()).get('status') != 'committed':
-                raise ContractError('更新结果尚待核对，流水线保持暂停。')
+                raise ContractError('更新结果尚待确认，流水线保持暂停。')
         request = {'operation_id': turn.operation_id(0, operation), 'reference': reference,
                    'action': _MUTATIONS[operation], 'expected_revision': arguments['revision']}
         if operation == 'apply_update':

@@ -144,7 +144,7 @@
 }
 .source-pipeline-runtime-feedback p{margin:0;overflow-wrap:anywhere}
 .source-pipeline-runtime-message{flex:1 1 160px;min-inline-size:0}
-.source-pipeline-runtime-feedback :is(details,.source-pipeline-runtime-checking){color:var(--text-secondary);overflow-wrap:anywhere}
+.source-pipeline-runtime-feedback details{color:var(--text-secondary);overflow-wrap:anywhere}
 .body.source-pipeline-layout #rgPipelineHead .conversation-panel-header {background:transparent}
 
 
@@ -242,6 +242,7 @@
 .source-work-group .settings-section-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .source-work-group>.settings-section-body>.settings-section-content>:not(:first-child,.settings-section-action){margin-top:12px}
 .source-work-execution-description{position:relative;cursor:pointer}
+.source-work-execution-description:not(:last-child){margin-bottom:10px}
 .source-work-execution-description:has(>button:focus-visible){outline:2px solid var(--text-secondary);outline-offset:3px;border-radius:2px}
 .source-work-signing{display:grid;gap:8px;min-width:0}
 .source-work-signing>p{margin:0;color:var(--ink2);font-size:calc(13px * var(--interface-font-scale,1));line-height:1.6}

@@ -85,7 +85,7 @@ async function employeeWriteSource(entry,change,sequence){
   const storageKey='runteams.employee.sdk.source-edit.'+entry.key;
   let original=JSON.parse(RunTeamsBusinessStorage.getItem(storageKey)||'null');
   if(original){
-    if(original.source!==source||original.path!==path||!(original.body?.employee_source===path||original.body?.changes?.length===1&&original.body.changes[0].path===path))throw employeeIdentityError('identityPrevious','请在原项目中核对上次保存的结果。');
+    if(original.source!==source||original.path!==path||!(original.body?.employee_source===path||original.body?.changes?.length===1&&original.body.changes[0].path===path))throw employeeIdentityError('identityPrevious','请在原项目中查看上次保存的结果。');
     const receipt=await request('/receipt?operation_key='+encodeURIComponent(original.body.operation_key));
     if(receipt.state!=='confirmed'){
       try{await request(original.body.employee_source?'/identity':'/edit',original.body);}catch(error){employeeAssertBusinessScope(sequence);if(error.rejected)RunTeamsBusinessStorage.removeItem(storageKey);throw error;}
@@ -114,9 +114,9 @@ async function employeeWriteSource(entry,change,sequence){
   catch(error){
     employeeAssertBusinessScope(sequence);
     if(error.rejected){RunTeamsBusinessStorage.removeItem(storageKey);throw error;}
-    throw employeeIdentityError('identityUnknown','保存尚未确认。再次保存时会先核对。');
+    throw employeeIdentityError('identityUnknown','保存尚未确认。再次保存时会先检查。');
   }
-  if(!result.identity||typeof result.identity.name!=='string'||typeof result.identity.avatar!=='string')throw employeeIdentityError('identityUnknown','暂时无法确认是否已保存。再次保存前会先核对上次结果。');
+  if(!result.identity||typeof result.identity.name!=='string'||typeof result.identity.avatar!=='string')throw employeeIdentityError('identityUnknown','暂时无法确认是否已保存。再次保存前会先检查上次结果。');
   RunTeamsBusinessStorage.removeItem(storageKey);
   if(typeof RunTeamsCreatorAuthor!=='undefined')queueMicrotask(()=>void RunTeamsCreatorAuthor.sync());
   const saved=acceptIdentity(result.identity,result.revision);
@@ -210,7 +210,7 @@ function employeeConnectionMarkup(d,s,index,row,prefix='employee_mcp_connection'
         const expiresAt=Number(row.expires_at)*1000;
         if(Number.isFinite(expiresAt)&&expiresAt>0&&expiresAt<=8.64e15)body+=`<p class="employee-sdk-note" data-employee-consent-expiry="${expiresAt}">${employeeConsentText('expires','授权将于 {time} 到期。到期后需要重新授权。',{time:employeeConsentExpiry(expiresAt)})}</p>`;
         body+=`<button type="button" class="btn" onclick="${action('Revoke')}" ${locked?'disabled':''}>${employeeConsentText("revoke","撤销授权")}</button>`;
-      }else if(pending)body+=`<button class="btn" type="button" onclick="${action('Read')}" ${s.busy?'disabled':''}>${employeeConsentText("checkResult","核对结果")}</button>`;
+      }else if(pending)body+=`<button class="btn" type="button" onclick="${action('Read')}" ${s.busy?'disabled':''}>${employeeConsentText("checkResult","重试")}</button>`;
       else{
         body+=`<div class="field"><label for="${prefix}_credential_${index}">${employeeConsentText("credential","本机凭据")}</label><select class="inp" id="${prefix}_credential_${index}" onchange="${action('Credential')}" ${locked?'disabled':''}><option value="" data-app-i18n="employeeConsent.chooseCredential">选择本机凭据</option>${d.credential_names.map((name,i)=>`<option value="${i}">${esc(name)}</option>`).join('')}<option value="new" data-app-i18n="employeeConsent.addToken">添加访问令牌</option></select></div><div class="field" id="${prefix}_token_field_${index}" hidden><label for="${prefix}_token_${index}">${employeeConsentText("token","访问令牌")}</label><input class="inp" id="${prefix}_token_${index}" type="password" autocomplete="off" spellcheck="false" maxlength="8192" oninput="${action('Enable')}" ${locked?'disabled':''}><p class="employee-sdk-note">${employeeConsentText("tokenStorage","访问令牌仅保存在这台电脑的凭据保险箱中，不会加入作品或工作备份。")}</p></div><label class="employee-sdk-consent"><input type="checkbox" id="${prefix}_consent_${index}" onchange="${action('Enable')}" ${locked?'disabled':''}><span>${subject==='团队'?employeeConsentText('allowPipeline','允许此团队使用所选凭据访问此服务，最长 1 小时。'):employeeConsentText('allowEmployee','允许此员工使用所选凭据访问此服务，最长 1 小时。')}</span></label><button class="btn pri" type="button" id="${prefix}_authorize_${index}" onclick="${action('Authorize')}" disabled>${employeeConsentText("authorize","授权连接")}</button>`;
       }
@@ -261,11 +261,11 @@ window.RunTeamsWorkAuthorization=(()=>{
   if(s.loading&&!s.data)return '';
   const d=s.data;let body='';
   if(d?.available){
-   if(d.calls?.some(row=>row.state==='unknown'))body+='<p class="employee-sdk-error" role="alert">'+employeeConsentText('unknownResult','有操作的结果尚未确认。请核对结果。')+'</p>';
+   if(d.calls?.some(row=>row.state==='unknown'))body+='<p class="employee-sdk-error" role="alert">'+employeeConsentText('unknownResult','有操作的结果尚未确认。请刷新查看结果。')+'</p>';
    for(const [index,row] of services(s).entries())body+=employeeConnectionMarkup({credential_names:row.credential_names},s,index,row,'work_connection_'+s.key,(verb,i)=>`RunTeamsWorkAuthorization.connection${verb}(${s.key},${i})`,s.pipeline?'团队':'员工');
   }
   if(s.error)body+=`<p class="employee-sdk-error" role="alert">${esc(s.error)}</p>`;
-  if(s.error||s.connectionPending)body+=`<button class="btn sm" type="button" onclick="RunTeamsWorkAuthorization.read(${s.key})" ${s.busy?'disabled':''}>${employeeConsentText('checkResult','核对结果')}</button>`;
+  if(s.error||s.connectionPending)body+=`<button class="btn sm" type="button" onclick="RunTeamsWorkAuthorization.read(${s.key})" ${s.busy?'disabled':''}>${employeeConsentText('checkResult','重试')}</button>`;
   return body;
  }
  function paint(s){
@@ -318,7 +318,7 @@ window.RunTeamsWorkAuthorization=(()=>{
    actions=`<button class="btn pri" type="button" onclick="RunTeamsWorkAuthorization.confirm()" ${s.busy||s.uncertain||row.can_accept===false?'disabled':''}>${employeeConsentText('allowOnce','允许本次操作')}</button>`;
   }else body='<p class="modal-copy">'+copy('resolved','本次确认已处理或已失效。')+'</p>';
   if(s.error)body+='<p class="employee-sdk-error" role="alert">'+esc(s.error)+'</p>';
-  const retry=s.error?`<button class="btn" type="button" onclick="RunTeamsWorkAuthorization.check()" ${s.busy?'disabled':''}>${employeeConsentText('checkResult','核对结果')}</button>`:'';
+  const retry=s.error?`<button class="btn" type="button" onclick="RunTeamsWorkAuthorization.check()" ${s.busy?'disabled':''}>${employeeConsentText('checkResult','重试')}</button>`:'';
   return {className:'employee-sdk-setup work-authorization-dialog',title,body,closeAction:'RunTeamsWorkAuthorization.close()',attrs:'role="dialog" aria-modal="true" aria-label="'+esc(title)+'" onkeydown="RunTeamsWorkAuthorization.key(event)"',footer:`<button class="btn" type="button" onclick="RunTeamsWorkAuthorization.close()" ${s.busy?'disabled':''}>${employeeConsentText('decline','拒绝')}</button><div class="grow"></div>${retry}${actions}`};
  }
  function dismiss(accepted=false){const old=dialog;if(!old)return;dialog=null;closeModal();old.resolve?.(accepted);old.trigger?.isConnected&&old.trigger.focus();}
@@ -336,9 +336,12 @@ window.RunTeamsWorkAuthorization=(()=>{
    await request(s,{action:'answer',id:row.id,decision:'accept',binding_sha256:s.data.binding_sha256});
    await read(s);if(dialog!==current)return;
    if(s.error)return;
-   if(row&&pending(s)?.id===row.id)throw Error(text('unconfirmed','尚未确认授权结果，请核对状态。'));
+   if(row&&pending(s)?.id===row.id)throw Error(text('unconfirmed','操作没有完成，请重试。'));
    dismiss(true);
-  }catch(error){s.uncertain=true;s.error=text('unconfirmed','尚未确认授权结果，请核对状态。');}
+  }catch(error){
+   s.uncertain=true;await read(s);
+   if(dialog===current&&!s.error){if(pending(s)?.id!==row.id)dismiss(false);else s.error=text('unconfirmed','操作没有完成，请重试。');}
+  }
   finally{s.busy=false;paint(s);}
  }
  async function check(){
@@ -349,7 +352,7 @@ window.RunTeamsWorkAuthorization=(()=>{
  async function close(){
   const current=dialog,s=current?.state;if(!s||s.busy)return;
   const row=pending(s);
-  if(row){invalidate(s);s.busy=true;paint(s);try{await request(s,{action:'answer',id:row.id,decision:'cancel',binding_sha256:s.data.binding_sha256});}catch{ s.error=text('unconfirmed','尚未确认授权结果，请核对状态。');s.busy=false;paint(s);return; }s.busy=false;}
+  if(row){invalidate(s);s.busy=true;paint(s);try{await request(s,{action:'answer',id:row.id,decision:'cancel',binding_sha256:s.data.binding_sha256});}catch{ s.error=text('unconfirmed','操作没有完成，请重试。');s.busy=false;paint(s);return; }s.busy=false;}
   if(dialog===current)dismiss(false);
  }
  function key(event){
@@ -370,7 +373,11 @@ window.RunTeamsWorkAuthorization=(()=>{
  async function connectionAction(id,index,body){
   const s=states.get(id),row=s&&services(s)[index];if(!row||s.busy||s.connectionPending)return;
   invalidate(s);s.busy=true;s.editing=false;s.error='';s.connectionPending={package:row.package,key:row.key,revoke:body.action==='connection-revoke'};paint(s);
-  try{await request(s,{...body,package:row.package,connection:row.key,binding_sha256:row.binding_sha256});await read(s);}catch{s.error=text('unconfirmed','尚未确认授权结果，请核对状态。');}
+  try{await request(s,{...body,package:row.package,connection:row.key,binding_sha256:row.binding_sha256});await read(s);}catch{
+   await read(s);
+   const now=services(s).find(item=>item.package===row.package&&item.key===row.key);
+   if(!s.error&&!!now?.authorized!==(body.action==='connection-authorize'))s.error=text('unconfirmed','操作没有完成，请重试。');
+  }
   finally{if(body.token)body.token='';s.busy=false;paint(s);}
  }
  function connectionAuthorize(id,index){const s=states.get(id),row=s&&services(s)[index];if(!row||element(s,'authorize',index)?.disabled)return;const select=element(s,'credential',index),input=element(s,'token',index),body={action:'connection-authorize',confirm:element(s,'consent',index)?.checked===true,...(select.value==='new'?{token:input.value}:{credential_name:row.credential_names[Number(select.value)]})};if(input)input.value='';return connectionAction(id,index,body);}

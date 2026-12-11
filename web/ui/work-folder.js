@@ -130,10 +130,10 @@
   if(current(surface,s,p)){
    if(error.code==='mutation_outcome_unknown'){
     await ensure(surface,true);
-    if(current(surface,s,p))toast('暂时无法确认更改结果。请核对当前工作文件夹。','err','workFolder.changeUnknown');
+    if(current(surface,s,p))toast('暂时无法确认更改结果。请检查当前工作文件夹。','err','workFolder.changeUnknown');
    }else if(error.message==='工作文件夹已变化，请重新读取。'){
     await ensure(surface,true);
-    if(current(surface,s,p))toast('工作文件夹已变化。请核对当前选择。','err','workFolder.selectionChanged');
+    if(current(surface,s,p))toast('工作文件夹已变化。请检查当前选择。','err','workFolder.selectionChanged');
    }else if(error.message==='请在本机桌面版选择工作文件夹。')toast(error.message,'info','workFolder.desktopOnly');
    else if(error.message==='已有资料选择窗口。')toast('请先关闭当前文件选择窗口。','info','workFolder.pickerAlreadyOpen');
    else if(error.message==='请先结束当前回复或文件夹选择。'||error.message==='请先结束当前回复。')toast('请等待当前回复结束，再更换工作文件夹。','info','workFolder.replyInProgress');

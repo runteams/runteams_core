@@ -40,7 +40,7 @@ def _bundle(reference,revision,definition,asset=None):
  # Config source callers already hold the edit lock. Immutable saved bytes are
  # verified by the original revision reader; never reread or follow the head.
  store=current_store(scope['cache_scope']);versions=Revisions(store,reference['source_id'])
- if revision!=versions.identity and revision not in [m['revision'] for m in versions._history()]:raise ValueError('源码基线已变化，请核对原修订。')
+ if revision!=versions.identity and revision not in [m['revision'] for m in versions._history()]:raise ValueError('源码基线已变化，请检查原修订。')
  files=versions._files(revision)
  compiled=compile_source(files)
  if keys-set(compiled['connections']):raise ValueError('连接声明与原源码工程不符。')

@@ -885,7 +885,7 @@ function conversationSystemNoticeKey(message){
   const notice=message.systemNotice;
   if(!notice||message.role==='user')return '';
   if(message.role==='bot'&&notice.kind==='action_failed'&&notice.code==null&&message.metadata?.notification_kind==='failure'){
-    const legacyText='✗ 操作未完成：智能体团队已更新，请按当前接单合同重新核对。';
+    const legacyText='✗ 操作未完成：智能体团队已更新，请按当前接单合同重新检查。';
     if(notice.text===legacyText&&Array.isArray(message.applied)&&message.applied[0]===legacyText)return 'conversationDetail.pipelineContractChanged';
   }
   if(notice.kind==='stopped'){
@@ -957,7 +957,7 @@ function botConversationBody(m,index,surface,chatId=null){
 async function copyConversationMessage(surface,index,button){const message=_conversationMsg(surface,index),text=String(message?.text||'');if(!text)return;try{await navigator.clipboard.writeText(message.role==='bot'&&typeof RunTeamsReplyContent!=='undefined'?RunTeamsReplyContent.plainText(text):text);conversationCopied(button);}catch(error){toast('无法复制。请手动选择要复制的文字。','err','conversationDetail.copyFailed');}}
 
 /* module-function:editConversationMessage */
-function editConversationMessage(surface,index){const message=_conversationMsg(surface,index);if(!message)return;const panel=surface==="panel"?S.conversationPanel:null;if(panel?.localTurnRecovery)return toast("请先核对上一条消息。","info","conversationDetail.checkPreviousFirst");if(surface==="chat"?S.chatBusy:panel?.busy)return toast("请等助手完成当前工作后再编辑。","info","conversationDetail.editBusy");if(!message.id)return toast("这条消息尚未保存，暂时无法从这里重新开始。","info","conversationDetail.editUnsaved");confirmModal("从这条消息重新开始？","重新发送时，这条消息及后续对话会被替换。已执行的任务和团队，以及文件改动都会保留。",()=>{const capabilities=(message.capabilities||[]).map(item=>({...item})),restored=conversationDraftFromMessage(message.text,capabilities,message.metadata?.folder_refs),draft=restored.text,attachments=[...(message.attachments||[]).map(item=>({...item,localId:`rewind-${surface}-${item.id}`,reuseId:item.id})),...restored.folders];clearConversationAttachments(surface);setConversationAttachments(surface,attachments);setConversationCapabilities(surface,capabilities);setConversationDraftValue(surface,draft);if(surface==="panel"){panel.messages=panel.messages.slice(0,index);panel.editRewind={messageId:message.id};}else{S.chatMsgs=S.chatMsgs.slice(0,index);S.chatRewind={messageId:message.id};}render();toast("修改消息，然后重新发送。","info","conversationDetail.editReady");requestAnimationFrame(()=>{const box=conversationInputElement(surface);if(box){setConversationInputValue(box,draft,capabilities);box.focus();restoreConversationSelection(surface,draft.length);}});},false,{
+function editConversationMessage(surface,index){const message=_conversationMsg(surface,index);if(!message)return;const panel=surface==="panel"?S.conversationPanel:null;if(panel?.localTurnRecovery)return toast("请先检查上一条消息。","info","conversationDetail.checkPreviousFirst");if(surface==="chat"?S.chatBusy:panel?.busy)return toast("请等助手完成当前工作后再编辑。","info","conversationDetail.editBusy");if(!message.id)return toast("这条消息尚未保存，暂时无法从这里重新开始。","info","conversationDetail.editUnsaved");confirmModal("从这条消息重新开始？","重新发送时，这条消息及后续对话会被替换。已执行的任务和团队，以及文件改动都会保留。",()=>{const capabilities=(message.capabilities||[]).map(item=>({...item})),restored=conversationDraftFromMessage(message.text,capabilities,message.metadata?.folder_refs),draft=restored.text,attachments=[...(message.attachments||[]).map(item=>({...item,localId:`rewind-${surface}-${item.id}`,reuseId:item.id})),...restored.folders];clearConversationAttachments(surface);setConversationAttachments(surface,attachments);setConversationCapabilities(surface,capabilities);setConversationDraftValue(surface,draft);if(surface==="panel"){panel.messages=panel.messages.slice(0,index);panel.editRewind={messageId:message.id};}else{S.chatMsgs=S.chatMsgs.slice(0,index);S.chatRewind={messageId:message.id};}render();toast("修改消息，然后重新发送。","info","conversationDetail.editReady");requestAnimationFrame(()=>{const box=conversationInputElement(surface);if(box){setConversationInputValue(box,draft,capabilities);box.focus();restoreConversationSelection(surface,draft.length);}});},false,{
   titleKey:"conversationDetail.rewindTitle",messageKey:"conversationDetail.rewindMessage",
   action:"编辑消息",actionKey:"conversationDetail.editMessage",cancelKey:"trash.cancel",closeKey:"conversationDetail.close"
 });}
@@ -1095,25 +1095,25 @@ function conversationReadAfterTurnFailure(saved,current,sent,live){
 function conversationLocalTurnMarkup(recovery){
   if(!recovery)return "";
   const {checking,absent}=recovery;
-  const [key,copy]=checking?["employeeWork.checkingMessage","正在核对上一条消息"]
+  const [key,copy]=checking?["employeeWork.checkingMessage","正在读取上一条消息"]
     :absent?["conversationDetail.previousNotSent","上一条消息未发送。当前草稿已保留。"]
-    :recovery.readFailed?["employeeWork.messageCheckFailed","无法核对上一条消息。"]
+    :recovery.readFailed?["employeeWork.messageCheckFailed","无法读取上一条消息。"]
     :recovery.accepted?["conversationDetail.previousReplyPending","上一条消息已发送，回复尚未确认。"]
     :["employeeWork.sendingUnconfirmed","尚未确认上一条消息是否已发送。"];
   const status=`<span role="status" data-app-i18n="${key}">${copy}</span>`;
   const actions=absent
     ?`<button type="button" class="btn ghost sm" data-recovery-action="restore" data-app-i18n="conversationDetail.restorePreviousDraft" onclick="checkConversationLocalTurn(this)">恢复原草稿</button>
        <button type="button" class="btn ghost sm" data-recovery-action="discard" data-app-i18n="conversationDetail.discardPreviousDraft" onclick="checkConversationLocalTurn(this)">舍弃原草稿</button>`
-    :`<button type="button" class="btn ghost sm" data-recovery-action="check" aria-disabled="${!!checking}" data-app-i18n="employeeWork.checkMessage" onclick="checkConversationLocalTurn(this)">核对状态</button>`;
+    :`<button type="button" class="btn ghost sm" data-recovery-action="check" aria-disabled="${!!checking}" data-app-i18n="employeeWork.checkMessage" onclick="checkConversationLocalTurn(this)">重试</button>`;
   return `<div class="creator-send-pending" data-local-turn-recovery="${esc(recovery.operationId)}">${status}${actions}</div>`;
 }
 
 /* module-function:checkConversationLocalTurn */
 async function checkConversationLocalTurn(button){
   const panel=S.conversationPanel,recovery=panel?.localTurnRecovery;
-  if(!recovery||panel.busy||recovery.checking||!button.isConnected
-    ||button.closest("[data-local-turn-recovery]")?.dataset.localTurnRecovery!==recovery.operationId)return;
-  const generation=conversationQueueGeneration(),action=button.dataset.recoveryAction;
+  if(!recovery||panel.busy||recovery.checking||button&&(!button.isConnected
+    ||button.closest("[data-local-turn-recovery]")?.dataset.localTurnRecovery!==recovery.operationId))return;
+  const generation=conversationQueueGeneration(),action=button?.dataset.recoveryAction;
   const current=()=>conversationQueueGeneration()===generation&&panel.localTurnRecovery===recovery;
   const visible=()=>S.conversationPanel===panel;
   const notice=()=>document.querySelector("[data-local-turn-recovery]");
@@ -1731,7 +1731,7 @@ function conversationDraftItemsHtml(surface){return conversationAttachments(surf
 /* One shared runtime entry reads live state while retaining the originating draft. */
 function conversationRuntimeControl(surface,disabled=false,pendingMarkup){
   const startup=S.workspaceStartup,origin=S.conversationPanel;
-  if(origin?.runtimeUnconfirmed)return `<button type="button" class="conversation-runtime-retry" id="conversation_runtime_recheck" data-app-i18n="runtimeSelector.checkSaved" aria-describedby="conversation_runtime_unconfirmed" onclick="checkSavedConversationRuntime()">核对已保存设置</button><span id="conversation_runtime_unconfirmed" class="sr-only" data-app-i18n="runtimeSelector.unconfirmed">暂时无法确认设置是否已保存。核对后即可继续。</span>`;
+  if(origin?.runtimeUnconfirmed)return `<button type="button" class="conversation-runtime-retry" id="conversation_runtime_recheck" data-app-i18n="runtimeSelector.checkSaved" aria-describedby="conversation_runtime_unconfirmed" onclick="checkSavedConversationRuntime()">重试</button><span id="conversation_runtime_unconfirmed" class="sr-only" data-app-i18n="runtimeSelector.unconfirmed">暂时无法确认设置是否已保存，请重试。</span>`;
   if(origin&&!origin.busy&&!origin.loading&&S.modelCatalogReady&&S.settingsPreferencesState==='ready'&&!startup?.channelsPending&&normalizeConversationModelConfig(origin)&&origin.id&&!origin.runtimeSaving&&!origin.runtimeUnconfirmed)void persistConversationPanelConfig().catch(()=>{});
   const state=()=>{
     const current=S.conversationPanel,cfg=origin||{},view=RunTeamsModelChannels.composer(S,cfg),channel=S.channels.find(c=>String(c.id)===String(cfg.channel_id));
@@ -1799,7 +1799,7 @@ function conversationSendLabel(surface,busy){
   }
   if(surface==="panel"){
     const panel=S.conversationPanel;
-    if(conversationEmployeeGuidance(panel)?.unconfirmed)return ["employeeChat.sendWaitForEmployee","员工信息待核对，暂时无法发送"];
+    if(conversationEmployeeGuidance(panel)?.unconfirmed)return ["employeeChat.sendWaitForEmployee","员工信息待确认，暂时无法发送"];
     if(typeof conversationEmployeeAssetMissing==="function"&&conversationEmployeeAssetMissing(panel))return ["employeeChat.sendRestoreEmployee","请先恢复这名员工，再发送消息"];
   }
   if(conversationQueueState(surface)?.items.some(item=>item.uncertain))return ["composer.queue","加入队列（仅文字）"];
@@ -2047,7 +2047,7 @@ async function installConversationCapability(surface,plugin,row,addCapability){
     if(!found||found.enabled!==true)throw Error('安装或启用状态尚未确认。');
     S.environment=environment;saveEnvironmentSnapshot(environment);
     row.classList.remove("installing");row.classList.add("install-success");row.removeAttribute("aria-busy");setCapabilityInstallDetail(row,"安装完成","success","composer.installed");toast(`已安装并启用「${capabilityFromPlugin(plugin).label}」`,"info","composer.installedEnabled",{name:capabilityFromPlugin(plugin).label});await new Promise(resolve=>setTimeout(resolve,320));closePop();addCapability(capabilityFromPlugin(found));
-  }catch(error){if(completed||error.code==='mutation_outcome_unknown'){row.dataset.installing='1';row.classList.remove('installing');row.removeAttribute('aria-busy');setCapabilityInstallDetail(row,'安装结果待核对','','composer.installUnknown');toast('暂时无法确认安装结果。请刷新技能与工具列表后再试。','info','composer.installCheck');return;}row.dataset.installing="";row.classList.remove("installing");row.classList.add("install-error");row.removeAttribute("aria-busy");row.title=error.message||"安装失败";const titleKey=error.message?window.RunTeamsLocale?.errorKey?.(error.message):"composer.installFailed";if(titleKey){row.dataset.appI18nTitle=titleKey;window.RunTeamsLocale?.apply(row);}else delete row.dataset.appI18nTitle;setCapabilityInstallDetail(row,"安装失败，点按重试","error","composer.installRetry");toast(error.message||"无法安装技能。","err",error.message?undefined:"composer.skillInstallFailed");}
+  }catch(error){if(completed||error.code==='mutation_outcome_unknown'){row.dataset.installing='1';row.classList.remove('installing');row.removeAttribute('aria-busy');setCapabilityInstallDetail(row,'安装结果待确认','','composer.installUnknown');toast('暂时无法确认安装结果。请刷新技能与工具列表后再试。','info','composer.installCheck');return;}row.dataset.installing="";row.classList.remove("installing");row.classList.add("install-error");row.removeAttribute("aria-busy");row.title=error.message||"安装失败";const titleKey=error.message?window.RunTeamsLocale?.errorKey?.(error.message):"composer.installFailed";if(titleKey){row.dataset.appI18nTitle=titleKey;window.RunTeamsLocale?.apply(row);}else delete row.dataset.appI18nTitle;setCapabilityInstallDetail(row,"安装失败，点按重试","error","composer.installRetry");toast(error.message||"无法安装技能。","err",error.message?undefined:"composer.skillInstallFailed");}
 }
 
 /* module-function:showConversationCapabilityMenu */
@@ -2597,9 +2597,9 @@ async function saveConversationRuntimeChoice(panel,choice){
     if(S.conversationPanel===panel){
       const focus=document.getElementById('popmenu')?.contains(document.activeElement)||document.activeElement===document.body;
       closePop();render();
-      toast('暂时无法确认设置是否已保存。核对后即可继续。','err','runtimeSelector.unconfirmed');
       if(focus)document.getElementById('conversation_runtime_recheck')?.focus({preventScroll:true});
     }
+    setTimeout(()=>{if(S.conversationPanel===panel)void checkSavedConversationRuntime();},0);
   }finally{
     panel.runtimeSaving=false;
     if(generation===_workspaceBusinessGeneration&&S.conversationPanel===panel){

@@ -83,7 +83,7 @@ def command(core, identifier, action, data):
             if action == 'pause':
                 raise ContractError('任务已结束或状态已变化。')
             if row['state'] == 'paused' and not marker:
-                raise ContractError('请先核对原任务的执行记录，再继续。')
+                raise ContractError('请刷新后查看结果，再继续。')
             raise ContractError('请等待原任务暂停后再继续。')
         if action == 'pause':
             frozen['task_pause'] = {'settling': True, 'previous_state': 'interrupted' if frozen.get('send_admitted') else 'ready'}
@@ -98,7 +98,7 @@ def command(core, identifier, action, data):
                     from runteams_core.pipelines import source_pipeline_control, source_pipeline_flow as flow
                     bundle = source_pipeline_control.bundle_for_work(core, connection, frozen)
                     if not flow.can_continue_execution(state, row['cursor_key'], frozen, bundle['roles']):
-                        raise ContractError('请先核对原岗位的执行结果。')
+                        raise ContractError('请先检查原岗位的执行结果。')
                     flow.prepare_continuation(frozen, operation)
                 else:
                     frozen.pop('employee_run_id')

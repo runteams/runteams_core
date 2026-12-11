@@ -243,7 +243,7 @@ class ChatPipelineFlowTests(TestCase):
             args = self.args('edit_queued', objective='核查第二批', parameters={'region': '华南'})
             edited = chat._execute(self.core, self.turn, args)
             self.assertEqual(chat._execute(self.core, self.turn, args), edited)
-            with self.assertRaisesRegex(ContractError, '原结果'):
+            with self.assertRaisesRegex(ContractError, '查看结果'):
                 chat._execute(self.core, self.turn, {**args, 'parameters': {'region': '华东'}})
         self.assertEqual(edited['work']['state'], 'paused')
         self.assertEqual(self.read()['snapshot']['initial_pipeline_input']['parameters']['region'], '华东')
@@ -301,7 +301,7 @@ class ChatPipelineFlowTests(TestCase):
             args = self.args('edit_queued', replace_attachments=[pair])
             edited = chat._execute(self.core, self.turn, args)
             self.assertEqual(chat._execute(self.core, self.turn, args), edited)
-            with self.assertRaisesRegex(ContractError, '原结果'):
+            with self.assertRaisesRegex(ContractError, '查看结果'):
                 chat._execute(self.core, self.turn,
                               {**args, 'replace_attachments':[{**pair, 'input_id':retained['id']}]})
             copy.assert_called_once_with(self.core.root, task, self.turn.chat_id, uploaded,
@@ -367,7 +367,7 @@ class ChatPipelineFlowTests(TestCase):
         self.assertEqual(chat._execute(self.core, self.turn, args), result)
         self.confirm.assert_called_once()
         self.core._route_workflow.assert_called_once()
-        with self.assertRaisesRegex(ContractError, '原结果'):
+        with self.assertRaisesRegex(ContractError, '查看结果'):
             chat._execute(self.core, self.turn, {**args, 'decision': 'approved'})
         lookup = {'operation': 'receipt', 'workflow_id': self.identifier, 'action': 'decide'}
         self.assertEqual(chat._execute(self.core, self.turn, lookup), result)

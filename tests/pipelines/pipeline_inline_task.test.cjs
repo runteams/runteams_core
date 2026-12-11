@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),test=require('node:test'),vm=require('node:vm');
 const source=fs.readFileSync('web/ui/source-pipelines.js','utf8');
-const code=source.slice(source.indexOf(' const recoveryBlocked='),source.indexOf(' function taskWorkspace('))+
+const code=source.slice(source.indexOf(' const recoveryBlocked='),source.indexOf(' function taskWorkspace('))+source.slice(source.indexOf(' async function deliver('),source.indexOf(' async function retryRecovery('))+
  source.slice(source.indexOf(' function warnRoutingIssues('),source.indexOf(' async function control('))+source.slice(source.indexOf(' function composeDraft('),source.indexOf(' const workUpdateOwner='));
 function fixture(){
  const s={data:{runtime:{status:'running'}},reference:{source_id:'fixture'},composer:null},calls=[],saved=new Map(),frames=[],timers=new Map();let now=0,nextTimer=0;
@@ -36,14 +36,21 @@ test('a board repaint restores the active field, raw draft and caret without reo
 test('an obsolete contract read does not reopen a closed column composer',async()=>{
  const f=fixture();let finish;f.context.request=()=>new Promise(resolve=>finish=resolve);const opening=f.context.compose('a');f.context.cancelCompose();finish({fields:[]});await opening;assert.equal(f.s.composer,null);
 });
-test('uncertain submission checks the same operation without dispatching another task',async()=>{
+test('a lost reply is settled by the original operation without creating a second task',async()=>{
  const f=fixture();await f.context.compose('a');f.nodes[0].value='Task';f.nodes[1].value='Goal';let dispatches=0;
  f.context.RunTeamsLocale.language='zh-CN';
  f.context.request=async(action,data)=>{f.calls.push({action,data:structuredClone(data)});if(action==='dispatch'){dispatches++;throw Error('receipt missing');}return {status:'committed',result:{workflow:{id:42}}};};
- await f.context.submit();assert.equal(f.s.pending.operation_id,'original-operation');assert.equal(f.s.pending.start_column_key,'a');assert.equal(f.s.admissionUnknown,true);
- f.context.RunTeamsLocale.language='en';
- await f.context.submit();assert.equal(dispatches,1);assert.equal(f.calls.at(-1).action,'operation');assert.equal(f.calls.at(-1).data.operation_id,'original-operation');assert.equal(f.s.pending,null);assert.equal(f.saved.size,0);assert.equal(f.context.refreshed,true);
+ await f.context.submit();
+ assert.equal(dispatches,1);assert.equal(f.calls.at(-1).action,'operation');assert.equal(f.calls.at(-1).data.operation_id,'original-operation');assert.equal(f.s.pending,null);assert.equal(f.saved.size,0);
  assert.deepEqual(f.calls.at(-1).data.language_policy,{communication_language:'zh-CN'});
+});
+test('an unreachable service keeps one retry that resends only what never arrived',async()=>{
+ const f=fixture();await f.context.compose('a');f.nodes[0].value='Task';let online=false;
+ f.context.request=async(action,data)=>{f.calls.push({action,data:structuredClone(data)});if(!online)throw Error('offline');return action==='operation'?{status:'unknown'}:{status:'committed',result:{workflow:{id:42}}};};
+ await f.context.submit();assert.equal(f.s.pending.operation_id,'original-operation');assert.equal(f.s.submitError.key,'taskUnconfirmed');
+ online=true;f.calls.length=0;await f.context.submit();
+ assert.deepEqual(f.calls.slice(0,2).map(c=>c.action),['operation','dispatch']);
+ assert.equal(f.calls[1].data.operation_id,'original-operation');assert.equal(f.s.pending,null);
 });
 test('a removed starting column can recover its pending operation from a visible column',async()=>{
  const f=fixture();f.s.pending={operation_id:'retained',start_column_key:'removed',title:'Task',payload:{objective:'Goal'}};f.s.composer={position:'removed'};await f.context.compose('b');
@@ -167,7 +174,7 @@ test('an uncertain card mutation checks its original receipt and retains the ope
  await f.context.cardCommand(7,'pause');assert.equal(f.s.cardStates[7].pending.operation_id,'original-operation');
  f.context.request=async(action,data)=>{requests.push({action,data:structuredClone(data)});return {operation_id:data.operation_id,status:'committed',workflow:{id:7,state:'paused'}};};
  await f.context.recoverPendingCards(f.s);
- assert.deepEqual(requests.map(x=>x.action),['card','card-operation']);assert.equal(requests[0].data.operation_id,requests[1].data.operation_id);assert.equal(f.s.cardStates[7].pending,null);
+ assert.deepEqual(requests.map(x=>x.action),['card','card-operation','card-operation']);assert.equal(requests[0].data.operation_id,requests[2].data.operation_id);assert.equal(f.s.cardStates[7].pending,null);
 });
 test('saved task menus keep all actions in the same order for every state',()=>{
  const f=fixture(),states=[{edit:true,pause:true,stop:true,trash:true},{stop:true},{edit:true,resume:true,stop:true,trash:true},{trash:true}];

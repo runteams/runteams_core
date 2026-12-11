@@ -49,7 +49,6 @@ def _projection(core, storage, active_ids=()):
         ).fetchall()
         documents = mobile_files.documents(core, connection, [row['id'] for row in rows])
         runs = []
-        runtimes = {}
         for row in rows:
             frozen = json.loads(row['snapshot_json'])
             pipeline = frozen.get('pipeline_work') or {}
@@ -86,7 +85,7 @@ def _projection(core, storage, active_ids=()):
                 'cursor_key': row['cursor_key'] or '', 'position_name': positions.get(row['cursor_key'], {}).get('name'),
                 **avatars.references(frozen, row['cursor_key']),
                 'created_at': row['created_at'], 'updated_at': row['updated_at'],
-                **mobile_task_gateway.project(connection, row, frozen, runtimes, active_ids),
+                **mobile_task_gateway.project(connection, row, frozen, active_ids),
                 'documents': docs[:mobile_files.SNAPSHOT_FILES], 'artifact_count': len(docs),
                 'pipeline_key': mobile_catalog.pipeline_key(pipeline['reference'])
                 if pipeline.get('reference') else None,

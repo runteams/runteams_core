@@ -329,14 +329,14 @@ def _execute(core, identifier, frozen, runtime=None):
     if row['state']!='running':return row['state']
     if frozen.get('send_admitted'):
         return finish(core, identifier, 'interrupted',
-            '原工作结果需要核对，请查看工作记录。' if frozen.get('pipeline_work') else '原工作结果需要核对，请查看工作对话。',visit=frozen.get('pipeline_visit'))
+            '原工作结果需要确认，请查看工作记录。' if frozen.get('pipeline_work') else '原工作结果需要确认，请查看工作对话。',visit=frozen.get('pipeline_visit'))
     if frozen.get('pipeline_work') and 'configuration' not in frozen:
         from runteams_core.configuration.employee_configuration import validate_snapshot
         from runteams_core.pipelines.source_pipeline_control import member_configuration_snapshot
         configuration = member_configuration_snapshot(frozen['package'], frozen['pipeline_work'])
         if configuration is not None:
             if frozen.get('work_chat_id'):
-                raise ContractError('原工作对话缺少已冻结的岗位配置，请核对原工作。')
+                raise ContractError('原工作对话缺少已冻结的岗位配置，请查看原工作。')
             validate_snapshot(frozen['package'], configuration)
             frozen['configuration'] = configuration
     from runteams_core.agents.language_policy import snapshot as language_snapshot
@@ -362,7 +362,7 @@ def _execute(core, identifier, frozen, runtime=None):
                 current=connection.execute('SELECT snapshot_json FROM workflow_runs WHERE id=?',(identifier,)).fetchone()
                 waiting=json.loads(current[0])
                 if waiting.get('pipeline_visit')!=frozen['pipeline_visit'] or waiting.get('send_admitted'):
-                    raise ContractError('原岗位已经变化，请核对当前工作。') from error
+                    raise ContractError('原岗位已经变化，请检查当前工作。') from error
                 waiting['pipeline_setup_required']={'chat_id':chat_id,'message':str(error)[:1000]}
                 if error.reason:
                     waiting['pipeline_setup_required']['reason']=error.reason
@@ -388,7 +388,7 @@ def _execute(core, identifier, frozen, runtime=None):
         if runtime is None:raise ContractError('原工作资料授权器尚未就绪。')
         blocked,records,grants=runtime._mount_assets({'selected_work':{'work':{'assets':slots}}},
             {'task':{'payload':payload}},work_root,lambda *_:None)
-        if blocked:return finish(core,identifier,'blocked',str(records.get('output',{}).get('question','工作资料需要核对。')),visit=frozen.get('pipeline_visit'))
+        if blocked:return finish(core,identifier,'blocked',str(records.get('output',{}).get('question','工作资料需要确认。')),visit=frozen.get('pipeline_visit'))
         payload['local_assets']=records
     with core.repository.connect() as connection:
         if not connection.in_transaction:
@@ -464,7 +464,7 @@ def _execute(core, identifier, frozen, runtime=None):
             from runteams_core.assets import local_assets
             changed=[name for name,entry in grants.items() if local_assets.diff_fingerprints(entry['before'],local_assets.fingerprint(entry['grant']))]
             if changed:
-                result=('blocked','工作资料已变化，请核对：'+'、'.join(changed))
+                result=('blocked','工作资料已变化，请检查：'+'、'.join(changed))
                 if frozen.get('pipeline_work'):
                     from runteams_core.pipelines.source_pipeline_flow import invalidate_result
                     invalidate_result(core,identifier,frozen['pipeline_visit'],result[1])

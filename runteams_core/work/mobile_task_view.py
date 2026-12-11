@@ -6,7 +6,8 @@ from runteams_core.documents import rich_documents
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.pipelines import source_pipeline_control, source_pipeline_flow, source_pipeline_work
 from runteams_core.pipelines.pipeline_task_delivery import _verified_document
-from runteams_core.pipelines.source_pipeline_workspace import _definition, task_list_state
+from runteams_core.pipelines.pipeline_next_step import task_indicator_state
+from runteams_core.pipelines.source_pipeline_workspace import _definition
 
 HISTORY_PAGE = 12
 STOP_TEXT = {
@@ -21,21 +22,13 @@ STOP_TEXT = {
 }
 
 
-def card_fields(connection, row, frozen, runtimes, active_ids=()):
-    reference = (frozen.get('pipeline_work') or {}).get('reference')
-    if not reference:
+def card_fields(connection, row, frozen, active_ids=()):
+    if not (frozen.get('pipeline_work') or {}).get('reference'):
         return {'task_panel_available': True}
-    key = json.dumps(reference, sort_keys=True)
-    if key not in runtimes:
-        saved = source_pipeline_control.read(None, reference, connection)
-        runtimes[key] = saved['status'], (saved.get('bundle') or {}).get('roles', {})
-    runtime, positions = runtimes[key]
-    active = row['id'] in active_ids or row['state'] == 'running' or bool(
-        (frozen.get('pipeline_execution') or {}).get('active'))
     error = source_pipeline_flow.launch_failure(connection, row, frozen)
-    retry = source_pipeline_flow.retry_mode(row['state'], row['cursor_key'], frozen, positions,
-                                            active=active, launch_error=error)
-    return {'list_state': 'blocked' if error else task_list_state(row, frozen, runtime, positions, active, retry),
+    state = row['state']
+    return {'list_state': task_indicator_state(connection, row, frozen, active=row['id'] in active_ids) or (
+                state if state in ('paused', 'completed') else None),
             'launch_failed': bool(error),
             'board_cursor_key': row['cursor_key'], 'task_panel_available': True}
 

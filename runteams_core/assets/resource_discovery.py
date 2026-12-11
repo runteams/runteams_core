@@ -203,7 +203,7 @@ class LocalResources:
             except PermissionError:raise
             except (ValueError,OSError):
                 self.check(scope)
-                errors.append({'origin':'local_source','error':'源码目录未完整读取，请在原资源入口核对。'})
+                errors.append({'origin':'local_source','error':'源码目录未完整读取，请在原资源入口检查。'})
                 break
             for saved in batch['items']:
                 self.check(scope)
@@ -216,7 +216,7 @@ class LocalResources:
                     raise
                 except (ValueError,OSError,KeyError,StopIteration) as exc:
                     self.check(scope)
-                    errors.append({'source_id':saved['id'],'error':('资源保存文件无法读取，请在原工程核对。'
+                    errors.append({'source_id':saved['id'],'error':('资源保存文件无法读取，请在原工程检查。'
                         if isinstance(exc,OSError) else text(str(exc),300))})
             after=batch['next_cursor']
             if after is None:break

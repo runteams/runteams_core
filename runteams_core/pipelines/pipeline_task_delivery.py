@@ -413,7 +413,7 @@ def _delivery_sections(frozen, policy, runs):
                 continue
             raise ContractError('原任务没有这项交付：' + section['title'])
         if source is None:
-            raise ContractError('无法核对交付版本：' + section['title'])
+            raise ContractError('无法读取交付版本：' + section['title'])
         run_id, reference = source
         yield key, section, run_id, reference
 
@@ -421,7 +421,7 @@ def _delivery_sections(frozen, policy, runs):
 def compose(core, connection, identifier, frozen, policy):
     runs = _accepted_outputs(connection, identifier, frozen)
     if list(runs) != frozen.get('pipeline_lineage', []):
-        raise ContractError('交付文件关联的执行记录无法核对。')
+        raise ContractError('交付文件关联的执行记录无法读取。')
     blocks, attachments, sources = [], {}, {}
     for key, section, run_id, reference in _delivery_sections(frozen, policy, list(runs.items())):
         document = _verified_document(core, connection, identifier, run_id, reference)

@@ -668,10 +668,10 @@ class AssetMemoryTests(TestCase):
                     repository.event(work_stream,'workflow.needs_human',{'position_key':'review','reason':'环境不可用'},connection=conn)
 
         [counts] = _catalog_work_states(SimpleNamespace(repository=repository), [{'reference':self.team}]).values()
-        self.assertEqual(counts, {'blocked':5, 'attention':4, 'ready':1})
+        self.assertEqual(counts, {'blocked':3, 'attention':6, 'ready':1})
         activity = with_activity({'items':[], 'errors':{}}, {})['activity']
-        expected = {'launch':'blocked', 'ask':'attention', 'failed':'blocked', 'wait':'blocked', 'queued':'ready',
-                    'provide_device':'attention', 'continue':'attention', 'recheck':'blocked',
+        expected = {'launch':'attention', 'ask':'attention', 'failed':'blocked', 'wait':'blocked', 'queued':'ready',
+                    'provide_device':'attention', 'continue':'attention', 'recheck':'attention',
                     'approve':'attention', 'missing_choices':'blocked'}
         self.assertEqual({row['task_title']:row['task_indicator_state'] for row in activity['workflows']}, expected)
         work = conversation_work(repository, chat_id=37)['work']

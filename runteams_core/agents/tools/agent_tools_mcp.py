@@ -72,6 +72,8 @@ def main():
         from runteams_core.foundation.transport.loopback_rpc import proxy
         return proxy(sys.argv[2])
     context = _server_context()
+    for stream in (sys.stdin, sys.stdout):
+        stream.reconfigure(encoding='utf-8')
     for line in sys.stdin:
         message = None
         try:

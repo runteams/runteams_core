@@ -12,7 +12,7 @@ from runteams_core.pipelines.pipeline_stop_details import NEW_EXECUTION, current
 from runteams_core.storage.repository import utc_now
 
 
-def _visit_limit_stop(connection, row, frozen):
+def visit_limit_stop(connection, row, frozen):
     if connection is None or row['state'] != 'blocked' or any(frozen.get(key) for key in (
             'employee_run_id', 'send_admitted', 'pipeline_unresolved', 'pipeline_submission', 'pipeline_applied_result',
             'pipeline_waiting', 'pipeline_handoff', 'pipeline_setup_required', 'pipeline_result_correction',
@@ -39,7 +39,7 @@ def capabilities(row, frozen, active_ids=(), *, connection=None):
             bool((frozen.get('pipeline_execution') or {}).get('active')) or
             row['id'] in active_ids and (interrupting or state not in ('ready', 'paused')))
     can_resume = not live and not row['trashed_at'] and (
-        state == 'paused' and bool(frozen.get('pipeline_card_pause')) or _visit_limit_stop(connection, row, frozen))
+        state == 'paused' and bool(frozen.get('pipeline_card_pause')) or visit_limit_stop(connection, row, frozen))
     return {'edit': state in ('ready', 'paused') and not live,
             'pause': state == 'ready' and not live,
             'resume': can_resume,
@@ -187,7 +187,7 @@ def _request(data):
         if str(uuid.UUID(data['operation_id'])) != data['operation_id']:
             raise ValueError()
     except (ValueError, TypeError, AttributeError):
-        raise ContractError('请沿原操作编号核对任务。') from None
+        raise ContractError('请刷新后重试。') from None
     if any(type(data[k]) is not int or not 0 < data[k] < 2**53 for k in ('workflow_id', 'expected_visit')):
         raise ContractError('任务或岗位访问编号无效。')
     if data['action'] == 'edit' and (not isinstance(data['title'], str) or not data['title'].strip() or len(data['title']) > 200 or
@@ -231,7 +231,7 @@ def command(core, data, active_ids=(), *, read_only=False, guard=None, chat_fing
                 _save(core, connection, row, frozen, 'paused')
             elif action == 'resume':
                 if not caps['resume'] or control.read(core, ref, connection)['status'] != 'running':
-                    raise ContractError('请先启动智能体团队，并核对任务是否可以继续。')
+                    raise ContractError('请先启动智能体团队，并检查任务是否可以继续。')
                 if row['state'] == 'blocked':
                     control.bundle_for_work(core, connection, frozen)
                     frozen.pop('pipeline_pause', None)
@@ -251,7 +251,7 @@ def command(core, data, active_ids=(), *, read_only=False, guard=None, chat_fing
                 _edit_queued(core, connection, row, frozen, request, active_ids, copy_material)
             elif action == 'edit':
                 if not caps['edit'] or row['title'] != request['expected_title']:
-                    raise ContractError('任务已经开始或已被修改，请保留输入并核对当前任务。')
+                    raise ContractError('任务已经开始或已被修改，请保留输入并处理当前任务。')
                 title = request['title'].strip()
                 payload = json.loads(row['payload_json'])
                 if payload.get('objective') == row['title']:

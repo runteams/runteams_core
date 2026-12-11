@@ -79,6 +79,6 @@ def dispatch(runtime,method,path,data):
         if isinstance(error,PreparationUnknown):return DocumentResponse({'error':str(error),'state':'unknown'},409)
         if command and not stored and isinstance(error, ContractError):
             return DocumentResponse({'error':str(error),'code':'schedule_command_rejected'},400)
-        if isinstance(error,(OSError,sqlite3.Error)):return DocumentResponse({'error':'本机自动化暂时无法读取或保存，请核对原操作。','state':'unknown'},503)
+        if isinstance(error,(OSError,sqlite3.Error)):return DocumentResponse({'error':'本机自动化暂时无法读取或保存，请刷新后查看结果。','state':'unknown'},503)
         if isinstance(error,(ValueError,TypeError)):raise LocalInputError(str(error)) from error
         raise

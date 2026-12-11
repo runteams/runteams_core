@@ -268,7 +268,7 @@ test('task detail uses one presentation for terminal, paused, and unknown states
   assert.equal(draw({state:'paused'}), '');
   assert.equal(draw({state:'blocked', launch_error:'Missing settings'}),failed);
   assert.equal(draw({state:'interrupted'}),failed);
-  assert.equal(draw({state:'needs_human', can_continue_execution:true}),failed);
+  assert.equal(draw({state:'needs_human', next_step:{kind:'continue'}}),failed);
   assert.equal(draw({state:'unrecognized'}), '');
   assert.equal(draw({state:'needs_human', snapshot_json:{pipeline_waiting:{kind:'result'}}}), '');
   const ended = draw({state:'canceled'});
@@ -301,10 +301,12 @@ test('pipeline detail keeps reply and confirmation beside their content', () => 
   const footerAction=()=>draw().match(/class="source-work-execution-actions">([^]*?)<\/div>/)?.[1]||'';
 
   const wait={kind:'approval',approval_request:{question:'请决定是否采用。',options:[{decision:'approved'}]}};
+  work.next_step={kind:'approve'};
   work.snapshot_json.pipeline_waiting=wait;
   assert.match(footerAction(),/flow\('decide'\)" disabled[^]*>确认并继续<\/span>/);
   assert.match(footerAction(),/class="btn task-action pri"[^]*aria-hidden="true"[^]*href="#i-check"/);
-  assert.doesNotMatch(footerAction(),/openTaskRepair/);
+  // A decision is when help is most likely to be needed.
+  assert.match(footerAction(),/openTaskRepair[^]*flow\('decide'\)/);
   assert.match(draw(),/value="decision:approved"/);
   team.flowStates[42]={choice:'decision:approved',feedbackVisit:work.snapshot_json.pipeline_visit};
   assert.match(footerAction(),/flow\('decide'\)"[^]*>通过并继续<\/span>/);
@@ -315,7 +317,7 @@ test('pipeline detail keeps reply and confirmation beside their content', () => 
   assert.match(draw(),/<textarea[^>]*disabled[^]*>批准上线。<\/textarea>/);
   assert.match(footerAction(),/flow\('decide'\)" disabled[^]*>通过并继续<\/span>/);
   assert.match(draw(),/role="status"[^]*正在提交/);
-  assert.doesNotMatch(footerAction(),/openTaskRepair/);
+  assert.match(footerAction(),/openTaskRepair\(\)" disabled/);
   team.flowStates[42]={choice:'decision:approved',feedbackVisit:work.snapshot_json.pipeline_visit};
   team.data.runtime.status='paused';
   assert.match(footerAction(),/task-action pri" onclick="RunTeamsWorkRecords\.openTaskRepair/);
@@ -328,21 +330,20 @@ test('pipeline detail keeps reply and confirmation beside their content', () => 
   assert.doesNotMatch(draw(),/<textarea/);
   work.state='needs_human';
   work.snapshot_json.pipeline_waiting={kind:'result',result:{status:'needs_human',summary:'请补充资料。'}};
-  work.task_response_available=true;
+  work.next_step={kind:'answer'};
   assert.match(footerAction(),/openTaskRepair[^]*flow\('respond'\)[^]*>确认并继续<\/span>/);
   assert.match(footerAction(),/class="btn task-action"[^]*href="#i-message-circle-more"[^]*>AI协助<[^]*class="btn task-action pri"[^]*href="#i-check"/);
   assert.match(draw(),/<textarea[^>]*id="source_pipeline_response"/);
   selection.humanRequest={options:[{label:'补充',input_mode:'text'}]};
-  assert.match(footerAction(),/flow\('respond'\)[^]*>确认并继续<\/span>/);
-  assert.doesNotMatch(footerAction(),/openTaskRepair/);
-  assert.match(draw(),/type="radio"/);
+  assert.match(footerAction(),/openTaskRepair[^]*flow\('respond'\)[^]*>确认并继续<\/span>/);
+  assert.match(draw(),/type="radio"[^]*其他（自己说明）/);
   assert.match(footerAction(),/flow\('respond'\)" disabled/);
-  team.flowStates[42]={pending:{action:'respond',expected_visit:2,choice:'补充',response:'已上传截图。'},busy:'checking'};
+  team.flowStates[42]={pending:{action:'respond',expected_visit:2,choice:'补充',response:'已上传截图。'},busy:'submitting'};
   assert.match(draw(),/<fieldset[^>]*disabled[^]*value="补充" checked/);
   assert.match(draw(),/<textarea[^>]*disabled[^]*>已上传截图。<\/textarea>/);
   assert.match(footerAction(),/flow\('respond'\)" disabled[^]*>确认并继续<\/span>/);
-  assert.match(draw(),/正在核对提交结果/);
-  assert.doesNotMatch(footerAction(),/openTaskRepair/);
+  assert.match(draw(),/正在提交/);
+  assert.match(footerAction(),/openTaskRepair\(\)" disabled/);
   selection.humanRequest=null;
   team.flowStates[42]={pending:{action:'respond',expected_visit:2,response:'已上传截图。'},busy:'submitting'};
   assert.match(draw(),/<textarea[^>]*disabled[^]*>已上传截图。<\/textarea>/);
@@ -350,22 +351,22 @@ test('pipeline detail keeps reply and confirmation beside their content', () => 
   assert.match(draw(),/正在提交/);
   Object.assign(team.flowStates[42],{busy:false,unknown:true});
   assert.match(draw(),/<textarea[^>]*disabled[^]*>已上传截图。<\/textarea>/);
-  assert.match(footerAction(),/flow\('respond'\)" aria-describedby="source_form_submission_status"/);
-  assert.match(draw(),/提交结果尚未确认/);
+  assert.match(footerAction(),/flow\('respond'\)" aria-describedby="source_form_submission_status"[^]*>重试<\/span>/);
+  assert.match(draw(),/没有收到提交结果，请重试/);
   team.flowStates[42]={};
   work.snapshot_json.pipeline_waiting.configuration_before='original';
   assert.match(draw(),/source-work-response[^]*<textarea/);
   assert.match(draw(),/补充信息[^]*（必填）[^]*<textarea[^>]* required/);
   assert.match(footerAction(),/openTaskRepair[^]*flow\('respond'\)[^]*>确认并继续<\/span>/);
   work.state='blocked';
-  work.task_response_available=false;
+  work.next_step=null;
   work.snapshot_json.pipeline_waiting={kind:'result',result:{status:'blocked',summary:'没有可用真机。'}};
   work.stop_detail={kind:'recorded',text:'没有可用真机。'};
   assert.match(footerAction(),/task-action pri" onclick="RunTeamsWorkRecords\.openTaskRepair/);
   assert.match(draw(),/这项任务已暂停。[^]*没有可用真机/);
   assert.doesNotMatch(draw(),/id="source_pipeline_response"|确认并继续/);
   delete work.snapshot_json.pipeline_waiting;
-  work.retry_mode='recheck';
+  work.next_step={kind:'recheck'};
   assert.match(footerAction(),/openTaskRepair[^]*flow\('retry',false\)[^]*href="#i-check"[^]*>确认并继续<\/span>/);
   assert.match(draw(),/给员工的指示（选填）[^]*<textarea[^>]*id="source_pipeline_response"/);
   assert.doesNotMatch(draw(),/这项任务已暂停/);
@@ -380,19 +381,18 @@ test('pipeline detail keeps reply and confirmation beside their content', () => 
   assert.match(draw(),/>正在提交<\/span>/);
   Object.assign(team.flowStates[42],{busy:false,unknown:true});
   assert.match(footerAction(),/flow\('retry',false\)" data-stage-recovery aria-describedby="source_form_submission_status"/);
-  assert.match(draw(),/提交结果尚未确认/);
+  assert.match(draw(),/没有收到提交结果，请重试/);
   team.flowStates[42].pending.expected_visit=1;
   assert.doesNotMatch(footerAction(),/flow\('retry',false\)/);
   assert.doesNotMatch(draw(),/id="source_pipeline_response"/);
   team.flowStates[42]={};
-  delete work.retry_mode;
-  work.can_continue_execution=true;
+  work.next_step={kind:'continue'};
   assert.match(footerAction(),/openTaskRepair[^]*flow\('continue'\)/);
   work.execution_blocked_by_restore=true;
   assert.match(footerAction(),/task-action pri" onclick="RunTeamsWorkRecords\.openTaskRepair/);
   assert.doesNotMatch(draw(),/flow\('continue'\)/);
   work.execution_blocked_by_restore=false;
-  work.can_continue_execution=false;
+  work.next_step={kind:'repair_input'};
   selection.inputContract={input_schema:{type:'object',required:['language'],properties:{
     language:{type:'string',title:'验收语言',description:'用于记录验收范围。'},
   }},values:{}};
@@ -407,11 +407,11 @@ test('pipeline detail keeps reply and confirmation beside their content', () => 
   assert.match(draw(),/<fieldset disabled>[^]*<textarea[^>]*>中英双语<\/textarea>[^]*<\/fieldset>/);
   assert.match(footerAction(),/openTaskRepair\(\)" disabled[^]*flow\('input'\)" disabled/);
   Object.assign(team.flowStates[42],{busy:false,unknown:true});
-  assert.match(footerAction(),/flow\('input'\)" aria-describedby="source_form_submission_status"/);
-  assert.match(draw(),/提交结果尚未确认/);
+  assert.match(footerAction(),/flow\('input'\)" aria-describedby="source_form_submission_status"[^]*>重试<\/span>/);
+  assert.match(draw(),/没有收到提交结果，请重试/);
   team.flowStates[42]={};
   work.state='needs_human';
-  work.task_response_available=true;
+  work.next_step={kind:'answer'};
   work.snapshot_json.pipeline_waiting={kind:'result',configuration_fields:['language'],result:{status:'needs_human'}};
   delete selection.inputContract;
   assert.match(draw(),/当前无法在这里填写所需配置/);
@@ -427,6 +427,7 @@ test('pipeline preparation embeds application configuration or a directory field
   const work=task('blocked').workflow;
   Object.assign(work.snapshot_json,{pipeline_work:{reference},pipeline_visit:2,package:{reference:employee},
     pipeline_setup_required:{chat_id:7,reason:'connection_required',message:'账号连接缺失。'}});
+  work.next_step={kind:'connection'};
   const selection={type:'source-pipeline',id:'work',workflowId:42,workflow:work};
   const team={reference,data:{runtime:{status:'running'},pipeline:{positions:[],states:[]}},flowStates:{42:{}}};
   let connected=false;
@@ -450,7 +451,7 @@ test('pipeline preparation embeds application configuration or a directory field
   connected=true;
   assert.doesNotMatch(rendered(),/flow\('recover'\)" disabled/);
   team.flowStates[42]={pending:{action:'recover',expected_visit:2},busy:'checking'};
-  assert.match(rendered(),/data-task-applications>锁定的应用连接[^]*正在核对提交结果/);
+  assert.match(rendered(),/data-task-applications>锁定的应用连接[^]*正在提交/);
   team.flowStates[42]={};
   work.snapshot_json.pipeline_setup_required.reason='workspace_required';
   assert.match(rendered(),/data-key="directory"[^]*工作区目录[^]*（必填）[^]*<input id="source_pipeline_workspace_directory"[^>]* required/);
@@ -471,6 +472,7 @@ test('pipeline preparation embeds application configuration or a directory field
 test('task progress shows employee updates and questions without appending tool status', () => {
   const {context, ui} = fixture();
   context.agentWorkTextVisible = () => true;
+  context.renderMarkdown = value => `<p>${value}</p>`;
   context.window.RunTeamsLocale = {t: (_key, vars, fallback) => fallback.replace('{step}', vars.step ?? '')};
   const run = {state: 'running', live_activity: {notes: ['正在复核样本。'],
     steps: [{kind: 'command', status: 'running'}, {kind: 'search', status: 'completed'}]}};
@@ -691,7 +693,8 @@ test('repair opens an unsent draft with the current task and keeps the team conv
   assert.match(drafts[0],/Original task[^]*No accessible input file/);
   assert.doesNotMatch(drafts[0],/private_config|never copy this/);
   const failed=ui.taskDetail(selection).body.split('data-app-i18n="workRecords.executions"')[0];
-  assert.match(failed,/这项任务已暂停。[^]*No accessible input file[^]*openTaskRepair[^]*continueEmployeeTask/);
+  assert.match(failed,/这项任务已暂停。[^]*No accessible input file[^]*continueEmployeeTask/);
+  assert.doesNotMatch(failed,/openTaskRepair/);
   assert.doesNotMatch(failed,/data-work-state="failed"/);
   delete selection.workflow.snapshot_json.work_chat_id;
   assert.match(ui.taskDetail(selection).body,/task-action pri" onclick="RunTeamsWorkRecords\.openTaskRepair/);
@@ -932,7 +935,7 @@ test('a pipeline task shows Continue or progress feedback in place of a stale ba
   team.controlBusy='submitting';team.controlPending={action:'pause'};
   assertTransition('正在暂停');
   team.controlBusy=false;team.controlPending=null;
-  selection.workflow.state='interrupted';selection.workflow.can_continue_execution=true;
+  selection.workflow.state='interrupted';selection.workflow.next_step={kind:'continue'};
   const interrupted=draw();
   assert.match(interrupted.body,/task-recovery-actions"><button[^>]*openTaskRepair[^]*<button[^>]*task-action pri[^>]*flow\('continue'\)[^>]*data-stage-recovery[^]*?>继续<\/span>/);
   assert.match(interrupted.body,/这项任务已暂停/);
@@ -941,7 +944,7 @@ test('a pipeline task shows Continue or progress feedback in place of a stale ba
   team.flowStates[42]={busy:'submitting',pending:{action:'continue'}};
   assertTransition('正在恢复工作');
   assert.doesNotMatch(draw().body,/flow\('continue'\)/);
-  team.flowStates[42]={};selection.workflow.can_continue_execution=false;
+  team.flowStates[42]={};selection.workflow.next_step=null;
   selection.workflow.state='ready';selection.workflow.snapshot_json.employee_followup={action:'continue_work'};
   assertTransition('正在恢复工作');
   delete selection.workflow.snapshot_json.employee_followup;
@@ -954,13 +957,13 @@ test('a pipeline task shows Continue or progress feedback in place of a stale ba
   selection.workflow.snapshot_json.send_admitted=true;
   assert.match(draw().body,/这项任务当前无法继续/);
   selection.workflow.state='failed';
-  selection.workflow.retry_mode='retry';
+  selection.workflow.next_step={kind:'retry'};
   assert.match(draw().body,/task-recovery-actions"><button[^>]*openTaskRepair[^]*<button[^>]*flow\('retry',false\)[^>]*title="重试当前步骤"[^]*?>继续<\/span>/);
   team.data.runtime.status='paused';
   assert.match(draw().body,/团队已暂停，这项任务暂时无法处理/);
   assert.doesNotMatch(draw().body,/data-stage-recovery/);
   team.data.runtime.status='running';
-  delete selection.workflow.retry_mode;
+  selection.workflow.next_step=null;
   delete selection.workflow.snapshot_json.send_admitted;
   assert.match(draw().body,/这项任务当前无法继续/);
   assert.match(draw().body,/task-action pri" onclick="RunTeamsWorkRecords\.openTaskRepair/);

@@ -161,7 +161,7 @@ def _receipt(connection, operation, fingerprint=None):
         return None
     stored = json.loads(prior[0])
     if fingerprint is not None and stored['sha256'] != fingerprint:
-        raise ContractError('本次动作已提交，请核对原回执。')
+        raise ContractError('本次动作已提交，请刷新后查看结果。')
     return stored['receipt']
 
 
@@ -189,7 +189,7 @@ def _change(core, turn, arguments, message):
             raise PermissionError('本轮用户消息已变化，请重新发送。')
         view = _view(connection, row, frozen)
         if view['revision'] != arguments['revision'] or action not in view['actions']:
-            raise ContractError('工单状态已改变或原执行需要核对，请重新查看。')
+            raise ContractError('工单状态已改变或原执行需要确认，请重新查看。')
         if action == 'continue_work' and not (selected or response):
             raise ContractError('请提供本轮补充信息或明确选择本轮附件后继续。')
         core.repository.storage.assert_executable(identifier)

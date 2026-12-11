@@ -50,7 +50,7 @@ test('pending state admission keeps one recovery action on the original column w
  assert.doesNotMatch(context.board(),/core-add-task/);
  state.pending={start_column_key:'done'};const html=context.board();
  assert.equal((html.match(/core-add-task/g)||[]).length,1);
- assert.match(html,/data-position="done" onclick="RunTeamsSourcePipelines\.compose\(this\.dataset\.position\)"><svg data-icon="check"><\/svg><span data-app-i18n="pipelineBoard\.checkTask"/);
+ assert.match(html,/data-position="done" onclick="RunTeamsSourcePipelines\.compose\(this\.dataset\.position\)"><svg data-icon="check"><\/svg><span data-app-i18n="pipelineBoard\.unsentTask"/);
 });
 
 test('column menu opens the original inline draft only while creation is available',async()=>{

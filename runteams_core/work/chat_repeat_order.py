@@ -97,7 +97,7 @@ def _base_payload(turn, row, frozen):
     if turn.kind == 'pipeline':
         raw = frozen.get('queued_pipeline_input', frozen.get('initial_pipeline_input'))
         if raw is None:
-            raise ContractError('原工单缺少可核对的初始任务输入。')
+            raise ContractError('原工单缺少可用的初始任务输入。')
     else:
         raw = json.loads(row['payload_json'])
     raw_context = raw.get('context') or {}
@@ -165,14 +165,14 @@ def _file_digest(turn, item):
 def _managed_sha(core, task_id, item):
     reference = task_inputs.LOCAL_INPUT_REF.fullmatch(item.get('ref', ''))
     if reference is None:
-        raise ContractError('原附件缺少可核对的文件快照，请重新提供。')
+        raise ContractError('原附件缺少可用的文件快照，请重新提供。')
     task_inputs.source_for_item(core.root, task_id, item)
     return reference[3]
 
 
 def _check_grant(value):
     if not isinstance(value, str) or not value.isascii() or not value.isdecimal():
-        raise ContractError('原资料缺少可核对的本机授权。')
+        raise ContractError('原资料缺少可用的本机授权。')
     return local_references.reference(int(value))
 
 
@@ -262,7 +262,7 @@ def _runtime(core, turn, row, payload):
     session = product_store.get_chat(turn.chat_id, include_messages=False)
     binding = resolve(session)
     if binding['reference'] != turn.reference:
-        raise PermissionError('当前员工已变化，请重新核对。')
+        raise PermissionError('当前员工已变化，请重新检查。')
     package = binding['package']
     if package:
         validate(package)
@@ -380,7 +380,7 @@ def _copy_files(core, turn, task_id, plan, operation):
             body = snapshot_tree(turn.chat_id, item)
         sha = sha256(body).hexdigest()
         if sha != copy_['sha256']:
-            raise ContractError('待交办附件已变化，请重新核对后交办。')
+            raise ContractError('待交办附件已变化，请重新检查后交办。')
         identifier = uuid.uuid5(uuid.UUID(operation), item['id']).hex[:24]
         target = task_inputs.task_root(core.root, task_id) / identifier
         materialize_tree(decode_tree(body), target)
@@ -398,7 +398,7 @@ def _native_employee(core, connection, binding, title, payload, source, prepare,
         "WHERE t.id=?", (task_id,)).fetchone()
     if (not release or release['digest'] != runtime['release_sha256']
             or json.loads(release['source_ref_json']).get('release_id') != runtime['release_id']):
-        raise ContractError('员工执行版本已变化，请重新核对后交办。')
+        raise ContractError('员工执行版本已变化，请重新检查后交办。')
     if prepare:
         payload = prepare(task_id)
         connection.execute('UPDATE tasks SET payload_json=? WHERE id=?', (canonical(payload).decode(), task_id))
@@ -418,15 +418,15 @@ def _admit(core, turn, plan, revision, operation, arguments_digest):
                 saved = _existing(connection, operation)
                 if saved:
                     if saved['arguments_sha256'] != arguments_digest:
-                        raise ContractError('本轮已经提交另一个方案，请核对原回执。')
+                        raise ContractError('本轮已经提交另一个方案，请刷新后查看结果。')
                     return saved['result'], False
                 chat_setup._current_message(turn)
                 row, frozen = _original(connection, turn, plan['source']['workflow_id'])
                 if _revision(row, frozen) != revision:
-                    raise ContractError('原工单已变化，请重新核对后交办。')
+                    raise ContractError('原工单已变化，请重新检查后交办。')
                 runtime, binding = _runtime(core, turn, row, plan['payload'])
                 if runtime != plan['runtime']:
-                    raise ContractError('执行版本已变化，请按新版本核对后交办。')
+                    raise ContractError('执行版本已变化，请按新版本检查后交办。')
                 authorization = core.repository.event('chat:' + str(turn.chat_id), 'task.dispatch_authorized',
                     {'chat_id': turn.chat_id, 'message_id': turn.message_id, 'device_chat_identity': turn.epoch,
                      'surface': 'manual-repeat-order', 'plan_sha256': digest(plan)}, connection=connection)
@@ -519,7 +519,7 @@ def _execute(core, turn, arguments, ask, wake, policy=None):
     arguments_digest = digest(arguments)
     if mode == 'create' and previous:
         if previous['arguments_sha256'] != arguments_digest:
-            raise ContractError('本轮已经提交另一个方案，请核对原回执。')
+            raise ContractError('本轮已经提交另一个方案，请刷新后查看结果。')
         return previous['result']
     with core.repository.read_snapshot() as connection:
         if mode == 'list':
@@ -587,5 +587,5 @@ def call(arguments, context):
     except (ValueError, PermissionError) as error:
         raise AgentToolError(str(error)) from error
     except (OSError, sqlite3.Error) as error:
-        raise AgentToolError('暂时无法核对工单或附件，请稍后重试。') from error
+        raise AgentToolError('暂时无法读取工单或附件，请稍后重试。') from error
     return AgentToolResult('manual_repeat_order', '已返回原工单或本轮交办回执。', data)

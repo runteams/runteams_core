@@ -9,11 +9,11 @@
 const fieldErrors=new Map([
  ["请填写此项。",message("fieldError.required","此项为必填项。")],
  ["此项还需配置。",message("fieldError.needsConfiguration","请完成此项配置。")],
- ["本机凭据已不可用，请重新核对。",message("fieldError.credentialLost","本机凭据已不可用。请重新选择。")],
- ["资料内容已变化，请重新核对这次工作。",message("fieldError.resourceChanged","资料已变更。请重新核对这次工作。")],
+ ["本机凭据已不可用，请重新检查。",message("fieldError.credentialLost","本机凭据已不可用。请重新选择。")],
+ ["资料内容已变化，请重新检查这次工作。",message("fieldError.resourceChanged","资料已变更。请重新检查这次工作。")],
  ["资料在准备过程中发生变化。",message("fieldError.resourceChangedDuringSetup","资料在准备期间已变更。")],
- ["此项还需核对。",message("fieldError.checkSetting","请核对此项。")],
- ["运行环境暂不可用，请重新核对。",message("fieldError.runtimeUnavailable","运行环境暂不可用。请重新检查。")],
+ ["此项还需处理。",message("fieldError.checkSetting","请检查此项。")],
+ ["运行环境暂不可用，请重新检查。",message("fieldError.runtimeUnavailable","运行环境暂不可用。请重新检查。")],
  ["配置格式无效。",message("fieldError.invalidForm","无法读取这些配置。")],
  ["包含当前员工没有声明的配置。",message("fieldError.unknownSettings","部分配置项已不可用。请重新读取配置。")],
  ["资料配置格式无效。",message("fieldError.invalidResourceForm","无法读取资料配置。")],
@@ -52,7 +52,7 @@ window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon:
   return esc((f.options||[]).find(o=>o[0]===v)?.[1]||v);
  };
  const valueLabel=(f,v)=>(f.options||[]).find(x=>x[0]===v)?.[1]||"";
- const statuses={selected:label("serviceSelected","已选择服务"),connected:label("connected","已连接"),expired:label("expired","连接已失效"),missing:label("notConnected","尚未连接"),ready:label("ready","可用"),checking:label("checking","正在核对"),unknown:label("unknown","尚未确认"),unavailable:label("unavailable","暂时不可用")};
+ const statuses={selected:label("serviceSelected","已选择服务"),connected:label("connected","已连接"),expired:label("expired","连接已失效"),missing:label("notConnected","尚未连接"),ready:label("ready","可用"),checking:label("checking","正在处理"),unknown:label("unknown","尚未确认"),unavailable:label("unavailable","暂时不可用")};
  function information(help,content,name,labelKey=""){
   return '<span class="credential-info"><button type="button" class="credential-info-trigger" aria-label="'+esc(name)+'"'+(labelKey?' data-app-i18n-aria-label="'+esc(labelKey)+'"':'')+' aria-describedby="'+help+'">'+ICON("info-compact")+'</button><span class="credential-tooltip" role="tooltip" id="'+help+'">'+content+'</span></span>';
  }
@@ -130,7 +130,7 @@ window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon:
    return '<div class="field resource-field" data-field="'+esc(f.key)+'"><div class="resource-heading">'+title+action+'</div><p class="resource-summary '+(!v?'warning':'')+'" id="'+help+'" title="'+esc(valueLabel(f,v)+(f.note?' · '+f.note:f.access?' · '+f.access:''))+'">'+summary+'</p>'+(expired?'<p class="error">'+label("expiredResource","连接已失效。已有成果仍保留。")+'</p>':'')+picker+(error?'<p class="error" id="'+err+'">'+renderError(error)+'</p>':'')+'</div>';
   }
   else if(f.type==="connection")control='<div class="binding"><div><strong class="'+(v==="expired"?"warning":"")+'">'+(f.localService&&v==="missing"?label("noServiceSelected","尚未选择服务"):f.connectionStatus?esc(f.connectionStatus):statuses[v])+'</strong><small>'+(f.localService?esc(f.account)+' · '+label("access","使用权限：")+(f.serviceScopes.length?esc(f.serviceScopes.join(', ')):label("noExtraAccess","无额外权限")):esc(v==='connected'||v==='expired'?f.account+' · '+f.access:f.access))+'</small></div><button type="button" data-connect="'+esc(f.key)+'" '+disabled+'>'+(f.localService?(v==="selected"?label("deselectService","取消选择"):label("selectService","选择服务")):f.connectionAction||(v==="connected"?label("manage","管理"):v==="expired"?label("reconnect","重新连接"):label("connect","连接")))+'</button></div>';
-  else if(f.type==="runtime")control='<div class="binding"><div><strong>'+statuses[v]+'</strong><small>'+(v==="unknown"?label("unknownRuntime","无法读取运行状态。"):v==="ready"?label("readyRuntime","运行条件已满足。"):v==="unavailable"?label("unavailableRuntime","请检查运行条件。"):label("pendingRuntime","正在核对运行条件"))+'</small></div><button type="button" data-check="'+esc(f.key)+'" '+(v==="checking"||f.disabled?"disabled":"")+'>'+label("checkAgain","重新检查")+'</button></div>';
+  else if(f.type==="runtime")control='<div class="binding"><div><strong>'+statuses[v]+'</strong><small>'+(v==="unknown"?label("unknownRuntime","无法读取运行状态。"):v==="ready"?label("readyRuntime","运行条件已满足。"):v==="unavailable"?label("unavailableRuntime","请检查运行条件。"):label("pendingRuntime","正在读取运行条件"))+'</small></div><button type="button" data-check="'+esc(f.key)+'" '+(v==="checking"||f.disabled?"disabled":"")+'>'+label("checkAgain","重新检查")+'</button></div>';
   const title=f.type==="checkbox"?"":'<label'+labelClass+' id="'+id+'-label" '+(["multiselect","checklist","resource","connection","runtime"].includes(f.type)?"":'for="'+id+'"')+'>'+esc(f.label)+mark+'</label>';
   const info=f.helpTooltip&&hint?information(help,hint,f.label+' '+text("fieldInfo","填写说明")):'';
   return '<div class="field'+(info?' configuration-help-field':'')+'" data-field="'+esc(f.key)+'">'+(info?'<div class="credential-heading">'+(f.type==='checkbox'?control:title)+info+'</div>':title)+(info&&f.type==='checkbox'?'':control)+(!info&&hint?'<p class="help" id="'+help+'">'+hint+'</p>':'')+(error?'<p class="error" role="alert" id="'+err+'">'+renderError(error)+'</p>':"")+'</div>';

@@ -548,7 +548,7 @@ class Documents(RepositoryService):
             receipt = self._decode_meta(item['meta_json']).get('document_restore')
             if isinstance(receipt, dict) and receipt.get('operation_id') == operation_id:
                 if receipt.get('source_id') != int(artifact_id):
-                    raise ContractError('请沿原恢复操作核对。')
+                    raise ContractError('请刷新后重试。')
                 return int(item['id'])
         return None
 
@@ -571,7 +571,7 @@ class Documents(RepositoryService):
             latest = chain[-1]
             current = self._decode_meta(latest['meta_json'])
             if expected_current_token is not None and expected_current_token != revision_token(latest, current):
-                raise DocumentRevisionChanged('文档当前版本已变化，请核对后再恢复。')
+                raise DocumentRevisionChanged('文档当前版本已变化，请检查后再恢复。')
             revision = int(current.get('revision') or len(chain))
             if expected_current_revision is not None and expected_current_revision != revision:
                 raise ContractError('文档已被更新，请重新读取版本后再恢复。')
@@ -583,7 +583,7 @@ class Documents(RepositoryService):
                 raise ContractError("这类文件不能在产品内编辑，请用系统应用打开")
             text = self._read_document_body(row)
             if expected_current_revision is not None and meta.get('sha256') and meta['sha256'] != hashlib.sha256(text.encode()).hexdigest():
-                raise ContractError('原修订的内容校验无法通过，请核对文档文件。')
+                raise ContractError('原修订的内容校验无法通过，请检查文档文件。')
             created_at = str(row["created_at"] or "")
             note = "恢复自 {}".format(created_at) if created_at else "恢复历史版本"
             receipt = {'operation_id': operation_id, 'source_id': int(artifact_id)} if operation_id else None

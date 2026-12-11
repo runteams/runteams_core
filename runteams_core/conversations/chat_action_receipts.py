@@ -38,7 +38,7 @@ def execute_actions(chat_id,actions,*,cancel_event=None):
         row=connection.execute("SELECT data_json FROM events WHERE stream=? AND type='chat.actions_applied' ORDER BY id DESC LIMIT 1",(stream,)).fetchone()
         if row:
             result=json.loads(row['data_json'])
-            if result['actions_digest']!=action_digest:raise ValueError('本轮已执行其他内容，请核对原工作。')
+            if result['actions_digest']!=action_digest:raise ValueError('本轮已执行其他内容，请查看原工作。')
             return result
         if not employee_context().allows_actions(work,session,actions):raise ValueError('请在绑定员工的个人工作对话中交办。')
         proposals=[action for action in actions if action['op']=='create_pipeline_work']
@@ -58,7 +58,7 @@ def execute_actions(chat_id,actions,*,cancel_event=None):
                 raise Cancelled('运行已停止')
             summary,effect=employee_context().apply_action(work,action,context)
             if action['op'] in ('create_document','update_document') and not (effect or {}).get('document_id'):
-                raise ValueError('文档没有保存，请核对原操作。')
+                raise ValueError('文档没有保存，请刷新后查看结果。')
             applied.append(summary)
             if (effect or {}).get('run_card'):cards.append(effect['run_card'])
             cards.extend((effect or {}).get('run_cards', []))

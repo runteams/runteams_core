@@ -61,7 +61,7 @@ def _source(core, original):
             raise ContractError('原对话的任务附件需要重新提供后才能重做。')
         payload = {'objective': accepted['text'], 'parameters': {}}
     if not isinstance(payload, dict) or not payload.get('objective') or original.get('work_record_unavailable'):
-        raise ContractError('原运行没有可核对的任务输入。')
+        raise ContractError('原运行没有可用的任务输入。')
     fields = ('objective', 'parameters', 'skill_key', 'context', 'inputs', 'asset_bindings', 'module_bindings')
     work = {key: copy.deepcopy(payload[key]) for key in fields if key in payload and payload[key] is not None}
     work['schema'] = 'runteams.task-input/v2'
@@ -147,7 +147,7 @@ def assert_knowledge(frozen, *, reference=None):
         return
     reference = reference or (frozen.get('pipeline_work') or {}).get('reference') or frozen['employee_reference']
     if _inventory(reference) != link['knowledge']:
-        raise ContractError('重跑受理后知识库已变化，请核对后重新发起。')
+        raise ContractError('重跑受理后知识库已变化，请检查后重新发起。')
 
 
 def _signature(origin, request, inventory):
@@ -189,7 +189,7 @@ def _admit_employee(backend, core, reference, title, payload, link):
         if receipt(connection, link) is not None:
             return
         if _inventory(reference) != link['knowledge']:
-            raise ContractError('重跑受理前知识库已变化，请重新核对。')
+            raise ContractError('重跑受理前知识库已变化，请重新检查。')
         result = core.dispatch_task(title, payload, employee_id=identifier, source={
             'kind': 'employee_rerun', 'source_run_key': link['source_run_key'],
             'operation_id': link['operation_id'],
@@ -261,6 +261,6 @@ def execute(host, *, kind, reference, turn_key, arguments):
         with core.repository.read_snapshot() as connection:
             existing = receipt(connection, link)
         if existing is None:
-            raise ContractError('工作受理结果尚未确认，请沿原操作核对。')
+            raise ContractError('工作受理结果尚未确认，请刷新后重试。')
     controller.wake()
     return {'status': 'queued', **existing}

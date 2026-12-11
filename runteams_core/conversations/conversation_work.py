@@ -19,7 +19,7 @@ def _text(value, limit=1000):
 
 def conversation_work(repository, chat_id=None, employee_id=None):
     """Project chat work and this employee's pending decisions into one inbox."""
-    from runteams_core.pipelines.source_pipeline_flow import task_indicator_state
+    from runteams_core.pipelines.pipeline_next_step import task_indicator_state
     from runteams_core.work.device_work import DeviceWorkStorage
 
     if chat_id is None and employee_id is None:

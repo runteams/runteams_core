@@ -14,7 +14,7 @@
   const call=async value=>{if(!bridge())throw Error(workCopy('windowUnavailable','当前窗口无法打开工作界面。'));return bridge().postMessage(value);};
   const key=id=>token()+':'+String(id),get=id=>pending.get(key(id));
   const checked=value=>{if(value?.error)throw Object.assign(Error(value.error),{creatorRejected:value.state==='rejected'});return value;};
-  const error=(p,message=workCopy('checkBeforeLeaving','请先核对上一条消息的发送状态。'))=>Object.assign(new Error(message),{creatorPending:true,creatorScopeChanged:p.scope!==token()});
+  const error=(p,message=workCopy('checkBeforeLeaving','请先检查上一条消息的发送状态。'))=>Object.assign(new Error(message),{creatorPending:true,creatorScopeChanged:p.scope!==token()});
   const pipelinePanel=()=>window.RunTeamsSourcePipelines?.workContext()||null;
   const isPipeline=p=>!!p?.context?.source_pipeline_workspace;
   const context=()=>{if(S.booting||S.workspaceSwitchPending||S.pageTransition)return null;const own=pipelinePanel();if(own)return own;const p=S.conversationPanel;return !S.booting&&!S.workspaceSwitchPending&&!S.pageTransition&&activeRailMode()==='assistant'&&(p?.kind==='general'||p?.kind==='employee_design')&&!p.loading&&!p.error&&Number(p.id)>0?p:null;};
@@ -266,7 +266,7 @@
   function frame(){const node=document.getElementById('creator_work_viewport');if(!node)return null;const r=node.getBoundingClientRect();return r.width>=1&&r.height>=1&&r.x>=0&&r.y>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1?{x:Math.max(0,r.x),y:Math.max(0,r.y),width:Math.min(r.width,innerWidth-r.x),height:Math.min(r.height,innerHeight-r.y)}:null;}
   async function open(work,view,owner){
     const p=refreshContext();if(!p||opening)return;
-    if(get(p.id))return workNotice('checkBeforeLeaving','请先核对上一条消息的发送状态。');
+    if(get(p.id))return workNotice('checkBeforeLeaving','请先检查上一条消息的发送状态。');
     const epoch=generation;owner=owner??workId(p);opening=true;const previous=active;
     const replacingWorkbench=!!previous?.id&&previous.mcp&&work.mcp&&previous.owner===owner
       &&(employeeWorkbench?.id===owner||previous.installation===work.installation_id);const retention=isPipeline(p)?{pipelineWindow:RunTeamsSourcePipelines.key(p.context.source_pipeline_workspace),slotKey:scope+':'+String(S.localLibrary?.cache_scope||RunTeamsHost.session.deviceScope(S)||'')+':'+workContext,slotScope:scope+':'+String(S.localLibrary?.cache_scope||RunTeamsHost.session.deviceScope(S)||'')}:{};active={...retention,title:view.title||'工作内容',titleKey:view.title?undefined:'employeeWork.workContent',chat:Number(p.id),owner,mcp:!!work.mcp,installation:work.installation_id,view:view.id,loading:true};
@@ -336,7 +336,7 @@
       if(active.display?.mode!=='full')header?.collapseButton.focus({preventScroll:true});
     }
   }
-  async function close(){const old=active;if(old&&get(old.chat))return workNotice('checkBeforeLeaving','请先核对上一条消息的发送状态。');hide();active=null;await release(old);repaint();}
+  async function close(){const old=active;if(old&&get(old.chat))return workNotice('checkBeforeLeaving','请先检查上一条消息的发送状态。');hide();active=null;await release(old);repaint();}
   const retryControl='[data-read-retry="RunTeamsCreatorWork.retryPanel(this)"], #eva_summary_refresh';
   function hasRetryFocus(drawer){
     const viewport=drawer.querySelector('#creator_work_viewport'),focused=document.activeElement;
@@ -550,11 +550,11 @@
       try{
         const value=checked(await api(`/api/chat/${id}/creator-recovery`));
         if(identity!==token()||S.conversationPanel!==panel||Number(panel?.id)!==id)return;
-        if(!['none','not_claimed','unknown','completed','cancelled','failed'].includes(value.state)||value.dispatch_permitted!==false)throw Error(workCopy('messageCheckUnavailable','原消息状态暂时无法核对。'));
+        if(!['none','not_claimed','unknown','completed','cancelled','failed'].includes(value.state)||value.dispatch_permitted!==false)throw Error(workCopy('messageCheckUnavailable','原消息状态暂时无法读取。'));
         if(value.state==='none'){entry.ready=true;return;}
-        if(!value.creator_message||!value.input)throw Error(workCopy('messageReferenceUnavailable','原消息引用暂时无法核对。'));
+        if(!value.creator_message||!value.input)throw Error(workCopy('messageReferenceUnavailable','原消息引用暂时无法读取。'));
         if(['completed','cancelled','failed'].includes(value.state)){
-          if(!value.assistant_message_id)throw Error(workCopy('replyCheckUnavailable','原回复暂时无法核对。'));
+          if(!value.assistant_message_id)throw Error(workCopy('replyCheckUnavailable','原回复暂时无法读取。'));
           const history={ready:true,refresh:{message:value.creator_message.message_id,reply:value.assistant_message_id}};
           recovery.set(k,history);
           await refreshConversation(panel,history);
@@ -572,13 +572,13 @@
     if(!id)return true;
     const needs=needsRecovery(id);
     if(needs){
-      try{await recover(Number(id));}catch(e){workNotice('messageCheckRetry','原消息状态暂时无法核对，请稍后重试。');return false;}
+      try{await recover(Number(id));}catch(e){workNotice('messageCheckRetry','原消息状态暂时无法读取，请稍后重试。');return false;}
     }
     if(recovery.get(key(id))?.refresh){
       workNotice('conversationRefreshFailed','处理已结束。请刷新对话，查看最新消息。');
       return false;
     }
-    if(needs&&get(id)?.recovered){workNotice('resolvePreviousMessage','请先核对上一条消息，或继续处理原消息。');return false;}
+    if(needs&&get(id)?.recovered){workNotice('resolvePreviousMessage','请先检查上一条消息，或继续处理原消息。');return false;}
     return true;
   }
   function pendingMarkup(id){
@@ -590,8 +590,8 @@
     const ready=starting||(p?.recovered&&p.phase==='dispatch_ready');
     const [status,label]=r?.refresh
       ?(busy?['conversationRefreshing','正在读取对话']:['conversationRefreshFailed','处理已结束。请刷新对话，查看最新消息。'])
-      :starting?['startingMessage','正在开始处理上一条消息']:busy?['checkingMessage','正在核对上一条消息']:p?(ready?['messageSaved','上一条消息已保存，尚未开始处理。']:p.phase==='dispatch_unknown'?['processingUnconfirmed','尚未确认上一条消息是否已处理。']:['sendingUnconfirmed','尚未确认上一条消息是否已发送。']):['messageCheckFailed','无法核对上一条消息。'];
-    const [action,actionLabel]=r?.refresh?['reloadConversation','重新读取对话']:ready?['resumeMessage','继续处理原消息']:['checkMessage','核对状态'];
+      :starting?['startingMessage','正在开始处理上一条消息']:busy?['checkingMessage','正在读取上一条消息']:p?(ready?['messageSaved','上一条消息已保存，尚未开始处理。']:p.phase==='dispatch_unknown'?['processingUnconfirmed','尚未确认上一条消息是否已处理。']:['sendingUnconfirmed','尚未确认上一条消息是否已发送。']):['messageCheckFailed','无法读取上一条消息。'];
+    const [action,actionLabel]=r?.refresh?['reloadConversation','重新读取对话']:ready?['resumeMessage','继续处理原消息']:['checkMessage','重试'];
     return `<div class="creator-send-pending" role="status"><span data-app-i18n="employeeWork.${status}">${label}</span><button type="button" class="btn ghost sm" onclick="RunTeamsCreatorWork.retryFromButton(this)" ${busy?'disabled aria-busy="true"':''} data-app-i18n="employeeWork.${action}">${actionLabel}</button></div>`;
   }
   async function retryFromButton(button){
@@ -615,7 +615,7 @@
       repaint();await refresh;
       return;
     }
-    if(!p&&panel?.id===chat&&!panel.busy){try{const check=recover(Number(chat),true);repaint();await check;repaint();}catch(e){if(S.conversationPanel===panel)workNotice('messageCheckRetry','暂时无法核对上一条消息。请稍后重试。');}return;}
+    if(!p&&panel?.id===chat&&!panel.busy){try{const check=recover(Number(chat),true);repaint();await check;repaint();}catch(e){if(S.conversationPanel===panel)workNotice('messageCheckRetry','暂时无法读取上一条消息。请稍后重试。');}return;}
     if((p?.phase==='dispatch_unknown'||p?.recovered)&&panel?.id===chat&&!panel.busy){
       // The composer is already cleared after accepted. Recover the original
       // dispatch independently of any new draft; never start it again.
@@ -668,10 +668,10 @@
     const sendingScope=token();
     if(!p&&needsRecovery(id)&&!recovery.get(key(id))?.ready){
       await recover(id);
-      if(sendingScope!==token())throw error({scope:sendingScope},workCopy('accountChanged','已离开原账号，原消息状态需要核对。'));
+      if(sendingScope!==token())throw error({scope:sendingScope},workCopy('accountChanged','已离开原账号，原消息状态需要确认。'));
       p=get(id);
     }
-    if(p?.recovered&&!p.resuming)throw error(p,workCopy('resolvePreviousMessage','请先核对上一条消息，或继续处理原消息。'));
+    if(p?.recovered&&!p.resuming)throw error(p,workCopy('resolvePreviousMessage','请先检查上一条消息，或继续处理原消息。'));
     if(isPipeline(S.conversationPanel)||S.conversationPanel?.context?.creator_local_source_id)return streamApi(path,input,onEvent);
     const panel=context(),employee=RunTeamsEmployeeDirectory.forPanel(panel)?.record||panel?.employee_binding;
     if(active?.mcp||mcpEmployee(employee)||employeePanel(panel)&&(!active||active.empty))return streamApi(path,input,onEvent);
@@ -679,9 +679,9 @@
     if(!p&&!active&&!headless)return streamApi(path,input,onEvent);
     if(!p&&!headless&&(!active?.id||active.chat!==id||active.loading))throw Error(workCopy('workNotReady','工作内容尚未就绪，请稍后发送。'));
     const normalized={...input};delete normalized.ui_test_state;
-    if(p&&JSON.stringify(p.input)!==JSON.stringify(normalized))throw error(p,workCopy('checkBeforeEditing','请保留原消息内容，先核对上一条消息的状态。'));
+    if(p&&JSON.stringify(p.input)!==JSON.stringify(normalized))throw error(p,workCopy('checkBeforeEditing','请保留原消息内容，先检查上一条消息的状态。'));
     if(!p){p={scope:token(),input:normalized,key:uid(),work:headless?null:active.id,chat:id,phase:'stage_new'};pending.set(key(id),p);}
-    const check=()=>{if(p.scope!==token()||chat!==id)throw error(p,workCopy('conversationChanged','已离开原对话，原消息状态需要核对。'));};
+    const check=()=>{if(p.scope!==token()||chat!==id)throw error(p,workCopy('conversationChanged','已离开原对话，原消息状态需要确认。'));};
     try{
       check();let stage;
       if(p.phase==='stage_new'){
@@ -696,7 +696,7 @@
         receipt=p.work?await call({action:'submit',id:p.work,chat_id:id,operation_key:p.key,input_ref:p.ref}):checked(await api(`/api/chat/${id}/creator-employee-message`,'POST',{operation_key:p.key,input_ref:p.ref}));check();
       }else if(p.phase==='native_unknown'){receipt=p.work?await call({action:'receipt',id:p.work,chat_id:id,operation_key:p.key}):checked(await api(`/api/chat/${id}/creator-employee-message?operation_key=${encodeURIComponent(p.key)}`));check();}
       if(receipt){
-        if(receipt.state==='rejected'){pending.delete(key(id));throw Error(workCopy('workChanged','工作内容已变化，请核对后重新发送。'));}
+        if(receipt.state==='rejected'){pending.delete(key(id));throw Error(workCopy('workChanged','工作内容已变化，请检查后重新发送。'));}
         if(receipt.state!=='confirmed'||!receipt.creator_message)throw error(p);
         p.message=receipt.creator_message;p.phase='dispatch_ready';
       }

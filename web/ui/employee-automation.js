@@ -159,7 +159,7 @@
    body:`<div class="employee-schedule-content employee-automation-template-review">
     <h4>${esc(item.name)}</h4><p class="help">${esc(automationListSchedule(item))}</p>
     <p class="employee-automation-template-objective">${esc(item.objective)}</p>
-    <p class="help">${canImport?copy('scheduledAutomation.templatePaused','添加后保持暂停。核对设置后可启用。'):copy('scheduledAutomation.templateReadOnly','此资产的模板仅供查看。')}</p>
+    <p class="help">${canImport?copy('scheduledAutomation.templatePaused','添加后保持暂停。检查设置后可启用。'):copy('scheduledAutomation.templateReadOnly','此资产的模板仅供查看。')}</p>
     <div data-automation-template-inputs>${hasInputs?RunTeamsSkeletons.region('parameters',undefined,'scheduledAutomation.loadingInputs'):''}</div>
     <p class="account-team-error" data-automation-template-error role="alert" hidden></p>
    </div>`,
@@ -219,7 +219,7 @@
  const runStates={
   queued:['automationList.queued','等待执行'],running:['automationList.running','正在执行'],
   completed:['automationList.completed','已完成'],failed:['automationList.failed','运行失败'],
-  blocked:['scheduledAutomation.needsAttention','需要处理'],interrupted:['scheduledAutomation.needsReview','需要核对'],
+  blocked:['scheduledAutomation.needsAttention','需要处理'],interrupted:['scheduledAutomation.needsReview','需要处理'],
   skipped:['automationList.skipped','已跳过'],canceled:['workRecords.state.canceled','已停止']
  };
  function runState({status,workflow_state}){
@@ -285,15 +285,15 @@
   })+list;
   else if(!list&&!s.templates?.length&&!s.templateReadError)content=RunTeamsEmptyStates.markup('automations',{titleKey:'automationList.empty'});
   const recovery=pending(s)&&!s.submitting?`<div class="employee-automation-recovery" role="status">
-   ${copy('scheduledAutomation.operationPending','上次操作结果待确认。')}
-   <button type="button" class="btn" onclick="RunTeamsEmployeeAutomation.recover()" ${s.busy?'disabled':''}>${copy('scheduledAutomation.checkOperation','核对操作')}</button>
+   ${copy('scheduledAutomation.operationPending','上次操作没有完成。')}
+   <button type="button" class="btn" onclick="RunTeamsEmployeeAutomation.recover()" ${s.busy?'disabled':''}>${copy('scheduledAutomation.retryOperation','重试')}</button>
    <button type="button" class="btn ghost" onclick="RunTeamsEmployeeAutomation.cancelPending()" ${s.busy?'disabled':''}>${copy('scheduledAutomation.cancelOperation','取消操作')}</button>
   </div>`:'';
   const pauseAffectsSchedule=s.pipeline&&s.hasRead&&!s.error&&!s.unavailable&&
    s.pipelineStatus!=='running'&&s.items.some(item=>item.enabled);
   const paused=pauseAffectsSchedule?`<p class="help" data-app-i18n="scheduledAutomation.pipelinePaused">团队已暂停，自动化暂时不会开始新工作。</p>`:'';
   const recoveryFailure=s.recoveryFailed&&s.hasRead&&!s.unavailable?RunTeamsLoadFailure.markup({
-   variant:'local',title:'无法核对上次自动化操作',titleKey:'scheduledAutomation.recoveryReadFailed',
+   variant:'local',title:'无法读取上次自动化操作',titleKey:'scheduledAutomation.recoveryReadFailed',
    note:'仍可查看计划和运行记录。',noteKey:'scheduledAutomation.recoveryReadHint',retry:'RunTeamsEmployeeAutomation.retryRecovery()'
   }):'';
   const footer=overflow?RunTeamsEmployeeDrawerHeader.listToggle({expanded,controls:'overview-automation-list',
@@ -303,40 +303,48 @@
  function commandFailure(message,action){
   if(message==='润色失败，尚未创建。请重试或勾选原文。'||message==='润色结果无效。')return localError('scheduledAutomation.polishFailed','无法润色任务说明。请重试，或选择使用原文。');
   if(message==='自动化已变化，请重新读取。')return localError('scheduledAutomation.changed','这项自动化已有更新。请重新打开自动化后再试。');
-  if(message==='请重新打开运行记录，核对要处理的那一次运行。')return localError('scheduledAutomation.reviewRunAgain',message);
-  if(message==='这项自动化还有未完成或需要核对的运行。')return localError('scheduledAutomation.unfinishedRun','请先在运行记录中处理上次运行。');
+  if(message==='请重新打开运行记录，找到要处理的那一次运行。')return localError('scheduledAutomation.reviewRunAgain',message);
+  if(message==='这项自动化还有未完成或需要处理的运行。')return localError('scheduledAutomation.unfinishedRun','请先在运行记录中处理上次运行。');
   return action==='save'?localError('automationEditor.saveFailed','无法保存自动化。请稍后再试。'):localError('scheduledAutomation.operationFailed','无法完成操作。请稍后再试。');
  }
  function notify(error,kind='err'){toast(error.message,kind,error.detailKey);}
  async function command(action,item=null,value=null){
   const s=current(),t=target();if(!s||!s.reference||!s.storageKey||!t?.reference||refKey(t.reference)!==refKey(s.reference)||s.busy||s.recoveryFailed||pending(s))return false;
   const request={operation_id:crypto.randomUUID(),action,reference:s.reference,id:item?.id??null,expected_revision:item?.revision??null,value};
-  try{RunTeamsWorkState.setItem(pendingKey(s),JSON.stringify({operation_id:request.operation_id}));}catch(_){
+  try{RunTeamsWorkState.setItem(pendingKey(s),JSON.stringify({operation_id:request.operation_id,request}));}catch(_){
    const error=localError('scheduledAutomation.receiptFailed','无法在本机保存操作记录。请检查储存空间后重试。');
    if(action==='save')throw error;
    notify(error);return false;
   }
   s.busy=true;s.submitting=true;s.commandError='';paint();
-  try{if(RunTeamsWorkState.pending)await RunTeamsWorkState.flush(pendingKey(s));const out=await api(endpoint(s),'POST',request);if(out.error){if(out.state!=='unknown')clearPending(s,request.operation_id);throw Error(out.error);}if(out.operation_id!==request.operation_id)throw Error('操作回执需要核对。');clearPending(s,request.operation_id);if(valid(s)){s.busy=false;await refresh();}return true;}
+  try{if(RunTeamsWorkState.pending)await RunTeamsWorkState.flush(pendingKey(s));const out=await api(endpoint(s),'POST',request);if(out.error){if(out.state!=='unknown')clearPending(s,request.operation_id);throw Error(out.error);}if(out.operation_id!==request.operation_id)throw Error('操作回执无效。');clearPending(s,request.operation_id);if(valid(s)){s.busy=false;await refresh();}return true;}
   catch(e){
    if(e.status===400&&e.code==='schedule_command_rejected')clearPending(s,request.operation_id);
-   if(valid(s)){s.commandError=e.message;if(!(form?.owner===s&&document.getElementById('employee_schedule_error')))notify(pending(s)?localError('scheduledAutomation.operationUnconfirmed','无法确认操作结果。请先核对上次操作。'):commandFailure(e.message,action));}
+   if(valid(s)){s.commandError=e.message;if(!(form?.owner===s&&document.getElementById('employee_schedule_error')))notify(pending(s)?localError('scheduledAutomation.operationUnconfirmed','没有收到操作结果。'):commandFailure(e.message,action));}
    return false;
   }
-  finally{s.submitting=false;s.busy=false;if(valid(s))paint();}
+  finally{
+   s.submitting=false;s.busy=false;
+   // The reply may only have been lost. Read the outcome before asking the user to do anything.
+   if(valid(s)){paint();if(pending(s))void recover({quiet:true});}
+  }
  }
- async function recover(){
+ // Reading is always safe. Only the user's retry sends the same operation again.
+ async function recover({quiet=false}={}){
   const s=current(),p=s&&pending(s);if(!p||s.busy)return;
   s.busy=true;paint();
   try{
-   const out=await api(endpoint(s)+'/operations/'+encodeURIComponent(p.operation_id),undefined,undefined,{readCurrent:true});if(!valid(s))return;
+   let out=await api(endpoint(s)+'/operations/'+encodeURIComponent(p.operation_id),undefined,undefined,{readCurrent:true});if(!valid(s))return;
+   if(out.state==='unknown'&&!quiet&&p.request){
+    const sent=await api(endpoint(s),'POST',p.request);if(!valid(s))return;
+    out=sent.error?{state:sent.state||'failed',error:sent.error}:{state:'committed'};
+   }
    if(out.state==='failed'){
     clearPending(s,p.operation_id);
     notify(commandFailure(out.error));
-   }else if(out.error)throw Error(out.error);
-   else if(['committed','abandoned'].includes(out.state)){clearPending(s,p.operation_id);s.busy=false;await refresh();}
-   else notify(localError('scheduledAutomation.stillPending','操作仍待确认。请稍后再核对。'),'info');
-  }catch(e){if(valid(s))notify(localError('scheduledAutomation.checkFailed','无法读取操作结果。请稍后再核对。'));}
+   }else if(['committed','abandoned'].includes(out.state)){clearPending(s,p.operation_id);s.busy=false;await refresh();}
+   else if(out.error)throw Error(out.error);
+  }catch(e){if(valid(s)&&!quiet)notify(localError('scheduledAutomation.checkFailed','操作仍未完成。请稍后重试。'));}
   finally{if(valid(s)){s.busy=false;paint();}}
  }
  async function cancelPending(){
@@ -348,7 +356,7 @@
     if(out.error)throw Error(out.error);
     if(['committed','abandoned'].includes(out.state))clearPending(s,p.operation_id);
     if(valid(s)){s.busy=false;await refresh();}
-   }catch(e){if(valid(s))notify(localError('scheduledAutomation.cancelFailed','无法取消操作。请先核对操作结果。'));}
+   }catch(e){if(valid(s))notify(localError('scheduledAutomation.cancelFailed','无法取消操作。请稍后重试。'));}
    finally{if(valid(s)){s.busy=false;paint();}}
   },false,{titleKey:'scheduledAutomation.cancelOperationTitle',messageKey:'scheduledAutomation.cancelOperationMessage',
    cancel:'保留操作',cancelKey:'scheduledAutomation.keepOperation',action:'取消操作',actionKey:'scheduledAutomation.cancelOperation',closeKey:'employeeConsent.close'});
@@ -423,7 +431,7 @@
  }
  function resolve(id,runId){
   const owner=current(),item=find(id);if(!item||!Number.isSafeInteger(runId)||runId<1)return;
-  confirmModal('将这次运行标记为未完成？','请先核对已有任务和外部操作。标记后，计划可继续运行。',
+  confirmModal('将这次运行标记为未完成？','请先查看已有任务和外部操作。标记后，计划可继续运行。',
    ()=>current()===owner&&command('resolve',item,{run_id:runId}),false,{titleKey:'scheduledAutomation.markTitle',messageKey:'scheduledAutomation.markMessage',cancelKey:'scheduledAutomation.cancel',action:'标记为未完成',actionKey:'scheduledAutomation.markIncomplete',closeKey:'employeeConsent.close'});
  }
  function field(name){return document.getElementById('employee_schedule_'+name);}
@@ -559,7 +567,7 @@
    if(f.owner.pipeline&&!f.inputContract)throw localError('scheduledAutomation.checkInputs','请先检查起始岗位的任务信息。');
    f.saving=true;errorText('');freezeForm(f,true,value.use_original===false?['正在润色任务说明','scheduledAutomation.polishing']:f.item?['正在保存','automationEditor.saving']:['正在创建','scheduledAutomation.creating']);
    if(await command('save',f.item,value)){if(formCurrent(f)){form=null;closeModal();}}
-   else if(formCurrent(f))errorText(pending(f.owner)?localError('scheduledAutomation.saveUnconfirmed','保存尚未确认。请关闭窗口，在「自动化」中核对。'):commandFailure(f.owner.commandError,'save'));
+   else if(formCurrent(f))errorText(pending(f.owner)?localError('scheduledAutomation.saveUnconfirmed','保存没有完成。请关闭窗口，在「自动化」中重试。'):commandFailure(f.owner.commandError,'save'));
   }catch(e){if(formCurrent(f))errorText(e);}
   finally{f.saving=false;freezeForm(f,false);}
  }
@@ -601,6 +609,6 @@
   return work?RunTeamsEmployeeConfiguration.openConversation(work,RunTeamsEmployeeDirectory.forPanel(panel)):RunTeamsEmployeeDirectory.settings(t.key);
  }
  window.RunTeamsEmployeeAutomation=Object.freeze({overviewSection,toggleOverviewList,sourceSettings,current,refresh,retryRecovery,reviewTemplate,closeTemplate,edit,startChanged,scheduleChanged,taskChanged,toggleSchedule,editOptions,save,action,menu,records,closeRecords,recover,resolve,cancelPending});
- if(typeof setInterval==='function')setInterval(()=>{const s=current();if(s&&!s.unavailable&&!s.busy&&!pending(s)&&!document.querySelector('#modalHost')&&!scheduleMenuOpen())void refresh({silent:true,background:true});},10000);
+ if(typeof setInterval==='function')setInterval(()=>{const s=current();if(s&&!s.unavailable&&!s.busy&&!document.querySelector('#modalHost')&&!scheduleMenuOpen())void(pending(s)?recover({quiet:true}):refresh({silent:true,background:true}));},10000);
  window.addEventListener('runteams:business-scope-changed',()=>{state=null;form=null;});
 })();

@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import subprocess
 import sys
 import threading
 
@@ -31,6 +32,8 @@ def _port(value):
 
 
 def main(argv=None):
+    if argv is None and os.name == 'nt' and not sys.flags.utf8_mode and not getattr(sys, 'frozen', False):
+        return _relaunch_utf8()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--data-dir', type=Path, default=default_data_directory())
     parser.add_argument('--port', type=_port)
@@ -86,6 +89,16 @@ def main(argv=None):
                 pass
     finally:
         signal.signal(signal.SIGTERM, previous)
+
+
+def _relaunch_utf8():
+    child = subprocess.Popen([sys.executable, '-X', 'utf8', '-m', 'runteams_core.application.community',
+                              *sys.argv[1:]], env={**os.environ, 'PYTHONUTF8': '1'})
+    while True:
+        try:
+            return child.wait()
+        except KeyboardInterrupt:
+            pass  # The console delivers Ctrl+C to the child, which shuts the library down.
 
 
 if __name__ == '__main__':

@@ -44,7 +44,7 @@ def compatible(version, requirement):
     declared = requirement.get('python_version_file')
     if declared:
         if not re.fullmatch(r'\d+\.\d+(?:\.\d+)?', declared):
-            raise EnvironmentError('.python-version 无法自动核对，请明确项目解释器。')
+            raise EnvironmentError('.python-version 无法自动识别，请明确项目解释器。')
         spec = '==' + declared + ('.*' if len(declared.split('.')) == 2 else '')
         if current not in SpecifierSet(spec):
             raise EnvironmentError('绑定的 Python {} 不满足 .python-version {}。'.format(version, declared))
@@ -57,6 +57,11 @@ def _origin_valid(item):
         return file_identity(item['origin']) == item['identity']
     except (OSError, ValueError):
         return False
+
+
+def environment_parent(binding_root, key):
+    """Keep task venvs short: their site-packages must fit the Windows path limit."""
+    return Path(binding_root).parent / 'py' / key[:16]
 
 
 def _runtime_files(info):
@@ -73,7 +78,7 @@ def _inspect(executable, cwd, python, modules, no_site=False):
     env = agent_environment.execution_env(os.environ, cwd, {'python': python})
     result = subprocess.run([executable, '-I', '-B', *(['-S'] if no_site else []),
         '-c', _PROBE, json.dumps(modules)], cwd=cwd, capture_output=True,
-        text=True, timeout=20, env=env)
+        text=True, errors='replace', timeout=20, env=env)
     line = next(line[len(_MARKER):] for line in reversed(result.stdout.splitlines()) if line.startswith(_MARKER))
     if result.returncode:
         raise EnvironmentError('Python 环境校验失败。')
@@ -184,15 +189,15 @@ def prepare(store, expected, packages, modules, reason, readonly=False):
                 # prefix, user install or configuration from the backend/CLI.
                 env = {key: value for key, value in env.items() if not key.startswith('PIP_')}
                 env.update(PIP_CONFIG_FILE=os.devnull, PIP_REQUIRE_VIRTUALENV='true')
-                result = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
+                result = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, errors='replace', timeout=timeout)
                 if result.returncode:
                     raise EnvironmentError('依赖准备未完成：' + (result.stderr or result.stdout)[-2000:])
 
             if base:
-                parent = store.root.parent / 'python-environments' / store.key
+                parent = environment_parent(store.root, store.key)
                 from runteams_core.agents.environment.work_environment import _directory
                 _directory(parent)
-                created = parent / uuid.uuid4().hex
+                created = parent / uuid.uuid4().hex[:12]
                 execute([executable, '-I', '-B', '-m', 'venv', str(created)], python, 60)
                 executable = str(created / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python'))
                 python = {'source': 'explicit', 'status': 'detected', 'verified': False,
@@ -227,7 +232,7 @@ def prepare(store, expected, packages, modules, reason, readonly=False):
     except (OSError, ValueError, KeyError, StopIteration, subprocess.TimeoutExpired) as error:
         if isinstance(error, EnvironmentError):
             raise
-        raise EnvironmentError('依赖准备未完成；请核对原生终端回执，不会自动更换 Python。') from None
+        raise EnvironmentError('依赖准备未完成；请检查原生终端回执，不会自动更换 Python。') from None
     finally:
         if created is not None:
             shutil.rmtree(created, ignore_errors=True)
@@ -281,9 +286,12 @@ def main(argv=None):
         snapshot = store.present(record)
         if snapshot['python']['status'] != 'ready' or any(
                 name not in snapshot['python'].get('modules', {}) for name in args.require):
-            raise EnvironmentError('环境在校验后发生变化，未执行脚本；请重新核对绑定。')
+            raise EnvironmentError('环境在校验后发生变化，未执行脚本；请重新检查绑定。')
         env = agent_environment.execution_env(os.environ, cwd, snapshot)
         os.chdir(cwd)
+        if os.name == 'nt':
+            # Windows exec neither quotes arguments nor keeps this process's pipes and exit code.
+            return subprocess.run([executable, *arguments], env=env).returncode
         os.execve(executable, [executable, *arguments], env)
     except (OSError, ValueError) as error:
         print('RunTeams Python：' + str(error), file=sys.stderr)

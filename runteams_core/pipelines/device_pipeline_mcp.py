@@ -130,7 +130,7 @@ class PipelineMCPWork(EmployeeMCPWork):
         if known:
             if _read(path) != record: raise ContractError('智能体团队程序原工作绑定已变化。')
         elif ((base/'.runteams/mcp-runtime-state.json').exists() or (base/'.runteams/mcp-calls').exists()):
-            raise ContractError('智能体团队程序原工作引用缺失，请保留原记录并核对。')
+            raise ContractError('智能体团队程序原工作引用缺失，请保留原记录并处理。')
         if pin:
             self.check_operation(chat)
             if not known:
@@ -167,7 +167,7 @@ class PipelineMCPWork(EmployeeMCPWork):
             path=base/'.runteams'/FILE
             if not path.exists() and not path.is_symlink():
                 if ((base/'.runteams/mcp-runtime-state.json').exists() or (base/'.runteams/mcp-calls').exists()):
-                    raise ContractError('智能体团队程序原工作引用缺失，请保留原记录并核对。')
+                    raise ContractError('智能体团队程序原工作引用缺失，请保留原记录并处理。')
                 continue
             value=_read(path)
             if (set(value)!={'schema','reference','revision','generation','release_digest'}
@@ -217,7 +217,7 @@ class PipelineMCPWork(EmployeeMCPWork):
             if 'grant_id' in selected:
                 grant = product_store.get_local_asset_grant(selected['grant_id'])
                 if local_assets.fingerprint(grant) != selected.get('fingerprint'):
-                    raise PermissionError('智能体团队授权资料已变化，请重新核对配置。')
+                    raise PermissionError('智能体团队授权资料已变化，请重新检查配置。')
         return own, snapshot, binding
 
     def credential_configuration(self, chat, binding):
@@ -234,7 +234,7 @@ class PipelineMCPWork(EmployeeMCPWork):
         managed = bool(managed_fields(own['asset'].get('configuration', EMPTY)))
         owner = {'chat_id': chat, 'program': package, 'binding': digest(binding.__dict__)}
         if managed and not lease(own['reference'], owner, 'claim')['ok']:
-            raise PermissionError('智能体团队业务资料正在处理中，请稍后核对原操作。')
+            raise PermissionError('智能体团队业务资料正在处理中，请刷新后查看结果。')
         key = (chat, package, binding)
         with self.lock: self.effects[key] = self.effects.get(key, 0) + 1
         try: yield
@@ -290,7 +290,7 @@ class PipelineMCPWork(EmployeeMCPWork):
                 if session.closed:session=self.session(chat,package)
                 intent=(chat,arguments['operation_id'])
                 with self.lock:
-                    if intent in self.work_requests:raise ContractError('这项交办正在核对，请保留原编号读取回执。')
+                    if intent in self.work_requests:raise ContractError('这项交办正在检查，请保留原编号读取回执。')
                     self.work_requests.add(intent)
                 try:
                     prepared=proposal(core,chat,arguments,composer=False)
@@ -300,7 +300,7 @@ class PipelineMCPWork(EmployeeMCPWork):
                         self.app_authority(chat,package,binding,session)
                         self.check_operation(chat)
                         if session.closed or self.sessions.get((chat,package)) is not session:
-                            raise PermissionError('原智能体团队程序已关闭，请核对原交办。')
+                            raise PermissionError('原智能体团队程序已关闭，请刷新后查看结果。')
                     def notify():
                         self.check()
                         if self.work_wake is not None:self.work_wake()

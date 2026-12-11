@@ -44,7 +44,7 @@ def apply_submissions(chat_id, submissions, cancel):
                       (_stream(chat_id,message),)).fetchone()
         if row:
             result=json.loads(row[0])
-            if result['actions_digest']!=action_digest:raise ContractError('本轮已执行其他内容，请核对原文档。')
+            if result['actions_digest']!=action_digest:raise ContractError('本轮已执行其他内容，请查看原文档。')
             return result
         applied=[]
         for action in actions:

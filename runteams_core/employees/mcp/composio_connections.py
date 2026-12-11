@@ -20,7 +20,7 @@ from runteams_core.foundation.local_json import strict_json
 
 BASE = '/api/v3.1'
 MAX_RESPONSE = 4 * 1024 * 1024
-UNKNOWN = '服务未确认执行结果。请先到原应用核对，再决定是否重新测试。'
+UNKNOWN = '服务未确认执行结果。请先到原应用检查，再决定是否重新测试。'
 
 
 class ComposioError(Exception):

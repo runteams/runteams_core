@@ -138,18 +138,21 @@ test('the embedded task continues its team with the existing control receipt', a
     request:async (action,command)=>{
       requests.push([action,command]);
       if(requests.length===1)throw Object.assign(Error('lost receipt'),{code:'operation_unknown'});
+      if(action==='control-operation'&&requests.length===2)throw Error('still offline');
       return {operation_id:command.operation_id,status:'committed',receipt:{action:'start'},state:{status:'running',revision:9}};
     },
     refresh:async options=>reads.push(['workspace',options.afterEdit]),
     refreshOpenWork:async (workspace,owner,options)=>reads.push(['task',workspace===team,owner===selection,options.force]),
   });
+  vm.runInContext(workspace.slice(workspace.indexOf(' async function deliver('),
+    workspace.indexOf(' async function retryRecovery(')),context);
   vm.runInContext(workspace.slice(workspace.indexOf(' async function control('),
-    workspace.indexOf(' async function retryAdmission(')),context);
+    workspace.indexOf(' const controlKey=')),context);
   await context.control('start');
-  assert.equal(team.controlUnknown,true);
-  await context.checkControl();
-  assert.deepEqual(requests.map(([action])=>action),['control','control-operation']);
-  assert.equal(requests[0][1],requests[1][1]);
+  assert.equal(team.controlError.key,'controlUnconfirmed');
+  await context.retryControl();
+  assert.deepEqual(requests.map(([action])=>action),['control','control-operation','control-operation']);
+  assert.equal(requests[0][1],requests[2][1]);
   const receipt={operation_id:'same-operation',reference,action:'start',expected_revision:8};
   assert.deepEqual(receipts,[receipt,receipt]);
   assert.deepEqual(reads,[['task',true,true,true],['workspace',true]]);
@@ -372,6 +375,7 @@ function fixture() {
   const context = {
     S: state,
     current: () => pipeline,
+    workText: (_key, fallback) => fallback,
     taskWorkspace: () => pipeline,
     ownsTask: candidate => candidate === pipeline,
     owned: candidate => candidate === pipeline,
@@ -785,13 +789,14 @@ test('a task uses its current description to open the execution and falls back t
   assert.match(initial.progress.content, /data-pipeline-activity="17" hidden><\/div>/);
   assert.equal(initial.history[0],run);
   assert.doesNotMatch(initial.progress.content, button);
+  context.renderMarkdown = value => `<p>${value}</p>`;
   run.live_activity = {notes:['正在复核样本。']};
-  assert.match(sections(run).progress.content, /data-pipeline-activity="17"><p><button[^>]*data-attempt-focus="activity-0-17"[^>]*openAttempt\(17\)[^>]*>正在复核样本。<\/button><\/p>/);
-  assert.doesNotMatch(context.RunTeamsWorkRecords.liveActivityMarkup(run), /source-work-progress-link/);
+  assert.match(sections(run).progress.content, /data-pipeline-activity="17"><div class="source-work-execution-description"[^>]*>\s*<button[^>]*data-attempt-focus="activity-0-17"[^>]*openAttempt\(17\)[^]*?<\/button><p>正在复核样本。<\/p><\/div>/);
+  assert.doesNotMatch(context.RunTeamsWorkRecords.liveActivityMarkup(run), /source-work-execution-description/);
   run.summary = '已核对样本。';
   const described = sections(run);
   assert.match(described.progress.content, button);
-  assert.match(described.progress.content, /class="source-work-execution-description"[^]*已核对样本。<\/div><\/div><div class="[^"]*source-work-response"><textarea>/);
+  assert.match(described.progress.content, /class="source-work-execution-description"[^]*已核对样本。<\/p><\/div><\/div><div class="[^"]*source-work-response"><textarea>/);
   assert.equal(described.history,null);
   assert.doesNotMatch(sections(null).progress.content, button);
 });

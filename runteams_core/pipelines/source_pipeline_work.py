@@ -26,7 +26,7 @@ CONTEXT = 'runteams.source-pipeline-work/1'
 class WorkAdmissionUnknown(ContractError):
     def __init__(self, operation_id):
         self.operation_id = operation_id
-        super().__init__('工作受理结果尚未读回，请沿原操作核对，不要重复创建。')
+        super().__init__('工作受理结果尚未读回，请刷新后重试，不要重复创建。')
 
 
 class StageInputError(ContractError):
@@ -185,7 +185,7 @@ def prepare_member(ref, employee_source, operation_id, revision, *, runtime_sele
         options = {'runtime_selection': runtime_selection} if runtime_selection is not None else {}
         try: return pipeline_context().prepare_member(ref, member, operation_id, revision, **options)
         except BlockingIOError:
-            if time.monotonic() >= deadline: raise ContractError('员工运行包正在准备，请沿原操作稍后核对。') from None
+            if time.monotonic() >= deadline: raise ContractError('员工运行包正在准备，请刷新后重试。') from None
             revisions.store.check_scope(); time.sleep(.05)
 
 
@@ -324,25 +324,24 @@ def work(core, ref, identifier):
         from runteams_core.pipelines.pipeline_input_contracts import task_input_contract
         from runteams_core.pipelines.pipeline_task_configuration import project
         from runteams_core.pipelines.source_pipeline_flow import (
-            can_continue_execution, feedback_request, launch_failure, retry_mode, signing_setup, task_response_available,
+            can_continue_execution, feedback_request, launch_failure, signing_setup,
         )
+        from runteams_core.pipelines.pipeline_next_step import next_step
         from runteams_core.pipelines.source_pipeline_control import read
-        runtime = read(core,ref,connection)
-        bundle = runtime['bundle']
+        bundle = read(core,ref,connection)['bundle']
         error = launch_failure(connection, result, frozen)
-        result['retry_mode'] = retry_mode(result['state'],result['cursor_key'],frozen,
-                                          bundle['roles'] if bundle else {}, launch_error=error)
-        result['can_continue_execution'] = can_continue_execution(
+        step = next_step(connection, result, frozen)
+        result['next_step'] = {'kind': step} if step else None
+        continuable = can_continue_execution(
             result['state'], result['cursor_key'], frozen, bundle['roles'] if bundle else {})
         if error:
             result['state'] = 'blocked'
             result['task_control_action'] = None
             result['launch_error'] = error
         from runteams_core.pipelines.pipeline_stop_details import project as project_stop
-        if stop_detail := project_stop(result):
+        if stop_detail := project_stop(result, continuable=continuable):
             result['stop_detail'] = stop_detail
         needs_feedback = result['state'] in ('blocked', 'needs_human')
-        result['task_response_available'] = needs_feedback and task_response_available(frozen)
         from runteams_core.pipelines.pipeline_task_delivery import task_deliveries
         result['task_delivery'] = task_deliveries(core, connection, identifier, frozen, result['state'],
                                                   result['cursor_key'], result.get('artifacts', []))
@@ -393,14 +392,14 @@ def retry_before_send(core, identifier):
         if row is None:
             raise ContractError('原智能体团队工作不存在。')
         frozen = json.loads(row['snapshot_json']) if row else {}
-        if digest(frozen)!=digest(expected):raise ContractError('工作状态已变化，请核对原工作。')
+        if digest(frozen)!=digest(expected):raise ContractError('工作状态已变化，请查看原工作。')
         from runteams_core.pipelines.source_pipeline_control import bundle_for_work, read
         runtime=read(core,frozen['pipeline_work']['reference'],connection)
         bundle_for_work(core, connection, frozen)
         if (runtime['status']!='running' or
                 frozen.get('pipeline_unresolved') or frozen.get('send_admitted') or
                 row['state'] not in ('needs_human', 'interrupted', 'failed')):
-            raise ContractError('原工作已发送或仍在运行，请先核对原结果，不会重复发送。')
+            raise ContractError('原工作已发送或仍在运行，请刷新后查看结果，不会重复发送。')
         now = utc_now()
         connection.execute("UPDATE workflow_runs SET state='ready',available_at=?,updated_at=? WHERE id=?", (now, now, identifier))
         connection.execute("UPDATE tasks SET state='ready',updated_at=? WHERE id=?", (now, row['task_id']))
@@ -475,7 +474,7 @@ def create(core, data, *, rerun=None, repeat_order=None, prepare_inputs=None,
     with revisions.locked():
         revision = revisions._head()
     if expected_revision is not None and revision != expected_revision:
-        raise ContractError('智能体团队源码已有更新，请重新核对本次工作。')
+        raise ContractError('智能体团队源码已有更新，请重新检查本次工作。')
     candidate = active['bundle']
     if not candidate or candidate['revision'] != revision:
         candidate = control.prepare_bundle(ref, key, revision)
@@ -504,7 +503,7 @@ def create(core, data, *, rerun=None, repeat_order=None, prepare_inputs=None,
             identifier = previous
         else:
             if revisions._head() != candidate['revision']:
-                raise ContractError('智能体团队源码已有更新，请重新核对本次工作。')
+                raise ContractError('智能体团队源码已有更新，请重新检查本次工作。')
             selected, generation = control.admit(connection, core, request['reference'], candidate,request.get('start_column_key'))
             package, context = selected['package'], selected['context']
             from runteams_core.pipelines import source_pipeline_flow as flow

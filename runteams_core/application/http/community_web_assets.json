@@ -359,6 +359,14 @@
     "web/ui/tokens.css",
     "text/css; charset=utf-8"
   ],
+  "/ui/transfer-button.css": [
+    "web/ui/transfer-button.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/transfer-button.js": [
+    "web/ui/transfer-button.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/ui/work-folder.js": [
     "web/ui/work-folder.js",
     "text/javascript; charset=utf-8"

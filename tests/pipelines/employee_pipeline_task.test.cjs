@@ -176,7 +176,7 @@ test('confirming from the employee commits once and updates another open pipelin
   const original = actor.state.sel, store = new Map();
   Object.assign(actor.context, {
     current: () => actor.host.taskWorkspace(), owned: s => actor.host.taskWorkspace() === s,
-    host: () => actor.host, activeTaskConfiguration: () => null,
+    host: () => actor.host, activeTaskConfiguration: () => null, workText: (_key, fallback) => fallback,
     crypto: {randomUUID: () => 'original-operation'},
     RunTeamsWorkState: {getItem: key => store.get(key), setItem: (key, value) => store.set(key, value), removeItem: key => store.delete(key)},
   });

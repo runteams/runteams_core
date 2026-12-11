@@ -34,12 +34,13 @@ async function attachKnowledge(){
 }
 async function exportSource(){
  const s=current();if(!s?.localDraft||!s.revision||busy(s)||s.editing)return;
- const id=s.localDraft.id,revision=s.revision,request=new AbortController();s.exportRequest=request;s.exporting=true;s.error='';repaint();
+ const id=s.localDraft.id,revision=s.revision,request=new AbortController();s.exportRequest=request;s.exporting=true;s.exportBytes=null;s.error='';repaint();
  try{
   const response=await fetch(localPath+'/'+id+'/export?revision='+encodeURIComponent(revision)+(s.employeeSource?'&entry='+encodeURIComponent(s.employeeSource):''),{signal:request.signal,credentials:'same-origin',cache:'no-store',redirect:'error',headers:s.headers});
   if(!valid(s)||s.localDraft?.id!==id||s.revision!==revision)return;
   if(!response.ok){s.error='无法导出源码包。请重试。';return;}
   if(response.headers.get('Content-Type')!=='application/zip'||response.headers.get('X-RunTeams-Source-Revision')!==revision){s.error='无法确认源码版本。请刷新后重试。';return;}
+  const length=Number(response.headers.get('Content-Length'));if(length>0){s.exportBytes=length;repaint();}
   const blob=await response.blob();if(!valid(s)||s.localDraft?.id!==id||s.revision!==revision)return;
   if(!blob.size||blob.size!==Number(response.headers.get('Content-Length'))){s.error='源码包无法使用。请重新导出。';return;}
   const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='runteams-source-'+id.slice(0,12)+'.zip';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
@@ -135,7 +136,7 @@ function close(){if(!current())return;closeDetailWorkspace();}
 
 
 const draftKey=s=>'runteams.creator.author.local.'+s.localDraft.id+(s.library?':'+s.library.generation:'');
-function persist(s){if(!valid(s))return;try{if(s.editing||s.pending||s.buildRequest)window.RunTeamsBusinessStorage?.setItem(draftKey(s),JSON.stringify({editing:s.editing||null,pending:s.pending||null,buildRequest:s.buildRequest||null,revision:s.revision}));else window.RunTeamsBusinessStorage?.removeItem(draftKey(s));}catch(e){s.error='当前编辑仅保留在此页面，关闭前请保存或核对结果。';}}
+function persist(s){if(!valid(s))return;try{if(s.editing||s.pending||s.buildRequest)window.RunTeamsBusinessStorage?.setItem(draftKey(s),JSON.stringify({editing:s.editing||null,pending:s.pending||null,buildRequest:s.buildRequest||null,revision:s.revision}));else window.RunTeamsBusinessStorage?.removeItem(draftKey(s));}catch(e){s.error='当前编辑仅保留在此页面，关闭前请保存或检查结果。';}}
 function capture(){const s=current(),edit=document.getElementById('creator_asset_text');if(s?.settingsEntry)RunTeamsEmployeeConfiguration.capture();if(s?.editing&&edit){s.editing.content=edit.value;persist(s);}}
 async function sync(keepError=false){
  const s=current();if(!s||s.loading||s.saving)return;
@@ -181,8 +182,8 @@ async function commit(changes){
  const s=current();if(!s?.localDraft||busy(s))return;
  s.saving=true;s.error='';s.pending={action:'edit',base_revision:s.editing?.base_revision||s.revision,operation_key:crypto.randomUUID(),changes};persist(s);repaint();
  try{const {action,...body}=s.pending;const r=await localCall(s,'/'+s.localDraft.id+'/edit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(valid(s))accept(s,r);}
- catch(e){if(valid(s)){if(e.rejected){s.pending=null;s.error=e.message;persist(s);}else s.error='保存结果待核对，编辑内容已保留。';}}
- finally{if(valid(s)){s.saving=false;if(!s.pending)await sync(true);else repaint();}}
+ catch(e){if(valid(s)){if(e.rejected){s.pending=null;s.error=e.message;persist(s);}else s.error='保存结果待确认，编辑内容已保留。';}}
+ finally{if(valid(s)){s.saving=false;if(!s.pending)await sync(true);else{repaint();await receipt();}}}
 }
 function accept(s,r){if(!r?.revision)throw Error('保存回执无效');extension()?.sourceSaved(s);s.revision=r.revision;s.source_sha256=r.source_sha256;s.pending=null;s.check=null;s.compilation=null;
  const path=s.editing?.path;s.editing=null;if(path&&!s.settingsEntry)s.activeFile=path;s.file=null;persist(s);}
@@ -206,7 +207,7 @@ async function receipt(){
   }else if(r.state==='unknown')s.receiptChecked=pending;
   else throw Error('Unavailable receipt');
  }catch{
-  if(valid(s))s.error='无法核对原操作结果。';
+  if(valid(s))s.error='无法读取原操作结果。';
  }finally{
   if(valid(s)){
    const restore=focused&&(document.activeElement===document.body||document.activeElement===progress);
@@ -350,14 +351,14 @@ function resourceReceiptMarkup(s){
  const restore=s.pending.action==='restore';
  const checked=s.receiptChecked===s.pending;
  const status=s.checkingReceipt?(restore?'checkingRestore':'checkingSave'):restore?(s.saving?'restoring':'restoreUnconfirmed'):(s.saving?'saving':'saveUnconfirmed');
- const statusText=s.checkingReceipt?(restore?'正在核对恢复结果':'正在核对保存结果'):restore?(s.saving?'正在恢复版本':'尚未确认是否恢复。请先核对结果。'):(s.saving?'正在保存资源':'尚未确认是否保存。原内容仍保留。');
+ const statusText=s.checkingReceipt?(restore?'正在读取恢复结果':'正在读取保存结果'):restore?(s.saving?'正在恢复版本':'尚未确认是否恢复，请重试。'):(s.saving?'正在保存资源':'尚未确认是否保存。原内容仍保留。');
  const check=restore?'checkRestore':'checkSave',retry=restore?'retryRestore':'retrySave';
- return `<p role="status" tabindex="-1" data-source-receipt-status data-app-i18n="employeeHistory.${checked?'receiptMissing':status}">${checked?'尚未找到原操作结果。可以用原请求重试。':statusText}</p><button class="btn sm" data-source-receipt-check onclick="RunTeamsCreatorAuthor.receipt()" ${s.saving?'disabled aria-busy="true"':''} data-app-i18n="employeeHistory.${check}">${restore?'核对恢复结果':'核对保存结果'}</button>${checked?`<button class="btn sm" data-source-receipt-retry onclick="RunTeamsCreatorAuthor.retryLocalSave()" ${s.saving?'disabled':''} data-app-i18n="employeeHistory.${retry}">${restore?'重试恢复':'重试保存'}</button>`:''}`;
+ return `<p role="status" tabindex="-1" data-source-receipt-status data-app-i18n="employeeHistory.${checked?'receiptMissing':status}">${checked?'尚未找到原操作结果。可以用原请求重试。':statusText}</p><button class="btn sm" data-source-receipt-check onclick="RunTeamsCreatorAuthor.receipt()" ${s.saving?'disabled aria-busy="true"':''} data-app-i18n="employeeHistory.${check}">重试</button>${checked?`<button class="btn sm" data-source-receipt-retry onclick="RunTeamsCreatorAuthor.retryLocalSave()" ${s.saving?'disabled':''} data-app-i18n="employeeHistory.${retry}">${restore?'重试恢复':'重试保存'}</button>`:''}`;
 }
 function openOperation(kind,action){const s=current();if(!s)return;closeHistory(false);s.operationView=kind;syncOperationDialog();return action?.();}
 function closeOperation(){const s=operationOwner;if(s?.editing&&current()===s)capture();if(s){s.operationView=null;extension()?.closeOperation(s);}operationOwner=null;operationMarkup='';if(document.querySelector?.('.creator-operation-dialog'))closeModal();}
 function resourceActions(s){
- return `<div class="creator-asset-actions"><button class="btn sm" onclick="RunTeamsCreatorAuthor.edit()" ${busy(s)||s.file?.kind!=='text'?'disabled':''} data-app-i18n="employeeResource.edit">编辑文件</button><button class="btn sm" onclick="RunTeamsCreatorAuthor.add()" ${busy(s)?'disabled':''} data-app-i18n="employeeResource.add">添加文件</button><button class="btn sm" onclick="RunTeamsCreatorAuthor.remove()" ${busy(s)||!s.activeFile?'disabled':''} data-app-i18n="employeeResource.remove">删除文件</button>${knowledgeOwner(s)?`<button class="btn sm" onclick="RunTeamsCreatorAuthor.attachKnowledge()" ${busy(s)?'disabled':''} data-app-i18n="assetKnowledge.attachFolder">添加资产自带资料</button>`:''}<button class="btn sm" onclick="RunTeamsCreatorAuthor.exportSource()" ${busy(s)?'disabled':''} data-app-i18n="${s.employeeSource||s.files?.some(file=>file.path==='asset-materials.json')?'materials.export':'employeeResource.export'}">${s.employeeSource||s.files?.some(file=>file.path==='asset-materials.json')?'导出资产包':'导出源码'}</button></div>`;
+ return `<div class="creator-asset-actions"><button class="btn sm" onclick="RunTeamsCreatorAuthor.edit()" ${busy(s)||s.file?.kind!=='text'?'disabled':''} data-app-i18n="employeeResource.edit">编辑文件</button><button class="btn sm" onclick="RunTeamsCreatorAuthor.add()" ${busy(s)?'disabled':''} data-app-i18n="employeeResource.add">添加文件</button><button class="btn sm" onclick="RunTeamsCreatorAuthor.remove()" ${busy(s)||!s.activeFile?'disabled':''} data-app-i18n="employeeResource.remove">删除文件</button>${knowledgeOwner(s)?`<button class="btn sm" onclick="RunTeamsCreatorAuthor.attachKnowledge()" ${busy(s)?'disabled':''} data-app-i18n="assetKnowledge.attachFolder">添加资料</button>`:''}<button class="btn sm" onclick="RunTeamsCreatorAuthor.exportSource()" ${busy(s)?'disabled':''}${s.exporting?' aria-busy="true"':''}>${s.exporting&&window.RunTeamsTransfer?RunTeamsTransfer.content({direction:'export',totalBytes:s.exportBytes,withSize:true}):`<span data-app-i18n="${s.employeeSource||s.files?.some(file=>file.path==='asset-materials.json')?'materials.export':'employeeResource.export'}">导出</span>`}</button></div>`;
 }
 function syncOperationDialog(){
  if(typeof openDialog!=='function')return;
@@ -365,8 +366,8 @@ function syncOperationDialog(){
  if(s.operationView==='edit'&&!s.editing&&!s.pending)s.operationView=null;
  if(s.operationView==='recovery'&&!busy(s)&&!s.error&&!s.pendingAuthoring?.length)s.operationView=null;
  const errorKey={
-  '保存结果待核对，编辑内容已保留。':'employeeHistory.editUnconfirmed',
-  '无法核对原操作结果。':'employeeHistory.checkFailed',
+  '保存结果待确认，编辑内容已保留。':'employeeHistory.editUnconfirmed',
+  '无法读取原操作结果。':'employeeHistory.checkFailed',
   '保存回执无效':'employeeHistory.badSaveReceipt',
   '无法导出源码包。请重试。':'employeeResource.exportFailed',
   '无法确认源码版本。请刷新后重试。':'employeeResource.exportVersionUnverified',
@@ -387,7 +388,7 @@ document.addEventListener?.('pointerdown',event=>{const s=current();if(s?.histor
 document.addEventListener?.('keydown',event=>{if(event.key==='Escape'&&current()?.historyOpen){event.preventDefault();event.stopPropagation();closeHistory();}});
 async function continueWithAgent(){const s=current();if(!s?.localDraft||busy(s)||s.editing)return;s.saving=true;s.error='';repaint();try{const r=await localCall(s,'/'+s.localDraft.id+'/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({runtime:draftRuntimeConfig()})});if(valid(s)){if(r.session?.storage_scope!=='device'||r.session?.context?.creator_local_source_id!==s.localDraft.id)throw Error('本机创作会话绑定无效');deviceChatRemember(r);s.saving=false;await openConversationSession(r.session.id,'employee_design');}}catch(e){if(valid(s))s.error=e.message;}finally{if(valid(s)){s.saving=false;repaint();}}}
 async function recoverAuthoring(sessionId){const s=current();if(!s?.localDraft||busy(s)||s.editing||!s.pendingAuthoring?.some(item=>item.session_id===sessionId&&item.state==='interrupted'&&!item.error))return;s.saving=true;s.error='';repaint();try{await localCall(s,'/'+s.localDraft.id+'/recovery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:sessionId,base_revision:s.revision})});}catch(e){if(valid(s))s.error=e.message;}finally{if(valid(s)){s.saving=false;await sync(true);}}}
-async function restore(revision){const s=current();if(!s?.history||busy(s)||s.editing||s.pending)return;s.saving=true;s.error='';s.pending={action:'restore',base_revision:s.revision,operation_key:crypto.randomUUID(),revision};persist(s);repaint();try{const {action,...body}=s.pending;const r=await localCall(s,'/'+s.localDraft.id+'/restore',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(valid(s))accept(s,r);}catch(e){if(valid(s)){if(e.rejected){s.pending=null;persist(s);}s.error=e.message;}}finally{if(valid(s)){s.saving=false;if(!s.pending)await sync(true);else openOperation('resource');}}}
+async function restore(revision){const s=current();if(!s?.history||busy(s)||s.editing||s.pending)return;s.saving=true;s.error='';s.pending={action:'restore',base_revision:s.revision,operation_key:crypto.randomUUID(),revision};persist(s);repaint();try{const {action,...body}=s.pending;const r=await localCall(s,'/'+s.localDraft.id+'/restore',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(valid(s))accept(s,r);}catch(e){if(valid(s)){if(e.rejected){s.pending=null;persist(s);}s.error=e.message;}}finally{if(valid(s)){s.saving=false;if(!s.pending)await sync(true);else{openOperation('resource');await receipt();}}}}
 function save(){const s=current();if(!s?.editing)return;capture();return writeBytes(s,s.editing.path,new TextEncoder().encode(s.editing.content));}
 function remove(){const s=current();if(!s?.activeFile||s.editing)return;return commit([{path:s.activeFile,content_base64:null}]);}
 async function upload(input){const s=current(),file=input.files?.[0];if(!s||!file||busy(s))return;
@@ -411,15 +412,16 @@ function scheduleBuild(s){
 async function readBuild(){
  const s=current();if(!s?.localDraft)return;const id=s.localDraft.id;
  try{const value=await localCall(s,'/'+id+'/build'+(s.buildRequest?'?operation_key='+encodeURIComponent(s.buildRequest.operation_key):''));if(valid(s)&&s.localDraft?.id===id){s.build=value;s.buildError='';if(s.buildRequest&&value.latest?.operation_key===s.buildRequest.operation_key){s.buildRequest=null;persist(s);}scheduleBuild(s);if(current()===s&&!s.editing)repaint();await extension()?.buildRead(s,id);}}
- catch(e){if(valid(s)&&s.localDraft?.id===id){s.buildError='构建结果暂时无法读取，请重新核对。';repaint();}}
+ catch(e){if(valid(s)&&s.localDraft?.id===id){s.buildError='构建结果暂时无法读取，请重新检查。';repaint();}}
 }
 async function buildLocal(){
  const s=current();if(!s?.localDraft||busy(s)||s.editing||s.build?.latest?.state==='running')return;
  const id=s.localDraft.id,body=s.buildRequest||{action:'start',base_revision:s.revision,operation_key:crypto.randomUUID()};
  s.buildRequest=body;s.buildSending=true;s.buildError='';persist(s);repaint();
  try{const result=await localCall(s,'/'+id+'/build',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(valid(s)&&s.localDraft?.id===id){s.buildRequest=null;persist(s);s.build={...s.build,latest:result};scheduleBuild(s);}}
- catch(e){if(valid(s)&&s.localDraft?.id===id){if(e.rejected){s.buildRequest=null;persist(s);}s.buildError=e.rejected?e.message:'构建请求结果待核对，请先刷新构建状态。';}}
+ catch(e){if(valid(s)&&s.localDraft?.id===id){if(e.rejected){s.buildRequest=null;persist(s);}s.buildError=e.rejected?e.message:'构建请求没有确认，请重试。';}}
  finally{if(valid(s)){s.buildSending=false;repaint();}}
+ if(valid(s)&&s.buildRequest&&s.localDraft?.id===id)await readBuild();
 }
 async function cancelBuild(){
  const s=current(),key=s?.build?.latest?.operation_key;if(!s?.localDraft||!key||s.buildSending)return;
@@ -434,7 +436,7 @@ function buildCopy(key,fallback){
 function buildSummary(s){
  const job=s.build?.latest,stale=job&&(job.current===false||job.revision!==s.revision);
  const label=s.buildRequest?buildCopy("buildUnconfirmed","尚未确认构建结果。"):!job?buildCopy("notBuilt","尚未构建。"):job.state==='running'?buildCopy("building","正在构建已保存的源码"):job.stale_reason==='toolchain_unavailable'?buildCopy("toolsUnavailable","构建工具暂不可用。源码和之前的构建结果仍保留。"):job.stale_reason==='toolchain_changed'?buildCopy("toolsChanged","构建工具已更新。请重新构建。"):stale?buildCopy("sourceChanged","源码已更新。请重新构建。"):job.state==='succeeded'?buildCopy("buildReady","运行资源已准备好。"):job.state==='cancelled'?buildCopy("buildCancelled","构建已取消。源码和上次成功的构建结果仍保留。"):job.state==='interrupted'?buildCopy("buildInterrupted","上次构建已中断。你可以重新构建。"):buildCopy("buildFailed","构建未完成。请检查源码后重试。");
- return `<section class="creator-build-status" aria-label="构建作品" data-app-i18n-aria-label="employeeResource.buildProject"><p role="status">${label}</p>${job?.state==='running'?'<button class="btn sm" onclick="RunTeamsCreatorAuthor.cancelBuild()" data-app-i18n="employeeResource.cancelBuild">取消构建</button>':''}${job?.diagnostic?`<div><p>${stale?buildCopy("previousIssue","上次构建的问题"):buildCopy("viewIssue","构建问题")}</p><pre class="rt-error-detail rt-error-detail--log" translate="no">${esc(job.diagnostic)}</pre></div>`:''}${s.buildError?`<p role="alert">${esc(window.RunTeamsLocale?.errorText?.(s.buildError)??s.buildError)}</p>`:''}${s.buildError||s.buildRequest?'<button class="btn sm" onclick="RunTeamsCreatorAuthor.readBuild()" data-app-i18n="employeeResource.checkBuild">核对构建结果</button>':''}${job&&!['succeeded','cancelled'].includes(job.state)&&s.build?.valid?`<p class="creator-asset-note">${s.build.valid.current&&s.build.valid.revision===s.revision?buildCopy("previousCurrent","此源码上次成功的构建结果仍保留。"):String(s.build.valid.stale_reason||'').startsWith('toolchain_')?buildCopy("previousTools","上次的构建结果仍保留。请重新构建以获取最新结果。"):buildCopy("previousSource","上次成功的构建结果仍保留，对应的是之前的源码。")}</p>`:''}</section>`;
+ return `<section class="creator-build-status" aria-label="构建作品" data-app-i18n-aria-label="employeeResource.buildProject"><p role="status">${label}</p>${job?.state==='running'?'<button class="btn sm" onclick="RunTeamsCreatorAuthor.cancelBuild()" data-app-i18n="employeeResource.cancelBuild">取消构建</button>':''}${job?.diagnostic?`<div><p>${stale?buildCopy("previousIssue","上次构建的问题"):buildCopy("viewIssue","构建问题")}</p><pre class="rt-error-detail rt-error-detail--log" translate="no">${esc(job.diagnostic)}</pre></div>`:''}${s.buildError?`<p role="alert">${esc(window.RunTeamsLocale?.errorText?.(s.buildError)??s.buildError)}</p>`:''}${s.buildError||s.buildRequest?'<button class="btn sm" onclick="RunTeamsCreatorAuthor.'+(s.buildRequest?'buildLocal':'readBuild')+'()" data-app-i18n="employeeResource.checkBuild">重试</button>':''}${job&&!['succeeded','cancelled'].includes(job.state)&&s.build?.valid?`<p class="creator-asset-note">${s.build.valid.current&&s.build.valid.revision===s.revision?buildCopy("previousCurrent","此源码上次成功的构建结果仍保留。"):String(s.build.valid.stale_reason||'').startsWith('toolchain_')?buildCopy("previousTools","上次的构建结果仍保留。请重新构建以获取最新结果。"):buildCopy("previousSource","上次成功的构建结果仍保留，对应的是之前的源码。")}</p>`:''}</section>`;
 }
 function releasePreview(){
  if(mountedPreview)window.RunTeamsResourceViewer?.unmount?.(mountedPreview.host);

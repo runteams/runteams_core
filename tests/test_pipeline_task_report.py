@@ -387,7 +387,7 @@ class PipelineTaskReportTests(unittest.TestCase):
             review = core.document_detail(pending['document_id'])
             blocks = json.loads(review['content'])['blocks']
             heading = next(block for block in blocks if block['type'] == 'heading')
-            self.assertEqual(heading['content'][0]['text'], '待核对 · 候选成片')
+            self.assertEqual(heading['content'][0]['text'], '待确认 · 候选成片')
             for block, file in zip((b for b in blocks if b['type'] in ('video', 'file')), files):
                 download = rich_document_assets.read(core, pending['document_id'], block['props']['assetId'])
                 self.assertEqual({key: download[key] for key in file}, file)

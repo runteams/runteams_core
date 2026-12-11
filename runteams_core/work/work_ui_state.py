@@ -16,7 +16,7 @@ def key(value):
 def canonical(value):return json.dumps(value,sort_keys=True,ensure_ascii=False,separators=(',',':'),allow_nan=False)
 
 def owner():
-    if not device_data.personal():raise PermissionError('请在个人本机工作区核对原操作。')
+    if not device_data.personal():raise PermissionError('请在个人本机工作区查看原操作。')
     return schedule_binding(device_data.identity())
 
 def checked(value,scope):
@@ -34,7 +34,7 @@ def records(c,scope):
     for name,raw in c.execute('SELECT key,value FROM device_settings WHERE key LIKE ?', (PREFIX+'%',)):
         name=key(name.removeprefix(PREFIX));value=checked(json.loads(raw),scope)
         result[name]={'revision':value['revision'],'value':value['value']}
-    if sum(item['value'] is not None for item in result.values())>512:raise ContractError('工作界面待核对记录过多，请先完成原操作。')
+    if sum(item['value'] is not None for item in result.values())>512:raise ContractError('工作界面待确认记录过多，请先完成原操作。')
     return result
 
 def read():
@@ -69,7 +69,7 @@ def save(data):
         if receipt:
             if receipt['digest']!=digest:raise ContractError('原界面保存操作内容已变化。')
             return {'operation_id':op,'revision':receipt['revision'],'storage_scope':'device'}
-        if old['revision']!=revision:return {'error':'另一窗口已保存原操作，请重新打开核对。','code':'work_ui_state_conflict'},409
+        if old['revision']!=revision:return {'error':'另一窗口已保存原操作，请重新打开查看。','code':'work_ui_state_conflict'},409
         if raw is not None and (not stored or old['value'] is None):
             count = "SELECT count(*) FROM device_settings WHERE key LIKE ? AND json_extract(value,'$.value') IS NOT NULL"
             if c.execute(count, (PREFIX+'%',)).fetchone()[0] >= 512:

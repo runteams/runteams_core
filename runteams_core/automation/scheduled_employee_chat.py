@@ -44,7 +44,7 @@ def outcome(chat_id,after_message_id=None,*,response_message_id=None):
     from runteams_core.storage import product_store as store
     session = store.get_chat(chat_id)
     if not session:
-        return 'interrupted', '原工作对话需要核对，不会自动重做。'
+        return 'interrupted', '原工作对话需要确认，不会自动重做。'
     messages = session.get('messages') or []
     if after_message_id is not None:
         current = []

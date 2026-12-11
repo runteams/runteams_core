@@ -178,13 +178,14 @@ test('employee sidebar waits for a confirmed directory outcome', () => {
   RunTeamsHost: {}, botListVisibleEmployees: () => [], botListEmployeeRows: () => '',
   botListSearchQuery: () => '',
   RunTeamsEmptyStates: {markup: () => 'empty'},
+  RunTeamsLoadFailure: {sectionPlaceholder: () => 'placeholder'},
  };
  vm.runInNewContext(startup + render, context);
  assert.equal(context.botListReadState(false).loading, true);
- assert.equal(context.botListRowsMarkup(), '');
+ assert.equal(context.botListRowsMarkup(), 'placeholder');
  reading = true;
  assert.equal(context.botListReadState(false).loading, true);
- assert.equal(context.botListRowsMarkup(), '');
+ assert.equal(context.botListRowsMarkup(), 'placeholder');
  reading = false;
  context.S.coreTeamError = 'offline';
  assert.equal(context.botListReadState(false).loading, false);
@@ -198,6 +199,8 @@ test('employee sidebar waits for a confirmed directory outcome', () => {
  context.S.coreTeamLoaded = true;
  assert.equal(context.botListReadState(false).title, '');
  assert.equal(context.botListRowsMarkup(), 'empty');
+ reading = true;
+ assert.equal(context.botListRowsMarkup(), 'empty', 'a refresh after the first read keeps the confirmed list');
 });
 
 test('first personal roster includes cloud employees before painting or revalidating', async () => {

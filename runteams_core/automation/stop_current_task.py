@@ -18,7 +18,7 @@ def _stop_workflow(core, reference, identifier, *, from_schedule=False):
             'SELECT w.state,w.snapshot_json,t.trashed_at,t.pipeline_id,t.employee_id FROM workflow_runs w '
             'JOIN tasks t ON t.id=w.task_id WHERE w.id=?', (identifier,)).fetchone()
         if original is None or original['trashed_at']:
-            raise ContractError('原任务不可读取，请核对工作记录。')
+            raise ContractError('原任务不可读取，请检查工作记录。')
         frozen = json.loads(original['snapshot_json'])
         if not from_schedule:
             from runteams_core.employees.employee_work_contracts import owns_direct_work

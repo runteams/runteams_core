@@ -5,7 +5,9 @@ cannot see that a skill's prose tells the agent to run a binary that only exists
 on the author's computer, or that a bundled Python archive carries host-specific
 compiled extensions or omits a platform-conditional dependency (e.g. a Windows
 module omitted when bundling from macOS). This gate scans agent-facing text and
-bundled Python payloads at compile/freeze time and rejects host-bound assets.
+bundled Python payloads, and rejects host-bound assets when a release is built or
+accepted for publication. Reading an already signed release never runs it:
+installed assets stay readable.
 """
 import ast
 import io

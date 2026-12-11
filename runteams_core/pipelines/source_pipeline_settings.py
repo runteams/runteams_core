@@ -238,7 +238,7 @@ def _settings_employees(ref, revision, files, asset, *, configuration_employees=
                 if source_error is not None:
                     raise ContractError(source_error)
                 if path not in source_assets:
-                    raise ContractError('员工源码入口已不存在，请在原工程中核对。')
+                    raise ContractError('员工源码入口已不存在，请在原工程中检查。')
                 member_asset, member_revision = source_assets[path], revision
             else:
                 description = describe_member(ref, member, revision)
@@ -269,7 +269,7 @@ def edit(core, data, *, before_commit=None, board_edit=False):
     try:
         if str(uuid.UUID(data['operation_id'])) != data['operation_id']: raise ValueError()
     except (ValueError, TypeError, AttributeError):
-        raise ContractError('请沿原保存操作核对。') from None
+        raise ContractError('请刷新后重试。') from None
     ref, revisions = _source(data['reference'])
     files = revisions.files_at(data['base_revision']); previous = _asset(files, ref)
     operation = 'pipeline-edit-' + digest(ref)[:32] + '-' + data['operation_id']

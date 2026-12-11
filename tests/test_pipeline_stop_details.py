@@ -64,10 +64,9 @@ class PipelineStopDetailsTest(unittest.TestCase):
     def test_identifies_a_rejected_resume_from_the_original_transport_record(self):
         reason = '请从智能体团队交办或处理工作，岗位内部对话不能单独启动。'
         work = task('needs_human', events=[event('needs_human', visit=3, reason=reason)], employee_run_id=12)
-        work['can_continue_execution'] = True
         work['employee_runs'] = [{'id': 12, 'position_key': 'review', 'state': 'needs_human',
                                   'input_json': {'followup': {'action': 'continue_work'}},
                                   'output_json': {'transport_status': 'blocked', 'issues': [reason]}}]
-        self.assertEqual(project(work)['kind'], 'resume_launch_rejected')
+        self.assertEqual(project(work, continuable=True)['kind'], 'resume_launch_rejected')
         work['employee_runs'][0]['input_json'].clear()
-        self.assertEqual(project(work)['text'], reason)
+        self.assertEqual(project(work, continuable=True)['text'], reason)

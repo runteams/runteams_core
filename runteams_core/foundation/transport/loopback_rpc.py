@@ -77,6 +77,9 @@ def proxy(url):
     capability = os.environ.pop('RUNTEAMS_PROTOCOL_CAPABILITY', '')
     if not capability:
         raise ValueError('任务工具授权缺失')
+    # MCP stdio is UTF-8; Windows pipes otherwise default to the ANSI code page.
+    for stream in (sys.stdin, sys.stdout):
+        stream.reconfigure(encoding='utf-8')
     for line in sys.stdin:
         message = json.loads(line)
         request = Request(url, data=json.dumps(message).encode(), headers={

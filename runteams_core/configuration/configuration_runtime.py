@@ -52,7 +52,7 @@ def verify(field,selected):
     key=field['binding']['key'];base={'schema','owner','key','kind'}
     if key=='mcp':
         if set(selected)!=base|{'manifest_sha256'} or selected['kind']!='mcp' or selected!=observe(field):
-            raise ValueError('原工作所需的包内运行环境已变化，请重新核对。')
+            raise ValueError('原工作所需的包内运行环境已变化，请重新检查。')
     else:
         if set(selected)!=base|{'runtime'} or selected['kind']!='model-channel':raise ValueError('原运行条件无效。')
         from runteams_core.storage import product_store

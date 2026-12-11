@@ -648,7 +648,7 @@ def correct_rejected_result(core,identifier,executor):
         proof=_rejected_completed_submission(core,connection,frozen)
         if (row['state']!='running' or not frozen.get('send_admitted') or repair.get('admitted')
                 or not proof or any(repair.get(k)!=v for k,v in proof.items())):
-            raise ContractError('原提交纠正回执需要核对，不会重复执行。')
+            raise ContractError('原提交纠正回执需要确认，不会重复执行。')
         repair['admitted']=True
         connection.execute('UPDATE workflow_runs SET snapshot_json=? WHERE id=?',
             (canonical(frozen).decode(),identifier))
@@ -1030,7 +1030,7 @@ def _continue_completed(core, connection, row, frozen, request):
 
     continuation = options(connection, row, frozen)
     if not continuation:
-        raise ContractError('原任务没有可核对的已验收记录或交付目标配置，无法沿原卡续跑。')
+        raise ContractError('原任务没有可用的已验收记录或交付目标配置，无法沿原卡续跑。')
     selected = next((goal for goal in continuation['goals'] if goal['goal'] == request['delivery_goal']), None)
     if selected is None:
         raise ContractError('请选择原任务已配置的交付目标。')
@@ -1138,60 +1138,6 @@ def task_response_available(frozen):
                      or human_request(waiting)))
 
 
-def task_indicator_state(connection, row, frozen, *, check_restore_barrier=True):
-    """Project the task status for the page header and both sidebars."""
-    state = row['state']
-    if state == 'ready':
-        return 'ready'
-    if state == 'running':
-        return state
-    if state in ('failed', 'interrupted'):
-        return 'blocked'
-    if state not in ('needs_approval', 'needs_human', 'blocked'):
-        return None
-
-    from runteams_core.work.device_work import DeviceWorkStorage
-
-    if (frozen.get('pipeline_recovery_pending') or (frozen.get('pipeline_execution') or {}).get('active')
-            or (check_restore_barrier and DeviceWorkStorage.restore_blocks_execution(connection, row['id']))):
-        return 'blocked'
-    context = frozen.get('pipeline_work')
-    if not context:
-        chat = frozen.get('work_chat_id') or (frozen.get('source') or {}).get('chat_id')
-        return 'attention' if state == 'needs_human' and type(chat) is int and chat > 0 else 'blocked'
-    reference = context.get('reference')
-    if not reference:
-        return 'blocked'
-    runtime = control.read(None, reference, connection)
-    if runtime['status'] != 'running':
-        return 'blocked'
-    cursor = row['cursor_key']
-    if state == 'needs_approval':
-        waiting = frozen.get('pipeline_waiting') or {}
-        if waiting.get('kind') != 'approval' or waiting.get('position_key') != cursor:
-            return 'blocked'
-        approval = waiting.get('approval_request') or {}
-        if 'options' in approval:
-            return 'attention' if approval['options'] else 'blocked'
-        from runteams_core.pipelines.pipeline_definition import effective_edges
-
-        definition = (context.get('asset') or {}).get('pipeline') or {}
-        return 'attention' if any(edge['from'] == cursor for edge in effective_edges(definition)) else 'blocked'
-
-    from runteams_core.pipelines.pipeline_input_contracts import task_input_contract
-
-    setup = frozen.get('pipeline_setup_required') or {}
-    chat = setup.get('chat_id')
-    can_setup = (type(chat) is int and chat > 0 and chat == frozen.get('work_chat_id')
-                 and not (frozen.get('send_admitted') or frozen.get('employee_run_id')))
-    roles = (runtime['bundle'] or {}).get('roles', {})
-    can_repair_input = state == 'blocked' and task_input_contract(frozen, cursor)
-    if (task_response_available(frozen) or signing_setup(frozen) or can_setup or can_repair_input
-            or can_continue_execution(state, cursor, frozen, roles)):
-        return 'attention'
-    return 'blocked'
-
-
 def _can_recover_stage(cursor, frozen, positions, *, active=False):
     key = (frozen.get('pipeline_work') or {}).get('position_key')
     return (key and cursor == key and key in positions
@@ -1295,7 +1241,7 @@ def finish_turn(core, identifier, status, reason='', *, expected_visit=None, res
                 # An admitted turn can report a late tool error after pause closes admission.
                 # Preserve this attempt. Resumption uses an explicit follow-up in the same chat.
                 state = 'interrupted'
-            reason = reason or ('岗位尚未提交可验收结果，不会将对话结束当作交接完成。' if status == 'completed' else '原工作结果需要核对，不会自动重发。')
+            reason = reason or ('岗位尚未提交可验收结果，不会将对话结束当作交接完成。' if status == 'completed' else '原工作结果不确定，不会自动重发。')
             result = {'status': state, 'summary': '', 'output': {}, 'issues': [reason], 'artifacts': []}
             if frozen.get('send_admitted'):frozen['pipeline_unresolved'] = True
             elif status == 'blocked' and not frozen.get('employee_run_id') and not frozen.get('pipeline_setup_required'):
@@ -1317,7 +1263,7 @@ def finish_turn(core, identifier, status, reason='', *, expected_visit=None, res
         elif edge:
             _follow_edge(core, connection, row, frozen, edge, result, frozen['employee_run_id'])
         else:
-            if submitted and state == 'completed':state = 'blocked';reason = '岗位已提交结果，但没有匹配的流转连线；请核对智能体团队定义。'
+            if submitted and state == 'completed':state = 'blocked';reason = '岗位已提交结果，但没有匹配的流转连线；请检查智能体团队定义。'
             if submitted and state not in control.TERMINAL and (
                     state != 'blocked' or result.get('human_request') or result.get('setup_required')):
                 frozen['pipeline_waiting']={'kind':'result','position_key':key,'state':state,
@@ -1402,7 +1348,7 @@ def employee_call(arguments, context):
             reference=next(r for r in reports if r['id']==arguments['report_id'])
             document=core.historical_document_detail(reference['artifact_id'])
             if not document or document['revision']!=reference['revision'] or hashlib.sha256(document['content'].encode()).hexdigest()!=reference['sha256']:
-                raise ContractError('原交接汇报版本无法确认，请核对原记录。')
+                raise ContractError('原交接汇报版本无法确认，请查看原记录。')
             if operation == 'export_report':
                 if document.get('content_model') != 'rich-document':
                     raise ContractError('请选择带有原生附件的工作汇报。')
@@ -1426,7 +1372,7 @@ def employee_call(arguments, context):
 def _command_request(data):
     fields={'operation_id','reference','workflow_id','expected_visit','action'}
     if not isinstance(data,dict) or data.get('action') not in ('decide','respond','recover','input','retry','continue','resume_setup','suggest_responses','suggest_approval','continue_completed'):
-        raise ContractError('请选择处理人工决定、回答问题或核对原工作。')
+        raise ContractError('请选择处理人工决定、回答问题或查看原工作。')
     extra={'decide':{'decision','note'},'respond':{'response'},'recover':set(),'input':{'parameters'},
            'retry':{'verified'},'continue':set(),'resume_setup':set(),'suggest_responses':{'human_request'},
            'suggest_approval':{'approval_request'}, 'continue_completed':{'delivery_goal', 'instruction'}}[data['action']]
@@ -1454,7 +1400,7 @@ def _command_request(data):
             or not re.fullmatch(r'[A-Z0-9]{10}', data['apple_team_id'])):
         raise ContractError('请输入有效的 Apple Team ID。')
     if data['action']=='retry' and type(data['verified']) is not bool:
-        raise ContractError('请确认是否已核对原结果。')
+        raise ContractError('请确认是否重新执行。')
     for key in extra-{'parameters','configuration','verified','human_request','approval_request'}:
         if not isinstance(data[key],str) or len(data[key])>4000 or key not in ('note','response') and not data[key].strip():
             raise ContractError('请填写有效的决定或回答。')
@@ -1488,7 +1434,7 @@ def _prepared_recovery(core,request,active_ids,read_only,guard):
         if (row['state'] not in ('blocked','needs_human') or request['workflow_id'] in active_ids
                 or (frozen.get('pipeline_execution') or {}).get('active')
                 or control.read(core,request['reference'],connection)['status']!='running'):
-            raise ContractError('原岗位尚未停止或智能体团队已暂停，请先核对运行状态。')
+            raise ContractError('原岗位尚未停止或智能体团队已暂停，请先检查运行状态。')
         core.repository.storage.assert_executable(request['workflow_id'])
     from runteams_core.employees.employee_work_contracts import verify_frozen, verify_prepared_session
     from runteams_core.employees.employee_context import current as employee_context
@@ -1665,7 +1611,7 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
             if guard is not None:guard(row,frozen)
             saved=control.read(core,request['reference'],connection)
             if (frozen.get('pipeline_execution') or {}).get('active'):
-                raise ContractError('原执行尚未确认停止，请等待系统核对，不会并发恢复。')
+                raise ContractError('原执行尚未确认停止，请等待系统检查，不会并发恢复。')
             if request['action']!='recover' and saved['status']!='running':
                 raise ContractError('智能体团队已暂停或原岗位尚未收尾。')
             waiting=frozen.get('pipeline_waiting') or {};action=request['action']
@@ -1681,7 +1627,7 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
                 roles = (saved.get('bundle') or {}).get('roles', {})
                 mode = retry_mode(row['state'],row['cursor_key'],frozen,roles,launch_error=error)
                 if not mode or (mode=='verify' and not request['verified']):
-                    raise ContractError('请先核对原执行及外部结果，再从当前岗位重试。')
+                    raise ContractError('上次执行结果不确定，请确认后再重新执行。')
                 instruction = request.get('response', '').strip()
                 if instruction and mode != 'recheck':
                     raise ContractError('只能为已确认阻塞的岗位补充继续指示。')
@@ -1726,7 +1672,7 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
                 result={'status':'completed','summary':request['note'],'output':{'route':decision},'issues':[],'artifacts':[]}
                 definition = frozen['pipeline_work']['asset']['pipeline']
                 edge=core._matching_edge(definition,row['cursor_key'],{'status':decision,'output':{'route':decision}})
-                if not edge:raise ContractError('该决定没有配置流转连线，请先核对智能体团队。')
+                if not edge:raise ContractError('该决定没有配置流转连线，请先检查智能体团队。')
                 core.repository.event('workflow_run:'+str(identifier),'workflow.approval_decided',
                     {'position_key':row['cursor_key'],'decision':decision,'note':request['note']},connection=connection)
                 frozen.pop('pipeline_waiting',None)
@@ -1772,8 +1718,8 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
                     response = request['response'].strip()
                     choice = request.get('choice','').strip()
                     option_fields = []
-                    if existing and not choice:
-                        raise ContractError('请选择一项，并按该选项的要求填写信息。')
+                    if existing and not choice and not response:
+                        raise ContractError('请选择一项，或自己说明。')
                     if choice:
                         option = next((item for item in (existing or {}).get('options', []) if item['label'] == choice), None)
                         if not option:
@@ -1829,7 +1775,7 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
                     raise ContractError('已结束的工作不重新运行。')
                 if prepared:
                     snapshot_digest, directory = prepared
-                    if digest(frozen)!=snapshot_digest:raise ContractError('岗位准备现场已变化，请重新核对。')
+                    if digest(frozen)!=snapshot_digest:raise ContractError('岗位准备现场已变化，请重新检查。')
                     if directory is not None:
                         from runteams_core.conversations.conversation_folders import bind_prepared_task_directory
                         frozen['work_folder'] = bind_prepared_task_directory(

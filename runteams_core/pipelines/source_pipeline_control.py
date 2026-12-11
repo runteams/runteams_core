@@ -118,7 +118,7 @@ def member_configuration_snapshot(package, context, *, defer_credentials=False):
             raise
         labels = [field['label'] for field in fields(definition) if field['key'] in error.errors]
         if labels:
-            raise ContractError('请在智能体团队设置中核对当前岗位的配置：' + '、'.join(labels)) from error
+            raise ContractError('请在智能体团队设置中检查当前岗位的配置：' + '、'.join(labels)) from error
         raise
 
 
@@ -224,7 +224,7 @@ def prepare_bundle(ref, operation_id, revision):
     revisions = work.source(ref)
     with revisions.locked():
         if revisions._head() != revision:
-            raise ContractError('智能体团队源码已有更新，请重新核对要应用的版本。')
+            raise ContractError('智能体团队源码已有更新，请重新检查要应用的版本。')
         files = revisions._files(revision)
     from runteams_core.pipelines.pipeline_employee_dependencies import check_source_upstream
     check_source_upstream(ref, revision, files)
@@ -244,7 +244,7 @@ def prepare_bundle(ref, operation_id, revision):
                 employee_context().prepare_source_build(revisions.store, ref['source_id'], revision, operation_id)
                 break
             except BlockingIOError:
-                if time.monotonic() >= deadline: raise ContractError('智能体团队运行包正在准备，请沿原操作核对。') from None
+                if time.monotonic() >= deadline: raise ContractError('智能体团队运行包正在准备，请刷新后重试。') from None
                 time.sleep(.05)
     from runteams_core.pipelines import pipeline_position_runtime as position_runtime
     from runteams_core.pipelines.pipeline_employee_dependencies import member_reference
@@ -582,7 +582,7 @@ def command(core, data, active_ids=()):
             if committed:return _project(core,data,active_ids)
             if current['status'] != 'paused':
                 raise ContractError('请先暂停智能体团队，并等待岗位执行确实结束后再更新或启动。')
-            raise ContractError('智能体团队运行状态已变化，请重新核对。')
+            raise ContractError('智能体团队运行状态已变化，请重新检查。')
         if action == 'update':
             if 'expected_impact' in request:
                 with core.repository.read_snapshot() as connection:
@@ -629,7 +629,7 @@ def command(core, data, active_ids=()):
         if receipt is None:
             saved = read(core, ref, connection); rows = _rows(connection, ref)
             if saved['revision'] != request['expected_revision']:
-                raise ContractError('智能体团队运行状态已变化，请重新核对。')
+                raise ContractError('智能体团队运行状态已变化，请重新检查。')
             if action == 'pause':
                 saved.update(status='paused', revision=saved['revision'] + 1, quiesced_revision=None, pause_error='')
                 for row in rows: _park(core, connection, row)
@@ -638,7 +638,7 @@ def command(core, data, active_ids=()):
                     raise ContractError('岗位执行尚未确认停止，智能体团队继续保持暂停。')
                 if action == 'update':
                     if revisions._head() != candidate['revision']:
-                        raise ContractError('源码在准备期间已有更新，请核对原版本。')
+                        raise ContractError('源码在准备期间已有更新，请查看原版本。')
                     if ('expected_impact' in request and request['expected_impact'] !=
                             impact_fingerprint(saved, rows, candidate['revision'])):
                         raise ContractError('在途工作已变化，请重新检查更新影响并确认。')
@@ -669,7 +669,7 @@ def command(core, data, active_ids=()):
                 else:
                     bundle = saved['bundle']
                     if digest(bundle)!=validated_bundle:
-                        raise ContractError('智能体团队应用版本已变化，请核对原操作。')
+                        raise ContractError('智能体团队应用版本已变化，请刷新后查看结果。')
                     for row in rows:
                         if row['state'] in TERMINAL: continue
                         frozen = json.loads(row['snapshot_json'])

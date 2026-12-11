@@ -432,7 +432,7 @@ def _last_roster_replies(connection, owners, visible, scope, remember):
 def with_activity(directory, active_turns):
     """Project live activity and the most recent finished work or reply for each roster row."""
     from runteams_core.pipelines import pipeline_references
-    from runteams_core.pipelines.source_pipeline_flow import task_indicator_state
+    from runteams_core.pipelines.pipeline_next_step import task_indicator_state
     from runteams_core.work.device_work import DeviceWorkStorage
 
     scope = device_data.identity()

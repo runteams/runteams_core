@@ -139,7 +139,7 @@ save.addEventListener('click', async () => {
   if (!dirty() || saving) return;
   const value = draft.value;
   if (pendingSave && pendingSave.draft !== value) {
-    draftStatus.textContent = '上次保存结果待核对。请载入已保存草稿后再编辑。';
+    draftStatus.textContent = '上次保存结果待确认。请载入已保存草稿后再编辑。';
     reload.hidden = false;
     return;
   }
@@ -153,7 +153,7 @@ save.addEventListener('click', async () => {
     pendingSave = null;
     if (result.conflict) {
       conflicted = true;
-      draftStatus.textContent = '草稿已在其他入口更新。请核对已保存版本。';
+      draftStatus.textContent = '草稿已在其他入口更新。请检查已保存版本。';
       reload.hidden = false;
     } else if (result.ok) {
       selected.revision = result.revision;

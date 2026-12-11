@@ -171,35 +171,36 @@ class PipelineFeedbackTests(TestCase):
                 self.assertEqual(folders.inherit(7, ready['snapshot']['work_folder']), str(replacement.resolve()))
                 self.assertEqual(records['defaults']['employee'], old)
 
-    def test_list_status_distinguishes_feedback_interruption_and_blockers(self):
-        from runteams_core.pipelines.source_pipeline_workspace import task_list_state
+    def test_next_step_names_the_action_and_drives_the_list_status(self):
+        from runteams_core.pipelines.pipeline_next_step import next_step, task_indicator_state
 
-        waiting = {'pipeline_waiting': {'kind': 'result', 'result': {'status': 'blocked'}}}
-        recovery = {'pipeline_work': {'position_key': 'review'}, 'send_admitted': True,
-                    'work_chat_id': 1, 'employee_run_id': 2}
+        stage = {'reference': {'source_id': 'a', 'pipeline_source': 'b'}, 'position_key': 'review'}
+        waiting = {'pipeline_work': stage,
+                   'pipeline_waiting': {'kind': 'result', 'result': {'status': 'needs_human'}}}
+        recovery = {'pipeline_work': stage, 'send_admitted': True, 'work_chat_id': 1,
+                    'employee_run_id': 2, 'pipeline_visit': 1}
+        unresolved = {**recovery, 'work_chat_id': None, 'pipeline_unresolved': True}
+        held = {'pipeline_work': stage, 'pipeline_pause': {'previous_state': 'ready'}}
         cases = (
-            ('ready', {}, 'running', False, 'ready'),
-            ('running', {}, 'running', True, 'running'),
-            ('blocked', {}, 'running', False, 'blocked'),
-            ('blocked', waiting, 'running', False, 'attention'),
-            ('needs_human', waiting, 'running', False, 'attention'),
-            ('blocked', waiting, 'paused', False, 'blocked'),
-            ('interrupted', recovery, 'running', False, 'blocked'),
-            ('interrupted', recovery, 'running', True, 'blocked'),
-            ('interrupted', recovery, 'paused', False, 'blocked'),
-            ('interrupted', {}, 'running', False, 'blocked'),
-            ('needs_human', recovery, 'running', False, 'blocked'),
-            ('needs_human', recovery, 'paused', False, 'blocked'),
-            ('needs_approval', {}, 'running', False, 'attention'),
-            ('paused', {}, 'running', False, 'paused'),
-            ('failed', {}, 'running', False, 'blocked'),
-            ('completed', {}, 'running', False, 'completed'),
-            ('canceled', {}, 'running', False, None),
+            ('ready', waiting, 'running', None, 'ready'),
+            ('running', waiting, 'running', None, 'running'),
+            ('needs_human', waiting, 'running', 'answer', 'attention'),
+            ('blocked', waiting, 'paused', None, 'blocked'),
+            ('interrupted', recovery, 'running', 'continue', 'attention'),
+            ('needs_human', recovery, 'running', 'continue', 'attention'),
+            ('failed', unresolved, 'running', 'confirm_retry', 'attention'),
+            ('blocked', {'pipeline_work': stage, 'pipeline_visit': 1}, 'running', None, 'blocked'),
+            ('paused', held, 'paused', 'resume_team', None),
+            ('completed', recovery, 'running', None, None),
+            ('canceled', recovery, 'running', None, None),
         )
-        for state, frozen, runtime, active, expected in cases:
-            with self.subTest(state=state, expected=expected):
-                row = {'state': state, 'cursor_key': 'review'}
-                self.assertEqual(task_list_state(row, frozen, runtime, {'review'}, active, None), expected)
+        for state, frozen, status, step, indicator in cases:
+            runtime = {'status': status, 'bundle': {'roles': {'review': {}}}}
+            row = {'id': 1, 'state': state, 'cursor_key': 'review'}
+            with (self.subTest(state=state, step=step), patch.object(flow.control, 'read', return_value=runtime),
+                  patch.object(flow, 'launch_failure', return_value=None)):
+                self.assertEqual(next_step(None, row, frozen, check_restore_barrier=False), step)
+                self.assertEqual(task_indicator_state(None, row, frozen, check_restore_barrier=False), indicator)
 
     def setUp(self):
         stack = ExitStack()
@@ -347,9 +348,9 @@ class PipelineFeedbackTests(TestCase):
             with self.repo.read_snapshot() as connection:
                 row = flow._row(connection, self.identifier)
                 frozen = json.loads(row['snapshot_json'])
-                fields = mobile_task_view.card_fields(connection, row, frozen, {})
+                fields = mobile_task_view.card_fields(connection, row, frozen)
                 controls = mobile_task_control.projection(connection, row, frozen)
-            self.assertEqual(fields['list_state'], 'blocked')
+            self.assertEqual(fields['list_state'], 'attention')
             self.assertTrue(fields['launch_failed'])
             token = controls['token']
             self.assertTrue(token.startswith('4:launch:'))
@@ -412,7 +413,7 @@ class PipelineFeedbackTests(TestCase):
                 self.assertNotIn('token', controls)
                 from runteams_core.work import mobile_task_forms
 
-                form = mobile_task_forms.project(connection, row, frozen, controls)
+                form = mobile_task_forms.project(connection, row, frozen)
                 self.assertEqual(form['kind'], 'recheck')
                 self.assertFalse(form['options'])
             with self.assertRaises(ContractError):
@@ -859,7 +860,10 @@ class PipelineFeedbackTests(TestCase):
                                    (json.dumps(snapshot), self.identifier))
         save()
         with self.assertRaisesRegex(ContractError, '请选择一项'):
-            flow.command(self.core, self.request('respond', response='绕过选项'))
+            flow.command(self.core, self.request('respond', response=''))
+        # The user's own words are an answer too, but never skip the required configuration.
+        with self.assertRaisesRegex(ContractError, '本次必需的配置'):
+            flow.command(self.core, self.request('respond', response='换一种做法'))
         with self.assertRaisesRegex(ContractError, '说明核验结果'):
             flow.command(self.core, self.request('respond', choice=DECISIONS['options'][0]['label'], response='  '))
         with self.assertRaisesRegex(ContractError, '本次必需的配置'):

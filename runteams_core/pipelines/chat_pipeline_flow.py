@@ -254,12 +254,12 @@ def authorize_new_work(core, context, proposal):
         if explicit_new or not (turn.original_work or _CONTINUATION_TEXT.search(message['text'])):
             return 'authorized'
         if turn.original_action_sent:
-            raise ContractError('本轮已处理原任务，请核对原任务的回执后再决定是否另建。')
+            raise ContractError('本轮已处理原任务，请检查原任务的回执后再决定是否另建。')
         fingerprint = digest(action)
         if turn.fallback_proposal == fingerprint:
             return 'already_confirmed'
         if turn.fallback_proposal:
-            raise ContractError('本轮已确认一项另建提案，请先核对其交办结果。')
+            raise ContractError('本轮已确认一项另建提案，请先检查其交办结果。')
         if turn.fallback_declined:
             return 'cancelled'
         requested = [card.get('parameters', {}) for card in action.get('cards', [])] if 'cards' in action else [
@@ -302,7 +302,7 @@ def _receipt(core, turn, identifier, action, fingerprint=None):
             return {'status': 'unknown'}
         stored = json.loads(event['data_json'])
         if fingerprint is not None and stored.get('chat_request_sha256') != fingerprint:
-            raise ContractError('这轮已经处理过这项动作，请核对原结果。')
+            raise ContractError('这轮已经处理过这项动作，请刷新后查看结果。')
         receipt = (stored['receipt'] if event['type'] == 'pipeline.flow_committed' else {
             'workflow_id': stored['workflow_id'], 'action': stored['action'], 'operation_id': operation_id})
         if receipt['workflow_id'] != identifier or receipt['action'] != action:

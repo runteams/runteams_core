@@ -222,8 +222,6 @@ def _compile_checked_source(files, *, schema_validator=None, source_index=None):
         for directory in employee['skill_dirs']:
             asset(relative(directory) + '/SKILL.md')
         employees[path] = employee
-    from runteams_core.authoring.compilation.creator_portability import check_portability
-    check_portability(files, employees)
     pipelines, pipeline_keys = {}, set()
     for path in project['entrypoints']['pipelines']:
         pipeline = read(path)

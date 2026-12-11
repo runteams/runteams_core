@@ -37,6 +37,8 @@ class MCPSourceBuilder:
     def build(self,files, *, require_work=False):
         compiled=compile_source(files)
         if compiled['project']['schema']!=PROJECT:raise CreatorContractError('mcp_project_required')
+        from runteams_core.authoring.compilation.creator_portability import check_portability
+        check_portability(files,compiled['employees'])
         from runteams_core.authoring.compilation.creator_dependencies import validate_dependency_sources
         validate_dependency_sources(files,compiled)
         values=packages(files,compiled)

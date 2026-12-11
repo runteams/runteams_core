@@ -102,7 +102,7 @@ class SourceWorkService:
             if frozen.get('pipeline_work'):
                 from runteams_core.pipelines.source_pipeline_flow import recover
                 recover(self,workflow_run_id)
-            else:finish(self,workflow_run_id,'interrupted','原工作结果需要核对，不会自动重发。')
+            else:finish(self,workflow_run_id,'interrupted','原工作结果不确定，不会自动重发。')
             from runteams_core.employees.task_pause import settle
             settle(self, workflow_run_id)
             return True
@@ -122,7 +122,7 @@ class SourceWorkService:
             if frozen.get('pipeline_work'):
                 from runteams_core.pipelines.source_pipeline_work import retry_before_send
                 return retry_before_send(self,workflow_run_id)
-            raise ContractError('请在原员工工作对话中核对结果后继续，不会重复发送原任务。')
+            raise ContractError('请在原员工工作对话中查看结果后继续，不会重复发送原任务。')
         return super().retry_workflow(workflow_run_id)
 
 
