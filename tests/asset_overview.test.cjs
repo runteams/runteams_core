@@ -242,7 +242,7 @@ test('overview lists finalized documents and files directly, with overflow only 
     assert.match(row,/<button[^>]+work-delivery-file[^>]+onclick="RunTeamsAssetOverview.openDelivery/);
     assert.match(row,/<button[^>]+work-delivery-more[^>]+onclick="RunTeamsAssetOverview.deliveryMenu/);
   }
-  assert.match(sections()[1],/data-app-i18n="workRecords\.executions">运行记录<\/span>.*aria-label="运行记录" data-app-i18n-aria-label="workRecords\.executions".*settings-section-footer-action/s);
+  assert.match(sections()[1],/data-app-i18n="workRecords\.executions">运行记录<\/span>.*settings-section-footer-action.*aria-label="运行记录" data-app-i18n-aria-label="workRecords\.executions"/s);
   for(const [filename,icon] of [
     ['cover.png','image'],['take.mp3','audio'],['cut.mp4','video'],
     ['bundle.zip','package'],['unknown.bin','file'],
@@ -273,7 +273,7 @@ test('overview lists finalized documents and files directly, with overflow only 
   context.document={querySelector:()=>null};
   const overview=context.window.RunTeamsAssetOverview;
   overview.toggleDeliveries();
-  assert.match(sections()[0], /Third document.*settings-section-footer-action[^>]*aria-expanded="true".*收起/s);
+  assert.match(sections()[0], /settings-section-footer-action[^>]*aria-expanded="true".*收起.*Third document/s);
   assert.match(sections()[1], /workRecords\.executions/);
   overview.openDelivery('doc-77');
   assert.equal(opened.at(-1)[0],77);
@@ -281,7 +281,7 @@ test('overview lists finalized documents and files directly, with overflow only 
   assert.match(sections()[0], /settings-section-footer-action[^>]*aria-expanded="false".*查看全部/s);
   assert.doesNotMatch(sections()[0], /Third document/);
   overview.toggleActivity();
-  assert.match(sections()[1], /<button>three<\/button>.*settings-section-footer-action[^>]*aria-expanded="true".*收起/s);
+  assert.match(sections()[1], /settings-section-footer-action[^>]*aria-expanded="true".*收起.*<button>three<\/button>/s);
   assert.doesNotMatch(sections()[0], /Third document/);
   overview.toggleActivity();
   assert.match(sections()[1], /aria-expanded="false"/);
@@ -475,19 +475,19 @@ test('asset overviews share collapsible sections and the knowledge file row', as
     {id:4,name:'Notes · Report',purpose:'document'},'doc-4');
   assert.match(ordinaryDocument,/>Notes · Report<\/b>/);
   assert.doesNotMatch(ordinaryDocument,/work-record-project/);
-  assert.match(deliveries,/<\/div>\s*<button[^>]+settings-section-footer-action[^>]*aria-controls="overview-delivery-files"[^>]*>.*查看全部/);
+  assert.match(deliveries,/settings-section-footer-action[^>]*aria-controls="overview-delivery-files"[^>]*>.*查看全部/s);
   assert.doesNotMatch(deliveries,/Report 3/);
   overview.toggleDeliveries();
-  assert.match(section('deliveries'),/Report 3[\s\S]*settings-section-footer-action[^>]*aria-expanded="true"[^>]*>.*收起/);
+  assert.match(section('deliveries'),/settings-section-footer-action[^>]*aria-expanded="true"[^>]*>.*收起[\s\S]*Report 3/);
   selection.overviewCollapsed = new Set(['overview-deliveries-section']);
   assert.match(section('deliveries'),/id="overview-deliveries-section" hidden/);
 
-  assert.match(section('activity'),/work-execution-list[\s\S]*result-delivery-summary[\s\S]*settings-section-footer-action[^>]*aria-controls="overview-activity-records"[^>]*>.*查看全部/);
+  assert.match(section('activity'),/settings-section-footer-action[^>]*aria-controls="overview-activity-records"[^>]*>.*查看全部[\s\S]*work-execution-list[\s\S]*result-delivery-summary/);
   assert.match(section('activity'),/<b title="Work 1">Work 1<\/b><\/span><span class="result-delivery-line"><span class="result-delivery-conclusion"[^>]*>Summary 1<\/span>/);
   assert.doesNotMatch(section('activity'),/Travel/);
   assert.doesNotMatch(section('activity'),/Work 3/);
   overview.toggleActivity();
-  assert.match(section('activity'),/Work 3[\s\S]*settings-section-footer-action[^>]*>.*收起/);
+  assert.match(section('activity'),/settings-section-footer-action[^>]*>.*收起[\s\S]*Work 3/);
 
   const reference = {source_id:'pipeline'};
   context.RunTeamsHost.session.workspace = () => false;
@@ -532,10 +532,10 @@ test('asset overviews share collapsible sections and the knowledge file row', as
     assert.deepEqual(calls,[['asset-knowledge',{...owner,source:1,reveal:true}],['asset-knowledge',{...owner,source:1,thumbnail:true}]]);
     selection.knowledge.items.push({id:3,name:'Source 3'});
     selection.knowledge.total=3;
-    assert.match(section('knowledge'),/Source 2[\s\S]*settings-section-footer-action[^>]*aria-controls="overview-knowledge-files"[^>]*>.*查看全部/);
+    assert.match(section('knowledge'),/settings-section-footer-action[^>]*aria-controls="overview-knowledge-files"[^>]*>.*查看全部[\s\S]*Source 2/);
     assert.doesNotMatch(section('knowledge'),/Source 3/);
     overview.toggleKnowledge();
-    assert.match(section('knowledge'),/Source 3[\s\S]*settings-section-footer-action[^>]*>.*收起/);
+    assert.match(section('knowledge'),/settings-section-footer-action[^>]*>.*收起[\s\S]*Source 3/);
   }
 });
 
