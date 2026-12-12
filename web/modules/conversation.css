@@ -200,38 +200,38 @@
 .conversation-queue-edit [data-queue-editor]{display:block;width:100%;box-sizing:border-box;min-height:72px;max-height:160px;resize:vertical;overflow:auto;padding:8px;border:1px solid var(--line2);border-radius:var(--radius-md);background:var(--panel);color:var(--text-primary);font:inherit;line-height:20px}
 .conversation-queue-edit [data-queue-editor]:focus-visible{outline:auto}
 .conversation-queue-edit>div:last-child{display:flex;justify-content:flex-end;gap:4px;margin-top:4px}
-.ccomposer{position:relative;background:var(--panel);border:1px solid var(--line2);border-radius:16px;padding:5px;box-shadow:0 1px 2px var(--effect-shadow-soft),0 8px 24px var(--effect-shadow-soft);transition:border-color .14s,box-shadow .14s,background .14s}/* module-rule:145 */
+/* module-rule:145 */
 
 /* module-rule:146 */
-.ccomposer.dragging{background:var(--hover);border-color:var(--line2)}
+
 /* module-rule:147 */
 /* module-rule:148 */
 /* module-rule:149 */
 /* module-rule:150 */
-.ccomposer-editor{position:relative;display:block;width:100%;min-height:72px;max-height:190px;box-sizing:border-box;overflow-y:auto;padding:13px 14px 6px;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;font-size:var(--fs-lg);line-height:1.5;white-space:pre-wrap;word-break:break-word;cursor:text}
+
 /* module-rule:151 */
-.ccomposer-editor[data-empty="true"]:not([data-composing="true"])::before{position:absolute;display:block;top:13px;left:14px;right:14px;transform:none;content:attr(data-placeholder);color:var(--text-muted);font:inherit;white-space:pre-wrap;pointer-events:none}
+
 /* module-rule:152 */
-.ccomposer-editor[aria-disabled="true"]{cursor:default}
+
 /* module-rule:153 */
 :is(.cfoot,.detail-drawer-identity-action,.node-position-runtime){--composer-picker-height:26px}
-.cfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 5px 5px}
+
 /* module-rule:154 */
-.cfoot-left,.cfoot-right{display:flex;align-items:center;gap:5px;min-width:0}
+
 /* module-rule:155 */
-.cfoot-right{justify-content:flex-end}
+
 /* module-rule:156 */
-.ccomposer .csel:focus-visible{outline:0;background:var(--hover);box-shadow:none}
+
 /* module-rule:157 */
-.cattach-btn{width:32px;height:32px;display:grid;place-items:center;border-radius:50%;color:var(--ink);flex:0 0 auto;transition:background .12s,color .12s}
+
 /* module-rule:158 */
-.cattach-btn:hover{background:var(--hover)}
+
 /* module-rule:159 */
-.cattach-btn:disabled{opacity:.35}
+
 /* module-rule:160 */
-.cattach-btn .i{width:19px;height:19px}
+
 /* module-rule:161 */
-.ccomposer.is-busy .cfoot-left{opacity:.52;pointer-events:none}
+
 /* module-rule:162 */
 .cegs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:26px;text-align:left;opacity:1;visibility:visible;transform:translateY(0);transition:opacity var(--dur-2) var(--ease),transform var(--dur-2) var(--ease),visibility 0s}
 /* module-rule:163 */
@@ -247,7 +247,7 @@
 /* module-rule:172 */
 /* module-rule:173 */
 /* module-rule:174 */
-.cattachments{display:flex;gap:7px;padding:7px 8px 0;overflow-x:auto}
+
 /* module-rule:175 */
 .cattachment{position:relative;display:flex;align-items:center;gap:8px;min-width:0;max-width:220px;height:44px;padding:4px 7px 4px 4px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--rail);flex:0 0 auto}
 /* module-rule:176 */
@@ -1025,7 +1025,7 @@
 /* module-rule:684 */
 @media(prefers-reduced-motion:reduce){.conversation-work-example{transition:none}}
 /* module-rule:689 */
-.ccomposer-editor[data-empty="false"]::before{content:none!important}
+
 /* module-rule:691 */
 .conversation-work-example em{font-size:var(--fs-xs);line-height:1.6;font-style:normal;color:var(--faint);overflow-wrap:anywhere}
 /* module-rule:696 */
@@ -1108,45 +1108,30 @@ button.cmessage-image { padding:0; cursor:pointer; }
 .conversation-main .cerror-title { font:600 calc(14px * var(--interface-font-scale,1))/calc(22px * var(--interface-font-scale,1)) var(--ui)!important; color:var(--status-danger); }
 .conversation-main .cerror-details code { display:block; max-height:160px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
 .conversation-main .rail-assistant-input { position:static; flex:0 0 auto; padding:0 20px 20px; background:var(--surface); }
-.conversation-main .conversation-composer { --composer-editor-inset-top:12px; --composer-editor-inset-start:16px; --composer-footer-inset-start:calc(var(--composer-editor-inset-start) - 6px); display:flex; position:relative; flex-direction:column; align-items:stretch; width:100%; min-height:128px; margin:0 auto; padding:0; border:1px solid var(--border-default); border-radius:20px; background:var(--panel); box-shadow:var(--composer-shadow); }
 
-.conversation-main .conversation-composer .ccomposer-editor { min-height:82px; max-height:190px; padding:var(--composer-editor-inset-top) 20px 10px var(--composer-editor-inset-start); margin:0; flex:1 1 auto; font:500 calc(var(--composer-editor-font-size,12px) * var(--interface-font-scale,1))/calc(22px * var(--interface-font-scale,1)) var(--ui); overflow-y:auto; color:light-dark(color-mix(in srgb,var(--text-primary) 75%,black),color-mix(in srgb,var(--text-primary) 90%,white)); }
-.conversation-main .conversation-composer .ccomposer-editor:before { top:var(--composer-editor-inset-top)!important; left:var(--composer-editor-inset-start)!important; transform:none!important; font:inherit!important; color:light-dark(color-mix(in srgb,var(--text-muted) 70%,white),var(--text-secondary))!important; }
-.conversation-main .conversation-composer .cfoot { position:static; display:flex; align-items:center; pointer-events:auto; height:44px; min-height:44px; padding:0 8px 8px var(--composer-footer-inset-start); gap:6px; }
-.conversation-main .conversation-composer .cfoot-left { min-width:0; flex:1; gap:6px; pointer-events:auto; }
-.conversation-composer .cfoot-left > :is(.cattach-btn,.conversation-folder-control,.cattachments,.copt) { translate:0 2px; }
-.conversation-main .conversation-composer .copt { display:flex; min-width:0; }
-.conversation-main .conversation-composer .copt.route { margin-left:auto; max-width:160px; }
-.conversation-main .conversation-composer .copt.runtime { margin-left:auto; flex:0 0 auto; max-width:min(260px,55%); }
-.conversation-main .conversation-composer .copt-label { display:none; }
-.conversation-main .conversation-composer .csel { height:36px; padding:8px; font:500 calc(12px * var(--interface-font-scale,1))/calc(20px * var(--interface-font-scale,1)) var(--ui); color:var(--text-secondary); background:transparent; border:0; }
-.conversation-composer .cfoot .cfoot-left > .cattach-btn { position:static; flex:0 0 var(--composer-picker-height); width:var(--composer-picker-height); height:var(--composer-picker-height); }
-.conversation-main .conversation-composer .cattach-btn { border:0; background:transparent; }
-.conversation-composer .cfoot .cfoot-left > .cattach-btn > .i { width:18px; height:18px; }
-.conversation-composer .cfoot .cfoot-right > :is(.sendbtn,.conversation-composer-stop) {
-  flex:0 0 32px;
-  width:32px;
-  height:32px;
-  padding:3px;
-  border-radius:50%;
-  background-clip:content-box;
-  pointer-events:auto;
-}
-.conversation-composer .cfoot .cfoot-right > .sendbtn {
-  position:static;
-  background-color:light-dark(black,white);
-  color:light-dark(white,black);
-}
-.conversation-composer .cfoot .cfoot-right > .sendbtn:disabled {
-  opacity:1;
-  cursor:default;
-}
-.conversation-composer .cfoot .cfoot-right > :is(.sendbtn,.conversation-composer-stop) > .i { width:16px; height:16px; }
-.conversation-main .conversation-composer .cattachments { display:flex; flex-wrap:wrap; gap:6px; max-height:120px; overflow:auto; padding:12px 20px 0; margin:0; }
-.conversation-main .conversation-composer .cattachment { max-width:100%; min-width:0; height:28px; border:1px solid var(--border-default); border-radius:var(--radius-xl); background:var(--surface); }
-.conversation-main .conversation-composer .cattachment small { display:none; }
-.conversation-main .conversation-composer .cattachment b { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.conversation-main .conversation-composer .cattachment>span { min-width:0; }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 @media(max-width:1100px) {
   .conversation-main .rail-assistant-scroll { padding-inline:24px!important; }
 }
@@ -1172,13 +1157,13 @@ button.cmessage-image { padding:0; cursor:pointer; }
 .conversation-main .rail-assistant-scroll::-webkit-scrollbar-thumb { background:var(--border-control); border-radius:3px; }
 /* Legacy host input rules still have three-class selectors. Scope the local
    editor/footer equally so the ordinary composer shares the same two-row form. */
-.conversation-main .rail-assistant-input .conversation-composer { align-items:stretch; padding:0; height:auto; }
-.conversation-main .rail-assistant-input .conversation-composer .cfoot { width:100%; align-self:stretch; }
-.conversation-main .rail-assistant-input .conversation-composer .ccomposer-editor { max-height:190px; padding:var(--composer-editor-inset-top) 20px 10px var(--composer-editor-inset-start); white-space:pre-wrap; overflow-y:auto; }
-.conversation-main .rail-assistant-input .conversation-composer .ccomposer-editor:before { left:var(--composer-editor-inset-start)!important; top:var(--composer-editor-inset-top)!important; transform:none!important; }
-.conversation-main .rail-assistant-input .conversation-composer .copt.route { margin-left:auto; }
-.conversation-main .rail-assistant-input .conversation-composer .copt { display:flex; }
-.conversation-main .rail-assistant-input .conversation-composer .csel { height:36px; padding:8px; font:500 calc(12px * var(--interface-font-scale,1))/calc(20px * var(--interface-font-scale,1)) var(--ui); }
+
+
+
+
+
+
+
 .conversation-main .rail-assistant-scroll .conversation-messages .cmsg.bot.error .cbubble { width:min(560px,100%)!important; padding:14px 17px!important; border:1px solid var(--border-default)!important; border-radius:var(--radius-xl)!important; background:var(--status-danger-bg)!important; }
 
 /* Codex conversation presentation: live work stays in the message flow;
@@ -1241,60 +1226,28 @@ button.cmessage-image { padding:0; cursor:pointer; }
 @media(prefers-reduced-motion:reduce) { .conversation-main .conversation-waiting>span { animation:none!important; } }
 
 /* Attachments stay in the footer; selected capabilities belong to the text. */
-.ccomposer .cfoot-left>.cattachments {
-  display:flex; flex:1 1 0; align-items:center; flex-wrap:nowrap; gap:6px;
-  min-width:0; max-height:none; overflow-x:auto; overflow-y:hidden;
-  padding:0; margin:0; scrollbar-width:thin;
-}
-.ccomposer .cfoot-left>.cattachments:empty { display:none; }
-.ccomposer .cfoot-left>.cattachments>.cattachment {
-  box-sizing:border-box; display:flex; flex:0 0 auto; align-items:center;
-  height:24px; max-width:260px; gap:4px;
-  border:1px solid var(--border-default); border-radius:var(--radius-xl); background:var(--surface); color:var(--text-primary);
-  font:500 calc(11px * var(--interface-font-scale,1))/calc(16px * var(--interface-font-scale,1)) var(--ui); box-shadow:none;
-}
-.ccomposer .cfoot-left>.cattachments>.cattachment:has(>.cattachment-preview:hover) { background:var(--surface-hover); }
+
+
+
+
 /* Keep existing content positions and widths when adding the inside edge. */
-.ccomposer .cfoot-left>.cattachments>.cattachment { flex-shrink:1; min-width:64px; padding:0 6px; }
-.ccomposer .cfoot-left>.cattachments :is(.cattachment-preview>img,.cattachment>svg) {
-  flex:0 0 14px; width:14px; height:14px; padding:0;
-  border-radius:0; background:transparent; color:var(--text-secondary); object-fit:cover;
-}
-.ccomposer .cfoot-left>.cattachments :is(.cattachment>span,.cattachment-preview>span) {
-  display:flex; min-width:0; align-items:center; flex-direction:row; gap:6px; padding:0;
-}
-.ccomposer .cfoot-left>.cattachments .cattachment b {
-  max-width:200px; font:inherit; color:inherit; white-space:nowrap;
-  overflow:hidden; text-overflow:ellipsis;
-}
-.ccomposer .cfoot-left>.cattachments .cattachment small { display:none; }
-.ccomposer .cfoot-left>.cattachments .cattachment>.cattachment-remove {
-  position:static; display:grid; place-items:center; flex:0 0 24px;
-  width:24px; height:24px; padding:0; margin-left:-3px; margin-right:-7px;
-  border:0; border-radius:var(--radius-xl); background:transparent; color:var(--text-secondary);
-}
-.ccomposer .cfoot-left>.cattachments .cattachment>.cattachment-remove:hover { background:var(--surface-hover); color:var(--text-primary); }
-.ccomposer .cfoot-left>.cattachments .cattachment>.cattachment-remove .i { width:10px; height:10px; }
+
+
+
+
+
+
+
+
 /* Give attachments a full row when the composer tools leave too little room. */
-.ccomposer:has(.cfoot-left>.cattachments:not(:empty)) { container:attachment-tray / inline-size; }
-@container attachment-tray (max-width:540px) {
-  .ccomposer .cfoot:has(.cattachments:not(:empty)) {
-    flex-wrap:wrap; height:auto!important; gap:4px 5px!important;
-  }
-  .ccomposer .cfoot .cfoot-left:has(>.cattachments:not(:empty)) { display:contents; }
-  .ccomposer .cfoot .cfoot-left>.cattachments:not(:empty) { order:-1; flex:0 0 100%; }
-}
+
+
 
 /* Inline references use the surrounding text size. */
-.ccomposer .cinline-capability {
-  box-sizing:border-box; display:inline-flex; align-items:center; max-width:calc(100% - .4em); gap:.25em; margin:0 .2em; padding:0;
-  border:0; border-radius:0; background:transparent;
-  font:inherit; line-height:inherit; vertical-align:bottom; white-space:nowrap;
-  cursor:text; user-select:all; -webkit-user-select:all;
-}
-.ccomposer .cinline-capability { color:var(--editor-palette-blue); }
-.ccomposer .cinline-capability b { min-width:0; overflow:hidden; text-overflow:ellipsis; font:inherit; color:inherit; }
-.ccomposer .cinline-capability>:is(img,svg) { flex:0 0 1.1em; width:1.1em; height:1.1em; object-fit:contain; color:inherit; }
+
+
+
+
 .menu.chat-add-menu {
   align-items:flex-start; min-width:0; width:max-content; max-width:min(360px,calc(100vw - 16px));
   gap:0; padding:2px 2px 7px; border:1px solid var(--border-default); border-radius:var(--radius-xl);
@@ -1426,24 +1379,13 @@ button.cmessage-image { padding:0; cursor:pointer; }
 .conversation-main .conversation-create-alternatives {align-self:center;margin-top:10px;}
 .conversation-main .conversation-start-scroll {display:flex;flex-direction:column;padding:16px 32px 76px;}
 .conversation-main.is-home-start .conversation-new-state {margin:auto;flex:none;}
-.product-shell .conversation-main.is-home-start .conversation-home-composer {
-  width:100%;
-  margin:20px 0 0;
-  padding:0;
-  border:0;
-  background:transparent;
-  text-align:left;
-}
-.conversation-main .conversation-home-composer .ccomposer {margin:0;max-width:none;}
-.product-shell .conversation-workspace-main:is(.is-new-chat,.is-employee-chat) .conversation-main .conversation-composer {
-  --composer-editor-font-size:14px;
-  max-width:var(--conversation-welcome-width);
-}
+
+
+
 .product-shell .conversation-workspace-main:is(.is-new-chat,.is-employee-chat) .rail-assistant-input:not(.conversation-home-composer) {
   padding-inline:32px!important;
 }
-.conversation-main .conversation-home-composer .ccomposer:focus-within,
-.conversation-workspace-main:is(.is-new-chat,.is-employee-chat) .conversation-composer:focus-within{border-color:var(--text-secondary)!important;box-shadow:none;}
+
 @container(max-width:540px) {
   .conversation-main .conversation-new-actions {margin-top:60px;}
   .conversation-main .conversation-new-action {position:static;padding-inline:8px;}
@@ -1529,10 +1471,10 @@ button.cmessage-image { padding:0; cursor:pointer; }
 .conversation-messages .agent-work-stream:empty+.agent-question-entry { margin-top:0; }
 .conversation-messages .cmessage-markdown:has(+.agent-question-entry)>:last-child { margin-bottom:0; }
 .cmessage-question-summary { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; margin-bottom:6px; font:500 calc(12px * var(--interface-font-scale,1))/18px var(--ui); }
-.conversation-composer-stop { display:grid; place-items:center; border:0; background-color:var(--action-primary); color:var(--action-on-primary); cursor:pointer; }
-.conversation-composer-stop:disabled { opacity:.5; }
+
+
 .agent-question-card button:focus-visible,.agent-question-reopen:focus-visible,.conversation-composer-stop:focus-visible { outline:2px solid var(--control-focus); outline-offset:2px; }
-.conversation-main .conversation-composer { max-width:720px; }
+
 html[data-theme="dark"] .agent-question-docked { background:var(--surface-hover); }
 @media(max-width:800px) {
   .agent-question-dock .agent-question-docked { padding:16px; }
@@ -1549,11 +1491,11 @@ html[data-theme="dark"] .agent-question-docked { background:var(--surface-hover)
 .agent-question-docked .agent-question-back { border:1px solid var(--border-control); color:var(--text-primary); background:transparent; cursor:pointer; }
 .agent-question-docked .agent-question-submit { border:1px solid var(--action-primary); color:var(--action-on-primary); background:var(--action-primary); cursor:pointer; }
 .agent-question-docked .agent-question-submit:disabled,.agent-question-docked .agent-question-back:disabled { cursor:default; }
-.conversation-main .ccomposer.is-busy .sendbtn:disabled { display:none; }
+
 .conversation-main .conversation-waiting>.cthinking-label { display:inline!important; }
 
 
-.product-shell .conversation-main .rail-assistant-input>.conversation-composer { max-width:720px; }
+
 .agent-question-docked .agent-question-custom textarea { resize:none; }
 .agent-question-docked .agent-question-option { padding:4px 10px; }
 .agent-question-docked .agent-question-option-copy>b { font:500 calc(13px * var(--interface-font-scale,1))/18px var(--ui); }
@@ -1759,7 +1701,7 @@ html[data-theme="dark"] .agent-question-docked { background:var(--surface-hover)
 #popmenu.conversation-folder-menu a:focus-visible{outline:2px solid var(--control-focus);outline-offset:-2px}
 
 .conversation-folder-control{position:relative;display:inline-flex;align-items:center;max-width:146px;min-width:0;flex:0 1 auto;vertical-align:middle}
-.cfoot-left>.cattach-btn+.conversation-folder-control{margin-inline-start:-3px}
+
 .conversation-folder-clear{position:absolute;top:-5px;right:-5px;width:18px;height:18px;padding:2px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:50%;background:var(--panel);color:var(--ink2);opacity:0;pointer-events:none;cursor:pointer}
 .conversation-folder-clear .i{width:11px;height:11px;flex:none}
 .conversation-folder-control:hover .conversation-folder-clear,.conversation-folder-control:focus-within .conversation-folder-clear{opacity:1;pointer-events:auto}

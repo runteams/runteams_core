@@ -140,3 +140,5 @@ SDK 工作台页头遵循公共抽屉规范：顶部 8px、水平 20px；标题 
 - 合法的例外是工具类（如隐藏）、覆盖第三方样式和行内样式，以及减少动效的无障碍规则。
 
 - 多个抽屉共用的分区（结果、运行、空状态、“查看全部”）：样式只写在共享位置——分区骨架与空状态在 `web/ui/employee-drawer-header.css`，结果/运行列表在 `web/ui/work-records.css`——不要在 `.asset-overview`、某个抽屉类名下另写一份覆盖。
+
+- 聊天输入框（`.ccomposer`、`.conversation-composer`、`.cfoot`、`.copt`、发送按钮等）的样式只写在 `web/ui/composer.css`。新对话页、员工页、流水线底部对话框共用同一套；流水线底部的折叠行为用 `.pipeline-chat-dock` 前缀的规则表达。主题配色（`workspace-theme.css`）和加载失败的重试态（`load-failure.css`）例外。`tests/css_discipline.test.cjs` 会检查。

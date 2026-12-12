@@ -398,20 +398,20 @@
    the shared composer, matching the local library's 717 × 128 component. */
 .product-shell .employee-desk .conversation-header-action.conversation-employee-panel { width:61px!important; padding:0 8px; gap:5px; font-weight:500; }
 .product-shell .conversation-main .rail-assistant-input { padding:0 20px 20px; }
-.product-shell .conversation-main .conversation-composer { position:relative; display:flex; flex-direction:column; align-items:stretch; width:100%; max-width:717px; min-height:128px; margin:0 auto; padding:0; border:1px solid var(--border-default); border-radius:18px; background:var(--panel); box-shadow:var(--composer-shadow); }
-.product-shell .conversation-main .conversation-composer .ccomposer-editor { flex:1 1 auto; min-height:82px; padding:var(--composer-editor-inset-top) 20px 10px var(--composer-editor-inset-start); }
-.product-shell .conversation-main .conversation-composer .ccomposer-editor:before { left:var(--composer-editor-inset-start)!important; top:var(--composer-editor-inset-top)!important; transform:none!important; }
-.product-shell .conversation-main .conversation-composer .cfoot { position:static; pointer-events:auto; display:flex; align-items:center; height:44px; min-height:44px; padding:0 8px 8px var(--composer-footer-inset-start); gap:12px; }
-.product-shell .conversation-main .conversation-composer .cfoot-left { pointer-events:auto; display:flex; align-items:center; height:36px; flex:1; gap:5px; }
-.product-shell .conversation-main .conversation-composer .cfoot-right { display:flex; align-items:center; height:36px; }
-.product-shell .conversation-main .conversation-composer .copt { display:flex; }
-.product-shell .conversation-main .conversation-composer .copt.route { margin-left:auto; max-width:160px; }
-.product-shell .conversation-main .conversation-composer .copt-label { display:none; }
-.product-shell .conversation-main .conversation-composer .copt .csel { height:36px; padding:9px 8px; gap:4px; border-radius:18px; font:500 calc(12px * var(--interface-font-scale,1))/calc(18px * var(--interface-font-scale,1)) var(--ui); color:var(--text-secondary); background:transparent; border:0; }
-.product-shell .conversation-main .conversation-composer .copt .csel .i { width:12px; height:12px; }
-.product-shell .conversation-main .conversation-composer .copt.route .csel { min-width:101px; padding-right:6px; justify-content:space-between; }
-.product-shell .conversation-main .conversation-composer .copt.effort .csel { min-width:44px; }
-.product-shell .conversation-main .conversation-composer .cattach-btn { border:0; background:transparent; }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /* A narrow window cannot fit the 360px drawer and a usable conversation.
    Give the selected detail the workspace; its collapse control restores chat. */
@@ -434,7 +434,7 @@
 .product-shell .conversation-main .conversation-composer button.cattach-btn){
   border-radius:var(--menu-trigger-radius,8px);color:var(--text-secondary);
 }
-.product-shell .conversation-main .conversation-composer .cfoot :is(.cattach-btn,.runtime-csel,.conversation-folder-trigger) { --menu-trigger-radius:999px; }
+
 :is(button[data-menu-trigger="quiet"],button[data-menu-trigger="icon"],
 .copt button.csel,.conversation-model-control button.csel,
 .conversation-main-header button.csel,.conversation-panel-controls button.csel){background:transparent;border-color:transparent;}
@@ -489,9 +489,9 @@ button.csel.runtime-csel,.product-shell .conversation-main .conversation-compose
 .runtime-csel .runtime-model { color:var(--text-primary);min-width:0;max-width:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .runtime-csel .runtime-effort { color:var(--text-faint);opacity:.55;flex:none;white-space:nowrap; }
 .runtime-csel>.i { color:var(--text-secondary);flex:none;width:12px;height:12px;transform:rotate(90deg); }
-.product-shell .conversation-main .conversation-composer .copt.runtime button.runtime-csel { padding:0 6px 0 8px; font-weight:400; }
-.conversation-composer .runtime-csel>.i { display:none; }
-.cfoot-left .copt.runtime { min-width:0;flex:0 1 auto;width:max-content;margin-left:auto; }
+
+
+
 .runtime-popover {
   position:fixed;z-index:60;width:max-content;min-width:80px;max-width:calc(100vw - 16px);box-sizing:border-box;padding:7px;
   border:1px solid var(--border-default);border-radius:16px;background:var(--surface);color:var(--text-primary);
@@ -552,7 +552,7 @@ html[data-theme="dark"] .runtime-slider-thumb { background:var(--text-primary); 
 .runtime-popover .runtime-more-models:hover:not(:disabled) { color:var(--text-primary); }
 
 /* Common model names use their natural width; only actual footer limits can truncate. */
-.product-shell .conversation-main .conversation-composer .copt.runtime { flex:0 1 auto;max-width:calc(100% - 41px); }
+
 .runtime-csel .runtime-effort[hidden] { display:none; }
 
 

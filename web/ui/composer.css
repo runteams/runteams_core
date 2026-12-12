@@ -1,0 +1,243 @@
+/* Composer (chat input) styles, one owner. Moved verbatim from runteams.css, conversation.css, shell.css and source-pipelines.css in load order. */
+.conversation-main .rail-assistant-input .copt.route .csel:hover,.conversation-main .rail-assistant-input .copt.effort .csel:hover{background:var(--hover)}
+.rail-assistant-input .cfoot{gap:5px;}
+.rail-assistant-input .cattach-btn,.rail-assistant-input .sendbtn{width:28px;height:28px}
+.rail-assistant-input .cattach-btn .i{width:17px;height:17px}
+.rail-assistant-input .sendbtn .i{width:13px;height:13px}
+.rail-assistant-input .copt.route .csel,.rail-assistant-input .copt.effort .csel{padding-top:5px;padding-bottom:5px;}
+.rail-assistant-input .copt.route .csel{padding-left:7px;padding-right:5px}
+.rail-assistant-input .copt.effort .csel{padding-left:5px;padding-right:7px}
+.rail-assistant-input .cfoot-left{gap:5px}
+.rail-assistant-input .copt.route{max-width:142px}
+.rail-assistant-input .copt.route .csel,.rail-assistant-input .copt.effort .csel{width:auto;height:26px;padding:4px 6px;border-radius:var(--radius-md);background:color-mix(in srgb,var(--rail-active) 78%,transparent);font-size:var(--fs-sm);line-height:1}
+.rail-assistant-input .copt.route .csel{max-width:142px;color:var(--ink2)}
+.rail-assistant-input .copt.effort{border-left:0}
+.rail-assistant-input .copt.effort .csel{padding-inline:6px}
+.rail-assistant-input .copt.route .csel .i,.rail-assistant-input .copt.effort .csel .i{width:12px;height:12px}
+.rail-assistant-input .copt.route .csel:hover,.rail-assistant-input .copt.effort .csel:hover{background:var(--hover);color:var(--ink)}
+.copt{width:116px}
+.copt.route{width:auto;max-width:250px}
+.copt.effort{width:max-content;min-width:0;display:flex;align-items:center;gap:4px;flex:0 0 auto}
+.copt-label{color:var(--sub);font-size:var(--fs-xs);font-weight:540;white-space:nowrap}
+.copt .csel{border:0;background:transparent;padding:7px;font-size:var(--fs-md);font-weight:500;color:var(--sub);border-radius:var(--radius-md)}
+.copt .csel:hover{background:var(--hover);color:var(--ink)}
+.copt.route .csel{width:auto;max-width:250px;color:var(--ink)}
+.copt.effort .csel{width:max-content;min-width:0;padding-left:5px;white-space:nowrap}
+.copt .csel.model-control-loading{height:30px;padding:0 9px;border:0;background:var(--hover);cursor:default;pointer-events:none}
+.copt.route .model-control-loading.model{width:84px}
+.copt.effort .model-control-loading.effort{width:68px}
+.sendbtn{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--primary);color:var(--on-primary);flex:0 0 auto;transition:transform .14s,opacity .14s}
+.sendbtn:hover{opacity:.86;transform:scale(1.03)}
+.sendbtn:disabled{opacity:.35;cursor:default;transform:none}
+.sendbtn .i{width:14px;height:14px;transform:rotate(-90deg)}
+.sendbtn.stop .i{width:11px;height:11px;transform:none}
+.sendbtn.stop.stopping{opacity:.45}
+
+@media(max-width:700px){
+.ccomposer{border-radius:16px}
+.copt.route,.copt.route .csel{width:auto;max-width:150px}
+}
+.rail-assistant-input .ccomposer{padding:0 2px;border:0;border-radius:0;background:transparent;box-shadow:none}
+.rail-assistant-input .ccomposer:focus-within{box-shadow:none}
+.rail-assistant-input .ccomposer-editor{display:block;width:100%;min-height:126px;max-height:190px;padding:10px 5px 5px;box-sizing:border-box;overflow-y:auto;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;font-size:var(--fs-md);line-height:1.5}
+.rail-assistant-input .cfoot{padding:2px 1px 0}
+
+@media(prefers-reduced-motion:reduce){
+.sendbtn:hover{transform:none}
+}
+.conversation-main .rail-assistant-input .ccomposer{border:1px solid color-mix(in srgb,var(--line2) 92%,transparent);background:var(--panel);box-shadow:0 2px 7px rgba(0,0,0,.04)}
+.conversation-main .rail-assistant-input .cattach-btn{border:1px solid color-mix(in srgb,var(--line2) 80%,transparent);color:var(--sub)}
+.conversation-main .rail-assistant-input .cattach-btn:hover{background:#e9e9e9}
+.conversation-main .rail-assistant-input .sendbtn{color:#fff}
+.conversation-main .rail-assistant-input .copt.route .csel,.conversation-main .rail-assistant-input .copt.effort .csel{height:32px;padding:6px 8px;border-radius:var(--radius-md);background:transparent;font-size:var(--fs-md)}
+.conversation-main .rail-assistant-input .copt.route{max-width:260px}
+.conversation-main .rail-assistant-input .copt.route .csel{max-width:260px}
+
+@media(max-width:700px){
+.conversation-main .rail-assistant-input .ccomposer{min-height:76px}
+.conversation-main .rail-assistant-input .copt{display:none}
+}
+
+.conversation-main .rail-assistant-input .ccomposer-editor{overflow:hidden;text-overflow:ellipsis}
+.conversation-main .rail-assistant-input .cfoot{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:space-between;pointer-events:none}
+.conversation-main .rail-assistant-input .cfoot-left,.conversation-main .rail-assistant-input .cfoot-right{height:100%;display:flex;align-items:center;gap:0;pointer-events:none}
+.conversation-main .rail-assistant-input .cattach-btn,.conversation-main .rail-assistant-input .sendbtn{pointer-events:auto}
+.conversation-main .rail-assistant-input .copt{display:none}
+.conversation-main .rail-assistant-input .cattach-btn{background:#f1f1f1}
+.conversation-main .rail-assistant-input .sendbtn{background:#111}
+.conversation-main .rail-assistant-input .cfoot{padding:1px 2px 3px}
+.conversation-main .rail-assistant-input .ccomposer{display:flex;
+  align-items:center;
+  height:auto;
+  box-sizing:border-box!important;
+  padding:0 7px;}
+.conversation-main .rail-assistant-input .ccomposer-editor{display:block;
+  flex:1 1 auto;
+  height:auto;
+  max-height:120px;
+  box-sizing:border-box!important;
+  overflow-y:auto;
+  white-space:pre-wrap;
+  word-break:break-word!important}
+.conversation-main .rail-assistant-input .ccomposer{min-height:44px;border-radius:22px}
+.conversation-main .rail-assistant-input .ccomposer-editor{min-height:28px;padding:5px 44px;font-size:var(--fs-lg);line-height:calc(18px * var(--interface-font-scale,1))}
+.conversation-main .rail-assistant-input .cattach-btn,.conversation-main .rail-assistant-input .sendbtn{width:30px;height:30px}
+.conversation-main .rail-assistant-input .cattach-btn .i{width:16px;height:16px}
+.conversation-main .rail-assistant-input .sendbtn .i{width:13px;height:13px}
+.conversation-main .conversation-composer-settings .conversation-header-effort-label{font-size:var(--fs-xs)!important}
+.ccomposer{position:relative;background:var(--panel);border:1px solid var(--line2);border-radius:16px;padding:5px;box-shadow:0 1px 2px var(--effect-shadow-soft),0 8px 24px var(--effect-shadow-soft);transition:border-color .14s,box-shadow .14s,background .14s}
+.ccomposer.dragging{background:var(--hover);border-color:var(--line2)}
+.ccomposer-editor{position:relative;display:block;width:100%;min-height:72px;max-height:190px;box-sizing:border-box;overflow-y:auto;padding:13px 14px 6px;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;font-size:var(--fs-lg);line-height:1.5;white-space:pre-wrap;word-break:break-word;cursor:text}
+.ccomposer-editor[data-empty="true"]:not([data-composing="true"])::before{position:absolute;display:block;top:13px;left:14px;right:14px;transform:none;content:attr(data-placeholder);color:var(--text-muted);font:inherit;white-space:pre-wrap;pointer-events:none}
+.ccomposer-editor[aria-disabled="true"]{cursor:default}
+.cfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 5px 5px}
+.cfoot-left,.cfoot-right{display:flex;align-items:center;gap:5px;min-width:0}
+.cfoot-right{justify-content:flex-end}
+.ccomposer .csel:focus-visible{outline:0;background:var(--hover);box-shadow:none}
+.cattach-btn{width:32px;height:32px;display:grid;place-items:center;border-radius:50%;color:var(--ink);flex:0 0 auto;transition:background .12s,color .12s}
+.cattach-btn:hover{background:var(--hover)}
+.cattach-btn:disabled{opacity:.35}
+.cattach-btn .i{width:19px;height:19px}
+.ccomposer.is-busy .cfoot-left{opacity:.52;pointer-events:none}
+.cattachments{display:flex;gap:7px;padding:7px 8px 0;overflow-x:auto}
+.ccomposer-editor[data-empty="false"]::before{content:none!important}
+.conversation-main .conversation-composer{--composer-editor-inset-top:12px; --composer-editor-inset-start:16px; --composer-footer-inset-start:calc(var(--composer-editor-inset-start) - 6px); display:flex; position:relative; flex-direction:column; align-items:stretch; width:100%; min-height:128px; margin:0 auto; padding:0; border:1px solid var(--border-default); border-radius:20px; background:var(--panel); box-shadow:var(--composer-shadow);}
+.conversation-main .conversation-composer .ccomposer-editor{min-height:82px; max-height:190px; padding:var(--composer-editor-inset-top) 20px 10px var(--composer-editor-inset-start); margin:0; flex:1 1 auto; font:500 calc(var(--composer-editor-font-size,12px) * var(--interface-font-scale,1))/calc(22px * var(--interface-font-scale,1)) var(--ui); overflow-y:auto; color:light-dark(color-mix(in srgb,var(--text-primary) 75%,black),color-mix(in srgb,var(--text-primary) 90%,white));}
+.conversation-main .conversation-composer .ccomposer-editor:before{top:var(--composer-editor-inset-top)!important; left:var(--composer-editor-inset-start)!important; transform:none!important; font:inherit!important; color:light-dark(color-mix(in srgb,var(--text-muted) 70%,white),var(--text-secondary))!important;}
+.conversation-main .conversation-composer .cfoot{position:static; display:flex; align-items:center; pointer-events:auto; height:44px; min-height:44px; padding:0 8px 8px var(--composer-footer-inset-start); gap:6px;}
+.conversation-main .conversation-composer .cfoot-left{min-width:0; flex:1; gap:6px; pointer-events:auto;}
+.conversation-composer .cfoot-left > :is(.cattach-btn,.conversation-folder-control,.cattachments,.copt){translate:0 2px;}
+.conversation-main .conversation-composer .copt{display:flex; min-width:0;}
+.conversation-main .conversation-composer .copt.route{margin-left:auto; max-width:160px;}
+.conversation-main .conversation-composer .copt.runtime{margin-left:auto; flex:0 0 auto; max-width:min(260px,55%);}
+.conversation-main .conversation-composer .copt-label{display:none;}
+.conversation-main .conversation-composer .csel{height:36px; padding:8px; font:500 calc(12px * var(--interface-font-scale,1))/calc(20px * var(--interface-font-scale,1)) var(--ui); color:var(--text-secondary); background:transparent; border:0;}
+.conversation-composer .cfoot .cfoot-left > .cattach-btn{position:static; flex:0 0 var(--composer-picker-height); width:var(--composer-picker-height); height:var(--composer-picker-height);}
+.conversation-main .conversation-composer .cattach-btn{border:0; background:transparent;}
+.conversation-composer .cfoot .cfoot-left > .cattach-btn > .i{width:18px; height:18px;}
+.conversation-composer .cfoot .cfoot-right > :is(.sendbtn,.conversation-composer-stop){flex:0 0 32px;
+  width:32px;
+  height:32px;
+  padding:3px;
+  border-radius:50%;
+  background-clip:content-box;
+  pointer-events:auto;}
+.conversation-composer .cfoot .cfoot-right > .sendbtn{position:static;
+  background-color:light-dark(black,white);
+  color:light-dark(white,black);}
+.conversation-composer .cfoot .cfoot-right > .sendbtn:disabled{opacity:1;
+  cursor:default;}
+.conversation-composer .cfoot .cfoot-right > :is(.sendbtn,.conversation-composer-stop) > .i{width:16px; height:16px;}
+.conversation-main .conversation-composer .cattachments{display:flex; flex-wrap:wrap; gap:6px; max-height:120px; overflow:auto; padding:12px 20px 0; margin:0;}
+.conversation-main .conversation-composer .cattachment{max-width:100%; min-width:0; height:28px; border:1px solid var(--border-default); border-radius:var(--radius-xl); background:var(--surface);}
+.conversation-main .conversation-composer .cattachment small{display:none;}
+.conversation-main .conversation-composer .cattachment b{white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.conversation-main .conversation-composer .cattachment>span{min-width:0;}
+.conversation-main .rail-assistant-input .conversation-composer{align-items:stretch; padding:0; height:auto;}
+.conversation-main .rail-assistant-input .conversation-composer .cfoot{width:100%; align-self:stretch;}
+.conversation-main .rail-assistant-input .conversation-composer .ccomposer-editor{max-height:190px; padding:var(--composer-editor-inset-top) 20px 10px var(--composer-editor-inset-start); white-space:pre-wrap; overflow-y:auto;}
+.conversation-main .rail-assistant-input .conversation-composer .ccomposer-editor:before{left:var(--composer-editor-inset-start)!important; top:var(--composer-editor-inset-top)!important; transform:none!important;}
+.conversation-main .rail-assistant-input .conversation-composer .copt.route{margin-left:auto;}
+.conversation-main .rail-assistant-input .conversation-composer .copt{display:flex;}
+.conversation-main .rail-assistant-input .conversation-composer .csel{height:36px; padding:8px; font:500 calc(12px * var(--interface-font-scale,1))/calc(20px * var(--interface-font-scale,1)) var(--ui);}
+.ccomposer .cfoot-left>.cattachments{display:flex; flex:1 1 0; align-items:center; flex-wrap:nowrap; gap:6px;
+  min-width:0; max-height:none; overflow-x:auto; overflow-y:hidden;
+  padding:0; margin:0; scrollbar-width:thin;}
+.ccomposer .cfoot-left>.cattachments:empty{display:none;}
+.ccomposer .cfoot-left>.cattachments>.cattachment{box-sizing:border-box; display:flex; flex:0 0 auto; align-items:center;
+  height:24px; max-width:260px; gap:4px;
+  border:1px solid var(--border-default); border-radius:var(--radius-xl); background:var(--surface); color:var(--text-primary);
+  font:500 calc(11px * var(--interface-font-scale,1))/calc(16px * var(--interface-font-scale,1)) var(--ui); box-shadow:none;}
+.ccomposer .cfoot-left>.cattachments>.cattachment:has(>.cattachment-preview:hover){background:var(--surface-hover);}
+.ccomposer .cfoot-left>.cattachments>.cattachment{flex-shrink:1; min-width:64px; padding:0 6px;}
+.ccomposer .cfoot-left>.cattachments :is(.cattachment-preview>img,.cattachment>svg){flex:0 0 14px; width:14px; height:14px; padding:0;
+  border-radius:0; background:transparent; color:var(--text-secondary); object-fit:cover;}
+.ccomposer .cfoot-left>.cattachments :is(.cattachment>span,.cattachment-preview>span){display:flex; min-width:0; align-items:center; flex-direction:row; gap:6px; padding:0;}
+.ccomposer .cfoot-left>.cattachments .cattachment b{max-width:200px; font:inherit; color:inherit; white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis;}
+.ccomposer .cfoot-left>.cattachments .cattachment small{display:none;}
+.ccomposer .cfoot-left>.cattachments .cattachment>.cattachment-remove{position:static; display:grid; place-items:center; flex:0 0 24px;
+  width:24px; height:24px; padding:0; margin-left:-3px; margin-right:-7px;
+  border:0; border-radius:var(--radius-xl); background:transparent; color:var(--text-secondary);}
+.ccomposer .cfoot-left>.cattachments .cattachment>.cattachment-remove:hover{background:var(--surface-hover); color:var(--text-primary);}
+.ccomposer .cfoot-left>.cattachments .cattachment>.cattachment-remove .i{width:10px; height:10px;}
+.ccomposer:has(.cfoot-left>.cattachments:not(:empty)){container:attachment-tray / inline-size;}
+
+@container attachment-tray (max-width:540px){
+.ccomposer .cfoot:has(.cattachments:not(:empty)){flex-wrap:wrap; height:auto!important; gap:4px 5px!important;}
+.ccomposer .cfoot .cfoot-left:has(>.cattachments:not(:empty)){display:contents;}
+.ccomposer .cfoot .cfoot-left>.cattachments:not(:empty){order:-1; flex:0 0 100%;}
+}
+.ccomposer .cinline-capability{box-sizing:border-box; display:inline-flex; align-items:center; max-width:calc(100% - .4em); gap:.25em; margin:0 .2em; padding:0;
+  border:0; border-radius:0; background:transparent;
+  font:inherit; line-height:inherit; vertical-align:bottom; white-space:nowrap;
+  cursor:text; user-select:all; -webkit-user-select:all;}
+.ccomposer .cinline-capability{color:var(--editor-palette-blue);}
+.ccomposer .cinline-capability b{min-width:0; overflow:hidden; text-overflow:ellipsis; font:inherit; color:inherit;}
+.ccomposer .cinline-capability>:is(img,svg){flex:0 0 1.1em; width:1.1em; height:1.1em; object-fit:contain; color:inherit;}
+.product-shell .conversation-main.is-home-start .conversation-home-composer{width:100%;
+  margin:20px 0 0;
+  padding:0;
+  border:0;
+  background:transparent;
+  text-align:left;}
+.conversation-main .conversation-home-composer .ccomposer{margin:0;max-width:none;}
+.product-shell .conversation-workspace-main:is(.is-new-chat,.is-employee-chat) .conversation-main .conversation-composer{--composer-editor-font-size:14px;
+  max-width:var(--conversation-welcome-width);}
+.conversation-main .conversation-home-composer .ccomposer:focus-within,
+.conversation-workspace-main:is(.is-new-chat,.is-employee-chat) .conversation-composer:focus-within{border-color:var(--text-secondary)!important;box-shadow:none;}
+.conversation-composer-stop{display:grid; place-items:center; border:0; background-color:var(--action-primary); color:var(--action-on-primary); cursor:pointer;}
+.conversation-composer-stop:disabled{opacity:.5;}
+.conversation-main .conversation-composer{max-width:720px;}
+.conversation-main .ccomposer.is-busy .sendbtn:disabled{display:none;}
+.product-shell .conversation-main .rail-assistant-input>.conversation-composer{max-width:720px;}
+.cfoot-left>.cattach-btn+.conversation-folder-control{margin-inline-start:-3px}
+.product-shell .conversation-main .conversation-composer{position:relative; display:flex; flex-direction:column; align-items:stretch; width:100%; max-width:717px; min-height:128px; margin:0 auto; padding:0; border:1px solid var(--border-default); border-radius:18px; background:var(--panel); box-shadow:var(--composer-shadow);}
+.product-shell .conversation-main .conversation-composer .ccomposer-editor{flex:1 1 auto; min-height:82px; padding:var(--composer-editor-inset-top) 20px 10px var(--composer-editor-inset-start);}
+.product-shell .conversation-main .conversation-composer .ccomposer-editor:before{left:var(--composer-editor-inset-start)!important; top:var(--composer-editor-inset-top)!important; transform:none!important;}
+.product-shell .conversation-main .conversation-composer .cfoot{position:static; pointer-events:auto; display:flex; align-items:center; height:44px; min-height:44px; padding:0 8px 8px var(--composer-footer-inset-start); gap:12px;}
+.product-shell .conversation-main .conversation-composer .cfoot-left{pointer-events:auto; display:flex; align-items:center; height:36px; flex:1; gap:5px;}
+.product-shell .conversation-main .conversation-composer .cfoot-right{display:flex; align-items:center; height:36px;}
+.product-shell .conversation-main .conversation-composer .copt{display:flex;}
+.product-shell .conversation-main .conversation-composer .copt.route{margin-left:auto; max-width:160px;}
+.product-shell .conversation-main .conversation-composer .copt-label{display:none;}
+.product-shell .conversation-main .conversation-composer .copt .csel{height:36px; padding:9px 8px; gap:4px; border-radius:18px; font:500 calc(12px * var(--interface-font-scale,1))/calc(18px * var(--interface-font-scale,1)) var(--ui); color:var(--text-secondary); background:transparent; border:0;}
+.product-shell .conversation-main .conversation-composer .copt .csel .i{width:12px; height:12px;}
+.product-shell .conversation-main .conversation-composer .copt.route .csel{min-width:101px; padding-right:6px; justify-content:space-between;}
+.product-shell .conversation-main .conversation-composer .copt.effort .csel{min-width:44px;}
+.product-shell .conversation-main .conversation-composer .cattach-btn{border:0; background:transparent;}
+.product-shell .conversation-main .conversation-composer .cfoot :is(.cattach-btn,.runtime-csel,.conversation-folder-trigger){--menu-trigger-radius:999px;}
+.product-shell .conversation-main .conversation-composer .copt.runtime button.runtime-csel{padding:0 6px 0 8px; font-weight:400;}
+.conversation-composer .runtime-csel>.i{display:none;}
+.cfoot-left .copt.runtime{min-width:0;flex:0 1 auto;width:max-content;margin-left:auto;}
+.product-shell .conversation-main .conversation-composer .copt.runtime{flex:0 1 auto;max-width:calc(100% - 41px);}
+#rgWorkspaceContent .pipeline-chat-dock .conversation-main .rail-assistant-input .conversation-composer{--editor-padding-right:20px;--editor-padding-bottom:10px;--composer-editor-font-size:14px;
+ --composer-editor-inset-top:12px;--composer-editor-inset-start:16px;
+ min-height:0;background:var(--panel);box-shadow:none;}
+#rgWorkspaceContent .pipeline-chat-dock .rail-assistant-input .conversation-composer .ccomposer-editor{/* The editor auto-size script writes an inline height; the dock sizes itself from content, so this must win. */
+ height:auto!important;min-height:calc(1lh + var(--composer-editor-inset-top) + var(--editor-padding-bottom))!important;
+ max-height:min(120px,20cqh)!important;
+ line-height:1.6;
+ padding:var(--composer-editor-inset-top) var(--editor-padding-right) var(--editor-padding-bottom) var(--composer-editor-inset-start);}
+#rgWorkspaceContent .pipeline-chat-dock .conversation-composer .cfoot{height:39px;min-height:39px;padding:0 6px 3px var(--composer-footer-inset-start);}
+
+@media (prefers-reduced-motion:no-preference){
+.pipeline-messages-toggle>.i{transition:transform 180ms ease-out}
+}
+.pipeline-chat-dock .conversation-composer:has(>.pipeline-messages-toggle){--toggle-width:28px;--toggle-inset:8px;}
+.pipeline-chat-dock .pipeline-messages-toggle{position:absolute;inset-block-start:6px;inset-inline-end:var(--toggle-inset);z-index:1;
+ display:grid;place-items:center;width:var(--toggle-width);height:var(--toggle-width);
+ padding:0;border:0;border-radius:999px;background:transparent;color:var(--text-secondary);cursor:pointer;}
+.pipeline-messages-toggle>.i{width:14px;height:14px;transform:rotate(90deg)}
+.pipeline-messages-toggle[aria-expanded="false"]>.i{transform:rotate(-90deg)}
+
+@media (hover:hover){
+.pipeline-chat-dock .pipeline-messages-toggle:hover{background:var(--surface-hover);color:var(--text-primary)}
+}
+.pipeline-messages-toggle:focus-visible{outline:2px solid var(--control-focus-border,var(--text-secondary));outline-offset:2px}
+#rgWorkspaceContent .pipeline-chat-dock .conversation-composer:has(>.pipeline-messages-toggle)>.ccomposer-editor{width:calc(100% - var(--toggle-width) - var(--toggle-inset) - 2px);box-sizing:border-box;}
+#rgWorkspaceContent .pipeline-chat-dock .conversation-composer:has(>.pipeline-messages-toggle)>.ccomposer-editor::before{inset-inline-end:4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+
+@media(pointer:coarse){
+.pipeline-messages-toggle::after{content:"";position:absolute;inset:-6px 0}
+}
