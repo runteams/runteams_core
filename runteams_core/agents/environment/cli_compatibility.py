@@ -30,7 +30,7 @@ _PROFILES = {
         "required_options": (
             "--print", "--output-format", "--verbose", "--include-partial-messages",
             "--no-session-persistence", "--permission-mode", "--effort",
-            "--mcp-config",
+            "--mcp-config", "--chrome",
         ),
     },
     "minimax-code": {

@@ -59,7 +59,7 @@
  function markup(surface,busy=false){
   const s=state(surface);if(!s)return '';
   if(!s.folder&&!s.pending&&!s.error)queueMicrotask(()=>void ensure(surface));
-  const f=s.folder,selected=f?.custom===true,disabled=busy||s.picking||!!s.pending&&!f;
+  const f=s.folder,selected=f?.custom===true,disabled=busy||s.picking;// The first read of a new chat's folder must not grey the button out: opening the menu waits for it.
   const hint=selected?esc(f.path):s.error?'无法读取工作文件夹。请重试。':'选择文件夹';
   const hintKey=selected?'':` data-app-i18n-title="workFolder.${s.error?'readFailed':'choose'}"`;
   const label=selected?`<span>${esc(f.name)}</span>`:'<span data-app-i18n="workFolder.unselected">选择文件夹</span>';

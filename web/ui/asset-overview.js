@@ -401,7 +401,7 @@ const RunTeamsEnvironment = (() => {
   const content=failure+(list?`<div class="work-record-list overview-activity-rows work-execution-list" id="overview-activity-records" role="list" ${listAttrs}>${list}</div>`:knownEmpty?RunTeamsEmptyStates.markup('records',{titleKey:'workRecords.noExecutions'}):'');
   const toggle=records.length>previewLimit?RunTeamsEmployeeDrawerHeader.listToggle({expanded,controls:'overview-activity-records',
    action:'RunTeamsAssetOverview.toggleActivity()'}):'';
-  return section(title,pipelineOverview?'':overviewReadStatus(readOptions),content,'overview-activity',{id:'overview-activity-section',footer:toggle});
+  return section(title,toggle+(pipelineOverview?'':overviewReadStatus(readOptions)),content,'overview-activity',{id:'overview-activity-section'});
  }
  function deliveryItems(){
   const items=new Map();
@@ -753,8 +753,8 @@ const RunTeamsEnvironment = (() => {
   if(!employeeOverview&&s.error)body+=RunTeamsLoadFailure.markup({
    ...readOptions,variant:rows.length?'local':'section',busyLabelKey:'assetKnowledge.loading'
   });
-  return section(esc(knowledgeText('title')),knowledgeAddAction(s)+status,body,'overview-knowledge',
-   {id:'overview-knowledge-section',footer:toggle,showChevron:false});
+  return section(esc(knowledgeText('title')),toggle+knowledgeAddAction(s)+status,body,'overview-knowledge',
+   {id:'overview-knowledge-section',showChevron:false});
  }
  function knowledgeMenu(button){
   const s=knowledgeState(),item=s?.items.find(row=>String(row.id)===button.dataset.deliveryFile);
@@ -841,8 +841,8 @@ const RunTeamsEnvironment = (() => {
   const rows=(expanded?items:items.slice(0,previewLimit)).map(({key,file})=>RunTeamsWorkRecords.overviewDeliveryRowMarkup(file,key)).join('');
   const all=items.length>previewLimit?RunTeamsEmployeeDrawerHeader.listToggle({expanded,controls:'overview-delivery-files',
    action:'RunTeamsAssetOverview.toggleDeliveries()'}):'';
-  return section(title,'',`<div class="work-deliverable-list" id="overview-delivery-files" role="list" ${listAttrs}>${rows}</div>`,
-   'overview-delivery-section',{id:'overview-deliveries-section',footer:all});
+  return section(title,all,`<div class="work-deliverable-list" id="overview-delivery-files" role="list" ${listAttrs}>${rows}</div>`,
+   'overview-delivery-section',{id:'overview-deliveries-section'});
  }
  function placeholder(part,labelKey){
   return `<span class="skeleton-block overview-placeholder" data-skeleton-region="overview-${part}" ${RunTeamsSkeletons.statusAttrs(labelKey)}></span>`;

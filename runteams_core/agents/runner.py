@@ -190,19 +190,12 @@ def run_agent(adapter, prompt, *, execution_profile, mode="judge", model,
                 tf.close()
 
     final_text, is_error, meta = None, None, {}
+    settled = False
     lines = _lines()
-    try:
-        final_text, is_error, meta = (duplex(p.stdin, lines, tracked_events) if duplex
-                                     else adapter.consume(lines, tracked_events))
-    finally:
-        lines.close()
-        if p.stdin is not None:
-            try:
-                p.stdin.close()
-            except BrokenPipeError:
-                pass
+
+    def _reap(wait):
         try:
-            p.wait(timeout=30)
+            p.wait(timeout=wait)
         except Exception:
             pass
         finished.set()
@@ -214,18 +207,38 @@ def run_agent(adapter, prompt, *, execution_profile, mode="judge", model,
             p.stdout.close()
             p.stderr.close()
 
+    try:
+        final_text, is_error, meta = (duplex(p.stdin, lines, tracked_events) if duplex
+                                     else adapter.consume(lines, tracked_events))
+    finally:
+        lines.close()
+        if p.stdin is not None:
+            try:
+                p.stdin.close()
+            except BrokenPipeError:
+                pass
+        # A CLI that has delivered its final result has nothing left to say. Its own
+        # shutdown and its MCP and browser helpers can take seconds; nobody waits for them.
+        settled = bool(getattr(adapter, 'final_on_result', False) and final_text is not None and not is_error)
+        if settled:
+            threading.Thread(target=_reap, args=(10,), daemon=True).start()
+        else:
+            _reap(30)
+
     if killed["cancelled"]:
         raise Cancelled(system_text('stopped', language))
     if killed["timeout"]:
         raise RuntimeError(system_text('timeout', language, seconds=timeout_sec))
 
     blob = (final_text or "") + "".join(err_buf)
+    # After a final result the process is still shutting down: only its result counts.
+    returncode = 0 if settled else p.returncode
     # 交给这家 CLI 的适配器按它自己的错误措辞分类(可能 raise RateLimited/Transient)。
-    adapter.classify_error(blob, is_error, p.returncode)
+    adapter.classify_error(blob, is_error, returncode)
 
     # is_error 拿不到(如 Codex 非 json 模式)就用退出码兜底。
-    hard_fail = bool(is_error) or p.returncode != 0
+    hard_fail = bool(is_error) or returncode != 0
     if hard_fail or (require_final_text and final_text is None):
         raise RuntimeError("{} 退出码 {}: {}".format(
-            adapter.name, p.returncode, (blob or "")[:400]))
+            adapter.name, returncode, (blob or "")[:400]))
     return AgentResult(text=final_text or "", meta=meta or {})

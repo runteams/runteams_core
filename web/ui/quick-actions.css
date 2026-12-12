@@ -1,0 +1,4 @@
+/* Quick questions: one chip style for the new chat page, employee page, pipeline dock and drawers.
+   Surface differs by place (plain on pages, soft grey in the dock and drawers); type and shape do not. */
+.conversation-main .conversation-new-action,.overview-examples>button{font-size:var(--fs-md);font-weight:400;border-radius:var(--radius-md)}
+.conversation-main .conversation-new-action-heading b{font-weight:400}

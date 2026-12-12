@@ -23,7 +23,6 @@ function draftsHost(drafts = {}, libraryGeneration = generation, editor = null) 
     conversationPanelDraftKey: panel => 'chat:' + panel.id,
     conversationQueueSnapshot: () => null,
     conversationQueueRestore: () => {},
-    conversationRestoreLegacyFolders: value => ({text: value || '', folders: []}),
   });
   vm.runInContext(draftFunctions, host);
   return {host, saved: () => stored, desktop: () => desktop};

@@ -458,7 +458,13 @@ function runtimeCselOpen(event,id){
     if(kind==='model'&&!current.models.some(item=>!item.head&&!item.disabled&&String(item.value)===String(value)))return;
     pending=true;menu.setAttribute('aria-busy','true');menu.querySelectorAll('button,input').forEach(el=>el.disabled=true);
     try{
-      await (kind==='model'?current.cfg.onModel?.(value):current.cfg.onEffort?.(value));
+      const saving=kind==='model'?current.cfg.onModel?.(value):current.cfg.onEffort?.(value);
+      // The caller shows the choice at once and reports a failed save itself.
+      if(kind==='model'&&current.cfg.settleInBackground){
+        closePop();
+        anchor()?.focus({preventScroll:true});
+      }
+      await saving;
       if(closed)return;
       if(kind==='model'){
         closePop();

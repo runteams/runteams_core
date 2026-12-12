@@ -141,21 +141,6 @@ class SingleOccurrenceTests(unittest.TestCase):
                               (SECOND, 'skipped', None, '该员工已被移入垃圾箱，本次未创建工作。'),
                               (THIRD, 'queued', None, '')])
 
-    def test_legacy_trash_refusal_checks_admission_receipt_before_skipping(self):
-        backend, _ = self.linked_pipeline('completed')
-        with backend.connection(write=True) as connection:
-            for key, reason in [('refused', source_pipeline_trash.TRASHED_REASON),
-                                ('other', 'different refusal'), ('admitted', source_pipeline_trash.TRASHED_REASON)]:
-                connection.execute("INSERT INTO occurrences(schedule_id,scheduled_for,operation_id,status,snapshot,reason) "
-                                   "VALUES(1,?,?,'blocked',?,?)", (key, key, canonical({'key': key}), reason))
-        with patch.object(backend, '_receipt', side_effect=lambda core, request: 42 if request['key']=='admitted' else None):
-            backend.reconcile()
-            backend.reconcile()
-        with backend.connection() as connection:
-            rows = connection.execute('SELECT operation_id,status,workflow_id FROM occurrences ORDER BY id')
-            self.assertEqual([tuple(row) for row in rows],
-                             [('refused', 'skipped', None), ('other', 'blocked', None), ('admitted', 'completed', 42)])
-
     def test_failed_pipeline_occurrence_follows_a_retry_of_its_original_workflow(self):
         backend,ledger = self.linked_pipeline('running')
         with backend.connection(write=True) as connection:

@@ -179,7 +179,7 @@
    const receiptKey='runteams.employee-session-open:'+receiptScope+':'+key;
    let operation;
    if(newSession){operation=localStorage.getItem(receiptKey)||crypto.randomUUID();localStorage.setItem(receiptKey,operation);}
-   const config=defaultChatConfig(null),runtime={channel_id:config.channel_id,model:config.model,reasoning_effort:config.reasoning_effort};
+   const config=defaultChatConfig(null,'employee:'+key),runtime={channel_id:config.channel_id,model:config.model,reasoning_effort:config.reasoning_effort};
    const reply=await api('/api/employee-directory/open','POST',{key,runtime,view:'conversation',...(newSession?{operation_id:operation}:{})});
    if(!ownsOpen())return;
    if(reply.error||!reply.session)throw Error(reply.error||'员工暂时无法打开');

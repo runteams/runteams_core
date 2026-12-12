@@ -22,7 +22,6 @@ class AssetMemoryTests(TestCase):
         root = Path(stack.enter_context(temporary_library()))
         stack.enter_context(patch.object(local_database, 'DB_PATH', str(root / 'db')))
         stack.enter_context(storage_context.using(LocalLibrary()))
-        stack.enter_context(patch.dict(os.environ, RUNTEAMS_HINDSIGHT_KEY_FILE=''))
         self.team = pipeline_references.reference('1' * 64, 'pipelines/team.json')
 
     def chat(self, ref):
@@ -82,16 +81,6 @@ class AssetMemoryTests(TestCase):
                     dispatch(memory.TOOL, {'action': 'add_sources', 'attachment_ids': ['a' * 24]}, turn)
                 self.assertIn('sources', dispatch(memory.TOOL, {'action': 'sources'}, turn).data)
                 self.assertEqual(dispatch(memory.TOOL, {'action': 'read'}, turn).data['text'], '持续偏好')
-
-    def test_legacy_import_is_once_and_clear_is_durable(self):
-        ctx = self.chat(self.team)
-        bank = memory._binding(ctx['chat_id'])['bank']
-        with patch.dict(os.environ, RUNTEAMS_HINDSIGHT_KEY_FILE='legacy'), patch.object(memory, '_legacy_text', return_value='旧版偏好') as fetch:
-            old = memory.read(bank)
-            self.assertEqual(old['text'], '旧版偏好')
-            memory.save(bank, '', old['revision'])
-            self.assertEqual(memory.read(bank)['text'], '')
-            fetch.assert_called_once_with(bank)
 
     def test_plain_chat_has_no_asset_knowledge(self):
         general = {'chat_id': product_store.create_chat(channel_id=1)}
@@ -276,19 +265,6 @@ class AssetMemoryTests(TestCase):
                 }), patch.object(employee_binding, 'resolve', return_value={'reference': employee}):
             verify({'chat': chat}, employee)
 
-    def test_knowledge_schema_8_upgrade_preserves_existing_files(self):
-        from runteams_core.storage import device_data
-
-        with closing(sqlite3.connect(':memory:')) as db:
-            db.executescript(device_data.schema(8))
-            db.execute('PRAGMA user_version=8')
-            db.execute("INSERT INTO asset_sources(id,bank,name,original,pages) VALUES(1,'team','old.txt',X'31',0)")
-            db.commit()
-            device_data._initialize(db)
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], device_data.SCHEMA_VERSION)
-            self.assertEqual(db.execute('SELECT original FROM asset_sources WHERE id=1').fetchone()[0], b'1')
-            self.assertEqual(db.execute('SELECT count(*) FROM asset_source_trash').fetchone()[0], 0)
-
     def test_knowledge_trash_is_bank_scoped_for_bundled_files_and_purges_expired_imports(self):
         from runteams_core.conversations import asset_sources as sources
         from runteams_core.storage import device_data
@@ -452,13 +428,9 @@ class AssetMemoryTests(TestCase):
         sources._upload(bank, {'upload':token,'cancel':True})
         self.assertEqual(sources.catalog(bank)['sources'], [item])
 
-    def test_upgrade_old_library_and_import_pdf_by_physical_page(self):
-        import sqlite3
+    def test_import_pdf_by_physical_page(self):
         from runteams_core.storage import device_data
-        db = device_data.root() / 'personal.sqlite3'
-        with closing(sqlite3.connect(db)) as c, c:
-            c.executescript(device_data.schema(5))
-            c.execute('PRAGMA user_version=5')
+        with device_data.connect() as c:
             c.execute("INSERT INTO device_settings VALUES('existing','true')")
         source, fresh = self.chat(self.team), self.chat(self.team)
         fixture = Path(__file__).parent / 'fixtures/two-pages.pdf'

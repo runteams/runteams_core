@@ -31,17 +31,25 @@ test('the team pause notice appears only if it affects an enabled schedule',()=>
  assert.doesNotMatch(render({...paused,items:[enabled],error:'Read failed'}),/pipelinePaused/);
 });
 
-test('employee and team settings show the automation expansion action after the first two rows',()=>{
+test('employee and team settings show the automation expansion action in the section bar after the first two rows',()=>{
  const {selection,render}=automationContentFixture();
+ const start=script.indexOf('function automationListToggle(s)'),end=script.indexOf('function toggleOverviewList(',start);
+ const context={S:{sel:selection},RunTeamsAssetOverview:{previewLimit:2},window:{addEventListener(){}},ResizeObserver:class{},esc:String};
+ vm.createContext(context);
+ vm.runInContext(fs.readFileSync('web/ui/employee-drawer-header.js','utf8'),context);
+ context.RunTeamsEmployeeDrawerHeader=context.window.RunTeamsEmployeeDrawerHeader;
+ const toggle=vm.runInContext('('+script.slice(start,end).trim().replace(/^function automationListToggle/,'function')+')',context);
  const items=[1,2,3].map(id=>({name:'Schedule '+id}));
  for(const pipeline of [false,true]){
   const state={pipeline,pipelineStatus:'running',items};
   selection.automationExpanded=false;
-  assert.doesNotMatch(render({...state,items:items.slice(0,2)}),/查看全部/);
-  assert.match(render(state),/Schedule 1Schedule 2<\/div><button[^>]*settings-section-footer-action[^>]*aria-controls="overview-automation-list"[^>]*>查看全部/);
+  assert.equal(toggle({...state,items:items.slice(0,2)}),'');
+  assert.doesNotMatch(render(state),/settings-section-footer-action|查看全部/);
+  assert.match(toggle(state),/settings-section-footer-action[^>]*aria-controls="overview-automation-list"[^>]*>查看全部/);
   assert.doesNotMatch(render(state),/Schedule 3/);
   selection.automationExpanded=true;
-  assert.match(render(state),/Schedule 3<\/div><button[^>]*>收起/);
+  assert.match(toggle(state),/aria-expanded="true"[^>]*>收起/);
+  assert.match(render(state),/Schedule 3/);
  }
 });
 

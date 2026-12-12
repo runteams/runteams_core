@@ -2,12 +2,12 @@
 :is(.creator-resources-drawer,.creator-work-drawer){--employee-header-inset:10px;--employee-header-control:28px;--employee-header-icon:17px;--employee-header-leading:calc(var(--employee-header-inset) + (var(--employee-header-control) - var(--employee-header-icon))/2)}
 .employee-drawer-header-host{flex:none;min-width:0;height:38px;background:var(--panel)}
 [data-rt-ui] .employee-drawer-header{height:38px;padding:5px var(--employee-header-inset,10px);gap:8px;background:var(--panel)}
-[data-rt-ui] .employee-drawer-header .rt-drawer-collapse{display:grid;place-items:center;width:var(--employee-header-control,28px);height:var(--employee-header-control,28px);min-height:var(--employee-header-control,28px);padding:0;border-radius:7px;color:var(--text-secondary)}
+[data-rt-ui] .employee-drawer-header .rt-drawer-collapse{display:grid;place-items:center;width:var(--employee-header-control,28px);height:var(--employee-header-control,28px);min-height:var(--employee-header-control,28px);padding:0;border-radius:var(--radius-md);color:var(--text-secondary)}
 [data-rt-ui] .employee-drawer-header .rt-drawer-collapse svg{display:block;width:var(--employee-header-icon,17px);height:var(--employee-header-icon,17px)}
 [data-rt-ui] .employee-drawer-header .rt-drawer-text{font-size:14px;line-height:20px;font-weight:600;color:var(--text-primary)}
 [data-rt-ui] .employee-drawer-header:has(.run-back){gap:4px}
 [data-rt-ui] .employee-drawer-header .rt-drawer-actions{gap:4px}
-[data-rt-ui] .employee-drawer-header .rt-drawer-action{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:28px;min-height:28px;min-width:0;padding:0 6px;font-size:12px;line-height:18px;border-radius:7px;box-shadow:none}
+[data-rt-ui] .employee-drawer-header .rt-drawer-action{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:28px;min-height:28px;min-width:0;padding:0 6px;font-size:12px;line-height:18px;border-radius:var(--radius-md);box-shadow:none}
 [data-rt-ui] .employee-drawer-header .rt-drawer-action.is-primary{padding:0 8px}
 [data-rt-ui] .employee-drawer-header .rt-drawer-action.is-primary:is(:not(:disabled),[data-read-pending]){background:var(--action-primary);color:var(--action-on-primary)}
 /* Settings and automation share the same quiet, right-aligned toolbar actions. */
@@ -20,10 +20,10 @@
 .employee-drawer-action-icon .i{display:block;width:16px;height:16px}
 
 /* Both drawer toolbars use the same radius for icon and text buttons. */
-.right-detail-drawer :is(.detail-drawer-tools,.employee-drawer-header) button{border-radius:7px}
+.right-detail-drawer :is(.detail-drawer-tools,.employee-drawer-header) button{border-radius:var(--radius-md)}
 
 /* The intro and body share one scrolling surface below the toolbar. */
-.detail-drawer-summary{flex:0 0 auto;padding:8px 20px 16px;background:var(--panel)}
+.detail-drawer-summary{flex:0 0 auto;padding:var(--drawer-summary-pad);background:var(--panel)}
 .detail-drawer-summary>.workspace-detail-head{padding:0}
 .employee-configuration-drawer :is(.detail-drawer-summary,.right-detail-body>.detail-drawer-intro){padding-block-end:24px}
 .detail-drawer-heading{min-width:0}
@@ -32,7 +32,7 @@
 .detail-drawer-heading-row--identity>:last-child{min-width:0;flex:1}
 .right-detail-drawer :is(.detail-drawer-title,.detail-drawer-description,.workspace-detail-head .tt,.workspace-detail-head .sub,.detail-employee-identity .tt,.detail-employee-identity .sub,.card-detail-title,.run-work-name,.run-card-context){white-space:pre-line;overflow-wrap:anywhere}
 :is(.detail-drawer-heading,.detail-drawer-heading-row)>.detail-drawer-title{margin:0;font-size:calc(22px * var(--interface-font-scale,1));line-height:32px;font-weight:600;letter-spacing:normal;color:var(--text-primary)}
-:is(.detail-drawer-heading,.detail-drawer-heading-row)>.detail-drawer-description{margin:8px 0 0;font-size:calc(12px * var(--interface-font-scale,1));line-height:18px;font-weight:400;color:var(--text-secondary)}
+:is(.detail-drawer-heading,.detail-drawer-heading-row)>.detail-drawer-description{margin:8px 0 0;font-size:var(--fs-sm);line-height:18px;font-weight:400;color:var(--text-secondary)}
 .detail-drawer-heading .detail-drawer-description.markdown-compact{white-space:normal}
 .detail-drawer-heading-row--description:has(>.markdown-compact){display:flex;align-items:flex-start;gap:4px}
 .detail-drawer-heading-row--description>.markdown-compact{flex:1}
@@ -53,14 +53,14 @@
 .detail-drawer-identity:not(:has(.detail-drawer-identity-meta))>:is(h2,.detail-drawer-identity-action){grid-row:1/3}
 .detail-drawer-identity-action .runtime-csel{min-width:0;max-width:100%;min-height:0}
 :is(.detail-drawer-identity,.core-position-detail-drawer .detail-drawer-actions) .runtime-csel[aria-haspopup="dialog"]>.i{display:none}
-.detail-drawer-identity-meta{grid-area:2/2/3/-1;color:var(--text-secondary);font-size:calc(12px * var(--interface-font-scale,1));line-height:var(--description-line)}
+.detail-drawer-identity-meta{grid-area:2/2/3/-1;color:var(--text-secondary);font-size:var(--fs-sm);line-height:var(--description-line)}
 .detail-drawer-identity-meta>span,.detail-drawer-identity-meta .overview-edit-description{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .detail-drawer-identity-details{grid-column:1/-1;min-width:0}
 .detail-drawer-inline-tail{display:inline-block;white-space:nowrap}
 .detail-drawer-inline-row{display:flex;align-items:center;justify-content:space-between;gap:var(--detail-space-3,8px);min-width:0}
 .detail-drawer-inline-toggle{
  display:inline-flex;align-items:center;justify-content:center;flex:none;gap:4px;
- min-width:28px;min-height:24px;padding:0 4px;margin-inline-start:auto;border:0;border-radius:5px;
+ min-width:28px;min-height:24px;padding:0 4px;margin-inline-start:auto;border:0;border-radius:var(--radius-sm);
  background:transparent;color:var(--text-secondary);font:inherit;white-space:nowrap
 }
 .detail-drawer-inline-toggle:is(:hover,:focus-visible):not(:disabled){background:var(--surface-hover);color:var(--text-primary)}
@@ -73,15 +73,10 @@
   margin-block:var(--detail-drawer-intro-top) var(--detail-space-3,8px);
   padding-block-end:0;
 }
-.right-detail-drawer:is(.unified-task-detail-drawer,.core-position-detail-drawer)>.right-detail-body{
-  padding-inline:var(--detail-space-4,12px);
-  padding-block-end:var(--detail-space-6,20px);
-}
-:is(.unified-task-detail-drawer,.core-position-detail-drawer,.work-record-execution-drawer)>.detail-drawer-header-stack>.detail-drawer-tools{
-  padding-inline:var(--detail-space-4,12px);
-}
+/* One padding/gap for every drawer body; top spacing comes from the header or intro above it. */
 .right-detail-drawer>.right-detail-body,
-.right-detail-drawer>.right-detail-scroll>.right-detail-body{padding-top:0!important}
+.right-detail-drawer>.right-detail-scroll>.right-detail-body{padding-top:0!important;padding-inline:var(--drawer-pad-x);padding-bottom:var(--drawer-pad-bottom);gap:var(--drawer-section-gap)}
+.right-detail-drawer:is(.core-position-detail-drawer,.core-workflow-drawer) .right-detail-body{gap:0}
 .right-detail-drawer>.right-detail-scroll{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:none}
 .right-detail-scroll::-webkit-scrollbar{display:none}
 .right-detail-drawer>.right-detail-scroll>.right-detail-body{flex:1 0 auto;overflow:visible}
@@ -100,11 +95,11 @@
 /* Section headers shared by settings, asset overviews and task details. */
 .settings-section-stack{display:grid;gap:var(--detail-space-5,16px);align-content:start;min-width:0}
 :is(.drawer-settings-section,.drawer-inline-section){--settings-section-motion-ms:180;min-width:0}
-.settings-section-bar,.settings-section-toggle,.settings-section-label{border-radius:6px;background:var(--surface-subtle)}
+.settings-section-bar,.settings-section-toggle,.settings-section-label{border-radius:var(--radius-sm);background:var(--surface-subtle)}
 .settings-section-heading,.configuration-surface .group>.settings-section-heading{margin:0}
 .settings-section-toggle,.settings-section-label,.settings-section-bar>.settings-section-title{
  display:flex;align-items:center;gap:8px;min-width:0;min-height:32px;margin:0;padding:5px 10px;
- font:inherit;font-size:calc(13px * var(--interface-font-scale,1));line-height:20px;font-weight:600;color:var(--text-secondary);text-align:start;
+ font:inherit;font-size:var(--fs-md);line-height:20px;font-weight:600;color:var(--text-secondary);text-align:start;
 }
 .settings-section-toggle,.settings-section-label{width:100%}
 .settings-section-title{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -126,10 +121,17 @@
 .settings-section-action{
  display:block;inline-size:fit-content;min-height:0;padding:0;margin-block-start:var(--detail-space-3);
  border:0;background:transparent;color:var(--text-secondary);
- font:inherit;font-size:calc(11px * var(--interface-font-scale,1));font-weight:500;line-height:18px;
+ font:inherit;font-size:var(--fs-xs);font-weight:500;line-height:18px;
 }
 .settings-section-action:not(:disabled):hover{color:var(--text-primary)}
 .settings-section-action:disabled{opacity:.5;cursor:default}
 .settings-section-footer-action{margin-inline-start:auto}
-.settings-section-bar .settings-section-action{min-width:48px;min-height:32px;margin:0;padding:0 10px;border-radius:6px;font-size:calc(12px * var(--interface-font-scale,1));font-weight:400;line-height:18px;color:var(--text-secondary);text-align:end}
+.settings-section-bar .settings-section-action{min-width:48px;min-height:32px;margin:0;padding:0 10px;border-radius:var(--radius-sm);font-size:var(--fs-sm);font-weight:400;line-height:18px;color:var(--text-secondary);text-align:end}
 .settings-section-bar .settings-section-action:hover:not(:disabled){color:var(--text-primary)}
+/* Empty state inside any drawer section: one quiet line, no illustration. */
+.drawer-settings-section .settings-section-content>.rt-empty-state{flex:none;gap:0;padding:var(--s3)}
+.drawer-settings-section .settings-section-content>.rt-empty-state .rt-empty-state-art{display:none}
+.drawer-settings-section .settings-section-content>.rt-empty-state .rt-empty-state-copy>b{font-size:var(--fs-sm);line-height:18px;font-weight:400;color:var(--text-secondary)}
+/* List toggle (Show all / Collapse) sits at the right of the section bar and replaces the chevron while the section is open; collapsed, the chevron returns and the toggle hides. */
+.settings-section-bar:has(>.settings-section-footer-action)>.settings-section-heading>.settings-section-toggle[aria-expanded="true"]>.i{display:none}
+.settings-section-bar:has(>.settings-section-heading>.settings-section-toggle[aria-expanded="false"])>.settings-section-footer-action{display:none}

@@ -306,6 +306,14 @@ function agentTraceActivity(trace,streaming=false){
   return activity.length?activity:steps.map(step=>({type:'step',id:step.id,step}));
 }
 
+/* Claude streams its answer as work text and then repeats it as the reply; show it once. */
+function agentTraceBesideReply(trace,text){
+  const reply=String(text||'').trim(),activity=trace?.activity;
+  if(!reply||!activity?.length)return trace;
+  const index=activity.findLastIndex(item=>item.type==='text'&&String(item.text||'').trim());
+  return index>=0&&activity[index].text.trim()===reply?{...trace,activity:activity.filter((item,position)=>position!==index)}:trace;
+}
+
 /* module-function:agentTraceGroups */
 function agentTraceGroups(trace,streaming){
   const items=[];
@@ -358,8 +366,9 @@ function agentWorkSummaryLabel(summary){
   return summary.count?locale.t('conversationTrace.many',{actions:list,count:summary.count}):list;
 }
 /* module-function:agentWorkGroupSummary */
-function agentWorkGroupSummary(item,active){
-  const running=item.steps.findLast(step=>(step.status||'running')==='running');
+function agentWorkGroupSummary(item,active,live=false){
+  // Between two calls of a live reply the latest action stays, so the heading does not flip to a summary and back.
+  const running=item.steps.findLast(step=>(step.status||'running')==='running')||(live?item.steps.at(-1):null);
   if(running&&active){
     const {label,icon,category}=agentWorkStepDescription(running);
     return {label:`正在${agentWorkStepLabel(running)}`,icon,running:true,verbs:[label],images:category==='image'?1:0};
@@ -402,11 +411,18 @@ function agentWorkStepMarkup(step){
   return `<div class="agent-work-step"><span class="agent-work-icon">${agentWorkStepIcon(step)}</span><span class="agent-work-label"><span class="agent-work-verb"${verbKey?` data-app-i18n="conversationTrace.${verbKey}"`:action.label==='查看 1 张图像'?` data-app-i18n="conversationTrace.oneImage" data-app-i18n-vars="${esc(JSON.stringify({count:1}))}"`:""}>${esc(action.label)}</span>${action.target?` <span class="agent-work-target"${typeof action.target==='object'?` data-agent-work-target="${esc(JSON.stringify(action.target))}"`:""}>${esc(agentWorkTargetLabel(action.target))}</span>`:''}</span></div>${output}`;
 }
 
+/* The trailing actions of a reply that has not moved on to text yet. */
+function agentTraceLiveGroup(groups){
+  const last=groups.at(-1);
+  return last?.type==='steps'&&(last.group==='activity'||last.group==='image')?last:null;
+}
+
 /* module-function:agentTraceActivityMarkup */
-function agentTraceActivityMarkup(trace,active=true){
-  return agentTraceGroups(trace,active).map(item=>{
+function agentTraceActivityMarkup(trace,active=true,between=false){
+  const groups=agentTraceGroups(trace,active),live=between?agentTraceLiveGroup(groups):null;
+  return groups.map(item=>{
     if(item.type==='text')return `<div class="agent-work-text">${conversationMarkdown(item.text||'')}</div>`;
-    const summary=agentWorkGroupSummary(item,active),status=summary.running?'running':summary.outcome==='stopped'?'cancelled':summary.outcome||'ended',label=agentWorkSummaryLabel(summary);
+    const summary=agentWorkGroupSummary(item,active,item===live),status=summary.running?'running':summary.outcome==='stopped'?'cancelled':summary.outcome||'ended',label=agentWorkSummaryLabel(summary);
     return `<details class="agent-work-group" data-agent-disclosure="group:${esc(item.steps[0].id)}" ontoggle="conversationSyncActionLists(this)"><summary class="agent-work-action ${status}" data-agent-work-summary="${esc(JSON.stringify(summary))}" aria-label="${esc(label+'，展开或收起动作')}" data-app-i18n-aria-label="conversationDetail.toggleActions" data-app-i18n-vars="${esc(JSON.stringify({label}))}"><span class="agent-work-icon">${ICON(summary.icon)}</span><span class="agent-work-label">${summary.running?conversationProgressLabel(label):esc(label)}</span>${ICON('chev')}</summary><div class="agent-work-group-body" role="region" aria-label="动作列表" data-app-i18n-aria-label="conversationDetail.actionList" tabindex="-1" onscroll="conversationSyncActionList(this)">${item.steps.map(step=>agentWorkStepMarkup(step)).join('')}</div></details>`;
   }).join('');
 }
@@ -496,11 +512,13 @@ function setAgentTraceCurrent(trace,label,key=''){
 /* module-function:agentTraceMarkup */
 function agentTraceMarkup(trace,streaming,surface=null,stopping=false,hasReply=false,messageKey=''){
   if(!trace)return streaming?conversationWaitingMarkup(''):'';
-  const rows=agentTraceActivityMarkup(trace,!!streaming&&!trace.complete&&!trace.failed&&!trace.cancelled),seconds=agentTraceSeconds(trace),waiting=(trace.requests||[]).some(request=>request.status==='pending')&&!trace.runtimeStatus;
+  const active=!!streaming&&!trace.complete&&!trace.failed&&!trace.cancelled,seconds=agentTraceSeconds(trace),waiting=(trace.requests||[]).some(request=>request.status==='pending')&&!trace.runtimeStatus;
+  const between=active&&!waiting&&!stopping&&!hasReply&&trace.runtimeStatus?.phase!=='compacting';
+  const rows=agentTraceActivityMarkup(trace,active,between);
   if(streaming){
     const phase=trace.runtimeStatus?.phase;
     const [status,statusKey]=stopping?['正在停止','conversationDetail.stopping']:phase==='compacting'?['正在整理对话上下文','conversationDetail.compacting']:phase==='thinking'?['正在思考','conversationDetail.thinking']:[String(trace.current||''),trace.currentKey||''];
-    const hasRunning=(trace.steps||[]).some(step=>(step.status||'running')==='running');
+    const hasRunning=(trace.steps||[]).some(step=>(step.status||'running')==='running')||(between&&!!agentTraceLiveGroup(agentTraceGroups(trace,active)));
     return `<div class="agent-work-stream" aria-label="工作过程" data-app-i18n-aria-label="conversationDetail.workStream">${rows}${!waiting&&(!hasRunning||stopping||trace.runtimeStatus?.phase==='compacting')&&(!hasReply||stopping||trace.runtimeStatus?.phase==='compacting')?conversationWaitingMarkup(status,trace.startedAt,statusKey):''}</div>`;
   }
   const answered=(trace.requests||[]).map(request=>`<div class="agent-question-record">${request.questions.map(q=>`<p><b>${esc(conversationQuestionText(q))}</b><span>${esc((request.answers?.[q.id]?.answers||[]).join('、'))}</span></p>`).join('')}</div>`).join('');
@@ -901,10 +919,6 @@ function conversationMessageFailure(message,index,surface,chatId=null){
 function conversationSystemNoticeKey(message){
   const notice=message.systemNotice;
   if(!notice||message.role==='user')return '';
-  if(message.role==='bot'&&notice.kind==='action_failed'&&notice.code==null&&message.metadata?.notification_kind==='failure'){
-    const legacyText='✗ 操作未完成：智能体团队已更新，请按当前接单合同重新检查。';
-    if(notice.text===legacyText&&Array.isArray(message.applied)&&message.applied[0]===legacyText)return 'conversationDetail.pipelineContractChanged';
-  }
   if(notice.kind==='stopped'){
     if(notice.code==='response_generation_stopped')return 'conversationDetail.responseGenerationStopped';
     if(notice.code==null&&(notice.text==='回复已停止。'||notice.text==='Reply stopped.'))return 'conversationDetail.replyStopped';
@@ -964,7 +978,7 @@ function conversationRetryAppAuthorization(surface,button){
 function botConversationBody(m,index,surface,chatId=null){
   const appCard=conversationAppAuthorization(m,surface);
   const waitingForAuthorization=appCard&&m.trace.employeeAppAuthorization.state==='waiting';
-  const trace=waitingForAuthorization?'':agentTraceMarkup(m.trace,!!m.streaming,surface,!!m.stopping,!!m.text,m.id||m.localId||`${surface}:${index}`);
+  const trace=waitingForAuthorization?'':agentTraceMarkup(agentTraceBesideReply(m.trace,m.text),!!m.streaming,surface,!!m.stopping,!!m.text,m.id||m.localId||`${surface}:${index}`);
   const answer=m.text?(typeof RunTeamsReplyContent!=='undefined'?RunTeamsReplyContent.markup(m.text,{key:[typeof workspaceAccountCacheToken==='function'?workspaceAccountCacheToken():'preview',chatId||conversationChatId(surface)||surface,m.localId||m.id||index].join(':'),streaming:!!m.streaming},conversationMarkdown):`<div class="cmessage-markdown">${conversationMarkdown(m.text)}</div>`):'';
   const work=Number(m.workReference)||0,link=work?`<p class="cmessage-markdown"><a href="#" onclick="event.preventDefault();workItemOpenTask(${work})">${esc(m.workTitle||'查看工作')}</a></p>`:'';
   return `${conversationMessageFailure(m,index,surface,chatId)}${trace}${answer}${link}${appCard}${conversationQuestionCard(m,index,surface)}`;
@@ -1281,6 +1295,12 @@ function refreshSentConversationMessage(message,index,surface,chatId){
   RunTeamsLocale.apply(replacement);
 }
 
+/* The turn's reply is done; the panel stays busy only while follow-up reads finish. */
+function conversationReplyFinished(messages){
+  const last=(messages||[]).at(-1);
+  return last?.role==='bot'&&!last.streaming&&last.trace?.complete===true;
+}
+
 /* module-function:conversationThinking */
 function conversationThinking(label="",startedAt=Date.now()){
   const surface=S.conversationPanel?"panel":"chat";
@@ -1349,6 +1369,9 @@ function refreshLiveAgentMessage(message,surface,panel=null){
       const active=document.activeElement,card=row.querySelector('.agent-question-card'),sameFocus=card?.contains(active),controls=card?[...card.querySelectorAll('button,textarea')]:[],focusIndex=sameFocus?controls.indexOf(active):-1,selection=sameFocus&&['TEXTAREA','INPUT'].includes(active.tagName)?[active.selectionStart,active.selectionEnd]:null,oldQuestion=card?.dataset.questionId,oldPage=card?.dataset.questionPage;
       conversationPatchLiveAgentBody(row,botConversationBody(message,messageIndex,surface));
       conversationRestoreProcessState(row,processState);
+      // The reply is final here; its actions must not wait for the list reads that end the send.
+      const stack=row.parentElement;
+      if(!message.streaming&&stack&&!stack.querySelector('.cmessage-actions'))stack.insertAdjacentHTML('beforeend',conversationMessageActions(message,messageIndex,surface));
       const waiting=!!message.streaming&&!message.text&&!agentTraceHasDetails(message.trace,message.streaming)&&!(message.trace?.requests||[]).some(item=>item.status==='pending'),article=row.closest('.cmsg');article?.classList.toggle('is-waiting',waiting);article?.classList.toggle('streaming',!!message.streaming);
       const nextCard=row.querySelector('.agent-question-card');
       if(nextCard&&sameFocus&&oldQuestion===nextCard.dataset.questionId&&oldPage===nextCard.dataset.questionPage){const control=nextCard.querySelectorAll('button,textarea')[focusIndex];control?.focus({preventScroll:true});if(selection&&['TEXTAREA','INPUT'].includes(control?.tagName))control.setSelectionRange(...selection);}
@@ -1553,18 +1576,9 @@ function conversationMentionId(){return `m${Date.now().toString(36)}${(++_conver
 /* module-function:conversationCapabilityMarker */
 function conversationCapabilityMarker(id){return CAPABILITY_MARKER_OPEN+id+CAPABILITY_MARKER_CLOSE;}
 
-const CONVERSATION_FOLDER_MARKER_RE=/\uE002([^\uE002\uE003]+)\uE003/g;
 
 function conversationIsFolderPath(path){
   return !path.includes("\0") && /^(?:\/|[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/i.test(path);
-}
-
-function conversationFolderPath(encodedPath){
-  try{
-    const path=decodeURIComponent(encodedPath);
-    return conversationIsFolderPath(path) ? path : "";
-  }
-  catch{return "";}
 }
 
 function conversationFolderName(path){
@@ -1714,17 +1728,6 @@ async function prepareConversationTurn(surface,chatId,files,current,includeFolde
   }
 }
 
-function conversationRestoreLegacyFolders(value){
-  const folders=[];
-  const text=String(value||"").replace(CONVERSATION_FOLDER_MARKER_RE,(marker,encodedPath)=>{
-    const path=conversationFolderPath(encodedPath);
-    if(!path)return marker;
-    folders.push(conversationFolderDraftAttachment(path));
-    return "";
-  });
-  return {text,folders};
-}
-
 /* module-function:conversationCapabilitiesForSend */
 function conversationCapabilitiesForSend(surface,value){return conversationCapabilities(surface).filter(item=>!item.mention_id||String(value).includes(conversationCapabilityMarker(item.mention_id))).map(item=>item.mention_id?{...item,mention_token:`[[capability:${item.mention_id}]]`}:item);}
 
@@ -1778,6 +1781,7 @@ function conversationRuntimeControl(surface,disabled=false,pendingMarkup){
   if(startup?.channelsError&&!view.preview)return RunTeamsLoadFailure.button({variant:'local',compact:true,label:'无法读取模型渠道，输入已保留。重试',labelKey:'runtimeSelector.channelRetry',busyLabelKey:'composer.runtimeLoading',retry:'conversationRefreshRuntime()',buttonClassName:'csel runtime-csel'});
   const control=runtimeCsel(surface==='overview'?'overview_runtime':'conversation_runtime',{
     getState:state,disabled:view.disabled,pendingMarkup,
+    settleInBackground:true,
     onModel:value=>{if(state().disabled)return;return conversationPanelRouteChanged(value);},
     onEffort:value=>{if(state().disabled||state().status!=='ready')return;return conversationPanelEffortChanged(value);}
   });
@@ -2181,8 +2185,9 @@ async function sendChat(options={}){
     live.id=out.message_id||live.id;live.text=conversationResultText(live,out);live.systemNotice=out.system_notice||null;live.streaming=false;live.stopped=live.systemNotice?.kind==="stopped";live.trace.cancelled=live.stopped;live.trace.complete=true;live.trace.failed=!live.stopped&&!!(out.failed||out.incomplete);live.trace.finishedAt=Date.now();
     live.applied=out.applied||[];live.runCards=out.run_cards||[];refreshLiveAgentMessage(live,"chat");
     completed=!out.failed&&!out.incomplete&&!S.chatStopRequested;
-    try{const cl=await conversationChatDirectory();if(!cl.error){S.chats=cl.chats;expandRailSection("recent");}await refreshCoreTeam();}catch(ignore){}
-    
+    // The reply is on screen; the list refreshes land behind it.
+    void (async()=>{try{const cl=await conversationChatDirectory();if(!cl.error){S.chats=cl.chats;expandRailSection("recent");}await refreshCoreTeam();}catch(ignore){}
+      if(ownsChat()&&!S.chatBusy)render();})();
     }
   }catch(e){
     if(!ownsChat())return {accepted,attempted,completed:false};
@@ -2571,7 +2576,7 @@ function conversationPanelModelItems(panel=S.conversationPanel){normalizeConvers
 function conversationPanelRouteValue(panel=S.conversationPanel){return chatRouteValue(conversationPanelConfig(panel));}
 
 /* module-function:conversationPanelLoadingState */
-function conversationPanelLoadingState(options={}){const cfg={...defaultChatConfig(),...(options.runtime||{})};return conversationPanelFromSession({...cfg,id:options.id||null,kind:options.kind||"general",title:options.title||"正在准备",context:options.context||{},messages:[]},{newDraftKey:Date.now(),railHosted:!!options.railHosted});}
+function conversationPanelLoadingState(options={}){const cfg={...defaultChatConfig(null,chatRuntimeScopeOf({context:options.context})),...(options.runtime||{})};return conversationPanelFromSession({...cfg,id:options.id||null,kind:options.kind||"general",title:options.title||"正在准备",context:options.context||{},messages:[]},{newDraftKey:Date.now(),railHosted:!!options.railHosted});}
 
 function applyConversationRuntimeChoice(panel,choice){
   const modelChanged=String(panel.channel_id)!==String(choice.channel_id)||panel.model!==choice.model;
@@ -2579,6 +2584,7 @@ function applyConversationRuntimeChoice(panel,choice){
   panel.channel_id=choice.channel_id;panel.model=choice.model;panel.reasoning_effort=choice.reasoning_effort;
   const channel=S.channels.find(item=>String(item.id)===String(choice.channel_id));
   rememberChatModel(channel,choice.model,choice.reasoning_effort);
+  rememberPageRuntime(chatRuntimeScopeOf(panel),choice);
   if(!modelChanged)return;
   if(S.conversationPanel===panel){
     clearConversationCapabilities("panel");
@@ -2592,6 +2598,9 @@ function applyConversationRuntimeChoice(panel,choice){
 async function saveConversationRuntimeChoice(panel,choice){
   if(!panel.id){applyConversationRuntimeChoice(panel,choice);return;}
   const generation=_workspaceBusinessGeneration;
+  // Show the choice now; a rejected save puts the saved one back.
+  const previous={channel_id:panel.channel_id,model:panel.model,reasoning_effort:panel.reasoning_effort,selected:panel.runtimeSelected};
+  applyConversationRuntimeChoice(panel,choice);
   panel.runtimeSaving=true;
   const menu=document.getElementById('popmenu');
   runtimeSetBusy(['conversation_runtime','overview_runtime'],true);
@@ -2600,12 +2609,12 @@ async function saveConversationRuntimeChoice(panel,choice){
     const saved=await api(`/api/chat/${panel.id}/config`,'POST',conversationPanelConfig({...panel,...choice}));
     if(saved?.error)throw Object.assign(Error(saved.error),{code:saved.code,status:saved.status});
     if(!saved||(S.localLibrary?saved.ok!==true:saved.ok===false))throw Error('Unconfirmed conversation settings');
-    if(generation===_workspaceBusinessGeneration)applyConversationRuntimeChoice(panel,choice);
   }catch(error){
     if(generation!==_workspaceBusinessGeneration)return;
     if(error.status>=400&&error.status<500&&![408,429].includes(error.status)&&!['mutation_outcome_unknown','operation_unknown'].includes(error.code)){
+      applyConversationRuntimeChoice(panel,previous);panel.runtimeSelected=previous.selected;
       if(!menu?.isConnected){
-        if(S.conversationPanel===panel)toast('设置未能保存。仍使用上次保存的设置。','err','runtimeSelector.saveRejected');
+        if(S.conversationPanel===panel){render();toast('设置未能保存。仍使用上次保存的设置。','err','runtimeSelector.saveRejected');}
         return;
       }
       throw Object.assign(error,{runtimeRejected:true});
@@ -2758,9 +2767,8 @@ function conversationQueueSnapshot(owner){
 function conversationQueueRestore(owner,saved){
   if(!owner||!Array.isArray(saved?.items))return;
   const items=saved.items.filter(item=>typeof item.id==='string'&&/^queue-[A-Za-z0-9_-]+$/.test(item.id)&&typeof item.text==='string').map(item=>{
-    const restored=conversationRestoreLegacyFolders(item.text);
     const folders=Array.isArray(item.folders)?item.folders.map(serializableConversationDraftAttachment).filter(Boolean):[];
-    return {id:item.id,text:restored.text,folders:[...conversationFolderAttachments(folders),...restored.folders],uncertain:!!item.uncertain};
+    return {id:item.id,text:item.text,folders:conversationFolderAttachments(folders),uncertain:!!item.uncertain};
   }).filter(item=>item.text.trim()||item.folders.length);
   owner.messageQueue={items,paused:true,generation:conversationQueueGeneration()};
 }

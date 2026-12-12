@@ -536,7 +536,7 @@
   if(s.workPanel)return s.workPanel;
   if(s.dockRequest){await s.dockRequest;return matches(s)?s.workPanel:null;}
   if(s.workReading)return s.workReading;
-  const config=defaultChatConfig(null);
+  const config=defaultChatConfig(null,'pipeline:'+referenceKey(s.reference));
   s.workReading=(async()=>{
    try{const reply=await request('conversation',{reference:s.reference,runtime:{channel_id:config.channel_id,model:config.model,reasoning_effort:config.reasoning_effort}});
     if(!matches(s))return null;
@@ -658,10 +658,18 @@
   const attrs=editable?` type="button" onclick="RunTeamsSourcePipelines.editIcon(event)" aria-label="更换团队图标" title="更换团队图标" data-app-i18n-aria-label="pipelineBoard.iconChange" data-app-i18n-title="pipelineBoard.iconChange" aria-haspopup="dialog" aria-expanded="false"`:' aria-hidden="true"';
   return `<${tag} ${allowEdit?'id="pipeline_avatar"':''} class="av pipeline-avatar ${src?'has-image':'is-default'}${editable?' worker-avatar-button':''}"${attrs}>${src?`<img src="${esc(src)}" alt="" onerror="workerAvatarLoadFailed(this)">`:ICON('flow')}</${tag}>`;
  }
+ // A new discussion has only its starter questions and the input box; it is drawn from an empty draft until the saved one replaces it.
+ function newDiscussionMarkup(s){
+  const original=S.conversationPanel,draft=newRailConversationPanel();
+  draft.context={...draft.context,source_pipeline_workspace:s.reference};
+  Object.assign(draft,defaultChatConfig(null,chatRuntimeScopeOf(draft)));
+  S.conversationPanel=draft;
+  try{return railConversation({includeHeader:false,pipelineDock:s});}finally{S.conversationPanel=original;}
+ }
  async function newDiscussion(){
   const s=current();
   if(!s?.data||recoveryBlocked(s)||s.creatingDiscussion||s.dockSwitching)return;
-  const currentVisit=navigationTicket(),config=defaultChatConfig(null);
+  const currentVisit=navigationTicket(),config=defaultChatConfig(null,'pipeline:'+referenceKey(s.reference));
   s.discussionId??=crypto.randomUUID();
   s.creatingDiscussion=true;render();
   try{
@@ -673,6 +681,8 @@
    const {messages,...summary}=session;
    s.data.discussions=[summary,...(s.data.discussions||[]).filter(row=>row.id!==session.id)].slice(0,19);
    delete s.discussionId;
+   // The placeholder ends here; the switch paints the new conversation itself.
+   s.creatingDiscussion=false;
    return await switchDockConversation(s,summary,{session,reveal:true});
   }catch(error){
    if(matches(s)&&currentVisit())toast(error.message||'无法打开团队讨论，请重试。','err',error.message?undefined:'pipelineBoard.discussionFailed');
@@ -848,7 +858,7 @@
   s.dockError=false;
   s.dockRequest=(async()=>{
    try{
-    const config=defaultChatConfig(null);
+    const config=defaultChatConfig(null,'pipeline:'+referenceKey(s.reference));
     let detail=s.requestedChat;
     if(!detail&&s.data.board_chat){
      const known=s.data.board_chat;
@@ -945,9 +955,10 @@
   const s=current();
   const panel=dockPanel(s);
   let dock='';
-  if(s?.data&&!s.loading&&(panel||s.dockError)){
-   const input=panel?railConversation({includeHeader:false,pipelineDock:s}):`<section class="rail-assistant conversation-main"><div class="rail-assistant-input">${RunTeamsLoadFailure.markup({variant:'section',title:'无法打开团队对话。请重试。',titleKey:'pipelineBoard.conversationFailed',labelKey:'employeeHistory.retry',retry:'RunTeamsSourcePipelines.conversation()'})}</div></section>`;
-   dock=`<div class="pipeline-chat-dock" data-session="${esc(String(panel?.id||''))}">${input}</div>`;
+  if(s?.data&&!s.loading&&(panel||s.dockError||s.creatingDiscussion)){
+   // A new discussion appears the moment it is asked for; the saved record follows.
+   const input=s.creatingDiscussion?newDiscussionMarkup(s):panel?railConversation({includeHeader:false,pipelineDock:s}):`<section class="rail-assistant conversation-main"><div class="rail-assistant-input">${RunTeamsLoadFailure.markup({variant:'section',title:'无法打开团队对话。请重试。',titleKey:'pipelineBoard.conversationFailed',labelKey:'employeeHistory.retry',retry:'RunTeamsSourcePipelines.conversation()'})}</div></section>`;
+   dock=`<div class="pipeline-chat-dock" data-session="${esc(String(s.creatingDiscussion?'':panel?.id||''))}">${input}</div>`;
   }
   return `${workspaceFeedback(s)}<div class="source-pipeline-layers"><div class="source-pipeline-board-layer">${board()}</div>${dock}</div>`;
  }

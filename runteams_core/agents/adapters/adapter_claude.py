@@ -9,7 +9,9 @@ import os
 import re
 import shutil
 
-from runteams_core.agents.adapters.adapter_base import AGENT_AUTHORITY_PROFILES, WorkerAdapter, validate_execution_profile
+from runteams_core.agents.adapters.adapter_base import (AGENT_AUTHORITY_PROFILES, EXECUTION_PIPELINE_AGENT,
+                                                       EXECUTION_USER_AGENT, WorkerAdapter,
+                                                       validate_execution_profile)
 from runteams_core.foundation.errors import RateLimited, Transient
 from runteams_core.agents import agent_stream
 from runteams_core.agents.tools import agent_tool_registry
@@ -36,6 +38,7 @@ def resolve_claude():
 
 class ClaudeCodeAdapter(WorkerAdapter):
     name = "claude-code"
+    final_on_result = True
 
     def __init__(self, executable=None, config_dir=None):
         self.executable = executable
@@ -64,6 +67,10 @@ class ClaudeCodeAdapter(WorkerAdapter):
             argv += ["--permission-mode", "bypassPermissions"]
         else:
             argv += ["--permission-mode", "dontAsk"]
+        # The CLI drives the user's own signed-in browser through its extension.
+        # Employees' own work gets it; internal analysis and isolated repair do not.
+        if execution_profile in (EXECUTION_USER_AGENT, EXECUTION_PIPELINE_AGENT):
+            argv.append("--chrome")
         argv += extra_args
         argv += ["-p", prompt]
         return argv
@@ -208,6 +215,8 @@ class ClaudeCodeAdapter(WorkerAdapter):
                     "model": ev.get("model") or None,
                     "native_tool_results": list(native_tool_results),
                 }
+                # Nothing follows the result event; the caller need not wait for the pipe to close.
+                break
         if native_tool_results and "native_tool_results" not in meta:
             meta["native_tool_results"] = list(native_tool_results)
         return result_text, is_error, meta

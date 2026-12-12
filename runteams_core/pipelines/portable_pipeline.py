@@ -16,7 +16,7 @@ from referencing import Registry, Resource
 
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.pipelines.pipeline_definition import normalize_pipeline_definition
-from runteams_core.authoring.definition_contracts import contract_catalog, marketplace_employee_validation_view
+from runteams_core.authoring.definition_contracts import contract_catalog
 
 SCHEMA = 'runteams.marketplace-pipeline/v2'
 SCHEMA_PATH = resource_root() / 'contracts/marketplace-pipeline-v2.json'
@@ -136,13 +136,7 @@ def validate_pipeline_bindings(pipeline, skills, *, allow_empty_positions=False)
 
 def verified_pipeline_asset(value):
     _finite(value)
-    candidate = value
-    if isinstance(value, dict) and isinstance(value.get('employees'), list):
-        candidate = {**value, 'employees': [
-            {**row, 'asset': marketplace_employee_validation_view(row['asset'])}
-            if isinstance(row, dict) and 'asset' in row else row
-            for row in value['employees']]}
-    if next(_validator().iter_errors(candidate), None) is not None:
+    if next(_validator().iter_errors(value), None) is not None:
         raise ContractError('市场智能体团队不符合完整v2合同')
     from runteams_core.pipelines.pipeline_avatars import image_src
     image_src(value)

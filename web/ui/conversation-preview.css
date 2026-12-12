@@ -4,12 +4,12 @@
 .message-preview-toolbar>strong { font:600 14px/24px var(--ui); white-space:nowrap; }
 .message-preview-toolbar>strong>span { margin-left:8px; color:var(--conversation-process-duration-text); font-weight:400; }
 .message-preview-toolbar>div { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
-.message-preview-toolbar :is(button,a) { display:inline-flex; align-items:center; min-height:32px; padding:5px 10px; border:1px solid var(--border-default); border-radius:8px; background:transparent; color:var(--conversation-process-duration-text); font:400 13px/22px var(--ui); text-decoration:none; cursor:pointer; }
+.message-preview-toolbar :is(button,a) { display:inline-flex; align-items:center; min-height:32px; padding:5px 10px; border:1px solid var(--border-default); border-radius:var(--radius-md); background:transparent; color:var(--conversation-process-duration-text); font:400 13px/22px var(--ui); text-decoration:none; cursor:pointer; }
 .message-preview-toolbar :is(button,a):hover { background:var(--surface-hover); color:var(--text-primary); }
 .message-ui-preview .message-preview-body { display:grid; grid-template-columns:228px minmax(0,1fr); flex:1; min-height:0; }
 .message-ui-preview .message-preview-nav { display:flex; flex-direction:column; gap:12px; min-height:0; overflow:auto; padding:16px 12px; border-right:1px solid var(--border-default); }
 .message-preview-nav-group { display:flex; flex-direction:column; gap:2px; }
-.message-preview-nav button { width:100%; min-height:32px; padding:6px 10px; border:0; border-radius:7px; background:transparent; color:var(--conversation-process-duration-text); text-align:left; font:400 13px/22px var(--ui); cursor:pointer; }
+.message-preview-nav button { width:100%; min-height:32px; padding:6px 10px; border:0; border-radius:var(--radius-md); background:transparent; color:var(--conversation-process-duration-text); text-align:left; font:400 13px/22px var(--ui); cursor:pointer; }
 .message-preview-nav button:hover { background:var(--surface-hover); }
 .message-preview-nav button[aria-pressed="true"] { color:var(--text-primary); background:var(--surface-selected); }
 .message-preview-nav .message-preview-group-link { color:var(--text-primary); font-weight:600; }

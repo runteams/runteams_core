@@ -23,7 +23,6 @@ from runteams_core.authoring.source.creator_local_source import current_store, _
 from runteams_core.authoring.source.creator_source_revisions import Revisions
 from runteams_core.authoring.compilation.creator_local_build import LocalBuilds
 from runteams_core.authoring.creator_definitions import CATALOG_PATH
-from runteams_core.authoring.definition_contracts import without_retired_runtime_limit
 from runteams_core.authoring.creator_conversation_assets import validate_asset as verified_employee_asset, extension as _extension
 
 _revalidated_builds=OrderedDict()
@@ -239,10 +238,9 @@ def resolve_runtime(requirement, *, selection=None, catalogs=None, strict_provid
 def runtime_matches_requirement(runtime, requirement):
     if runtime.get('selection_source') == 'position_override':
         return True
-    cleaned = without_retired_runtime_limit(requirement)
-    ignore = set() if cleaned.get('model') else {'provider'}
+    ignore = set() if requirement.get('model') else {'provider'}
     return all(key in ignore or not value or runtime.get(key) == value
-               for key, value in cleaned.items())
+               for key, value in requirement.items())
 
 
 def validate(package):
@@ -305,7 +303,7 @@ def employee(package, *, include_background=False):
             'local_package': package,
             'active_release': {'id':None, 'digest':digest(package), 'snapshot_json':{
                 'schema':employee_work_contracts.SOURCE_PACKAGE,
-                'runtime':without_retired_runtime_limit(package['runtime']), 'soul':asset['employee']['soul'],
+                'runtime':package['runtime'], 'soul':asset['employee']['soul'],
                 'skill_bundles':asset['skill_bundles']}}}
 
 

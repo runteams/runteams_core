@@ -96,7 +96,6 @@ all other actual Python/Node dependencies. Source publication does not certify
 unbuilt native installers or their future license inventories.
 
 Sources: https://github.com/pypdfium2-team/pypdfium2 ;
-https://www.dicebear.com/styles/bottts/ ;
 https://github.com/TypeCellOS/BlockNote ; https://www.mozilla.org/MPL/2.0/ .
 
 

@@ -256,22 +256,7 @@ def _reports(core, *, reference=None, workflow_id=None, chat_id=None, request_id
     return reports
 
 
-def _legacy_admission(connection, workflow_id, occurrence):
-    receipt = connection.execute(
-        "SELECT data_json FROM events WHERE stream=? AND type='employee_schedule.admitted' ORDER BY id DESC LIMIT 1",
-        ('employee-schedule:' + occurrence['operation_id'],)).fetchone()
-    return receipt is not None and json.loads(receipt[0]).get('workflow_id') == workflow_id
-
-
-def _legacy_work_owner(connection, workflow_id, reference):
-    rows = connection.execute(
-        'SELECT l.source_ref_json FROM employee_runs r JOIN employee_releases l ON l.id=r.employee_release_id '
-        'WHERE r.workflow_run_id=?', (workflow_id,))
-    owners = [(json.loads(row[0]).get('native_asset') or {}).get('employee_reference') for row in rows]
-    return bool(owners) and all(_same_employee(owner, reference) for owner in owners)
-
-
-def _workflow_evidence(core, kind, reference, workflow_id, occurrence=None, *, download_supported=False):
+def _workflow_evidence(core, kind, reference, workflow_id, *, download_supported=False):
     pins = {}
     with core.repository.read_snapshot() as connection:
         row = connection.execute(
@@ -296,9 +281,7 @@ def _workflow_evidence(core, kind, reference, workflow_id, occurrence=None, *, d
             if frozen.get('pipeline_work') or row['pipeline_id'] is not None:
                 return None
             if not _same_employee(frozen.get('employee_reference'), reference):
-                admitted = occurrence and _legacy_admission(connection, workflow_id, occurrence)
-                if not admitted and not _legacy_work_owner(connection, workflow_id, reference):
-                    return None
+                return None
         attempts = connection.execute(
             'SELECT id,position_key,state,input_json,output_json FROM employee_runs '
             'WHERE workflow_run_id=? ORDER BY id DESC LIMIT 12', (workflow_id,)).fetchall()
@@ -393,7 +376,7 @@ def _scheduled_evidence(core, kind, reference, run, *, download_supported=False)
         operation, request = _request(snapshot)
         run = {**run, 'workflow_id': _receipt(core, operation, request)}
     if run['workflow_id']:
-        evidence = _workflow_evidence(core, kind, reference, run['workflow_id'], run,
+        evidence = _workflow_evidence(core, kind, reference, run['workflow_id'],
                                       download_supported=download_supported)
         if evidence:
             result.update(evidence)
