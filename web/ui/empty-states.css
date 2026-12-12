@@ -38,7 +38,6 @@
 
 /* Batch 8: approved finance, trash and empty-archive native artwork. */
 .trash-read-state{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;min-height:240px;color:var(--text-secondary);font-size:var(--fs-md);text-align:center}
-.trash-read-state>b{font-size:calc(16px * var(--interface-font-scale,1));line-height:calc(24px * var(--interface-font-scale,1));font-weight:500;color:var(--text-primary)}
 .rt-empty-state--archive{gap:18px}
 .rt-empty-state--archive .rt-empty-state-art{width:224px}
 .rt-empty-state--archive .rt-empty-state-copy>b{font-size:calc(16px * var(--interface-font-scale,1));line-height:calc(24px * var(--interface-font-scale,1))}

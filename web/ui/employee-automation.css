@@ -17,9 +17,6 @@
 .employee-automation-records p{overflow-wrap:anywhere}
 .employee-automation-icon-action:focus-visible{outline:2px solid var(--control-focus);outline-offset:2px}
 
-.employee-schedule-editor .automation-form-section-title{align-items:flex-start;flex-wrap:wrap;gap:8px}
-.employee-schedule-editor .automation-form-section-title span{min-width:0;line-height:20px}
-
 
 .employee-schedule-editor [hidden]{display:none!important}
 
@@ -83,7 +80,6 @@
 #modalHost .employee-schedule-editor #employee_schedule_name::placeholder{color:var(--text-muted);opacity:1}
 
 .employee-automation-templates{margin-top:14px;padding-top:12px;border-top:1px solid var(--border-default)}
-.overview-section-bar+.employee-automation-templates{margin-top:4px;padding-top:0;border-top:0}
 .employee-automation-templates h4{margin:0 0 4px;font-size:13px;line-height:20px;font-weight:500;color:var(--text-secondary)}
 .employee-automation-template{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;min-height:48px;padding:5px 8px}
 .employee-automation-template .btn{min-height:30px}

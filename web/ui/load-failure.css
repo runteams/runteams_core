@@ -40,17 +40,12 @@
 /* Search retries name their source. Keep the full action visible in narrow windows. */
 .rail-command-results .rt-failure-retry--compact,.trash-content .trash-review-retry{width:max-content;max-width:100%;height:auto;white-space:normal}
 .rail-command-results .rt-failure-retry--compact{min-height:28px}
-.trash-content .trash-review-retry{min-height:32px}
 /* Host wrappers keep their layout. Only the failure's own space is composed. */
 .docs-body>.rt-load-failure--page{margin-top:44px}
-.skills-library-scroll .rt-load-failure--page{margin-top:20px}
 .doc-reader-empty:has(>.rt-load-failure){display:block;padding:0}
 @keyframes rt-read-retry{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.rt-failure-retry[aria-busy=true] .rt-failure-retry-icon{animation:none}}
 @media(max-height:620px){.rt-load-failure--page{padding-top:28px;padding-bottom:28px;min-height:300px}.docs-body>.rt-load-failure--page{margin-top:0}}
-
-.rail-work-row>.rt-failure-retry{height:22px;width:70px;min-width:70px;max-width:70px;padding:0 5px;font-size:var(--fs-xs);border-color:var(--border-default);background:transparent}
-.rail-work-row>.rt-failure-retry .rt-failure-retry-icon{width:12px;height:12px}
 .rt-resource-read-failure{width:100%;min-width:0}
 .rt-resource-pane-body>.rt-resource-read-failure{margin:auto}
 .rail-command-results>.rt-load-failure{padding:12px}

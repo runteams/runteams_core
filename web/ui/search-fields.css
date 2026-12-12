@@ -26,11 +26,6 @@
 }
 .rt-search-field--compact,
 :is(.product-shell,.ui-panel-motion-layer,#modalHost,#childModalHost,#railSearchHost,#popmenu) .rt-search-field--compact { --search-height:32px; }
-.rt-search-field--large,
-:is(.product-shell,.ui-panel-motion-layer,#modalHost,#childModalHost,#railSearchHost,#popmenu) .rt-search-field--large {
-  --search-height:44px; --search-inset:15px; --search-gap:12px;
-  --search-icon:18px; --search-font:14px; --search-line:20px;
-}
 .rt-search-field--command,
 :is(.product-shell,.ui-panel-motion-layer,#modalHost,#childModalHost,#railSearchHost,#popmenu) .rt-search-field--command {
   --search-height:44px; --search-icon:19px; --search-font:18px; --search-line:27px;
@@ -66,7 +61,6 @@
 /* Composition stays local: Esc is outside the 44px global field. */
 .rail-command-search { padding:0 20px 0 12px; gap:17px; }
 .rail-command-search>.rt-search-field { flex:1; }
-.employee-mail-search-field { flex:1; }
 .skill-picker-search.rt-search-field { flex-basis:32px; margin:4px 6px 6px; }
 
 /* Approved market discovery input, native 1483:293832 (2026-10-21).

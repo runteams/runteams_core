@@ -26,7 +26,6 @@
 .overview-placeholder[data-skeleton-region="overview-version"]{width:60px;height:14px}
 .overview-placeholder[data-skeleton-region="overview-runtime"]{width:90px;height:12px}
 .overview-placeholder[data-skeleton-region="overview-version-action"]{width:80px;height:32px;border-radius:var(--radius-sm)}
-.overview-delivery-skeleton>.route-sk-delivery-icon{width:14px;height:14px;border-radius:3px}
 .overview-delivery-skeleton>.route-sk-name{width:80%;height:11px}
 .overview-delivery-skeleton>.route-sk-meta{width:22px;height:9px}
 .overview-field-skeleton{display:grid;gap:8px;padding-block:8px}
@@ -39,7 +38,6 @@
 .overview-sk-title>.route-sk-name{width:min(48%,140px);height:12px}
 .overview-sk-detail>.route-sk-short{width:min(62%,176px);height:9px}
 .overview-sk-title>.route-sk-meta,.overview-sk-detail>.route-sk-meta{width:32px;height:9px}
-.route-sk-overview-control{width:14px;height:14px;border-radius:var(--radius-xs)}
 .asset-overview :is(.overview-section,.overview-section .settings-section-content)>.rt-empty-state{flex:none;gap:3px;padding:8px 12px 10px}
 .asset-overview :is(.overview-section,.overview-section .settings-section-content)>.rt-empty-state .rt-empty-state-art{
   width:96px;

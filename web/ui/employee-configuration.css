@@ -33,10 +33,6 @@
 .btn.employee-application-more{display:grid;place-items:center;width:28px;height:28px;padding:0}
 .employee-application-more .i{width:14px;height:14px}
 .employee-application-footer{display:flex;justify-content:flex-end;padding-top:12px}
-.employee-app-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:36px;padding:6px 8px;text-align:start;border-radius:var(--radius-sm);overflow-wrap:anywhere}
-.employee-app-choice:not(:disabled):is(:hover,:focus-visible){background:var(--surface-hover)}
-.employee-app-choice small{color:var(--text-secondary)}
-.employee-app-choice:disabled{opacity:.55;cursor:default}
 [data-employee-app-dialog] .settings-composio-actions{margin-block:12px}
 @media(max-width:460px){.employee-application-row{gap:6px}.employee-application-mark{width:28px;height:28px}}
 .employee-application-footer>.btn{min-width:112px}

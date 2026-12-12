@@ -160,10 +160,6 @@
     color: var(--text-primary);
   }
 
-  #rgBody[data-workspace-palette] .conversation-panel-header[data-workspace-contrast] .source-pipeline-creation-mode[aria-checked="true"] .source-pipeline-creation-track {
-    color: white;
-  }
-
   #rgBody[data-workspace-palette] > #rgDrawer > .right-detail-drawer[data-workspace-contrast] {
     --workspace-drawer: var(--workspace-local-wash);
   }
@@ -200,10 +196,6 @@
     --illustration-surface: color-mix(in srgb, color-mix(in srgb, var(--workspace-artwork-backdrop) 88%, var(--illustration-seed)) 82%, white);
     --illustration-ink: var(--workspace-artwork-ink, color-mix(in srgb, light-dark(black, white) 82%, var(--illustration-seed)));
     --illustration-outline: var(--illustration-ink);
-  }
-
-  #rgBody[data-workspace-palette] .source-pipeline-view-toggle {
-    --surface: color-mix(in srgb, var(--workspace-palette-paper) 94%, transparent);
   }
 
   [data-workspace-overlay-palette] {
@@ -280,11 +272,6 @@
     :is(.source-pipeline-runtime-action, .source-pipeline-creation-mode):not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) {
     background: var(--surface-hover);
     color: var(--text-primary);
-  }
-
-  #rgBody[data-workspace-palette] .conversation-panel-header .source-pipeline-creation-mode {
-    --surface-subtle: var(--surface);
-    --border-strong: color-mix(in srgb, var(--workspace-palette-seed) 34%, transparent);
   }
 
   #rgBody[data-workspace-palette] .conversation-panel-header :is(.pipeline-avatar, .header-status-slide .work-status-icon) {
@@ -433,10 +420,6 @@
 }
 
 /* The wipe must sample the window backdrop at the same coordinates as the shell. */
-#rgBody[data-workspace-theme] .source-pipeline-transition-main {
-  background: var(--workspace-backdrop, none) center / cover no-repeat var(--surface);
-  background-attachment: fixed;
-}
 
 #rgBody[data-workspace-theme] .source-pipeline-workspace .col-surface {
   background-color: color-mix(in srgb, var(--column-surface-bg) var(--workspace-column-opacity, 56%), transparent);
