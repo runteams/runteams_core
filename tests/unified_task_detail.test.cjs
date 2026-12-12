@@ -141,7 +141,7 @@ test('independent and pipeline tasks use the same task shell while loading', () 
   assert.equal(independent.attrs, pipeline.attrs);
   for(const view of [independent,pipeline]){
     assert.match(view.header,/<header class="detail-drawer-identity">[^]*<h2 title="Original task">Original task<\/h2>/);
-    assert.match(view.header,/task-loading-meta" aria-hidden="true"/);
+    assert.match(view.header,/route-sk-task-description" aria-hidden="true"/);
   }
   assert.equal(independent.header,pipeline.header);
   assert.match(independent.header,/detail-drawer-identity-icon" aria-hidden="true"><\/span>/);
