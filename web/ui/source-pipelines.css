@@ -86,7 +86,7 @@
 .core-pipeline-board:not(.card-drag-active) .core-pipeline-column .lane:is(:empty,:has(>.source-pipeline-column-empty)){min-height:16px}
 .source-pipeline-column-empty{
  flex:none;margin:0;padding:0 2px 2px;pointer-events:none;overflow-wrap:anywhere;
- color:var(--text-muted);font-size:var(--fs-xs);line-height:calc(16px * var(--interface-font-scale,1))
+ color:var(--text-muted);font-size:var(--fs-sm);line-height:calc(18px * var(--interface-font-scale,1))
 }
 /* Align the caption with the employee name after the avatar and gap. */
 .chd.k-employee+.lane>.source-pipeline-column-empty{padding-inline-start:33px}
