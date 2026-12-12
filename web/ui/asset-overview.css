@@ -1,6 +1,6 @@
 .conversation-panel-controls .asset-overview-trigger{display:grid;place-items:center;width:32px;height:32px;padding:0}
 .asset-overview-trigger>span{display:none}
-.asset-overview{--overview-inline-padding:var(--detail-space-4,12px);display:flex;flex-direction:column;min-height:0;height:100%;position:relative}
+.asset-overview{--overview-inline-padding:var(--drawer-pad-x);display:flex;flex-direction:column;min-height:0;height:100%;position:relative}
 .asset-overview .overview-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding-block-start:var(--detail-drawer-intro-top)}
 .asset-overview .overview-body{display:flex;flex-direction:column;align-items:stretch;gap:var(--detail-space-5,16px);padding:0 var(--overview-inline-padding) var(--detail-space-6,20px);min-width:0}
 .asset-overview .configuration-surface .group>.settings-section-body>.settings-section-content{
