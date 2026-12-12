@@ -26,7 +26,7 @@
  filter:drop-shadow(0 5px 10px rgb(31 43 56 / 12%));
 }
 .pipeline-chat-dock .rail-assistant-input>.overview-examples{margin-block-end:8px}
-.pipeline-chat-dock .overview-examples button{flex:0 1 auto;--overview-example-background:var(--surface);border:1px solid var(--border-default)}
+.pipeline-chat-dock .overview-examples button{flex:0 1 auto}
 
 
 
