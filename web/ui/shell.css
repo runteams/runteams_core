@@ -135,7 +135,7 @@
 .runteams-native-macos .product-shell.rail-collapsed .workspace-tabs { --workspace-tabs-left-inset:180px; }
 .product-shell .rail-actions { padding:13px 11px 2px 12px; gap:2px; }
 .product-shell .railmid-shell { padding:0 11px 0 12px; }
-.product-shell .rail-primary-action { min-height:var(--rail-row-h); height:var(--rail-row-h); padding:0 8px; gap:9px; border-radius:var(--radius-md); font-size:var(--fs-lg); font-weight:400; line-height:calc(20px * var(--interface-font-scale,1)); }
+.product-shell .rail-primary-action { min-height:var(--rail-row-h); height:var(--rail-row-h); padding:0 8px; gap:9px; border-radius:var(--radius-md); font-size:var(--fs-md); font-weight:400; line-height:calc(20px * var(--interface-font-scale,1)); }
 .product-shell .rail-primary-action.on span { font-weight:500; }
 .product-shell .rail-primary-action .i { width:17px; height:17px; transform:none; }
 .product-shell .rail-nav-primary { gap:2px; padding:0 0 2px; }
