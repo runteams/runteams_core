@@ -28,9 +28,9 @@
 .pipeline-chat-dock .rail-assistant-input>.overview-examples{margin-block-end:8px}
 .pipeline-chat-dock .overview-examples button{flex:0 1 auto;--overview-example-background:var(--surface);border:1px solid var(--border-default)}
 #rgWorkspaceContent .pipeline-chat-dock .conversation-main .rail-assistant-input .conversation-composer {
- --editor-padding-right:17px;--editor-padding-bottom:8px;
- --composer-editor-inset-top:10px;--composer-editor-inset-start:14px;
- min-height:0;background:var(--surface);
+ --editor-padding-right:20px;--editor-padding-bottom:10px;--composer-editor-font-size:14px;
+ --composer-editor-inset-top:12px;--composer-editor-inset-start:16px;
+ min-height:0;background:var(--panel);box-shadow:none;
 }
 #rgWorkspaceContent .pipeline-chat-dock .rail-assistant-input .conversation-composer .ccomposer-editor {
  height:auto;min-height:calc(1lh + var(--composer-editor-inset-top) + var(--editor-padding-bottom));

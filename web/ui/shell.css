@@ -398,7 +398,7 @@
    the shared composer, matching the local library's 717 × 128 component. */
 .product-shell .employee-desk .conversation-header-action.conversation-employee-panel { width:61px!important; padding:0 8px; gap:5px; font-weight:500; }
 .product-shell .conversation-main .rail-assistant-input { padding:0 20px 20px; }
-.product-shell .conversation-main .conversation-composer { position:relative; display:flex; flex-direction:column; align-items:stretch; width:100%; max-width:717px; min-height:128px; margin:0 auto; padding:0; border:1px solid var(--border-default); border-radius:18px; background:var(--canvas); box-shadow:none; }
+.product-shell .conversation-main .conversation-composer { position:relative; display:flex; flex-direction:column; align-items:stretch; width:100%; max-width:717px; min-height:128px; margin:0 auto; padding:0; border:1px solid var(--border-default); border-radius:18px; background:var(--panel); box-shadow:var(--composer-shadow); }
 .product-shell .conversation-main .conversation-composer .ccomposer-editor { flex:1 1 auto; min-height:82px; padding:var(--composer-editor-inset-top) 20px 10px var(--composer-editor-inset-start); }
 .product-shell .conversation-main .conversation-composer .ccomposer-editor:before { left:var(--composer-editor-inset-start)!important; top:var(--composer-editor-inset-top)!important; transform:none!important; }
 .product-shell .conversation-main .conversation-composer .cfoot { position:static; pointer-events:auto; display:flex; align-items:center; height:44px; min-height:44px; padding:0 8px 8px var(--composer-footer-inset-start); gap:12px; }
