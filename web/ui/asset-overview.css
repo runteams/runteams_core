@@ -72,7 +72,7 @@
 .overview-pending-workspace::after{content:"";position:absolute;inset-inline:0;top:calc(var(--workspace-head-h) - 1px);border-top:1px solid var(--workspace-divider,var(--border-default));pointer-events:none}
 .overview-pending-workspace>.pending-page{min-width:0;width:100%}
 .overview-pending-workspace>.overview-pending-drawer{margin-block-start:var(--workspace-head-h);height:calc(100% - var(--workspace-head-h))}
-.overview-pending-drawer .overview-body{padding-block-start:var(--detail-drawer-intro-top)}
+.overview-pending-drawer .overview-body{padding-block-start:var(--detail-drawer-intro-top);padding-inline:var(--drawer-pad-x);padding-bottom:var(--drawer-pad-bottom)}
 @media(max-width:999px){
  .product-shell:not(.rail-collapsed) .overview-pending-workspace:has(>.conversation-workspace-main){grid-template-columns:minmax(0,1fr)}
  .product-shell:not(.rail-collapsed) .overview-pending-workspace:has(>.conversation-workspace-main)>.overview-pending-drawer{position:absolute;inset:0;width:100%;background:var(--panel)}
