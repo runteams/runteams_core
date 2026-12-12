@@ -111,3 +111,4 @@
 .overview-activity-rows .work-record-role{grid-row:2;grid-column:1;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .overview-activity-rows .result-delivery-line{grid-row:2;grid-column:2;justify-content:flex-start}
 .overview-activity-rows .work-record-state:last-child{grid-row:2;grid-column:3}
+.core-position-detail-drawer .node-route-list .node-route-row{grid-template-columns:minmax(0,1fr);gap:var(--s1)}
