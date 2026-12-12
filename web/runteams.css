@@ -962,7 +962,8 @@ button:focus-visible,.csel:focus-visible,a[href]:focus-visible{outline:1px solid
   .drawer:not(.right-detail-drawer){position:fixed;top:58px;right:0;bottom:0;width:min(384px,88vw);z-index:30;box-shadow:var(--sh-lg);animation:drawerin var(--dur-3) var(--ease)}
 }
 @media (max-width:760px){
-  .body:where(:not(.source-pipeline-layout))[data-detail-open="true"]{grid-template-columns:0 0 minmax(0,1fr)}
+  /* rgBody carries inline grid columns from the rail/drawer resize code; the narrow layout must override them. */
+  .body:where(:not(.source-pipeline-layout))[data-detail-open="true"]{grid-template-columns:0 0 minmax(0,1fr)!important}
   .body.pipeline-layout:where(:not(.source-pipeline-layout))[data-detail-open="true"]{grid-template-rows:minmax(0,1fr)}
   .body:where(:not(.source-pipeline-layout))[data-detail-open="true"]>.rail,.body:where(:not(.source-pipeline-layout))[data-detail-open="true"]>.mid,.body:where(:not(.source-pipeline-layout))[data-detail-open="true"]>#rgWorkspaceTabs,.body:where(:not(.source-pipeline-layout))[data-detail-open="true"]>#rgRailControls{visibility:hidden;pointer-events:none}
   .body.pipeline-layout:where(:not(.source-pipeline-layout))[data-detail-open="true"]>#rgPipelineHead{display:none}

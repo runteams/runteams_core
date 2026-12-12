@@ -33,8 +33,9 @@
  min-height:0;background:var(--panel);box-shadow:none;
 }
 #rgWorkspaceContent .pipeline-chat-dock .rail-assistant-input .conversation-composer .ccomposer-editor {
- height:auto;min-height:calc(1lh + var(--composer-editor-inset-top) + var(--editor-padding-bottom));
- max-height:min(120px,20cqh);
+ /* The editor auto-size script writes an inline height; the dock sizes itself from content, so this must win. */
+ height:auto!important;min-height:calc(1lh + var(--composer-editor-inset-top) + var(--editor-padding-bottom))!important;
+ max-height:min(120px,20cqh)!important;
  line-height:1.6;
  padding:var(--composer-editor-inset-top) var(--editor-padding-right) var(--editor-padding-bottom) var(--composer-editor-inset-start);
 }
