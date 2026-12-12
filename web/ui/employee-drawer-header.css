@@ -132,3 +132,7 @@
 .drawer-settings-section .settings-section-content>.rt-empty-state{flex:none;gap:0;padding:var(--s3)}
 .drawer-settings-section .settings-section-content>.rt-empty-state .rt-empty-state-art{display:none}
 .drawer-settings-section .settings-section-content>.rt-empty-state .rt-empty-state-copy>b{font-size:var(--fs-sm);line-height:18px;font-weight:400;color:var(--text-secondary)}
+/* List toggle (Show all / Hide earlier) lives in the section bar, left of the chevron; the bar itself still toggles collapse. */
+.settings-section-bar:has(>.settings-section-heading>.settings-section-toggle>.i){position:relative}
+.settings-section-bar:has(>.settings-section-heading>.settings-section-toggle>.i)>.settings-section-footer-action{position:absolute;inset-block:0;inset-inline-end:var(--s7);z-index:1}
+.settings-section-bar:has(>.settings-section-heading>.settings-section-toggle[aria-expanded="false"])>.settings-section-footer-action{display:none}

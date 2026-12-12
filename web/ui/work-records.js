@@ -1035,14 +1035,14 @@
   const earlier=attempts.length>limit?earlierExecutionsMarkup(selection,id,work,attempts,limit,shownOutcome):null;
   return RunTeamsEmployeeDrawerHeader.section({id:'work-executions-'+id,stateKey:'executions',
    title:sectionCopy('executions').title,
-   body:attemptsMarkup(work,attempts,0,limit,'executions',shownOutcome)+(earlier?.body||''),footer:earlier?.footer,collapsedSections:new Set(expanded?[]:['executions']),
+   body:attemptsMarkup(work,attempts,0,limit,'executions',shownOutcome)+(earlier?.body||''),headerActions:earlier?.footer||'',collapsedSections:new Set(expanded?[]:['executions']),
    action:'RunTeamsWorkRecords.toggleExecutionSection',className:'work-execution-section'});
  }
  function toggleEarlierExecutions(button){
   const selection=S.sel,region='work-executions-earlier-'+workflowId(selection);
   if(!(selection?.type==='source-pipeline'&&selection.id==='work'||selection?.employeeTask)||!button.isConnected||button.getAttribute('aria-controls')!==region)return;
   const earlier=document.getElementById(region);
-  if(!earlier||earlier!==button.previousElementSibling)return;
+  if(!earlier)return;
   const expanded=selection.showAllExecutions=earlier.hidden;
   earlier.hidden=!expanded;
   RunTeamsEmployeeDrawerHeader.updateListToggle(button,expanded);

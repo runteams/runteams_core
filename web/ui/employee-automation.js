@@ -78,9 +78,14 @@
   if(s.overviewSelection!==selection){s.overviewSelection=selection;queueMicrotask(()=>{if(current()===s&&S.sel===selection)void refresh({silent:s.hasRead});});}
   if(!s.hasRead&&!s.error&&!s.unavailable)return overview.loadingSection('overview-automation');
   const disabled=!s.hasRead||s.loading||s.busy||s.unavailable||s.error||s.recoveryFailed||!!pending(s);
-  const add=RunTeamsEmployeeDrawerHeader.sectionAction({label:overview.labels('new','新建'),action:'RunTeamsEmployeeAutomation.edit()',disabled});
+  const add=automationListToggle(s)+RunTeamsEmployeeDrawerHeader.sectionAction({label:overview.labels('new','新建'),action:'RunTeamsEmployeeAutomation.edit()',disabled});
   return overview.section(copy('pipelineBoard.automation','自动化'),add,automationContent(s)+templateContent(s),
    'overview-automation',{id:'overview-automation-section',showChevron:false});
+ }
+ function automationListToggle(s){
+  const overview=RunTeamsAssetOverview;
+  return s.items.length>overview.previewLimit?RunTeamsEmployeeDrawerHeader.listToggle({expanded:S.sel.automationExpanded,controls:'overview-automation-list',
+   action:'RunTeamsEmployeeAutomation.toggleOverviewList(this)'}):'';
  }
  function toggleOverviewList(button){
   if(!current()||!button.isConnected)return;
@@ -296,9 +301,7 @@
    variant:'local',title:'无法读取上次自动化操作',titleKey:'scheduledAutomation.recoveryReadFailed',
    note:'仍可查看计划和运行记录。',noteKey:'scheduledAutomation.recoveryReadHint',retry:'RunTeamsEmployeeAutomation.retryRecovery()'
   }):'';
-  const footer=overflow?RunTeamsEmployeeDrawerHeader.listToggle({expanded,controls:'overview-automation-list',
-   action:'RunTeamsEmployeeAutomation.toggleOverviewList(this)'}):'';
-  return recovery+recoveryFailure+paused+content+footer;
+  return recovery+recoveryFailure+paused+content;
  }
  function commandFailure(message,action){
   if(message==='润色失败，尚未创建。请重试或勾选原文。'||message==='润色结果无效。')return localError('scheduledAutomation.polishFailed','无法润色任务说明。请重试，或选择使用原文。');
