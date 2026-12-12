@@ -128,3 +128,7 @@
 .settings-section-footer-action{margin-inline-start:auto}
 .settings-section-bar .settings-section-action{min-width:48px;min-height:32px;margin:0;padding:0 10px;border-radius:var(--radius-sm);font-size:var(--fs-sm);font-weight:400;line-height:18px;color:var(--text-secondary);text-align:end}
 .settings-section-bar .settings-section-action:hover:not(:disabled){color:var(--text-primary)}
+/* Empty state inside any drawer section: one quiet line, no illustration. */
+.drawer-settings-section .settings-section-content>.rt-empty-state{flex:none;gap:0;padding:var(--s3)}
+.drawer-settings-section .settings-section-content>.rt-empty-state .rt-empty-state-art{display:none}
+.drawer-settings-section .settings-section-content>.rt-empty-state .rt-empty-state-copy>b{font-size:var(--fs-sm);line-height:18px;font-weight:400;color:var(--text-secondary)}

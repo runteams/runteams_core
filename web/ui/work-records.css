@@ -189,3 +189,11 @@
 .right-detail-drawer .task-action[aria-busy="true"]{cursor:wait}
 .unified-task-detail-drawer .source-work-context>.detail-drawer-inline-actions{margin-block-start:0}
 .task-recovery-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;min-width:0;max-width:100%;margin-inline-start:auto}
+/* Run rows (title+time / role+conclusion+state) and the section's Show all link: one layout for every drawer that lists them. */
+.work-record-list .result-delivery-summary:has(>.work-record-meta-line){display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:6px;row-gap:2px;align-items:center}
+.work-record-list .result-delivery-summary:has(>.work-record-meta-line)>.result-delivery-title{grid-column:1/-1}
+.work-record-list .result-delivery-summary>.work-record-meta-line{display:contents}
+.work-record-list .work-record-meta-line>.work-record-role{grid-row:2;grid-column:1;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.work-record-list .result-delivery-summary:has(>.work-record-meta-line)>.result-delivery-line{grid-row:2;grid-column:2;justify-content:flex-start}
+.work-record-list .work-record-meta-line>.work-record-state:last-child{grid-row:2;grid-column:3}
+.settings-section-content>:is(.work-record-list,.work-deliverable-list)~.settings-section-footer-action{min-height:28px;padding-inline:var(--s2)}
