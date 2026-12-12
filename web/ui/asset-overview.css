@@ -17,7 +17,7 @@
 .overview-examples>button:focus-visible{outline:2px solid var(--control-focus);outline-offset:2px}
 .overview-loading-bar{display:block;width:100%;height:32px;border-radius:var(--radius-sm)}
 .asset-overview .overview-section>:is([data-skeleton-region="overview-activity"],[data-skeleton-region="overview-automation"]),
-.asset-overview :is(.overview-section,.overview-section .settings-section-content)>:is(.rt-empty-state,.employee-automation-list){min-block-size:104px}
+.asset-overview :is(.overview-section,.overview-section .settings-section-content)>.employee-automation-list{min-block-size:104px}
 .asset-overview .overview-placeholder{display:block;max-width:100%}
 .overview-placeholder[data-skeleton-region="overview-avatar"]{width:100%;height:100%;border-radius:50%}
 .overview-placeholder[data-skeleton-region="overview-name"]{width:8ch;height:16px}
@@ -38,12 +38,8 @@
 .overview-sk-title>.route-sk-name{width:min(48%,140px);height:12px}
 .overview-sk-detail>.route-sk-short{width:min(62%,176px);height:9px}
 .overview-sk-title>.route-sk-meta,.overview-sk-detail>.route-sk-meta{width:32px;height:9px}
-.asset-overview :is(.overview-section,.overview-section .settings-section-content)>.rt-empty-state{flex:none;gap:3px;padding:8px 12px 10px}
-.asset-overview :is(.overview-section,.overview-section .settings-section-content)>.rt-empty-state .rt-empty-state-art{
-  width:96px;
-  /* Retain the original SVG detail while smoothing high-contrast edges at drawer size. */
-  filter:url(#rt-overview-art-aa);
-}
+.asset-overview :is(.overview-section,.overview-section .settings-section-content)>.rt-empty-state{flex:none;gap:0;padding:12px}
+.asset-overview :is(.overview-section,.overview-section .settings-section-content)>.rt-empty-state .rt-empty-state-art{display:none}
 .asset-overview :is(.overview-section,.overview-section .settings-section-content)>.rt-empty-state .rt-empty-state-copy>b{font-size:12px;line-height:18px;font-weight:400;color:var(--text-secondary)}
 .asset-overview .overview-loading-bar + :is([data-skeleton-region="overview-deliveries"],[data-skeleton-region="overview-activity"],[data-skeleton-region="overview-automation"]){margin-block-start:4px}
 .asset-overview .overview-read-status{flex:0 0 28px;min-block-size:26px}
@@ -61,7 +57,7 @@
 .asset-overview .agent-question-foot .agent-question-back[data-app-i18n="conversationQuestion.skip"]{display:none}
 .asset-overview .overview-question+.overview-question{margin-top:12px}
 .asset-overview .agent-question-foot{justify-content:flex-end}
-.overview-examples button{display:block;min-width:0;line-height:18px;text-align:center}
+.overview-examples button{display:block;min-width:0;line-height:18px;text-align:start}
 .overview-example-icon{display:inline-block;margin-inline-end:4px;vertical-align:-2px;color:var(--text-secondary)}
 .overview-example-icon .i{display:block;width:14px;height:14px}
 .asset-overview .overview-section{min-width:0}
@@ -108,3 +104,10 @@
 .knowledge-csv-scroll tbody .knowledge-row-number{font-weight:400}
 .knowledge-csv-scroll thead .knowledge-row-number{z-index:2}
 .knowledge-csv-pager:not([hidden]){display:flex;align-items:center;justify-content:flex-end;gap:10px;color:var(--text-secondary);font-size:12px}
+.overview-section .settings-section-footer-action{min-height:28px;padding-inline:var(--s2)}
+.overview-activity-rows .result-delivery-summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:6px;row-gap:2px;align-items:center}
+.overview-activity-rows .result-delivery-title{grid-column:1/-1}
+.overview-activity-rows .work-record-meta-line{display:contents}
+.overview-activity-rows .work-record-role{grid-row:2;grid-column:1;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.overview-activity-rows .result-delivery-line{grid-row:2;grid-column:2;justify-content:flex-start}
+.overview-activity-rows .work-record-state:last-child{grid-row:2;grid-column:3}
