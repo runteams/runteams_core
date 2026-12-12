@@ -151,29 +151,12 @@ def _work(value):
             raise ContractError("后续动作引用了未声明的来源资产槽")
 
 
-def without_retired_runtime_limit(value):
-    """Project an existing runtime onto the current configuration contract."""
-    if not isinstance(value, dict) or 'time_limit_minutes' not in value:
-        return value
-    return {key: item for key, item in value.items() if key != 'time_limit_minutes'}
-
-
 def publication_model_preference(requirement):
     """Carry only an explicitly selected model and its portable settings."""
     if not requirement.get('model'):
         return {}
     return {key: requirement[key] for key in ('provider', 'model', 'effort')
             if requirement.get(key)}
-
-
-def marketplace_employee_validation_view(value):
-    if not isinstance(value, dict) or not isinstance(value.get('employee'), dict):
-        return value
-    employee = value['employee']
-    if 'runtime_requirement' not in employee:
-        return value
-    return {**value, 'employee': {**employee,
-        'runtime_requirement': without_retired_runtime_limit(employee['runtime_requirement'])}}
 
 
 @lru_cache(maxsize=128)
@@ -218,22 +201,14 @@ def validate_definition(kind, value):
             if proof[0] in _bundle_proofs:
                 _bundle_proofs.move_to_end(proof[0])
                 return value
-    candidate = value
-    if kind in ('runtime', 'runtime_snapshot', 'portable_runtime', 'release_runtime'):
-        candidate = without_retired_runtime_limit(value)
-    elif isinstance(value, dict) and kind in ('employee_draft', 'employee_release') and 'runtime' in value:
-        candidate = {**value, 'runtime': without_retired_runtime_limit(value['runtime'])}
-    elif kind == 'marketplace_employee_asset':
-        candidate = marketplace_employee_validation_view(value)
-    errors = sorted(_definition_validator(kind).iter_errors(candidate),
+    errors = sorted(_definition_validator(kind).iter_errors(value),
                     key=lambda error: str(list(error.absolute_path)))
     if errors:
         error = errors[0]
         path = "/".join(str(item) for item in error.absolute_path) or kind
         raise ContractError(path + "：" + error.message)
     # Immutable release and asset bytes remain intact for digest verification.
-    result = value if kind == 'portable_skill_bundle' else copy.deepcopy(
-        value if kind in ('employee_release', 'marketplace_employee_asset') else candidate)
+    result = value if kind == 'portable_skill_bundle' else copy.deepcopy(value)
     if kind == "work":
         _work(result)
     elif kind in ("skill_extension", "skill_revision"):

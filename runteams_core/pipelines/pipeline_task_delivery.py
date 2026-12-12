@@ -397,7 +397,7 @@ def _delivery_files(core, connection, identifier, frozen, state, cursor):
         try:
             return list({file['id']: file for _, section, run, ref in
                          _delivery_sections(frozen, policy, list(outputs.items()))
-                         if not section.get('required_files') and section['output'] != 'export_package.report'
+                         if not section.get('required_files')
                          for file in _file_rows(core, connection, identifier, [(run, ref)],
                                                 images_only=section.get('images_only', False))}.values())
         except ContractError:

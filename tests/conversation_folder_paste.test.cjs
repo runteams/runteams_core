@@ -187,21 +187,6 @@ test('folder labels persist with other draft attachments and can be removed inde
   assert.deepEqual(page.attachments(), [file, items[2]]);
 });
 
-test('a restored panel draft moves old directory markers into the attachment row', () => {
-  const {host} = setup({surface: 'panel'});
-  const [path] = folderPaths;
-  const pathText = '查看 ' + path;
-  host.S.conversationPanel.id = 'saved';
-  host.S.conversationPanelDrafts = {
-    'chat:saved': {input: pathText + `\uE002${encodeURIComponent(path)}\uE003`, attachments: []},
-  };
-  host.conversationPanelDraftKey = panel => 'chat:' + panel.id;
-  vm.runInContext(shell.match(/^function serializableConversationDraftValue.*$/m)[0], host);
-  vm.runInContext(shell.match(/^function restoreConversationPanelDraft[^]*?^}/m)[0], host);
-  assert.equal(host.restoreConversationPanelDraft(), true);
-  assert.equal(host.S.conversationPanel.input, pathText);
-  assert.match(host.conversationDraftItemsHtml('panel'), /cattachment draft[^>]*title="\/Users\/example\/项目目录"/);
-});
 
 test('worker screenshots bypass path resolution in the browser and desktop shell', async () => {
   const unavailable = () => { throw new Error('Unavailable'); };
@@ -352,23 +337,20 @@ test('folder-only queue entries survive restoration and show the folder during e
   const folder = host.conversationFolderDraftAttachment(path);
   host.conversationQueueRestore(owner, {items: [
     {id: 'queue-1', text: '', folders: [folder]},
-    {id: 'queue-2', text: `先查看 \uE002${encodeURIComponent(path)}\uE003\n后处理 ${path}`},
   ]});
 
   const preview = host.conversationQueueMarkup('chat');
-  assert.equal((preview.match(/class="cmessage-file folder"/g) || []).length, 2);
-  assert.match(preview, /后处理 \/tmp\/local folder/);
-  const [queued, legacy] = host.conversationQueueSnapshot(owner).items;
+  assert.equal((preview.match(/class="cmessage-file folder"/g) || []).length, 1);
+  const [queued] = host.conversationQueueSnapshot(owner).items;
   assert.equal(queued.text, '');
   assert.equal(queued.folders[0].path, path);
-  assert.equal(legacy.folders[0].path, path);
 
   const queue = host.conversationQueueState('chat');
   queue.editing = 'queue-1';
   const editor = host.conversationQueueMarkup('chat');
   assert.match(editor, /<textarea data-queue-editor/);
   assert.match(editor, /data-queue-action="save" +onclick/);
-  assert.equal((editor.match(/class="cmessage-file folder"/g) || []).length, 2);
+  assert.equal((editor.match(/class="cmessage-file folder"/g) || []).length, 1);
   const refs = [];
   assert.equal(host.conversationMessageFromDraft('', [], refs, queued.folders), path);
   assert.deepEqual(JSON.parse(JSON.stringify(refs)), [{start: 0, end: path.length}]);

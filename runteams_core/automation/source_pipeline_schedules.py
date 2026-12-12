@@ -337,9 +337,6 @@ class PipelineSchedules(EmployeeSchedules):
                 current=core.workflow(identifier) if identifier else None
                 if current:
                     status,reason=self.workflow_outcome(core,identifier,current['state'])
-                elif identifier is None and row['status']=='blocked' and row['reason']==source_pipeline_trash.TRASHED_REASON:
-                    # Older installations left this refused admission blocking the plan after restore.
-                    status,reason='skipped',SKIPPED_IN_TRASH
                 else:
                     status='interrupted' if identifier else row['status'] if row['status'] in ('blocked','interrupted') else 'queued'
                     reason='原工作已不可读取，请检查工作记录。' if identifier else row['reason'] if status in ('blocked','interrupted') else '沿原编号等待受理。'

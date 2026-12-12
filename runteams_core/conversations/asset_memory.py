@@ -1,10 +1,7 @@
 """Asset-scoped local preferences and access to uploaded sources."""
 from dataclasses import dataclass
-import http.client
 import json
-import os
 import re
-from pathlib import Path
 
 from runteams_core.authoring.creator_contracts import digest
 from runteams_core.storage import device_data, product_store
@@ -77,49 +74,14 @@ class MemoryUnavailable(RuntimeError):
     pass
 
 
-def _legacy_text(bank):
-    key = os.environ.get('RUNTEAMS_HINDSIGHT_KEY_FILE')
-    if not key:
-        raise MemoryUnavailable('本机资产知识库尚未启用。')
-    try:
-        token = Path(key).read_text().strip()
-        if not token:
-            raise ValueError('empty key')
-        port = int(os.environ.get('RUNTEAMS_HINDSIGHT_PORT', '18918'))
-        conn = http.client.HTTPConnection('127.0.0.1', port, timeout=30)
-        try:
-            conn.request('GET', '/v1/default/banks/' + bank + '/documents/preferences',
-                         headers={'Authorization': 'Bearer ' + token})
-            response = conn.getresponse()
-            if response.status == 404:
-                return ''
-            if not 200 <= response.status < 300:
-                raise MemoryUnavailable(f'本机资产知识库请求失败（HTTP {response.status}）。')
-            return json.loads(response.read())['original_text']
-        finally:
-            conn.close()
-    except (OSError, KeyError, ValueError, http.client.HTTPException) as exc:
-        raise MemoryUnavailable('无法连接本机资产知识库，请检查 Hindsight 服务后重试。') from exc
-
-
 def read(bank):
     with device_data.connect(readonly=True) as c:
         row = c.execute('SELECT text FROM asset_preferences WHERE bank=?', (bank,)).fetchone()
-    if row is None and os.environ.get('RUNTEAMS_HINDSIGHT_KEY_FILE'):
-        # Import once when upgrading a host configured with the former sidecar.
-        text = _legacy_text(bank)
-        if not isinstance(text, str) or len(text) > LIMIT:
-            raise MemoryUnavailable('旧版资产偏好无法完整导入。')
-        with device_data.connect() as c:
-            c.execute('INSERT OR IGNORE INTO asset_preferences VALUES(?,?)', (bank, text))
-            row = c.execute('SELECT text FROM asset_preferences WHERE bank=?', (bank,)).fetchone()
     text = row[0] if row else ''
     return {'text': text, 'revision': digest(text)}
 
 
 def save(bank, text, revision):
-    if os.environ.get('RUNTEAMS_HINDSIGHT_KEY_FILE'):
-        read(bank)  # Complete the optional legacy import outside the write transaction.
     with device_data.connect() as c:
         row = c.execute('SELECT text FROM asset_preferences WHERE bank=?', (bank,)).fetchone()
         previous = row[0] if row else ''

@@ -306,10 +306,6 @@ def init_host_db():
     with _lock, local_database.host_conn() as connection:
         connection.executescript(PRODUCT_SCHEMA)
         connection.execute("BEGIN IMMEDIATE")
-        columns = {row["name"] for row in connection.execute("PRAGMA table_info(model_channels)")}
-        if "name_is_builtin" not in columns:
-            # Legacy rows have no reliable name provenance. Keep their saved names.
-            connection.execute("ALTER TABLE model_channels ADD COLUMN name_is_builtin INTEGER NOT NULL DEFAULT 0")
         _ensure_channels(connection)
         connection.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_model_channels_provider ON model_channels(provider)")
         connection.execute("PRAGMA user_version=300")

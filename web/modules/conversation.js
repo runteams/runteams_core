@@ -919,10 +919,6 @@ function conversationMessageFailure(message,index,surface,chatId=null){
 function conversationSystemNoticeKey(message){
   const notice=message.systemNotice;
   if(!notice||message.role==='user')return '';
-  if(message.role==='bot'&&notice.kind==='action_failed'&&notice.code==null&&message.metadata?.notification_kind==='failure'){
-    const legacyText='✗ 操作未完成：智能体团队已更新，请按当前接单合同重新检查。';
-    if(notice.text===legacyText&&Array.isArray(message.applied)&&message.applied[0]===legacyText)return 'conversationDetail.pipelineContractChanged';
-  }
   if(notice.kind==='stopped'){
     if(notice.code==='response_generation_stopped')return 'conversationDetail.responseGenerationStopped';
     if(notice.code==null&&(notice.text==='回复已停止。'||notice.text==='Reply stopped.'))return 'conversationDetail.replyStopped';
@@ -1580,18 +1576,9 @@ function conversationMentionId(){return `m${Date.now().toString(36)}${(++_conver
 /* module-function:conversationCapabilityMarker */
 function conversationCapabilityMarker(id){return CAPABILITY_MARKER_OPEN+id+CAPABILITY_MARKER_CLOSE;}
 
-const CONVERSATION_FOLDER_MARKER_RE=/\uE002([^\uE002\uE003]+)\uE003/g;
 
 function conversationIsFolderPath(path){
   return !path.includes("\0") && /^(?:\/|[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/i.test(path);
-}
-
-function conversationFolderPath(encodedPath){
-  try{
-    const path=decodeURIComponent(encodedPath);
-    return conversationIsFolderPath(path) ? path : "";
-  }
-  catch{return "";}
 }
 
 function conversationFolderName(path){
@@ -1739,17 +1726,6 @@ async function prepareConversationTurn(surface,chatId,files,current,includeFolde
     if(current())toast(error.message||'无法读取附件。请重新添加。','err',error.messageKey||(!error.message?'composer.attachmentRead':undefined),error.messageVars);
     return null;
   }
-}
-
-function conversationRestoreLegacyFolders(value){
-  const folders=[];
-  const text=String(value||"").replace(CONVERSATION_FOLDER_MARKER_RE,(marker,encodedPath)=>{
-    const path=conversationFolderPath(encodedPath);
-    if(!path)return marker;
-    folders.push(conversationFolderDraftAttachment(path));
-    return "";
-  });
-  return {text,folders};
 }
 
 /* module-function:conversationCapabilitiesForSend */
@@ -2791,9 +2767,8 @@ function conversationQueueSnapshot(owner){
 function conversationQueueRestore(owner,saved){
   if(!owner||!Array.isArray(saved?.items))return;
   const items=saved.items.filter(item=>typeof item.id==='string'&&/^queue-[A-Za-z0-9_-]+$/.test(item.id)&&typeof item.text==='string').map(item=>{
-    const restored=conversationRestoreLegacyFolders(item.text);
     const folders=Array.isArray(item.folders)?item.folders.map(serializableConversationDraftAttachment).filter(Boolean):[];
-    return {id:item.id,text:restored.text,folders:[...conversationFolderAttachments(folders),...restored.folders],uncertain:!!item.uncertain};
+    return {id:item.id,text:item.text,folders:conversationFolderAttachments(folders),uncertain:!!item.uncertain};
   }).filter(item=>item.text.trim()||item.folders.length);
   owner.messageQueue={items,paused:true,generation:conversationQueueGeneration()};
 }

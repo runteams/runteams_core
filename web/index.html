@@ -365,7 +365,7 @@ window.RunTeamsBoot=(()=>{
     });
     return RunTeamsShell.windowTabs(rows,active.key,RunTeamsStaticPages.icon,row=>{
       const src=String(row.iconImage||'');
-      return /^\/(?:worker-avatars\/(?:bottts|colleague)\/[a-z0-9-]+\.svg|ui\/avatars\/[a-z0-9-]+\.svg|api\/worker-avatar\/upload\/[a-f0-9]{64}\.webp)$/.test(src)?`<span class="av has-image"><img src="${src}" alt=""></span>`:RunTeamsStaticPages.icon(row.icon);
+      return /^\/(?:worker-avatars\/colleague\/[a-z0-9-]+\.svg|ui\/avatars\/[a-z0-9-]+\.svg|api\/worker-avatar\/upload\/[a-f0-9]{64}\.webp)$/.test(src)?`<span class="av has-image"><img src="${src}" alt=""></span>`:RunTeamsStaticPages.icon(row.icon);
     },{pending:true});
   }
   function tabsSkeleton(options={}){return '<div id="rgWorkspaceTabs">'+pendingTabsMarkup(options)+'</div>';}
@@ -563,7 +563,7 @@ function loadWorkspaceWindows(savedWindows){try{if(typeof accountDeviceDisplayPr
 function saveWorkspaceWindows(){try{const windows=JSON.stringify((S.workspaceWindows||[]).map(row=>{
  const {key,route,title,titleKey,lastActiveAt}=row,image=workspaceWindowIconImage(key),employee=workspaceEmployeeWindowIdentity(key);
  if(image)row.iconImage=image;else delete row.iconImage;
- return {key,route:RunTeamsRoutes.legacyDeviceChatWindow(row)?route:RunTeamsRoutes.unmount(publicAppRoute(route)),title:employee?.name||title,lastActiveAt,...((key.startsWith("document:")||(/^chat:\d+$/.test(key)&&titleKey==="shell.newChat"))&&titleKey?{titleKey}:{}),...(image?{iconImage:image}:{}),...(employee?{employeeReference:employee.reference,employeeName:employee.name||row.employeeName||'员工'}:{})};
+ return {key,route:RunTeamsRoutes.unmount(publicAppRoute(route)),title:employee?.name||title,lastActiveAt,...((key.startsWith("document:")||(/^chat:\d+$/.test(key)&&titleKey==="shell.newChat"))&&titleKey?{titleKey}:{}),...(image?{iconImage:image}:{}),...(employee?{employeeReference:employee.reference,employeeName:employee.name||row.employeeName||'员工'}:{})};
 }));
  void globalThis.RunTeamsLocalDesktop?.saveWorkspace?.(accountDeviceDisplayPrefs().restore_windows?windows:"[]");
  workspaceBusinessStorage.setItem(WORKSPACE_WINDOWS_KEY,windows);
@@ -792,7 +792,7 @@ function workspaceWindowIconImage(key,employee=workspaceWindowEmployee(key)){
  if(!/^chat:\d+$/.test(String(key||'')))return '';
  const image=employee?workerAvatarSrc(employee.avatar||DEFAULT_EMPLOYEE_AVATAR,employee):(S.workspaceWindows||[]).find(row=>row.key===key)?.iconImage;
  // Only existing local avatar assets may be restored from display snapshots.
- return typeof image==='string'&&/^\/(?:worker-avatars\/(?:bottts|colleague)\/[a-z0-9-]+\.svg|ui\/avatars\/[a-z0-9-]+\.svg|api\/worker-avatar\/upload\/[a-f0-9]{64}\.webp)$/.test(image)?image:'';
+ return typeof image==='string'&&/^\/(?:worker-avatars\/colleague\/[a-z0-9-]+\.svg|ui\/avatars\/[a-z0-9-]+\.svg|api\/worker-avatar\/upload\/[a-f0-9]{64}\.webp)$/.test(image)?image:'';
 }
 function workspaceIconMarkupForKey(key){
  const employee=workspaceWindowEmployee(key);if(employee)return workerAvatarMarkup(employee);
@@ -1300,19 +1300,8 @@ function setAppUrl(url,replace,options={}){
     // Personal local links must reload the verified device index, not the
     // cloud asset index, which cannot supply local chats or documents.
     const target=appRouteInput(url),localTarget=!RunTeamsHost.session.workspace(S)&&(/(?:^\/chat|^\/(?:employees|pipelines)\/[0-9][a-z][a-z0-9]{6}\/chats)\/[1-9][0-9]*\/?$/.test(target.pathname)||/\/chats\/[0-9][a-z][a-z0-9]{6}\/?$/.test(target.pathname)||/\/documents\/local-[a-f0-9]{32}\/?$/.test(target.pathname)||/^[0-9][a-z][a-z0-9]{6}$/.test(target.searchParams.get('chat')||''));
-    const saved=options.savedWindow;
-    const legacy=!!saved&&!RunTeamsHost.session.workspace(S)&&RunTeamsRoutes.legacyDeviceChatWindow(saved);
-    const read=localTarget||legacy?refreshDeviceDirectory({identityOnly:true}):RunTeamsHost.routes.readIndex?.({force:true});
-    return Promise.resolve(read).then(index=>{
-      if(!legacy)return commit();
-      if(!stillCurrent()||!index)return false;
-      const chat=index.items.find(item=>item.resource==='chats'&&'chat:'+item.id===saved.key);
-      if(!chat)throw Error('当前本机资料库中找不到这段对话。');
-      url=publicAppRoute('/chat/'+chat.id);
-      const committed=commit();
-      if(committed){saved.route=url;saveWorkspaceWindows();}
-      return committed;
-    }).catch(problem=>{
+    const read=localTarget?refreshDeviceDirectory({identityOnly:true}):RunTeamsHost.routes.readIndex?.({force:true});
+    return Promise.resolve(read).then(()=>commit()).catch(problem=>{
       if(stillCurrent()){if(options.onError)options.onError(problem);else toast(problem.message||'页面链接暂时无法更新，请重试。','err');}
       return false;
     });
@@ -7972,11 +7961,7 @@ function restoreConversationPanelDraft(panel=S.conversationPanel){
     else if(panel.historyPage?.has_more&&panel.messages[0]?.id>editId)panel.messages=[];
   }
   panel.attachments=(saved.attachments||[]).slice();
-  const restored=conversationRestoreLegacyFolders(saved.input);
-  panel.input=restored.text;
-  for(const folder of restored.folders){
-    if(!panel.attachments.some(item=>item.kind==="folder_path"&&item.path===folder.path))panel.attachments.push(folder);
-  }
+  panel.input=String(saved.input||"");
   panel.capabilities=(saved.capabilities||[]).slice();
   panel.example_materials=serializableConversationDraftValue(saved.example_materials,null);
   panel.draft_restored=true;

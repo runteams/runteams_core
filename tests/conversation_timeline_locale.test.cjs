@@ -115,53 +115,6 @@ test('task and execution drawers filter browser controls before limiting work no
   }
 });
 
-test('historical contract failures localize only the matching system notice', () => {
-  const text = '✗ 操作未完成：智能体团队已更新，请按当前接单合同重新检查。';
-  const key = 'conversationDetail.pipelineContractChanged';
-  const notice = {kind: 'action_failed', text};
-  const historical = {
-    role: 'bot',
-    text: '原始回复',
-    applied: [text],
-    metadata: {notification_kind: 'failure', system_notice: notice},
-  };
-  const host = vm.createContext({
-    esc: String,
-    ICON: () => '',
-    restoredAgentTrace: () => null,
-    RunTeamsLocale: {t: localeKey => localeKey, onChange() {}},
-  });
-  vm.runInContext(source, host);
-  const {storedConversationMessage, conversationSystemNoticeKey, conversationMessageFailure} = host;
-  const message = storedConversationMessage(historical);
-  assert.equal(conversationSystemNoticeKey(message), key);
-  const markup = conversationMessageFailure(message, 0);
-  assert.doesNotMatch(markup, /<details\b/);
-  assert.equal(markup.split(`data-app-i18n="${key}"`).length - 1, 1);
-  assert.equal(message.text, historical.text);
-  assert.equal(message.applied[0], text);
-  assert.equal(message.systemNotice.text, text);
-
-  for (const variation of [
-    {role: 'user'},
-    {metadata: {system_notice: notice}},
-    {applied: []},
-    {applied: {0: text}},
-    {metadata: {...historical.metadata, system_notice: {...notice, text: text + '附加诊断'}}},
-    {metadata: {...historical.metadata, system_notice: {...notice, code: 'other_failure'}}},
-    {metadata: {}, text},
-  ]) {
-    const other = storedConversationMessage({...historical, ...variation});
-    assert.equal(conversationSystemNoticeKey(other), '');
-    assert.ok(!conversationMessageFailure(other, 0).includes(`data-app-i18n="${key}"`));
-  }
-
-  const coded = storedConversationMessage({
-    role: 'bot',
-    metadata: {system_notice: {kind: 'error', code: 'pipeline_intake_contract_changed'}},
-  });
-  assert.equal(conversationSystemNoticeKey(coded), key);
-});
 
 test('only the continuing product state localizes across interaction and stream updates', () => {
   const html = readFileSync(join(__dirname, '../web/index.html'), 'utf8');

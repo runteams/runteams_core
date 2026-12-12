@@ -74,25 +74,15 @@ def check(expected):
         raise PermissionError('账户或工作区已变化，请重新打开。')
 
 
-def _knowledge_schema(version):
-    knowledge = (resource_root() / 'contracts/device-asset-knowledge.sql').read_text(encoding='utf-8')
-    if version < 8:
-        knowledge = knowledge.split('ALTER TABLE asset_sources', 1)[0]
-    elif version < 9:
-        knowledge = knowledge.split('CREATE TABLE asset_source_trash', 1)[0]
-    return knowledge if version >= 7 else knowledge.replace('pages >= 0', 'pages > 0')
-
-
-@lru_cache(maxsize=8)
-def schema(version=SCHEMA_VERSION):
+@lru_cache(maxsize=1)
+def schema():
     directory = resource_root() / 'contracts'
     statements = [(directory / name).read_text(encoding='utf-8') for name in ('device-user-data.sql', 'chat-tables.sql')]
     statements.append('CREATE INDEX device_messages_chat ON chat_messages(chat_id,id);')
     statements.extend((directory / name).read_text(encoding='utf-8') for name in (
         'device-creator-work.sql', 'device-runtime-links.sql'))
     statements.append((directory / 'device-collections.sql').read_text(encoding='utf-8'))
-    if version >= 6:
-        statements.append(_knowledge_schema(version))
+    statements.append((directory / 'device-asset-knowledge.sql').read_text(encoding='utf-8'))
     return '\n'.join(statements)
 
 
@@ -106,8 +96,8 @@ def _initialize(c):
         if version == SCHEMA_VERSION:
             verify(c, schema())
             return
-        if version not in (0, 5, 6, 7, 8) or (version == 0 and c.execute(
-                "SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT 1").fetchone()):
+        if version != 0 or c.execute(
+                "SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT 1").fetchone():
             raise ValueError('本机数据版本不受支持，原资料保持不变。')
         c.execute('PRAGMA journal_mode=WAL')
         c.execute('BEGIN IMMEDIATE')
@@ -115,10 +105,6 @@ def _initialize(c):
             # A competing initializer may have completed while this one waited.
             version = c.execute('PRAGMA user_version').fetchone()[0]
             if version == SCHEMA_VERSION:
-                verify(c, schema())
-            elif version in (5, 6, 7, 8):
-                _upgrade_knowledge(c, version)
-                c.execute('PRAGMA user_version=' + str(SCHEMA_VERSION))
                 verify(c, schema())
             elif version == 0 and not c.execute(
                     "SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT 1").fetchone():
@@ -133,23 +119,6 @@ def _initialize(c):
         except BaseException:
             c.rollback()
             raise
-
-
-def _upgrade_knowledge(c, version):
-    from runteams_core.storage.device_schema import execute, verify
-    verify(c, schema(version))
-    knowledge = _knowledge_schema(7)
-    if version == 5:
-        execute(c, knowledge)
-    elif version == 6:
-        c.execute('ALTER TABLE asset_source_pages RENAME TO old_source_pages')
-        c.execute('ALTER TABLE asset_sources RENAME TO old_sources')
-        execute(c, knowledge[knowledge.index('CREATE TABLE asset_sources'):])
-        c.execute('INSERT INTO asset_sources SELECT * FROM old_sources')
-        c.execute('INSERT INTO asset_source_pages SELECT * FROM old_source_pages')
-        c.execute('DROP TABLE old_source_pages')
-        c.execute('DROP TABLE old_sources')
-    execute(c, _knowledge_schema(SCHEMA_VERSION)[len(_knowledge_schema(max(version, 7))):])
 
 
 @contextmanager

@@ -15,7 +15,6 @@ from runteams_core.foundation.contracts import ContractError
 KEY = re.compile(r'[a-z][a-z0-9_-]{0,79}')
 LINKED = 'workflow.external_delivery_linked'
 REMOVED = 'workflow.external_delivery_removed'
-LEGACY_VIDEO = {'bilibili': 'B 站正式成片', 'douyin': '抖音正式成片'}
 PREVIEW_SUFFIXES = {'.html', '.htm', '.csv', '.tsv'}
 PREVIEW_LIMIT = 2 * 1024 * 1024
 
@@ -39,10 +38,8 @@ def requirements(frozen):
         output = section['output']
         field = fields.get(output.split('.')[0], {})
         files = section.get('required_files', {})
-        # Earlier published video teams use this portable output field.
-        legacy = output == 'export_package.report' and not files
-        for key, title in (LEGACY_VIDEO if legacy else files).items():
-            result[key] = {'title': title, 'writers': field.get('writers', []), 'mp4': legacy}
+        for key, title in files.items():
+            result[key] = {'title': title, 'writers': field.get('writers', [])}
     return result
 
 
@@ -70,7 +67,7 @@ def _file(root, parts):
         yield stream, info
 
 
-def _record(root, parts, *, video=False):
+def _record(root, parts):
     from runteams_core.pipelines.pipeline_intermediates import DIRECTORY_NAME
 
     if any(DIRECTORY_NAME.fullmatch(part) for part in Path(root).parts + tuple(parts)):
@@ -78,10 +75,6 @@ def _record(root, parts, *, video=False):
     name = parts[-1]
     mime = mimetypes.guess_type(name)[0] or 'application/octet-stream'
     with _file(root, parts) as (stream, info):
-        if video:
-            if Path(name).suffix.lower() != '.mp4' or stream.read(12)[4:8] != b'ftyp':
-                raise ContractError('请登记导出的正式 MP4 文件。')
-            stream.seek(0)
         sha = hashlib.file_digest(stream, 'sha256').hexdigest()
         if _identity(os.fstat(stream.fileno())) != _identity(info):
             raise ContractError('文件仍在写入，请等导出结束后再登记。')
@@ -204,7 +197,7 @@ def register(core, connection, row, frozen, arguments):
         directory = Path(root).resolve(strict=True)
     except OSError as error:
         raise ContractError('当前岗位配置的导出目录不可用。') from error
-    record = _record(directory, relative.parts, video=bool(spec and spec['mp4']))
+    record = _record(directory, relative.parts)
     run = frozen['employee_run_id']
     current = _links(connection, row['id'], {run}).get(key)
     if not current or any(current.get(k) != v for k, v in record.items()):
@@ -293,7 +286,7 @@ def command(core, data):
         if not selected:
             return {'cancelled': True}
         path = Path(selected)
-        record = _record(path.parent.resolve(strict=True), (path.name,), video=bool(spec and spec['mp4']))
+        record = _record(path.parent.resolve(strict=True), (path.name,))
         if current and record['sha256'] != current['sha256']:
             raise ContractError('所选文件与原交付版本不一致。请选择原文件。')
     with core.repository.connect() as connection:

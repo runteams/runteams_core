@@ -59,7 +59,7 @@ test('all owned presets have stable inline artwork, independent local IDs and hi
   assert.doesNotMatch(markup,/<script|<animate|<title|onload=|https?:\/\/(?!www.w3.org\/2000\/svg)/);
  }
  assert.equal(registry.liveMarkup('art/custom.svg',{avatar_src:'data:image/svg+xml;base64,AAAA'}),'');
- assert.equal(registry.liveMarkup('preset:bottts:nova'),registry.liveMarkup(registry.defaultAvatar));
+ assert.equal(registry.liveMarkup('preset:bottts:nova'),'');
 });
 
 test('one idle timeout, no idle frame loop and no duplicate work after repeated renders',()=>{

@@ -35,7 +35,8 @@ class ExternalDeliveryTests(TestCase):
                     'library_id': 'external-test', 'source_id': 'a'*64, 'pipeline_source': 'pipeline.json'}
         graph = {'parameters': [{'key': 'export_package', 'source': 'employee', 'writers': ['edit']}],
                  'delivery': {'parameter': 'goal', 'goals': {'final': ['videos']},
-                              'sections': {'videos': {'output': 'export_package.report', 'title': '正式视频'}}}}
+                              'sections': {'videos': {'output': 'export_package.report', 'title': '正式视频',
+                                                      'required_files': {'bilibili': 'B 站正式成片', 'douyin': '抖音正式成片'}}}}}
         self.snapshot = {'pipeline_work': {'reference': self.ref, 'position_key': 'edit', 'asset': {'pipeline': graph}},
                          'employee_reference': {}, 'package': {}, 'pipeline_input': {'parameters': {'goal': 'final'}},
                          'configuration': {'states': {'export': 'configured'}, 'values': {'export': str(self.outside)}}}

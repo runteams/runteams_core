@@ -75,6 +75,10 @@
     "web/ui/chat-activity.js",
     "text/javascript; charset=utf-8"
   ],
+  "/ui/composer.css": [
+    "web/ui/composer.css",
+    "text/css; charset=utf-8"
+  ],
   "/ui/configuration-fields.css": [
     "web/ui/configuration-fields.css",
     "text/css; charset=utf-8"
@@ -274,6 +278,10 @@
   "/ui/pipeline-status-motion.js": [
     "web/ui/pipeline-status-motion.js",
     "text/javascript; charset=utf-8"
+  ],
+  "/ui/quick-actions.css": [
+    "web/ui/quick-actions.css",
+    "text/css; charset=utf-8"
   ],
   "/ui/reply-content-bundle.js": [
     "web/ui/reply-content-bundle.js",
@@ -598,70 +606,6 @@
   "/fonts/jetbrains-mono-regular.woff2": [
     "web/fonts/jetbrains-mono-regular.woff2",
     "font/woff2"
-  ],
-  "/worker-avatars/bottts/ada.svg": [
-    "web/worker-avatars/colleague/colleague-008.svg",
-    "image/svg+xml"
-  ],
-  "/worker-avatars/bottts/alan.svg": [
-    "web/worker-avatars/colleague/colleague-029.svg",
-    "image/svg+xml"
-  ],
-  "/worker-avatars/bottts/aso-specialist.svg": [
-    "web/worker-avatars/colleague/colleague-003.svg",
-    "image/svg+xml"
-  ],
-  "/worker-avatars/bottts/atlas.svg": [
-    "web/worker-avatars/colleague/colleague-015.svg",
-    "image/svg+xml"
-  ],
-  "/worker-avatars/bottts/commercial-manager.svg": [
-    "web/worker-avatars/colleague/colleague-004.svg",
-    "image/svg+xml"
-  ],
-  "/worker-avatars/bottts/cora.svg": [
-    "web/worker-avatars/colleague/colleague-005.svg",
-    "image/svg+xml"
-  ],
-  "/worker-avatars/bottts/echo.svg": [
-    "web/worker-avatars/colleague/colleague-036.svg",
-    "image/svg+xml"
-  ],
-  "/worker-avatars/bottts/grace.svg": [
-    "web/worker-avatars/colleague/colleague-022.svg",
-    "image/svg+xml"
-  ],
-  "/worker-avatars/bottts/juno.svg": [
-    "web/worker-avatars/colleague/colleague-009.svg",
-    "image/svg+xml"
-  ],
-  "/worker-avatars/bottts/localization-specialist.svg": [
-    "web/worker-avatars/colleague/colleague-010.svg",
-    "image/svg+xml"
-  ],
-  "/worker-avatars/bottts/market-analyst.svg": [
-    "web/worker-avatars/colleague/colleague-011.svg",
-    "image/svg+xml"
-  ],
-  "/worker-avatars/bottts/nova.svg": [
-    "web/worker-avatars/colleague/colleague-001.svg",
-    "image/svg+xml"
-  ],
-  "/worker-avatars/bottts/product-manager.svg": [
-    "web/worker-avatars/colleague/colleague-013.svg",
-    "image/svg+xml"
-  ],
-  "/worker-avatars/bottts/qa-engineer.svg": [
-    "web/worker-avatars/colleague/colleague-014.svg",
-    "image/svg+xml"
-  ],
-  "/worker-avatars/bottts/software-architect.svg": [
-    "web/worker-avatars/colleague/colleague-016.svg",
-    "image/svg+xml"
-  ],
-  "/worker-avatars/bottts/user-operations.svg": [
-    "web/worker-avatars/colleague/colleague-017.svg",
-    "image/svg+xml"
   ],
   "/worker-avatars/colleague/colleague-001.svg": [
     "web/worker-avatars/colleague/colleague-001.svg",

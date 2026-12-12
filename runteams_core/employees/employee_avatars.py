@@ -26,8 +26,6 @@ def preset_catalog():
 
 PRESETS = tuple(item['id'] for item in preset_catalog()['presets'])
 DEFAULT_PRESET = preset_catalog()['default']
-LEGACY_PRESETS = {item['id']: item['target'] for item in preset_catalog()['legacy']}
-LEGACY_PICTURES = {item['sha256']: item['target'] for item in preset_catalog()['legacy']}
 
 
 def preset_reference(preset_id):
@@ -37,15 +35,10 @@ def preset_reference(preset_id):
 
 
 def canonical_preset(reference):
-    """Resolve immutable old picture identities without rewriting saved sources."""
+    """Return the reference when it names a bundled preset, otherwise None."""
     if reference.startswith('preset:colleague:') and reference[17:] in PRESETS:
         return reference
-    if reference.startswith('preset:bottts:'):
-        key = LEGACY_PRESETS.get(reference[14:])
-        return preset_reference(key) if key else None
-    match = re.fullmatch(r'assets/avatars/([a-f0-9]{64})\.svg', reference)
-    key = LEGACY_PICTURES.get(match[1]) if match else None
-    return preset_reference(key) if key else None
+    return None
 
 
 def preset_src(reference):
@@ -140,12 +133,6 @@ def identity(employee, *, files=None, avatar_file=None):
     if bundled(result['avatar']):
         value = attachment(result['avatar'], files) if files is not None else avatar_file
         result['avatar_src'] = verify_attachment(result['avatar'], value)
-        # Validate original bytes first. Only exact bundled robot images receive
-        # the new presentation; portable sources and custom pictures stay intact.
-        replacement = LEGACY_PICTURES.get(value['sha256'])
-        if replacement:
-            _, picture = prepare_picture(preset_reference(replacement))
-            result['avatar_src'] = 'data:image/svg+xml;base64,' + base64.b64encode(picture).decode('ascii')
     return result
 
 

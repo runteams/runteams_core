@@ -159,8 +159,6 @@ def describe(cwd):
 def execution_env(base_env, cwd, snapshot=None):
     """Child-process additions; native login shell may still reorder PATH."""
     env = dict(base_env)
-    # Asset memory credentials stay in the host-side tool handler.
-    env.pop('RUNTEAMS_HINDSIGHT_KEY_FILE', None)
     if os.name == 'nt':
         # Piped Python children default to the ANSI code page and fail on non-ASCII text.
         env.setdefault('PYTHONUTF8', '1')
