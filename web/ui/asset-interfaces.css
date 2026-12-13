@@ -1,0 +1,24 @@
+/* Apps and tools, in the same card language as the listing sidebar. */
+section.asset-interfaces{margin:0 0 28px;text-align:left}
+section.asset-interfaces header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px}
+section.asset-interfaces.asset-interfaces header h3{margin:0;font-size:15px;line-height:22px;font-weight:600}
+section.asset-interfaces ul{display:flex;flex-wrap:wrap;gap:10px 22px;margin:0;padding:0;list-style:none}
+section.asset-interfaces li{display:inline-flex;align-items:center;gap:7px;margin:0;padding:0;font-size:13px;line-height:20px;font-weight:500;color:var(--text-primary)}
+.interface-icon{display:inline-grid;place-items:center;width:15px;height:15px;flex:none}
+.interface-icon svg{width:15px;height:15px;fill:currentColor}
+.interface-icon b{font-size:12px;line-height:1}
+section.asset-interfaces.is-compact{margin:10px 0 0}
+section.asset-interfaces.is-compact ul{gap:10px}
+/* Example work: the request, then the answer as a conversation would show it. */
+.marketplace-detail-page .marketplace-example-input{width:fit-content;max-width:85%;margin:0 0 16px auto;padding:8px 14px;border-radius:14px;background:var(--surface-subtle,#f2f4f7);font-size:14px;line-height:22px;color:var(--text-primary)}
+.marketplace-example-output{display:flex;flex-direction:column;gap:12px;min-width:0;font-size:14px;line-height:22px;color:var(--text-primary)}
+.marketplace-example .marketplace-example-output .reply-content-slot{margin:0;min-height:0}
+.marketplace-example .marketplace-example-output .reply-content-slot h1,.marketplace-example .marketplace-example-output .reply-content-slot h2,.marketplace-example .marketplace-example-output .reply-content-slot h3{margin:8px 0;font-size:14px;line-height:22px;font-weight:600}
+.marketplace-example .marketplace-example-output p{margin:0}
+/* In the listing sidebar the tools read like the recommended models above them. */
+.marketplace-detail-sidebar section.asset-interfaces{margin:0;padding-top:16px;border-top:1px solid var(--surface-subtle)}
+.marketplace-detail-sidebar section.asset-interfaces.asset-interfaces header{margin:0 0 8px}
+.marketplace-detail-page .marketplace-detail-sidebar section.asset-interfaces header h3{margin:0;font-size:calc(12.5px * var(--interface-font-scale,1));line-height:18px;font-weight:400;color:var(--text-muted)}
+.marketplace-detail-sidebar section.asset-interfaces ul{gap:6px}
+.marketplace-detail-sidebar section.asset-interfaces li{gap:5px;padding:3px 8px 3px 6px;border-radius:6px;background:var(--surface-subtle);font-size:calc(12px * var(--interface-font-scale,1));line-height:18px}
+.marketplace-detail-sidebar .interface-icon,.marketplace-detail-sidebar .interface-icon svg{width:13px;height:13px}

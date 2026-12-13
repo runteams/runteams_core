@@ -71,6 +71,13 @@ const RunTeamsEnvironment = (() => {
    name:position.name,tools:members.get(position.employee_ref)?.skills?.find(skill=>skill.key===position.skill_key)?.environment_tools||[]
   }));
  }
+ // Dependencies of the skills the positions actually use.
+ function pipelineInterfaces(data){
+  const members=new Map((data?.employees||[]).map(member=>[member.member_ref,member]));
+  const skills=(data?.asset?.pipeline?.positions||[]).map(position=>
+   members.get(position.employee_ref)?.skills?.find(skill=>skill.key===position.skill_key)).filter(Boolean);
+  return {needs:skills.flatMap(skill=>skill.needs||[])};
+ }
  function markup(rows){
   const tools=allowed.filter(tool=>rows.some(row=>row.tools?.includes(tool)));
   if(!tools.length){if(timer)clearTimeout(timer);return '';}
@@ -149,7 +156,7 @@ const RunTeamsEnvironment = (() => {
    s.repairing=false;if(visible(s))render();
   }
  }
- return {markup,pipelineRows,repair,retry,openChat};
+ return {markup,pipelineRows,pipelineInterfaces,repair,retry,openChat};
 })();
 /* Shared employee and pipeline drawer. The selected asset owns its reads and controls. */
 (()=>{
@@ -902,7 +909,7 @@ const RunTeamsEnvironment = (() => {
   }
   return true;
  }
- function shell({title,avatar,description,descriptionControl='',descriptionDetails='',runtime='',examples='',pending='',environment=[],configuration='',version='',publication=null,versionFooter='',extras='',records,identityLoading=false,versionLoading=false}){
+ function shell({title,avatar,description,descriptionControl='',descriptionDetails='',runtime='',examples='',interfaces={},pending='',environment=[],configuration='',version='',publication=null,versionFooter='',extras='',records,identityLoading=false,versionLoading=false,sample=''}){
   const sel=S.sel;
   if((sel.overviewDeliveriesRevision||0)!==deliveriesRevision){
    sel.overviewDeliveriesRevision=deliveriesRevision;
@@ -919,7 +926,7 @@ const RunTeamsEnvironment = (() => {
   }
   if(!sel.overviewRecords&&!sel.overviewLoading&&!sel.overviewError)queueMicrotask(()=>{if(S.sel===sel&&!sel.overviewRecords)void load(sel);});
   const intro=identityLoading?loadingIntro(pipeline()?'pipeline':'employee'):
-   RunTeamsEmployeeDrawerHeader.identity({title,avatar,description,descriptionControl,descriptionDetails,runtime})+examples;
+   RunTeamsEmployeeDrawerHeader.identity({title,avatar,description,descriptionControl,descriptionDetails,runtime})+(window.RunTeamsAssetInterfaces?.markup(interfaces,{compact:true})||'')+examples+sample;
   const body=part('identity',intro)+part('environment',RunTeamsEnvironment.markup(environment))+
    part('pending',pending)+part('deliveries',deliverySection())+
    part('activity',activity(records||sel.overviewRecords||[]))+part('automation',RunTeamsEmployeeAutomation.overviewSection())+
@@ -954,6 +961,8 @@ const RunTeamsEnvironment = (() => {
   const description=binding.description||entry?.source?.description||record.description||entry?.source?.capabilities?.[0]?.summary;
   const runtime=identityLoading?'':conversationRuntimeControl('overview',!!panel.busy,placeholder('runtime','composer.runtimeLoading'));
   return shell({title:name||conversationSessionTitle(panel),identityLoading,
+   // Only the author's own source can be published, so only it carries a work sample.
+   sample:publication&&entry?.source?window.RunTeamsWorkSample?.markup({kind:'employee',sourceId:entry.source.id,entry:entry.source.path})||'':'',
    environment:[{name:name||'当前员工',tools:binding.environment_tools??entry?.source?.environment_tools}],
    avatar:workerAvatarMarkup({...record,...binding}),description,runtime,
    examples:exampleChips(examples),versionLoading:directoryLoading,

@@ -87,5 +87,8 @@ def extension(files, meta):
         value = json.loads(files["runteams.json"].decode("utf-8"))
     except (UnicodeDecodeError, ValueError) as exc:
         raise ContractError("runteams.json 不是有效的 UTF-8 JSON") from exc
-    return validate_definition("skill_extension", value)
+    from runteams_core.assets.asset_interfaces import checked_needs
+    value = validate_definition("skill_extension", value)
+    checked_needs(value.get("needs", []))
+    return value
 

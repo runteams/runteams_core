@@ -734,7 +734,7 @@ test('pipeline overview keeps the description visible before its editor is ready
     const ctx = vm.createContext({
       current: () => ({data}), state: () => panel, S: {sel: {id: 'settings'}},
       RunTeamsAssetOverview: {shell: args => args.descriptionControl + args.examples},
-      RunTeamsSkeletons: {region: () => ''}, RunTeamsEnvironment: {pipelineRows: () => []},
+      RunTeamsSkeletons: {region: () => ''}, RunTeamsEnvironment: {pipelineRows: () => [], pipelineInterfaces: () => ({})},
       RunTeamsHost: {}, RunTeamsWorkRecords: {taskResults: () => ({results: []})},
       host: () => ({pipelineIcon: () => '', quickQuestionChips: () => '<button>Check the handoff</button>'}), window: {}, settingsActions: () => '',
       settingsContent: () => '', esc: String, ICON: () => '',
