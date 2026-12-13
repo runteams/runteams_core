@@ -239,39 +239,41 @@ def _codex_rate_limits(executable, env, timeout=5):
             return
         used = value.get("usedPercent")
         duration = value.get("windowDurationMins")
+        if isinstance(used, bool) or isinstance(duration, bool):
+            return
         try:
             used = float(used)
             duration = float(duration)
         except (TypeError, ValueError):
             return
-        if duration <= 0 or used != used:  # NaN guard
+        if not math.isfinite(duration) or duration <= 0 or not 0 <= used <= 100:
             return
-        candidates.append({"name": str(name or ""), "used_percent": max(0, min(100, used)),
-                           "window_minutes": duration, "resets_at": value.get("resetsAt")})
+        candidates.append({"name": str(name or ""), "used_percent": used,
+                           "window_minutes": duration, "resets_at": _usage_reset_time(value.get("resetsAt"))})
 
     for name in ("primary", "secondary"):
         add_limit(name, limits.get(name))
-    # Newer Codex builds may expose per-product windows in this map.
-    for product, value in (limits.get("rateLimitsByLimitId") or {}).items():
-        if isinstance(value, dict) and any(key in value for key in ("usedPercent", "windowDurationMins")):
-            add_limit(product, value)
-        elif isinstance(value, dict):
-            for name, nested in value.items():
-                add_limit("{}:{}".format(product, name), nested)
-    # Some versions put the map alongside rateLimits rather than inside it.
-    for product, value in (result.get("rateLimitsByLimitId") or {}).items():
-        add_limit(product, value)
-    if not candidates:
+    # Never fill a missing account window with a different product's quota.
+    for source in (limits, result):
+        products = source.get("rateLimitsByLimitId")
+        codex = products.get("codex") if isinstance(products, dict) else None
+        if isinstance(codex, dict):
+            add_limit("codex", codex)
+            for name in ("primary", "secondary"):
+                add_limit(name, codex.get(name))
+    weekly = next((item for item in candidates if item["window_minutes"] == 10080), None)
+    short = next((item for item in candidates if item["window_minutes"] == 300), None)
+    selected = weekly or short
+    if not selected:
         return {}
-    weekly = [item for item in candidates if item["window_minutes"] >= 7 * 24 * 60]
-    # 账户菜单的承诺是「每周剩余」，没有周窗口时宁可显示不可用，
-    # 也不把短周期额度误标成周额度。
-    if not weekly:
-        return {}
-    selected = max(weekly, key=lambda item: item["window_minutes"])
-    selected["remaining_percent"] = max(0, min(100, 100 - selected["used_percent"]))
-    selected["window"] = "weekly"
-    return selected
+    windows = []
+    for item, key, label in ((short, "five_hour", "5小时"), (weekly, "seven_day", "每周")):
+        if item:
+            windows.append({"key": key, "label": label, "resets_at": item["resets_at"],
+                            "used_percent": round(item["used_percent"], 1),
+                            "remaining_percent": round(100 - item["used_percent"], 1)})
+    return dict(selected, remaining_percent=100 - selected["used_percent"],
+                window="weekly" if weekly else "five_hour", windows=windows)
 
 
 _CLAUDE_USAGE_CACHE = {}
@@ -542,6 +544,9 @@ def _codex_usage_read(channel, executable, env, timeout, scope, refresh):
     try:
         limit, checked = fresh()
         reset = _usage_reset_time(limit.get("resets_at")) if limit else None
+        if reset:
+            for window in limit.get("windows", []):
+                reset = min(reset, window.get("resets_at") or reset)
         with _CODEX_USAGE_LOCK:
             if reset and _codex_profile_stamp(executable, profile) == stamps:
                 slot.update(expires=time.monotonic() + _CODEX_USAGE_TTL, reset=reset)
@@ -594,7 +599,8 @@ def channel_usage(channel, timeout=5, *, scope=None, refresh=False):
                 return result
             result.update(status="ready", remaining_percent=round(limit["remaining_percent"], 1),
                           used_percent=round(limit["used_percent"], 1),
-                          window=limit["window"], resets_at=limit.get("resets_at"))
+                          window=limit["window"], resets_at=limit.get("resets_at"),
+                          windows=limit.get("windows", []))
             return result
         if provider == "claude-code":
             auth = _probe_claude_auth(executable, env)

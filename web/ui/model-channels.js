@@ -387,6 +387,7 @@
       for(const row of value.channels){
        if(row.checked_at>0)expires=Math.min(expires,row.checked_at*1000+60000);
        if(row.resets_at>0)expires=Math.min(expires,row.resets_at*1000);
+       for(const window of row.windows||[])if(window.resets_at>0)expires=Math.min(expires,window.resets_at*1000);
       }
       usageCache={identity:identity(),expires,value};
      }

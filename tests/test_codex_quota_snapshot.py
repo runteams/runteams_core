@@ -56,6 +56,14 @@ class CodexQuotaSnapshotTests(unittest.TestCase):
             self.read()
         self.assertEqual(self.query.call_count, 3)
 
+    def test_short_window_expires_before_weekly_summary(self):
+        now = time.time()
+        self.limit["windows"] = [{"resets_at": now + 10}]
+        self.read()
+        with patch.object(channels.time, "time", return_value=now + 11):
+            self.read()
+        self.assertEqual(self.query.call_count, 2)
+
     def test_simultaneous_calls_join_a_single_official_query(self):
         started, release = Event(), Event()
         def held(*args, **kwargs):
@@ -75,6 +83,28 @@ class CodexQuotaSnapshotTests(unittest.TestCase):
 class CodexQuotaTransportTests(unittest.TestCase):
     send_failure = RuntimeError("failed to fetch codex rate limits: error sending request for url (redacted)")
     weekly = {"rateLimits": {"primary": {"usedPercent": 10, "windowDurationMins": 10080}}}
+
+    def test_usage_reports_both_windows_and_does_not_guess_a_weekly_limit(self):
+        short = {"usedPercent": 100, "windowDurationMins": 300, "resetsAt": 2000000000}
+        week = {"usedPercent": 2, "windowDurationMins": 10080, "resetsAt": 2000500000}
+        limits = {"secondary": week, "primary": short}
+        with patch.object(channels, "_codex_app_server_request", return_value={"rateLimits": limits}), \
+                patch.object(channels, "resolve_channel_executable", return_value="codex"), \
+                patch.object(channels, "_probe_env", return_value={}):
+            result = channels.channel_usage({"provider": "codex", "id": 2})
+            self.assertEqual((result["window"], result["remaining_percent"]), ("weekly", 98))
+            self.assertEqual([(w["key"], w["remaining_percent"], w["resets_at"]) for w in result["windows"]],
+                             [("five_hour", 0, 2000000000), ("seven_day", 98, 2000500000)])
+            week["usedPercent"] = False
+            single = channels._codex_rate_limits("codex", {})
+            self.assertEqual((single["window"], single["remaining_percent"]), ("five_hour", 0))
+
+    def test_other_product_does_not_supply_a_missing_short_window(self):
+        products = {"other": {"usedPercent": 20, "windowDurationMins": 300},
+                    "codex": self.weekly["rateLimits"]}
+        with patch.object(channels, "_codex_app_server_request", return_value={"rateLimitsByLimitId": products}):
+            usage = channels._codex_rate_limits("codex", {})
+            self.assertEqual([row["key"] for row in usage["windows"]], ["seven_day"])
 
     def test_transient_send_failure_retries_only_with_remaining_time(self):
         with patch.object(channels, "_codex_app_server_request", side_effect=[self.send_failure, self.weekly]) as rpc, \
