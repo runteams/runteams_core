@@ -1,9 +1,43 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
+    "need": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^(service|tool):[a-z0-9-]{1,40}$"
+        },
+        "access": {
+          "enum": [
+            "read",
+            "write",
+            "send"
+          ]
+        },
+        "via": {
+          "type": "string",
+          "pattern": "^tool:[a-z0-9-]{1,40}$"
+        },
+        "optional": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "additionalProperties": false
+    },
     "skill_extension": {
       "type": "object",
       "properties": {
+        "needs": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/need"
+          }
+        },
         "schema": {
           "const": "runteams.package-extension/v3"
         },
