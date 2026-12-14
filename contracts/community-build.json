@@ -1295,6 +1295,14 @@
     [
       "xlrd",
       "xlrd"
+    ],
+    [
+      "cryptography",
+      "cryptography"
+    ],
+    [
+      "qrcode",
+      "qrcode"
     ]
   ],
   "dependency_boundaries": "contracts/community-source-boundaries.json"

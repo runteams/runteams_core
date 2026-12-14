@@ -117,3 +117,5 @@ Upstream: https://github.com/vercel-labs/json-render ; https://github.com/colinh
 ## Office knowledge previews
 
 Workbook reading uses openpyxl 3.1.5 and et-xmlfile 2.0.0 (MIT), xlrd 2.0.2 (BSD), and defusedxml 0.7.1 (PSF). Distribution metadata and upstream license files accompany the packaged libraries.
+
+Mobile pairing uses cryptography 46.0.5 (Apache-2.0 OR BSD-3-Clause) for the encrypted relay and qrcode 8.2 (BSD-3-Clause) for the pairing image. Retain their complete distribution metadata and license files when packaging.
