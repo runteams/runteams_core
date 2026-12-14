@@ -134,10 +134,10 @@ customElements.define('rt-guide-setting',GuideSetting);
 window.addEventListener('runteams:business-scope-will-change',()=>{currentView=null;});
 
 
-async function generate(id,info,current){
+async function generate(id,info,current,selection){
  const token=scope(),{kind,entry,revision}=info;
  if(info.guide||info.legacy?.length)throw Error();
- const result=await request(id,token,'guide-draft',{kind,entry,revision});
+ const result=await request(id,token,'guide-draft',{kind,entry,revision,selection});
  const guide={...result.guide,enabled:true,finish:'',hint:'',tasks:[]};
  if(!current())throw Error();
  if(G.check(info,guide))throw Object.assign(Error(),{code:'guide_output_invalid'});

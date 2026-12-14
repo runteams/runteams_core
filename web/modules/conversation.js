@@ -8,6 +8,22 @@ function conversationPanelWorkExample(button){
   conversationPanelStarter(conversationWorkExampleText(example).prompt,example.general?null:{skill_key:example.skill_key,requirements:example.requirements||[],bindings:{}});
 }
 
+// Only the model choice crosses into authoring. Never pass the session, messages or credentials.
+function conversationAuthoringSelection(kind,id,entry){
+  const panel=S.conversationPanel;
+  if(!panel||panel.loading||panel.error||panel.runtimeSaving||panel.runtimeUnconfirmed)return null;
+  const context=panel.context||{};
+  const ref=kind==='pipeline'?context.source_pipeline_workspace:
+    (panel.employee_binding?.reference||context.source_employee||context.employee_reference||panel.work_employee?.reference);
+  const source=ref?.source_id??context.creator_local_source_id;
+  const path=kind==='pipeline'?ref?.pipeline_source??context.creator_pipeline_source:
+    ref?.employee_source??context.creator_employee_source;
+  const channel_id=Number(panel.channel_id);
+  if(source!==id||!path||entry&&path!==entry||!Number.isSafeInteger(channel_id)||channel_id<=0||
+     typeof panel.model!=='string'||!panel.model.trim())return null;
+  return {channel_id,model:panel.model,effort:panel.reasoning_effort||''};
+}
+
 function conversationWorkExampleText(example){
   const locale=globalThis.RunTeamsLocale;
   if(example.copyKey){

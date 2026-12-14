@@ -221,7 +221,8 @@
    let result;
    try{
     result=this.saveSource?await this.saveSource(body):
-     await RunTeamsHost.employeeConfiguration.request('/api/creator-source/drafts/'+id+'/questions','POST',body,this.token);
+     await RunTeamsHost.employeeConfiguration.request('/api/creator-source/drafts/'+id+'/questions','POST',
+      {...body,selection:conversationAuthoringSelection(kind,id,entry)},this.token);
     if(!result?.revision)throw Error();
    }catch(error){
     this.busy=false;

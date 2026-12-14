@@ -3,9 +3,9 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+import uuid
 from unittest.mock import patch
 
-from runteams_core.agents.tools.agent_tool_registry import AgentToolError
 from runteams_core.assets.skills.skill_bundles import extension
 from runteams_core.authoring.creator_contracts import canonical, compile_source, digest, tree
 from runteams_core.authoring.creator_definitions import author_schema, compile_definitions
@@ -72,8 +72,7 @@ class StarterLimits(unittest.TestCase):
         legacy = source(5, translated=False)
         validate_edit(legacy, {**legacy, 'soul.md': b'updated'})
         validate_edit(legacy, source(5))
-        with self.assertRaisesRegex(ValueError, '快捷问题的译文无效'):
-            validate_edit(source(1, translated=False), source(2, translated=False))
+        validate_edit(source(1, translated=False), source(2, translated=False))
         validate_edit(source(1, translated=False), source(1, 1, translated=True) |
                       {'0/runteams.json': source(1, translated=False)['0/runteams.json']})
 
@@ -140,7 +139,7 @@ class StarterLimits(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '译文与原文相同'):
             validate_edit(project(STARTERS), project([STARTERS[0], copied]))
 
-    def test_submission_requires_translations_but_legacy_import_and_retry_are_supported(self):
+    def test_submission_supports_single_language_and_translated_questions(self):
         files = project(STARTERS)
         request = {'action': 'submit', 'files': {path: base64.b64encode(body).decode() for path, body in files.items()}}
         localized = project([STARTERS[0], {**STARTERS[1], 'translations': {
@@ -159,14 +158,12 @@ class StarterLimits(unittest.TestCase):
               patch.object(tool, 'current_store') as store,
               patch('runteams_core.authoring.creator_local_authoring.source')):
             store.return_value.save.return_value = {'id': 'source-id'}
-            with self.assertRaisesRegex(AgentToolError, 'invalid_employee_starters'):
-                tool.tool(request, context)
-            store.assert_not_called()
+            tool.tool(request, context)
             tool.tool(localized_request, context)
             tool.tool({'action': 'import', 'attachment_id': 'a' * 24}, context)
             session['context'] = {'creator_local_source_id': 'source-id', 'creator_submission_sha256': digest(request)}
             tool.tool(request, context)
-            self.assertEqual(store.return_value.save.call_count, 3)
+            self.assertEqual(store.return_value.save.call_count, 4)
 
 
 class DrawerQuestions(unittest.TestCase):
@@ -186,10 +183,11 @@ class DrawerQuestions(unittest.TestCase):
                 store = LocalSources(Path(directory).resolve())
                 identity = tree(files)['sha256']
                 store.save(pack(files), identity, inspect_source)
-                def apply(revision, action, index, *values):
+                selection = {'channel_id': 2, 'model': 'test', 'effort': ''}
+                def apply(revision, action, index, *values, channel=selection):
                     return creator_source_operations.write(store, identity, '/questions', {
                         'kind': kind, 'entry': entry, 'base_revision': revision, 'index': index, 'values': list(values),
-                        'action': action, 'language': 'zh-CN', 'operation_key': 'question-'+action}, None, None)
+                        'action': action, 'language': 'zh-CN', 'selection': channel, 'operation_key': str(uuid.uuid4())}, None, None)
                 changed = apply(identity, 'edit', 0, value)
                 self.assertEqual(changed['questions'][0], {**value, 'translations': questions[0]['translations']})
                 with self.assertRaises(SourceRevisionChanged):
@@ -198,7 +196,7 @@ class DrawerQuestions(unittest.TestCase):
                     apply(changed['revision'], 'delete', 0)
                 translate.assert_not_called()
                 saved = apply(changed['revision'], 'add', -1, added)
-                translate.assert_called_once_with({'title': added['title'], 'prompt': added['prompt']}, 'en')
+                translate.assert_called_once_with({'title': added['title'], 'prompt': added['prompt']}, 'en', selection)
                 self.assertEqual(saved['questions'][2]['translations']['en'], translated)
                 removed = apply(saved['revision'], 'delete', 1)
                 self.assertEqual(len(removed['questions']), 2)
@@ -207,9 +205,24 @@ class DrawerQuestions(unittest.TestCase):
                 revisions = Revisions(store, identity)
                 self.assertEqual(revisions.files(), revisions.files_at(saved['revision']))
                 translate.side_effect = RuntimeError()
-                with self.assertRaisesRegex(ValueError, '译文'):
-                    apply(restored['revision'], 'replace', 1, added)
-                self.assertEqual(revisions.current()['revision'], restored['revision'])
+                plain = {**added, 'title': '概括', 'prompt': '概括本周工作'}
+                saved = apply(restored['revision'], 'replace', 1, plain)
+                self.assertEqual(saved['questions'][1], plain)
+                self.assertEqual(revisions.current()['revision'], saved['revision'])
+                translate.reset_mock()
+                pending = apply(saved['revision'], 'edit', 1, {**plain, 'title':'手动填写'}, channel=None)
+                translate.assert_not_called()
+                self.assertEqual(pending['questions'][1]['title'], '手动填写')
+                failed = apply(pending['revision'], 'suggest-translations', -1, {'index':1})
+                self.assertEqual(failed['proposals'], [])
+                translate.side_effect = None
+                translate.return_value = {'title':'Manual entry', 'prompt':'Summarize the week'}
+                draft = apply(pending['revision'], 'suggest-translations', -1, {'index':1})
+                self.assertEqual(revisions.current()['revision'], pending['revision'])
+                final = apply(pending['revision'], 'apply-translations', -1, *draft['proposals'])
+                self.assertEqual(final['questions'][1]['translations']['en'], translate.return_value)
+                with self.assertRaises(SourceRevisionChanged):
+                    apply(pending['revision'], 'apply-translations', -1, *draft['proposals'])
 
     def test_empty_pipeline_requires_a_pair(self):
         from runteams_core.authoring.source import question_editor

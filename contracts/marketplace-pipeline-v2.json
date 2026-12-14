@@ -462,8 +462,7 @@
           "minItems": 2,
           "maxItems": 3,
           "items": {
-            "$ref": "urn:runteams:product-model:v2#/$defs/work_example",
-            "required": ["translations"]
+            "$ref": "urn:runteams:product-model:v2#/$defs/work_example"
           }
         },
         "intake_guidance": {

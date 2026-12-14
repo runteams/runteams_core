@@ -67,7 +67,7 @@ def _validate_translations(path, rows, old_rows):
     for index, row in enumerate(rows, 1):
         original = _text(row)
         translations = row.get('translations', {})
-        if (original, translations) in previous:
+        if 'translations' not in row or (original, translations) in previous:
             continue
         try:
             validate_definition('work_example_translations', translations)
