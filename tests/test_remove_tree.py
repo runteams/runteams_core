@@ -35,5 +35,13 @@ class RemoveTreeTests(unittest.TestCase):
                     local_assets._prune_excludes(directory, ['.env'])
 
 
+class NativePathTests(unittest.TestCase):
+    def test_command_line_tools_receive_ordinary_paths(self):
+        from runteams_core.foundation.regular_files import native_path
+        self.assertEqual(native_path('\\\\?\\C:\\work\\SKILL.md'), 'C:\\work\\SKILL.md')
+        self.assertEqual(native_path('\\\\?\\UNC\\server\\share\\a'), '\\\\server\\share\\a')
+        self.assertEqual(native_path('/srv/work/SKILL.md'), '/srv/work/SKILL.md')
+
+
 if __name__ == '__main__':
     unittest.main()

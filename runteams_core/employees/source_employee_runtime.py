@@ -441,6 +441,7 @@ def materialize(item, chat_id, *, configuration_snapshot=None):
     """Use the same frozen skill file verifier and native employee workspace."""
     import base64
     from runteams_core.employees.employee_workspaces import workspace, skill_root
+    from runteams_core.foundation.regular_files import native_path
     from runteams_core.assets.manifest_files import ManifestFiles
     from runteams_core.assets.file_trees import materialize_tree
     path=workspace(chat_id);root=skill_root(path,item['active_release']['digest']);skills=[]
@@ -459,7 +460,7 @@ def materialize(item, chat_id, *, configuration_snapshot=None):
                 shutil.rmtree(destination)
         if not destination.exists():materialize_tree(files,destination)
         ManifestFiles._assert_manifest_files(destination,descriptor)
-        skills.append({'package_key':bundle['package_key'],'entry':str(destination/'SKILL.md'),'work':extension.get('work')})
+        skills.append({'package_key':bundle['package_key'],'entry':native_path(destination/'SKILL.md'),'work':extension.get('work')})
     guidance='Read the packaged SKILL.md first and use the frozen version. ' if skills else 'Follow the employee’s role and the current request. Use the channel’s native capabilities as needed. '
     configured = {}
     if configuration_snapshot is not None:

@@ -19,6 +19,14 @@ def storage_path(path):
     return Path('\\\\?\\' + absolute)
 
 
+def native_path(path):
+    """Show an application path in the ordinary form that command line tools accept."""
+    value = os.fspath(path)
+    if value.startswith('\\\\?\\UNC\\'):
+        return '\\\\' + value[8:]
+    return value.removeprefix('\\\\?\\')
+
+
 def sqlite_file_uri(path):
     """Name a library database consistently for SQLite readers and writers.
 
