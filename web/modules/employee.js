@@ -19,7 +19,6 @@ async function employeeScopedApi(path,method,body,sequence=_employeeBusinessScop
 
 /* module-function:employeeCanEdit */
 function employeeCanEdit(item){return item?.editable===true;}
-function employeeUsesFolder(item){return item?.source_mode==='folder';}
 /* module-function:downloadedEmployeeSummary */
 function downloadedEmployeeSummary(id){
   if(RunTeamsHost.session.workspace(S)||!RunTeamsHost.session.ready(S)||false||S.deviceSessionActor!==String(RunTeamsHost.session.actor(S)||''))return null;
@@ -176,8 +175,6 @@ function employeeLifecycleSection(item,id){
 }
 async function employeeStartWork(id){if(employeeSummary(id)?.active_release)return openBotConversation(id,{forceNew:true});}
 
-/* Current-work dialogs share the same service consent component. */
-function employeeWorkChat(value){const panel=S.conversationPanel,entry=RunTeamsEmployeeDirectory.entryFor(value)||RunTeamsEmployeeDirectory.assetEntry(value);return panel?.kind==='general'&&entry&&RunTeamsEmployeeDirectory.matches(entry,panel)?panel:null;}
 function employeeConsentText(key,fallback,parameters={}){
  const vars=Object.keys(parameters).length?' data-app-i18n-vars="'+esc(JSON.stringify(parameters))+'"':'';
  const value=window.RunTeamsLocale?.t('employeeConsent.'+key,parameters,fallback)??fallback.replace('{time}',parameters.time??'');

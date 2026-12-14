@@ -54,7 +54,6 @@ function validateConversationExampleMaterials(panel=S.conversationPanel){
   return false;
 }
 
-let _assistantGuidanceOverview=null;
 async function ensureConversationEmployeeGuidance(force=false){
  const panel=S.conversationPanel;if(!panel?.id||panel.kind!=='general'||!RunTeamsEmployeeDirectory.employeePanel(panel)||((panel.employee_binding||panel.guidanceError)&&!force)||panel.guidanceReading)return;
  panel.guidanceReading=true;panel.guidanceError='';
@@ -255,7 +254,6 @@ async function newRailChat(options={}){
   // Bot 对话不需要等待工作区快照恢复；后台恢复完成后再同步状态，避免首屏一直停在骨架。
   await workspacePromise;if(genericNew){setAppUrl(newRoute,true);return;}syncRailRoute("new",true);
 }
-function currentConversationWorkspaceKey(){const pid=null;return pid!=null&&pid!==""?`pipeline:${String(pid)}`:"global";}
 function rememberConversationPanel(panel=S.conversationPanel){if(!panel||S.workspaceStartup?.existing&&S.workspaceStartup.panel===panel)return;if(panel.id!=null)S.conversationPanelsByChat[String(panel.id)]=panel;if(S.conversationPanel===panel)S.conversationPanelsByWorkspace[conversationPanelWorkspaceKey(panel)]=panel;}
 function replaceConversationWindowKey(panel,sourceKey,key,route,expectedGeneration){
   if(expectedGeneration!==_workspaceBusinessGeneration||sourceKey===key)return false;
@@ -369,12 +367,6 @@ function conversationAmbientContext(panel=S.conversationPanel){
 }
 function conversationViewContext(panel=S.conversationPanel){
   const ambient=conversationAmbientContext(panel);return ambient?ambient.page:{};
-}
-async function removeConversationContext(mode){
-  const panel=S.conversationPanel;if(!panel||panel.busy)return;
-  if(mode==="fixed"){const draft=document.getElementById("conversation_box"),value=draft?conversationInputValue(draft):panel.input||"";return newRailChat({context:{context_type:"general",intent:"general"},draft:value});}
-  if(panel.runtimeSaving||panel.runtimeUnconfirmed)return;
-  panel.context={...conversationContext(panel),ambient_disabled:true};render();await persistConversationPanelConfig();
 }
 async function restoreConversationAmbientContext(){const panel=S.conversationPanel;if(!panel||panel.busy||panel.runtimeSaving||panel.runtimeUnconfirmed)return;panel.context={...conversationContext(panel),ambient_disabled:false};render();await persistConversationPanelConfig();}
 

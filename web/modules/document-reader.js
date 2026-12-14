@@ -457,21 +457,6 @@ function documentReaderActionsMarkup(doc){
   return `<button data-menu-trigger="quiet" type="button" class="doc-reader-more" title="文档设置" aria-label="文档设置" data-app-i18n-title="documentReader.settings" data-app-i18n-aria-label="documentReader.settings" aria-haspopup="menu" aria-expanded="false" onclick="documentReaderMoreMenu(event)">${ICON("settings")}</button>`;
 }
 
-async function navigateDocumentInternal(id){
-  const targetId=Number(id),current=S.docReader;
-  if(!current||!Number.isInteger(targetId)||targetId<=0)return;
-  if(Number(current.doc?.id)===targetId)return;
-  // 先把当前编辑内容落盘，再把来源压入阅读器栈；返回时只需重新读取这一版。
-  flushDocumentTableAutosave();
-  const previousUrl=location.pathname+location.search;
-  S.docReaderStack.push({doc:{...current.doc},url:previousUrl});
-  setAppUrl(routeWithRailState(documentInternalLinkHref(targetId),currentRailRouteValue()),false);
-  const opened=await openDocumentReaderById(targetId,{preserveStack:true});
-  if(!opened){
-    S.docReaderStack.pop();
-    setAppUrl(previousUrl,true);
-  }
-}
 async function trashDocumentFromReader(){
   const state=S.docReader;
   if(!state||!await flushDocument()||S.docReader!==state)return;

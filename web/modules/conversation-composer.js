@@ -19,11 +19,6 @@ function channelCatalog(channel){return RunTeamsModelChannels.catalog(S,channel)
 function effectiveModelValue(channel,value){return String(value||'');}
 function catalogModel(c,value){ const actual=effectiveModelValue(c,value);return (channelCatalog(c).models||[]).find(x=>String(x.value||"")===String(actual)); }
 
-function modelItems(c,current){
-  const models=[...(channelCatalog(c).models||[])],items=[];
-  models.forEach(x=>items.push({value:x.value||"",label:x.display_name||x.value}));
-  return items.length?items:[{value:"",label:"模型目录不可用"}];
-}
 
 function effortItems(c,model,current,compact){
   const item=catalogModel(c,model),values=[...((item&&item.efforts)||[])];

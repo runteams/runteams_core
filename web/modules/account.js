@@ -1077,10 +1077,6 @@ function accountRefreshModelDefaults(){
  RunTeamsLocale.apply(next);accountChannelReconcile(region,next);
 }
 
-function accountChannelDiagnostic(label,detail,id,kind='status'){
- if(!detail)return `<span>${esc(label)}</span>`;
- return `<div class="channel-diagnostic" data-channel-detail="${esc(String(id)+'-'+kind)}"><b>${esc(label)}</b><p class="rt-error-detail" translate="no">${esc(detail)}</p></div>`;
-}
 
 
 

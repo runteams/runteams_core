@@ -140,42 +140,6 @@ function skillsUpdateResourceEdges(list,remember=false){
   list.parentElement.classList.toggle('has-before',max>1&&scroll>1);
   list.parentElement.classList.toggle('has-after',max>1&&scroll<max-1);
 }
-function skillsUpdatePreviewEdges(preview,remember=false){
-  if(!preview?.parentElement)return;
-  const max=Math.max(0,preview.scrollHeight-preview.clientHeight),scroll=Math.max(0,preview.scrollTop);
-  preview.parentElement.classList.toggle('has-before',max>1&&scroll>1);
-  preview.parentElement.classList.toggle('has-after',max>1&&scroll<max-1);
-}
-function skillsUpdateFileEdges(preview){
-  const viewer=preview?.querySelector('.rt-file-viewer');if(!viewer)return null;
-  const body=viewer.querySelector('.cm-scroller')||viewer.querySelector('.rt-file-body');
-  const max=body?Math.max(0,body.scrollHeight-body.clientHeight):0,scroll=body?Math.max(0,body.scrollTop):0;
-  viewer.classList.toggle('skills-file-has-before',max>1&&scroll>1);
-  viewer.classList.toggle('skills-file-has-after',max>1&&scroll<max-1);
-  const top=body?Math.max(0,body.getBoundingClientRect().top-viewer.getBoundingClientRect().top):0;
-  viewer.style.setProperty('--skills-file-fade-top',`${top}px`);
-  return body;
-}
-function skillsBindPreviewEdges(preview){
-  if(!preview)return;
-  if(skillsBindPreviewEdges.target===preview){skillsBindPreviewEdges.update?.();return;}
-  skillsBindPreviewEdges.cleanup?.();skillsBindPreviewEdges.target=preview;
-  let body=null,child=null,observer=null,mutations=null;
-  const cleanup=()=>{observer?.disconnect();mutations?.disconnect();preview.removeEventListener('scroll',onScroll,true);};
-  const update=()=>{
-    if(!preview.isConnected){cleanup();return;}
-    skillsUpdatePreviewEdges(preview);
-    const next=skillsUpdateFileEdges(preview),nextChild=next?.firstElementChild;
-    if(observer&&(next!==body||nextChild!==child)){
-      if(body)observer.unobserve(body);if(child)observer.unobserve(child);
-      body=next;child=nextChild;if(body)observer.observe(body);if(child)observer.observe(child);
-    }
-  };
-  const onScroll=event=>{if(event.target!==preview)skillsUpdateFileEdges(preview);};
-  if(typeof ResizeObserver!=='undefined'){observer=new ResizeObserver(update);observer.observe(preview);if(preview.firstElementChild)observer.observe(preview.firstElementChild);}
-  if(typeof MutationObserver!=='undefined'){mutations=new MutationObserver(update);mutations.observe(preview,{childList:true,subtree:true,characterData:true});}
-  preview.addEventListener('scroll',onScroll,true);skillsBindPreviewEdges.cleanup=cleanup;skillsBindPreviewEdges.update=update;update();
-}
 
 /* Skills-owned helpers. Native extension management above remains a separate source. */
 

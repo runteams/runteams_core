@@ -26,7 +26,6 @@ function allSupportedAgentChannelsReady(){const providers=providerDefinitions();
 function agentChannelLabel(channel){return channel&&(channel.provider_label||channel.name)||environmentProvider(channel&&channel.provider);}
 function agentSelectionIssue(channelId,model,options={}){return RunTeamsModelChannels.selectionIssue(S,channelId,model,options);}
 
-function persistentAgentWarningMarkup(channelId,model,detail){const issue=agentSelectionIssue(channelId,model);if(!issue)return "";const copy=modelChannelGuideCopy(issue),encoded=encodeURIComponent(String(model||""));return `<div class="persistent-agent-warning">${ICON("info")}<span><b data-app-i18n="${copy.titleKey}"${copy.titleVars?` data-app-i18n-vars="${esc(JSON.stringify(copy.titleVars))}"`:''}>${esc(copy.title)}</b><small${detail?'':' data-app-i18n="modelChannel.configUnavailable"'}>${esc(detail||"当前配置会保留，请先处理模型渠道问题再继续。")}</small></span><button type="button" onclick="openModelChannelGuide({channelId:${channelId==null?"null":Number(channelId)},model:decodeURIComponent('${encoded}')})" data-app-i18n="modelChannel.repair">处理</button></div>`;}
 
 function agentErrorIssue(error,options={}){
   const text=String(error&&error.message||error||"").trim();
@@ -86,9 +85,7 @@ function providerDefinition(value){return providerDefinitions().find(item=>Strin
 function providerShortLabel(value){const item=providerDefinition(value);return item&&(item.short_label||item.label)||value||"模型渠道";}
 function providerTone(value){const item=providerDefinition(value);return item&&item.brand||String(value||"provider").replace(/[^a-z0-9_-]/gi,"-");}
 function providerInitial(value){const item=providerDefinition(value);return item&&item.initial||providerShortLabel(value).slice(0,1).toUpperCase();}
-function providerListText(short=false){return providerDefinitions().map(item=>short?(item.short_label||item.label):item.label).filter(Boolean).join("、")||"模型渠道";}
 function providerFromText(text){const value=String(text||"").toLowerCase();const match=providerDefinitions().find(item=>[item.id,item.label,item.short_label].some(label=>label&&value.includes(String(label).toLowerCase())));return match&&match.id||"";}
-function providerCommand(provider,key,replacements={}){const item=providerDefinition(provider),template=String(item&&item[key]||"");return Object.entries(replacements).reduce((value,[name,replacement])=>value.replaceAll(`{${name}}`,replacement),template);}
 
 function providerBrandIcon(provider,label=""){
  const definition=providerDefinition(provider),key=String(definition&&definition.icon||provider||"").toLowerCase(),icon=(window.RunTeamsProviderIcons||{})[key];
@@ -127,7 +124,6 @@ function refreshSettingsChannels(){
   refreshOpenChannelStatuses();
   if(!S.modelCatalog.length)refreshModelCatalog(false).then(accountRefreshModelDefaults).catch(()=>{});
 }
-function closeChannels(){accountSettingsClose();}
 function channelUsageFor(channelId){return RunTeamsModelChannels.usage(S,channelId);}
 function channelRemainingLabel(value){if(value===null||value===undefined||String(value).trim()==="")return "";const numeric=Number(value);return Number.isFinite(numeric)&&numeric>=0&&numeric<=100?`${Math.round(numeric)}%`:"";}
 function channelUsageDateTime(value,locale,compact=false){

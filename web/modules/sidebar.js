@@ -29,7 +29,6 @@ function railChatPinned(cid){return S.railPinnedChats.includes(Number(cid));}
 function railOrderedChats(){const visible=S.chats.filter(item=>item.kind!=="automation"),byId=new Map(visible.map(item=>[Number(item.id),item])),pinned=S.railPinnedChats.map(id=>byId.get(Number(id))).filter(Boolean),pinnedIds=new Set(pinned.map(item=>Number(item.id)));return pinned.concat(visible.filter(item=>!pinnedIds.has(Number(item.id))));}
 function togglePinnedChat(cid){cid=Number(cid);if(railChatPinned(cid))S.railPinnedChats=S.railPinnedChats.filter(id=>Number(id)!==cid);else S.railPinnedChats=[...S.railPinnedChats,cid];saveRailPinnedChats();render();const pinned=railChatPinned(cid);toast(pinned?"已置顶对话":"已取消置顶","ok",pinned?"conversationDetail.pinned":"conversationDetail.unpinned");}
 
-function railOtherChats(){return railOrderedChats();}
 function railSearchMatches(item,query){return !query||String(item.name||item.title||"").normalize("NFKC").toLowerCase().includes(query);}
 function isDefaultChatTitle(item){return item.title_source==="pending"&&item.title==="新对话";}
 function railSearchText(key,label){return `<span data-app-i18n="${key}">${esc(label)}</span>`;}
@@ -320,7 +319,6 @@ function railSearchNewChat(){closeRailSearch();newRailChat();}
 
 function activeRailMode(){return S.railMode==="assistant"?"assistant":"navigation";}
 function conversationFocusActive(){return false;}
-function toggleConversationFocus(){if(activeRailMode()!=="assistant")return;S.conversationFocus=!S.conversationFocus;closePop();closeRailSearch();render();requestAnimationFrame(()=>{scrollConversationPanel();document.getElementById("conversation_box")?.focus();});}
 // Conversations now live in the main workspace. The left rail is navigation
 // only, so its width is stable when switching between Team and Bots.
 function railWidthForMode(mode){return RAIL_DEFAULT_WIDTH;}
@@ -383,14 +381,6 @@ function syncRailScrollState(mid){
   const overflow=mid.scrollHeight>mid.clientHeight+1;
   actions.classList.toggle("is-scrolled",overflow&&mid.scrollTop>0);
 }
-function botListTime(value){
-  const date=docParseTime(value);if(!date)return "";
-  const now=new Date(),clock=`${date.getHours()}:${String(date.getMinutes()).padStart(2,"0")}`;
-  if(date.toDateString()===now.toDateString())return clock;
-  const yesterday=new Date(now);yesterday.setDate(now.getDate()-1);
-  if(date.toDateString()===yesterday.toDateString())return "昨天";
-  return date.getFullYear()===now.getFullYear()?`${date.getMonth()+1}月${date.getDate()}日`:`${date.getFullYear()}/${date.getMonth()+1}/${date.getDate()}`;
-}
 function botListConversation(employeeId){
  const item=employeeWorkIdentity(employeeId),native=item?.schema==='runteams.native-employee-summary/v1',local=item?.storage_scope==='device'?Number(item.id):0;
  if(native||local){
@@ -399,7 +389,6 @@ function botListConversation(employeeId){
  }
  return null;
 }
-function botListPreview(chat){const text=String(chat?.last_message||"").replace(/\s+/g," ").trim();return text||"还没有消息";}
 // Keep the search above the initial viewport, using native wheel/touch scrolling.
 function botListSearchOffset(search){
   return search.offsetHeight+parseFloat(getComputedStyle(search).marginBottom||0);

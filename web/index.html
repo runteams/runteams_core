@@ -101,25 +101,25 @@
 <script src="/ui/reply-content-preview.js?v=20261029-3.locale-review"></script>
 <script src="/modules/conversation.js?v=pipeline-chat-copy-20261104.authoring-records-route.unified-employee-conversation.employee-apps-20261114.app-auth-card-20261114.app-operation-summary.sdk-workbench.asset-overview-20261120.section-ready.chat-hydration.skill-menu-20261120.employee-shortcuts-1120.example-icon-v1.default-spark.canonical.example-attachments.sent-attachments-above.reveal-sent-files.employee-runtime.locale-review.review-copy.localized-work-examples.clipboard-folder-tray.drawer-example-icons.standard-read-failure.new-chat-header.creation.composer-import.pipeline-chat-dispatch-20261130.single-choice-submit.tool-diagnostics.question-icons.scroll-follow.tool-interruption.profiles.drawer-tools.settings-tools.employee-models"></script>
 <script src="/ui/model-channels.js?v=runtime-copy-20261104.quota-coalescing.skill-menu-20261120.quota-windows"></script>
-<script src="/modules/results.js?v=1"></script>
+<script src="/modules/results.js?v=2"></script>
 <script src="/modules/documents.js?v=1"></script>
-<script src="/modules/document-reader.js?v=1"></script>
-<script src="/modules/tasks.js?v=1"></script>
-<script src="/modules/task-runs.js?v=1"></script>
-<script src="/modules/conversation-composer.js?v=1"></script>
-<script src="/modules/conversation-panel.js?v=2"></script>
+<script src="/modules/document-reader.js?v=2"></script>
+<script src="/modules/tasks.js?v=2"></script>
+<script src="/modules/task-runs.js?v=2"></script>
+<script src="/modules/conversation-composer.js?v=2"></script>
+<script src="/modules/conversation-panel.js?v=3"></script>
 <script src="/modules/workspace-windows.js?v=1"></script>
-<script src="/modules/sidebar.js?v=2"></script>
+<script src="/modules/sidebar.js?v=3"></script>
 <script src="/modules/trash.js?v=1"></script>
-<script src="/modules/channels.js?v=1"></script>
+<script src="/modules/channels.js?v=2"></script>
 <script src="/modules/worker-avatars.js?v=1"></script>
-<script src="/modules/employee-desk.js?v=1"></script>
-<script src="/modules/detail-drawer.js?v=1"></script>
+<script src="/modules/employee-desk.js?v=2"></script>
+<script src="/modules/detail-drawer.js?v=2"></script>
 <script src="/modules/markdown.js?v=1"></script>
 <script src="/modules/automation-schedule.js?v=1"></script>
 <script src="/modules/local-asset-grants.js?v=1"></script>
-<script src="/modules/skills.js?v=employee-resource-controls-20261104.retired-pages-20261113"></script>
-<script src="/modules/account.js?v=default-model-copy-20261104.wallet-copy-20261104.language-device-copy-20261105.mcp-tests.composio-sessions.model-catalog-notice.quota-coalescing.workspace-read.locale-review.standard-read-failure"></script>
+<script src="/modules/skills.js?v=employee-resource-controls-20261104.retired-pages-20261113.unused-removed"></script>
+<script src="/modules/account.js?v=default-model-copy-20261104.wallet-copy-20261104.language-device-copy-20261105.mcp-tests.composio-sessions.model-catalog-notice.quota-coalescing.workspace-read.locale-review.standard-read-failure.unused-removed"></script>
 
 
 <link rel="stylesheet" href="/ui/source-pipelines.css?v=pipeline-chat-fade-20261121.role-empty.placement.pipeline-chat-dispatch-20261130.empty-role-art.empty-role-caption.empty-role-status.compact-caption.pipeline-task-project-footer.task-pause-footer.configuration-inset.shared-asset-overview.no-card-project.inline-card-status.vcenter.scale-20261212.min10.tokens.merge.imp2.dedupe.fs2.verified4.board.composer.h.mv.qa.model-menu.model-save">
@@ -133,7 +133,7 @@
 <script src="/ui/source-pipeline-panels.js?v=studio-1.footer-order-20261120.inline-activity.shared-toolbar.market-states.chat-setup-2.role-empty.first-stage.stable-drawer.description.placement.remove-step.drawer.team-members.header-mode.standard-read-failure.pipeline-chat-dispatch-20261130.stop-detail.pipeline-task-project.structured-project-name.four-task-indicators.task-pause-footer.shared-asset-overview.distinct-titles.inline-questions.board-intro.profiles.description-toggle.team-standard-section.pipeline-description.inline-description.auto-description.settings-tools.simple-config.employee-models.model-copy"></script>
 
 <script src="/ui/employee-directory.js?v=home-activity.home-session-overlap.complete-roster.employee-link-resolution.employee-conversation-loading-20261105.employee-roster-20261105.employee-switch-first-paint-20261105.employee-pending-selection-20261105.employee-resource-default-20261105.unified-employee-conversation.trash-menu-style.stable-roster-order.sidebar-scroll-dismiss.employee-conversation-summary.cloud-employee-protection-20261113.local-creation-switch-restore.1.drawer-alignment.object-urls.owned-chats.canonical2.source-recovery.pending-source-chats.asset-missing-1.missing-art-2.four-task-indicators"></script>
-<script src="/modules/employee.js?v=work-permission-settings-20261105.trash-menu-style.cloud-employee-protection-20261113.employee-workbench.2.work-apps.1.identity-revision"></script>
+<script src="/modules/employee.js?v=work-permission-settings-20261105.trash-menu-style.cloud-employee-protection-20261113.employee-workbench.2.work-apps.1.identity-revision.unused-removed"></script>
 <link rel="stylesheet" href="/ui/configuration-fields.css?v=configuration-info-size-20261106.drawer-inline-actions.credential-filename.credential-selection.shared-credential-controls.credential-configured-field.direct-secret-input.reveal-saved-credential.shared-config-input-style.shared-field-spacing.scale-20261212.min10.tokens.merge.imp2.dedupe.fs2.verified4.simple-config">
 <link rel="stylesheet" href="/ui/employee-configuration.css?v=shared-configuration-form-20261106.4.employee-apps-20261114.13.asset-onboarding-2.asset-guide-welcome-1.footer-progress.application-row.direct-auth.scale-20261212.min10.tokens.merge.imp2.dedupe.fs2.verified4.simple-config">
 <link rel="stylesheet" href="/ui/usage-guide.css?v=studio-1.guide-switch-2.guide-1.tokens">
@@ -465,7 +465,7 @@ const CONVERSATION_DRAFT_TTL=14*24*60*60*1000;
 const WORKSPACE_WINDOWS_KEY="runteams_workspace_windows_v1";
 const RAIL_DEFAULT_WIDTH=RunTeamsLayout['rail-width'],RAIL_COMFORTABLE_WIDTH=RAIL_DEFAULT_WIDTH,RIGHT_DETAIL_WIDTH=RunTeamsLayout['drawer-width'];
 const RIGHT_DETAIL_MIN_WIDTH=360,RIGHT_DETAIL_MAX_WIDTH=640,RIGHT_DETAIL_MAIN_MIN=360,RIGHT_DETAIL_COLLAPSE_SNAP=180;
-const RAIL_COLLAPSE_SNAP=RAIL_DEFAULT_WIDTH/2,RAIL_CHAT_SNAP=(RAIL_DEFAULT_WIDTH+RAIL_COMFORTABLE_WIDTH)/2;
+const RAIL_COLLAPSE_SNAP=RAIL_DEFAULT_WIDTH/2;
 function loadAccountPrefs(){try{const theme=localStorage.getItem("runteams_device_theme");return {theme:['light','dark','system'].includes(theme)?theme:'system'};}catch(error){return {theme:"system"};}}
 function saveAccountPrefs(){let written=false;try{const theme=S.account.theme||"system";localStorage.setItem("runteams_device_theme",theme);written=true;if(localStorage.getItem("runteams_device_theme")!==theme)throw Error("主题未确认");if(S.appearanceSaveFailures)delete S.appearanceSaveFailures.theme;return true;}catch(error){const message=written?"主题已应用。请重新读取，确认是否已保存。":"主题已应用，但未能保存。";S.appearanceSaveFailures={...S.appearanceSaveFailures,theme:{value:S.account.theme,readOnly:written,message}};if(typeof document==='undefined'||!document.getElementById?.('appearanceSaveNotice'))toast(message,"err",written?"appearance.themeSaveUnknown":"appearance.themeSaveFailed");return false;}}
 function loadEnvironmentSnapshot(){try{const value=JSON.parse(localStorage.getItem(ENVIRONMENT_SNAPSHOT_KEY)||"null");return value&&Array.isArray(value.channels)?value:null;}catch(e){return null;}}
@@ -476,7 +476,6 @@ function loadChatModelPrefs(){try{const value=JSON.parse(localStorage.getItem(CH
 function loadModelCatalogSnapshot(){return [];}
 function saveModelCatalogSnapshot(channels){if(S._modelCatalogPendingIds?.size)return;try{const display=RunTeamsModelChannels.displaySnapshot(S,channels);if(display){S.modelDisplaySnapshot=display;localStorage.setItem(MODEL_CATALOG_SNAPSHOT_KEY,JSON.stringify({saved_at:Date.now(),channels:channels||[],display}));}}catch(e){}}
 function restoreModelCatalogDisplay(){try{return RunTeamsModelChannels.restoreDisplay(S,JSON.parse(localStorage.getItem(MODEL_CATALOG_SNAPSHOT_KEY)||'null')?.display);}catch(error){return false;}}
-
 
 function loadRailPinnedChats(){try{const value=JSON.parse(workspaceBusinessStorage.getItem(RAIL_PINNED_CHATS_KEY)||"[]");return Array.isArray(value)?value.map(Number).filter(Number.isFinite):[];}catch(e){return [];}}
 
@@ -504,18 +503,12 @@ function resetWorkspaceBusinessState(){
   ++_trashRefreshSequence;_trashNextAt=0;++_resultEvidenceLoadSequence;
   ++_routeSequence;++_conversationPanelLoadSequence;++_workspaceSwitchSequence;++_detailOpenSequence;++_documentOpenSequence;
   _workspaceStateByKey.clear();_workspaceOverlayByKey.clear();workspaceTabsMarkup.renderedMarkup=null;
-  _coreTaskComposer=null;_coreTeamStandardDraft=null;_coreJsonViews={};
+  _coreJsonViews={};
   _documentNavigationPending=null;++_documentResolveSequence;
   clearTimeout(_documentTableAutosaveTimer);_documentTableAutosaveTimer=null;
-  _pipelineExecutionPending.clear();
   closeModal();teardownDocumentReader();
   Object.assign(S,{deviceWorkflows:[],deviceWorkScope:"",deviceWorkError:"",coreTeamLoaded:false,coreTeamLoading:false,coreTeamError:"",navigationLoading:false,navigationError:"",coreWorkflows:[],corePackages:[],coreExecutor:null,chats:[],chatId:null,chatMsgs:[],chatDraft:'',chatAttachments:[],chatCapabilities:[],conversationPanel:null,conversationPanelsByWorkspace:{},conversationPanelsByChat:{},chatMessageQueues:{},chatDirectoryLoaded:false,railRecentExpanded:false,documents:[],documentsLoading:false,documentsPage:null,documentSources:null,documentsAppendLoading:false,documentsAppendError:"",documentsError:"",docReader:null,docReaderStack:[],docReaderOrigin:null,activity:[],interventions:[],opportunities:[],opportunityDetail:null,workItems:[],workItemDetails:{},workItemSelected:'',trashItems:[],trashSources:null,trashLoading:false,trashLoaded:false,trashError:'',activeWorkspaceKey:'',surface:'team',railMode:'navigation'});
 }
-
-
-
-
-
 
 function deviceConversationVisible(){
  if(S.localLibrary)return !RunTeamsHost.session.workspace(S)&&S.railMode==='assistant';
@@ -554,7 +547,6 @@ async function refreshDeviceDirectory(options={}){
  if(!S.localLibrary)void refreshDeviceWorkDirectory().catch(error=>{if(current())S.deviceWorkError=error.message;});
 }
 
-
 function mergeDeviceWorkflows(workflows){
  if(RunTeamsHost.session.workspace(S)||S.deviceWorkScope!==`${workspaceAccountCacheToken()}:${_workspaceBusinessGeneration}`)return workflows;
  const details=new Map((S.coreWorkflows||[]).filter(row=>row.storage_scope==='device'&&!row.summary_only).map(row=>[Number(row.id),row]));
@@ -577,8 +569,6 @@ async function refreshDeviceWorkDirectory(options={}){
 function deviceWorkDetailActive(){
  return !RunTeamsHost.session.workspace(S)&&['core-workflow','core-employee-run'].includes(S.sel?.type)&&S.sel.workflow?.storage_scope==='device';
 }
-
-
 
 function workspaceBusinessRequest(path){
   return /^\/api\/(?:core\/|workspace\/|chat(?:s|\/)|bots(?:\/|\?|$)|conversations(?:\/|\?|$)|interventions(?:\/|\?|$)|work-items(?:\/|\?|$)|documents(?:\/|\?|$)|automation(?:s|-attention|-run|\/)|trash(?:\/|\?|$)|attachments(?:\/|\?|$)|local-asset-grants(?:\/|\?|$)|local-references(?:\/|\?|$))/.test(path)&&
@@ -662,7 +652,6 @@ S.docReaderOrigin=null;
 S._pendingRailMode="";
 let _routeSequence=0;
 let _pageTransitionSequence=0;
-let _pipelineOpenSequence=0,_pipelineOpenTimer=null;
 let _documentOpenSequence=0;
 let _documentResolveSequence=0;
 // 工作区切换必须按最后一次点击提交。旧页面的异步恢复/刷新完成后，不能再覆盖新窗口。
@@ -673,7 +662,6 @@ const _workspaceOverlayByKey=new Map();
 function beginPageTransition(label,options={}){const token=++_pageTransitionSequence;S.pageTransition={token,label:label||"正在打开页面",error:""};render();return token;}
 function pageTransitionCurrent(token){return !!(S.pageTransition&&S.pageTransition.token===token);}
 function cancelPageTransition(){_pageTransitionSequence+=1;S.pageTransition=null;}
-function completePageTransition(token){if(!pageTransitionCurrent(token))return false;S.pageTransition=null;render();return true;}
 function failPageTransition(token,error){if(!pageTransitionCurrent(token))return false;S.pageTransition.error=(error&&error.message)||String(error||"暂时打不开这个页面");render();return true;}
 function conversationViewIdentity(){const panel=S.conversationPanel;if(!panel)return "";return `${panel.kind||"general"}:${String(panel.id??panel.newDraftKey??"new")}:${S.conversationDebugType||""}`;}
 function playSwitchAnimation(element,kind){
@@ -711,7 +699,6 @@ async function restoreDeviceChatRoute(){
 function appRouteLocation(){return RunTeamsRoutes.toInternal(location.href);}
 function appRouteInput(value){try{return RunTeamsRoutes.toInternal(value);}catch(error){return new URL(value,location.origin);}}
 function publicAppRoute(value){return RunTeamsRoutes.toPublic(value);}
-function safeRoutePart(value){try{return decodeURIComponent(value);}catch(e){return value;}}
 function parseRailRoute(query){
   // 左侧导航状态由当前应用状态管理，不再写入团队路由查询参数。
   let value=String(query.get("chat")||"").trim();
@@ -772,9 +759,6 @@ function syncRailRoute(chat,replace=true){
   const current=parseAppRoute();
   if(current.ownerPath&&String(current.id)===String(chat))return;
   const standalone=/^\/chat\/(?:new|\d+)\/?$/.test(appRouteLocation().pathname);setAppUrl(standalone&&chat!=null?chat==="new"?conversationNewRoute(S.conversationPanel?.context?.purpose):`/chat/${Number(chat)}`:routeWithRailState(location.pathname+location.search,chat),replace);}
-
-
-
 
 function setAppUrl(url,replace,options={}){
   const settingsOpen=typeof document!=='undefined'&&document.getElementById?.('settingsWorkspace')?.classList?.contains('account-settings-page');
@@ -867,7 +851,6 @@ async function applyAppRoute(options={}){
     await RunTeamsSourcePipelines.openRoute(route,options.pipelineVersion);return;
   }
 
-
   if(route.kind==="source-pipeline-new"){
     await RunTeamsSourcePipelines.newPipeline();return;
   }
@@ -926,7 +909,6 @@ function applyAccountTheme(theme){if(theme&&theme!=="system")document.documentEl
 applyAccountTheme(S.account.theme);
 
 const ICON = (n)=>`<svg class="i"><use href="#i-${n}"></use></svg>`;
-
 
 const DEFAULT_EMPLOYEE_AVATAR = RunTeamsEmployeeAvatars.defaultAvatar;
 /* 岗位名：「第 N 岗」只是新建时的占位，不当真名显示——退回员工名。 */
@@ -1028,7 +1010,6 @@ async function streamApi(path,body,onEvent){
     throw error;
   }
 }
-const KIND_LABEL={entry:"",work:"",gate:"人工确认",pool:"结果池",done:"",dropped:""};
 
 // ---------- 自定义弹窗 & toast(替代原生 alert/prompt/confirm) ----------
 /* module:controls:toast */
@@ -1047,10 +1028,6 @@ const KIND_LABEL={entry:"",work:"",gate:"人工确认",pool:"结果池",done:"",
 /* module:controls:inputModal */
 function displayAppVersion(value){const version=String(value||"").trim();return /^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)?version.replace(/^v/,""):"";}
 
-
-
-
-
 function deviceConversationBootKind(value){
   const target=new URL(RunTeamsRoutes.unmount(value),location.origin),query=target.searchParams;
   if(/^(?:\/(?:employees|pipelines)\/[0-9][a-z][a-z0-9]{6})?\/chats\/[0-9][a-z][a-z0-9]{6}$/.test(target.pathname))return 'existing';
@@ -1063,9 +1040,7 @@ function deviceDocumentBootKind(value){
   return target.pathname==='/documents'?'list':/^\/documents\/local-[a-f0-9]{32}$/.test(target.pathname)?'existing':'';
 }
 
-
-
-let _navigationRefreshPromise=null,_pipelineNavigationRead=null;
+let _navigationRefreshPromise=null;
 function updateWorkspaceNavigationError(){S.navigationError=S.chatDirectoryError||'';}
 async function refreshChatDirectory(options={},indexReady){
   RunTeamsHost.lifecycle.resumeFeedback?.();
@@ -1161,7 +1136,6 @@ function render(){
   // An uncached pipeline gets a short grace period before its skeleton appears.
   // Ignore unrelated background refreshes during that window so they cannot
   // replace the still-valid current page with an empty target workspace.
-  if(_pipelineOpenTimer&&!S.pageTransition)return;
   if(S.surface==='team'&&!S.pageTransition&&S.workspaceStartup?.pending&&!S.workspaceStartup.navigationDetached&&
      !S.conversationPanel?.id&&!S.conversationPanel?.error&&['board','pending'].includes(RunTeamsStaticPages.pipelineChatView())){
     renderBootShell(RunTeamsRoutes.preview(location.href),S.bootError);return;
@@ -1344,16 +1318,11 @@ function render(){
   scheduleAutoRefresh();
 }
 
-// ---- 实时刷新:有卡在「运行中」时后台轻量轮询,靠上面的分区 diff 只重绘变化处(代价极低)。----
-let _poll=null;
 let _chatSync=null,_chatSyncBusy=false;
 let _attentionSync=null,_attentionSyncBusy=false;
 let _trashSync=null,_trashSyncBusy=false;
-let _pipelineActivitySync=null;
-
 
 const TRASH_SYNC_INTERVAL_MS=15000;
-const _pipelineExecutionPending=new Map();
 
 function syncRailChatActivity(){
  if(typeof RunTeamsChatActivity==='undefined')return;
@@ -1391,9 +1360,6 @@ function railChatStatus(ch){
   return "";
 }
 // ---- 团队体检(纯前端·即时·随每次改动更新):确定性结构规则,不靠 AI ----
-
-// ---- 合并的运行控件:未运行态用体检染色(红阻断/琥珀建议 badge/中性干净),运行中/暂停用自己的状态 ----
-function activeWorkspaceIs(key){return String(S.activeWorkspaceKey||"")===String(key||workspaceCurrentKey());}
 
 function scheduleAutoRefresh(){
   RunTeamsEmployeeDirectory.paintStatus?.();
@@ -1454,7 +1420,6 @@ function toggleRailPipelines(){
 function openRailSettings(event){const anchor=(_accountMenuAnchor?.isConnected===false?null:_accountMenuAnchor)||document.querySelector("#rgRail .railfoot")||event?.currentTarget;openSettingsPage('general',{returnFocus:anchor});}
 async function openTrash(options={}){
 
-
   if(options.route!==false)workspaceCaptureCurrent();
   leaveConversationModeForPage();RunTeamsHost.settings.closeMenu();clearConversationAttachments("chat");clearConversationCapabilities("chat");S.surface="trash";S.chatId=null;S.chatMode="";resetDetailWorkspace();
   if(options.route!==false)setAppUrl(routeWithRailState("/trash"),!!options.replace);
@@ -1502,13 +1467,6 @@ window.addEventListener("beforeunload",event=>{if(S.docReader?.tableDirty||S.doc
 window.addEventListener('runteams:languagechange',()=>{
   for(const time of document.querySelectorAll('time[data-automation-run-time]'))time.textContent=automationRunTime(time.dataset.automationRunTime);
 });
-let _teamWarmPromise=null;
-function applyCoreOverview(result){S.corePackages=result.packages_error?null:result.packages||S.corePackages||[];if(Object.prototype.hasOwnProperty.call(result,"packages_error"))S.skillLibraryError=result.packages_error||"";S.coreWorkflows=mergeDeviceWorkflows(result.workflows||[]);S.coreExecutor=result.executor||null;if(S.sel?.type==="core-workflow"){const workflow=S.coreWorkflows.find(item=>Number(item.id)===Number(S.sel.id));if(workflow)updateDetailWorkspace({...S.sel,workflow});}else if(S.sel?.type==="core-employee-run"){const workflow=S.coreWorkflows.find(item=>Number(item.id)===Number(S.sel.workflowId)),run=workflow?.employee_runs?.find(item=>Number(item.id)===Number(S.sel.id));if(workflow&&run)updateDetailWorkspace({...S.sel,workflow,run});}return result;}
-function applyCoreBoardOverview(result){
-  const workflows=new Map((S.coreWorkflows||[]).filter(item=>!item.summary_only).map(item=>[Number(item.id),item]));
-  result={...result,workflows:(result.workflows||[]).map(summary=>{const detail=workflows.get(Number(summary.id));return summary.summary_only&&detail&&String(detail.updated_at||"")===String(summary.updated_at||"")?detail:summary;})};
-  return applyCoreOverview(result);
-}
 let _coreBoardRefreshPromise=null;
 async function refreshCoreBoard(options={}){
  const generation=_workspaceBusinessGeneration,token=workspaceAccountCacheToken();
@@ -1549,21 +1507,8 @@ async function refreshCoreTeam(options={}){
  }}
 }
 
-
-async function warmTeam(notify){
-  if(_teamWarmPromise)return _teamWarmPromise;
-  S.teamLoading=true;if(S.surface==="team")render();
-  _teamWarmPromise=refreshCoreTeam();
-  try{await _teamWarmPromise;}
-  catch(e){if(notify)toast("员工列表没有载入。请检查本地服务后再试","err","employeeDirectory.notLoaded");throw e;}
-  finally{_teamWarmPromise=null;S.teamLoading=false;if(S.surface==="team")render();}
-}
-
-
-
 /* module:skills:environmentChannelAvailabilityKey */
 /* module:skills:warmEnvironment */
-
 
 /* module:skills:environmentProvider */
 /* module:skills:extensionResourceFileResult */
@@ -1571,152 +1516,19 @@ async function warmTeam(notify){
 /* module:skills:installedPluginResourcePayload */
 /* module:skills:openInstalledPluginResources */
 
-
 window.addEventListener('runteams:business-scope-changed',()=>closeWorkerAvatarPicker());
 const COLUMN_COLOR_OPTIONS=[{value:"",label:"默认"},{value:"gray",label:"灰色"},{value:"brown",label:"棕色"},{value:"orange",label:"橙色"},{value:"yellow",label:"黄色"},{value:"green",label:"绿色"},{value:"blue",label:"蓝色"},{value:"purple",label:"紫色"},{value:"pink",label:"粉色"},{value:"red",label:"红色"}];
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* 岗位详情只展示这一岗实际使用的技能；改技能走员工对话，不在团队面板里编辑。 */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 let _botListQuery="";
 function refreshBotList(){
   render();
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-let _coreTeamStandardDraft=null,_coreTeamStandardDeleteKey="",_coreTeamStandardBusy=false;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-let _pipelineAutomations=null;
-
-
-
-
-let _pipelineScheduleForm=null;
-
-
-
-
-
-
 /* module:employee:coreEmployeeRowMenu */
 
 /* module:employee:coreEmployeeRuntimeChannel */
 
-
-
-/* 发布只要求结构完整；缺的项目在编辑面板顶部列出，点名称直接打开对应字段。验证是可选操作，不再是发布前置。 */
-
 /* module:employee:loadCoreEmployeeDetail */
-/* 新员工默认挂载技能自己声明了 default_mount 的技能（平台通用技能），不按名称写死。 */
-
-/* 完成标准的短名跟着原文走：原文没改就保留短名，改过的那条清空，交给设计 Agent 重新起名。 */
 
 /* module:conversation:conversationPanelWorkExample */
 /* module:conversation:conversationExampleMaterialRows */
@@ -1730,13 +1542,11 @@ let _pipelineScheduleForm=null;
 
 // This projection controls display only; keep native preferences in editor/save state.
 
-
 /* module:employee:coreEmployeeEditorDrawer */
 
 /* module:employee:toggleCoreEmployeeEditor */
 
 /* module:employee:openCoreEmployeeEditor */
-
 
 // 分歧就复制:得到一个独立员工(同样的说明/理解/参数、不绑定任何工位),改它不影响原员工。
 
@@ -1828,7 +1638,6 @@ let _pipelineScheduleForm=null;
 /* module:conversation:showConversationCapabilityMenu */
 /* module:conversation:conversationAddMenu */
 
-
 /* module:conversation:stopChat */
 
 /* module:conversation:chatMenu */
@@ -1853,7 +1662,6 @@ let _pipelineScheduleForm=null;
 
 /* module:conversation:conversationSessionTitle */
 
-
 /* module:conversation:conversationSessionMenu */
 /* module:conversation:conversationCreateAlternatives */
 /* module:conversation:conversationPanelStarterItems */
@@ -1861,8 +1669,6 @@ let _pipelineScheduleForm=null;
 /* module:conversation:conversationPanelEmptyPresentation */
 /* module:conversation:conversationPanelEmpty */
 /* module:conversation:conversationPanelPlaceholder */
-
-
 
 /* module:conversation:conversationPanelConfig */
 /* module:conversation:conversationPanelModelItems */
@@ -1882,7 +1688,7 @@ function boardWheelDelta(event){
   _boardWheelMode="";return null;
 }
 function markBoardWheelGesture(){
-  _boardGestureUntil=Date.now()+320;document.documentElement.classList.add("board-wheel-active");clearTimeout(_boardWheelClassTimer);_boardWheelClassTimer=setTimeout(()=>document.documentElement.classList.remove("board-wheel-active"),360);
+  document.documentElement.classList.add("board-wheel-active");clearTimeout(_boardWheelClassTimer);_boardWheelClassTimer=setTimeout(()=>document.documentElement.classList.remove("board-wheel-active"),360);
 }
 function scrollBoardFromWheel(event,boardElement){
   if(!boardElement)return false;const delta=boardWheelDelta(event);if(delta==null)return false;
@@ -1895,16 +1701,6 @@ function boardWheelCapture(event){
   const drawerElement=target.closest(".pipeline-layout > #rgDrawer");if(drawerElement)isolateDrawerHorizontalWheel(event,drawerElement);
 }
 document.addEventListener("wheel",boardWheelCapture,{capture:true,passive:false});
-let _suppressColumnClickUntil=0,_boardGestureUntil=0;
-
-let _columnDrag=null;
-
-// 看板列脚:显示这个工位干完会给出的「处理结果」,并就地设每种结果流向哪个工位。
-const _boardOutOpen=new Set();   // 记住哪些工位的处理结果被展开(默认全折叠成图标)
-
-const SYSTEM_TERMINAL_OUTCOMES=new Set(["需人工","阻塞"]);
-
-const EXECUTION_STATUS_LABELS=Object.freeze({queued:"正在准备",running:"进行中",pausing:"正在暂停",paused:"已暂停",upgrading:"正在应用岗位更新",cancelling:"正在停止",succeeded:"已完成",done:"已完成",failed:"运行失败",cancelled:"已停止",interrupted:"意外中断",rate_limited:"等待额度恢复",transient:"等待网络恢复",rejected:"验收未通过",needs_input:"等待你的回复",blocked:"需要处理",protocol_error:"结果提交失败",waiting:"等待你确认"});
 
 const _seenCards=new Set();   // 只让「首次出现」的卡入场,整页重渲染时已见过的卡不再重播动画
 function cardTitleHtml(title,copy,trailing=""){
@@ -1913,10 +1709,6 @@ function cardTitleHtml(title,copy,trailing=""){
   const label=esc(placeholder?"新页面":value);
   return trailing?`<div class="tt"><span class="tt-text"${attrs}>${label}</span>${trailing}</div>`:`<div class="tt"${attrs}>${label}</div>`;
 }
-
-let _cardDrag=null;
-let _cardMovePending=false;
-let _suppressCardClickUntil=0;
 
 // ---------- drawer ----------
 
@@ -1928,65 +1720,20 @@ async function openIntervention(id){
  }
  toast("这条待处理事项已失效","info","sidebarAttention.stale");await refreshInterventions();
 }
-let _deliveryCard=null,_deliveryKey="",_deliveryOpenSequence=0,_deliveryTab="versions",_deliveryFileQuery="",_deliveryFileRunId=0,_deliveryCollapsedDirs=new Set(),_deliveryExpandedPositions=new Set();
-
-let _deliveryFilterTimer=0;
 
 document.addEventListener('click',markdownLinkClick,true);
 document.addEventListener('auxclick',markdownLinkClick,true);
-const _cardOutputExpanded=new Set();
 
 // ---- 卡片参数(T1-2):卡片详情里的「参数」区。source=user 可编辑,source=worker 只读展示。----
 
 // 字段类型目录 → 交互 widget(用户可填)。type 由产品封闭定义,LLM 只从中选。
 
-
 // ---- 卡片参数 schema 编辑器(团队级)----
 // ==== 团队设置：管理这个团队自身的任务字段 ====
 
-
-
 function pipelineReleaseSemanticVersion(release){const explicit=String(release?.semantic_version||release?.version_label||"").trim().replace(/^v/i,"");if(/^\d+\.\d+\.\d+$/.test(explicit))return explicit;const ordinal=Math.max(1,Number(release?.version)||1);return `1.0.${ordinal-1}`;}
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // 拖拽排序:pointer 自实现——克隆跟手虚影 + 原位淡化占位 + 拖动时实时 splice 重排(其它行实时让位)
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 // ---- 工作规范(团队级):与员工共享右侧抽屉,挂到整个团队后由所有岗位继承 ----
 
@@ -2002,7 +1749,7 @@ function pipelineReleaseSemanticVersion(release){const explicit=String(release?.
 
 // ---- 人工确认项：在状态详情中直接查看、编辑和排序 ----
 
-let _runDetailTab="progress",_runRawLimit=240,_runScrollIntentUntil=0,_runScrollIndicatorTimer=0,_runScrollIndicatorHideTimer=0,_coreContextView="friendly";
+let _runDetailTab="progress",_coreContextView="friendly";
 
 // ---------- actions ----------
 // 通用浮层菜单:锚定在某个元素下方,点外面自动关。items=[{label,icon?,fn}] 或 {head:true,label}
@@ -2068,14 +1815,9 @@ let _csel={};
 /* module:controls:cselOpen */
 /* module:controls:updateCsel */
 
-
-let _channelUsagePromise=null;
 /* module:account:refreshChannelUsage */
 
-
-
 /* module:account:refreshAccountPanel */
-
 
 /* module:account:settingsNavButton */
 /* module:account:settingsPageHead */
@@ -2086,8 +1828,6 @@ let _channelUsagePromise=null;
 /* module:account:appearanceOption */
 /* module:account:generalSettingsPanel */
 // ———— 全局工具/检查/资料仓(包+入口):注册管理,取代原「工具与资料」tab ————
-
-let _utilityModalSequence=0;
 
 /* module:account:normalizeSettingsTab */
 /* module:account:settingsPanel */
@@ -2105,23 +1845,9 @@ function draftRuntimeConfig(){
 
 // ---- T2-2 人工待办 + 放行决定合并为一张「该你处理」卡(都是要人做的事)----
 
-// —— 合并「模型供应商 + 模型」为一个分组下拉(复用对话页 channelId::model) ——
-function workerModelItems(channelId,model){const items=[];S.channels.filter(modelChannelAvailable).forEach(c=>{const current=String(c.id)===String(channelId),models=modelItems(c,current?model:effectiveModelValue(c,"")).filter(item=>item.value);if(!models.length)return;items.push({head:true,label:c.provider_label||c.name,provider:c.provider});models.forEach(m=>items.push({value:String(c.id)+"::"+m.value,label:m.label}));});return items;}
-function workerRouteValue(channelId,model){return channelId!=null?String(channelId)+"::"+(model||""):"";}
 // 团队顺序是侧栏显示偏好，不写入核心业务表。
 
-
-
-
-
-
-
-
-
-
 // 市场发布是应用内的完整工作页：发布后立即上架，系统只做自动校验。
-
-
 
 if(new URLSearchParams(location.search).get('preview')==='json-render'){
   (async()=>{for(const file of ['reply-test-fixtures.js','reply-json-test.js'])await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/ui/'+file+'?v=json-ai-20261114-1.locale-review';script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});RunTeamsConversationPreview.boot();})().catch(()=>{document.getElementById('app').textContent='测试页加载失败，请刷新重试。';});

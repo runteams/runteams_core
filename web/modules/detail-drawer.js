@@ -150,4 +150,3 @@ function restoreRightWorkspacePosition(position){
   const scroll=document.querySelector("#rgDrawer .drawer > :is(.right-detail-scroll, .db)");if(!scroll)return;
   scroll.scrollTop=Number(position.top)||0;scroll.scrollLeft=Number(position.left)||0;
 }
-function closeDrawer(){return closeDetailWorkspace();}
