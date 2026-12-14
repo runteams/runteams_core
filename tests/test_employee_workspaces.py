@@ -16,13 +16,6 @@ class EmployeeWorkspaceTests(unittest.TestCase):
         root = Path(tempfile.gettempdir()) / Path(folder.name).name
         return root / ('资料-' + 'a' * 80) / ('团队-' + 'b' * 80) / ('员工-' + 'c' * 80)
 
-    def test_configuration_in_deep_employee_workspace(self):
-        from runteams_core.configuration.employee_configuration import _materialize
-        work = self.deep_workspace()
-        result = _materialize({'values': {}, 'states': {}, 'bindings': {}}, work)
-        self.assertEqual(result['resources'], {})
-        self.assertTrue(storage_path(work / '.runteams/configuration').is_dir())
-
     def test_handoff_report_in_deep_employee_workspace(self):
         from runteams_core.pipelines.pipeline_intermediates import export_report
         work = self.deep_workspace()

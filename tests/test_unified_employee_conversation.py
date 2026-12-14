@@ -34,6 +34,7 @@ def verify(directory):
         with app.runtime.scope():
             store = current_store(device_data.identity()['cache_scope'])
             source_id = save_project(store, 'team', [('one', 'Employee one', '👤'), ('two', 'Employee two', '👤')])
+            spare_source = save_project(store, 'spare', [('one', 'Spare one', '👤'), ('two', 'Spare two', '👤')])
             single_source = save_project(store, 'single', [('one', 'Single employee', '👤')])
 
         def open_employee(source, name='one', **extra):
@@ -89,13 +90,21 @@ def verify(directory):
 
         with patch(catalog_path, side_effect=both_channels):
             chosen = open_employee(source_id, operation_id='db5ec288-8ef2-46ad-a329-89d20d0a1dbc')
-        check.assertEqual((chosen['channel_id'], chosen['model']), (1, 'fixture-claude'))
+            unused = open_employee(spare_source)
+        # An employee keeps its own model. The device default only fills in
+        # for employees that have not been used yet.
+        check.assertEqual((chosen['channel_id'], chosen['model']), (2, 'fixture-codex'))
+        check.assertEqual((unused['channel_id'], unused['model']), (1, 'fixture-claude'))
 
         new_request = {'operation_id': '8f368467-2303-4ca3-8e15-f1549374485d'}
         with patch(catalog_path, side_effect=ValueError('渠道尚未连接')):
             fresh = open_employee(source_id, **new_request)
-        check.assertIsNone(fresh['channel_id'])
-        check.assertEqual(fresh['model'], '')
+            unconnected = open_employee(spare_source, 'two')
+        # A disconnected channel does not erase the employee's choice, and
+        # nothing is chosen for an employee that never had one.
+        check.assertEqual((fresh['channel_id'], fresh['model']), (2, 'fixture-codex'))
+        check.assertIsNone(unconnected['channel_id'])
+        check.assertEqual(unconnected['model'], '')
         check.assertNotEqual(fresh['id'], first['id'])
         check.assertEqual(fresh['id'], open_employee(source_id, **new_request)['id'])
         check.assertEqual(fresh['id'], open_employee(source_id)['id'])
