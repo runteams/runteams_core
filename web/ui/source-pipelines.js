@@ -144,7 +144,95 @@
    }catch(error){if(token===scope())toast(error.message,'err');}
   },true,{titleKey:paired?'assetActions.trashOriginalTitle':'pipelineBoard.trashTitle',titleVars:{name:row.name},messageKey:paired?'assetActions.trashOriginalDetails':'pipelineBoard.trashDetails',action:'移到垃圾箱',actionKey:'pipelineBoard.trash',focusCancel:true});
  }
+ const sidebarEdits=new Set();
+ const sidebarElement=id=>document.querySelector(`[data-pipeline-row="${CSS.escape(id)}"]`);
+ function duplicateName(name){
+  const used=new Set(rows.map(row=>row.name));
+  for(let n=1;;n++){
+   const suffix=' '+RunTeamsLocale.t('pipelineBoard.copySuffix',{},'副本')+(n===1?'':' '+n);
+   const candidate=Array.from(name).slice(0,80-suffix.length).join('').trimEnd()+suffix;
+   if(!used.has(candidate))return candidate;
+  }
+ }
+ async function saveSidebarEdit(row,change){
+  const token=scope(),reference=row.reference,id=referenceKey(reference),copying=!!change.duplicate_name;
+  const pending=token+id;
+  if(sidebarEdits.has(pending))return;
+  sidebarEdits.add(pending);
+  const operation_id=crypto.randomUUID(),ticket=navigationTicket();
+  const button=sidebarElement(id)?.querySelector('.rail-source-pipeline-more');
+  button?.setAttribute('aria-busy','true');
+  try{
+   await RunTeamsWorkState.connect();
+   if(token!==scope())return;
+   const board=taskWorkspace(),panels=board&&referenceKey(board.reference)===id?board.panels:null;
+   if(panels?.draft||panels?.pending||panels?.saving||panels?.settingsEdit||
+      RunTeamsWorkState.getItem('runteams.pipeline-settings:'+durableScope()+':'+JSON.stringify(reference))){
+    toast('请先在团队设置中处理未保存的修改。','err','pipelineCreate.renameDraft');return;
+   }
+   const command={reference,base_revision:row.revision,operation_id,...change};
+   let result;
+   try{result=await request('edit',command);}
+   catch(error){
+    if(token!==scope()||error.confirmedReply)throw error;
+    const receipt=await request('edit-operation',{reference,operation_id}).catch(()=>null);
+    if(receipt?.state!=='confirmed')throw error;
+    // Replaying a confirmed operation returns its original target, even after a lost response.
+    result=await request('edit',command);
+   }
+   if(!result?.revision||!referenceKey(result.reference))throw Error();
+   if(token!==scope())return;
+   if(!copying){
+    const saved=_workspaceStateByKey.get(key(reference))?.sourcePipelineWorkspace;
+    for(const s of [saved,current()]){
+     if(!s?.data||referenceKey(s.reference)!==id)continue;
+     s.name=s.data.name=s.data.pipeline.name=change.name;
+    }
+   }
+   await readCatalog.pending?.catch(()=>{});
+   if(token!==scope())return;
+   const active=taskWorkspace();
+   if(active?.reference?.source_id===reference.source_id)void refresh({afterEdit:true});
+   else void RunTeamsEmployeeDirectory.refreshAfterMutation().catch(()=>{});
+   await refreshCatalog();
+   if(token!==scope())return;
+   const target=sidebarElement(referenceKey(result.reference))?.querySelector('a.pl');
+   if(!target){toast('已保存，请刷新团队列表。','info','pipelineBoard.refreshList');return;}
+   if(copying&&ticket()){
+    target.scrollIntoView({block:'nearest'});
+    target.focus({preventScroll:true});
+   }
+  }catch(error){
+   if(token!==scope())return;
+   void refreshCatalog();
+   if(!error.confirmedReply)toast('请刷新团队列表，确认修改是否已保存。','err','pipelineBoard.checkEdit');
+   else if(copying)toast('未能复制团队，请刷新后重试。','err','pipelineBoard.copyFailed');
+   else toast('无法保存团队名称。请稍后重试。','err','pipelineCreate.renameFailed');
+  }finally{sidebarEdits.delete(pending);button?.removeAttribute('aria-busy');}
+ }
+ function renameSidebar(row){
+  const id=referenceKey(row.reference),token=scope(),element=sidebarElement(id);
+  if(!element||sidebarEdits.has(token+id))return;
+  const input=document.createElement('input');
+  input.className='rail-pipeline-rename';input.value=row.name;input.maxLength=80;
+  input.setAttribute('aria-label',RunTeamsLocale.t('pipelineCreate.name',{},'团队名称'));
+  let cancelled=false,keyboard=false;
+  input.onkeydown=event=>{
+   event.stopPropagation();
+   if(event.isComposing||event.keyCode===229||!['Enter','Escape'].includes(event.key))return;
+   event.preventDefault();keyboard=true;cancelled=event.key==='Escape';input.blur();
+  };
+  input.onblur=()=>{
+   const name=input.value.trim();
+   input.remove();
+   if(token!==scope())return;
+   if(keyboard)sidebarElement(id)?.querySelector('a.pl')?.focus({preventScroll:true});
+   if(!cancelled&&name&&name!==row.name)void saveSidebarEdit(row,{name});
+  };
+  element.append(input);input.focus({preventScroll:true});input.select();
+ }
  function sidebarMenu(event){
+  if(event.target?.classList?.contains('rail-pipeline-rename'))return;
   if(event.type==='keydown'&&event.key!=='ContextMenu'&&!(event.key==='F10'&&event.shiftKey))return;
   event.preventDefault();event.stopPropagation();
   const element=event.currentTarget.closest('[data-pipeline-row]'),id=element.dataset.pipelineRow;
@@ -152,20 +240,21 @@
   if(!row)return;
   const own=fn=>()=>{if(token===scope()&&catalogScope===token&&rows.some(item=>referenceKey(item.reference)===id))return fn();};
   const pinned=sidebarPins().includes(id);
-  const href=element.querySelector('a').href;
-  const items=[{label:'打开',labelKey:'pipelineBoard.open',icon:'eye',fn:own(()=>openFromLink(href))},
-   {label:pinned?'取消置顶':'置顶',labelKey:pinned?'conversationDetail.unpin':'conversationDetail.pin',icon:pinned?'pin-off':'pin',fn:own(()=>toggleSidebarPin(id))}];
+  const items=[{label:pinned?'取消置顶':'置顶',labelKey:pinned?'conversationDetail.unpin':'conversationDetail.pin',icon:pinned?'pin-off':'pin',fn:own(()=>toggleSidebarPin(id))}];
   const original=row.reference.schema==='runteams.local-pipeline-reference/1'&&row.allowed_modes?.includes('creator');
   const installation=original?null:row;
   const extra=installation&&RunTeamsHost.assets.uninstallAction?.('pipeline',installation,false);
   if(original){
-   items.push({label:'移到垃圾箱',labelKey:'pipelineBoard.trash',icon:'trash',fn:own(()=>trashFromSidebar(row,false))});
+   const disabled=sidebarEdits.has(token+id);
+   items.unshift({label:'重命名',labelKey:'listSelection.rename',icon:'edit',disabled,fn:own(()=>renameSidebar(row))});
+   items.push({label:'复制',labelKey:'pipelineBoard.duplicate',icon:'copy',disabled,fn:own(()=>saveSidebarEdit(row,{duplicate_name:duplicateName(row.name)}))});
+   items.push({divider:true},{label:'移到垃圾箱',labelKey:'pipelineBoard.trash',icon:'trash',fn:own(()=>trashFromSidebar(row,false))});
   }
   if(extra)items.push({divider:true},{...extra,fn:own(extra.fn)});
   const options=event.type==='contextmenu'?{at:{x:event.clientX,y:event.clientY}}:{align:'right'};
   const button=element.querySelector('.rail-source-pipeline-more');
   const fromLink=event.type==='keydown'&&event.target!==button;
-  const currentRow=()=>token===scope()?document.querySelector(`[data-pipeline-row="${CSS.escape(id)}"]`):null;
+  const currentRow=()=>token===scope()?sidebarElement(id):null;
   const currentAnchor=()=>currentRow()?.querySelector('.rail-source-pipeline-more');
   const keyboardReturn=()=>token===scope()?((fromLink?currentRow()?.querySelector('a'):currentAnchor())||document.querySelector('.rail-pipelines')):null;
   openMenu(button,items,{variant:'railItem',keyboardReturn,currentAnchor,dismissOnScroll:'#rgRail .railmid',...options});
