@@ -719,6 +719,8 @@
     "web/modules/account.js",
     "web/modules/conversation.css",
     "web/modules/conversation.js",
+    "web/modules/document-reader.js",
+    "web/modules/documents.js",
     "web/modules/employee.css",
     "web/modules/employee.js",
     "web/modules/results.js",

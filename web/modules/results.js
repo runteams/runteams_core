@@ -986,3 +986,7 @@ async function workItemOpenTask(id,options={}){
   setAppUrl(url.pathname+url.search+url.hash,true);
   replaceCoreWorkflowLocal(result);await openCoreWorkflow(id,options);
 }
+function opportunityDecisionLabel(value){
+  const key=String(value||"").toLowerCase();
+  return {continue:"继续",go:"继续",observe:"观察",reject:"暂不做",no_go:"暂不做","no-go":"暂不做"}[key]||String(value||"待分析");
+}

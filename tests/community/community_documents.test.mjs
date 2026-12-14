@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {createLocalClient} from './community_transport_fixture.mjs';
-const source=fs.readFileSync(process.env.RUNTEAMS_DOCUMENT_SOURCE||'web/index.html','utf8');
+const source=fs.readFileSync(process.env.RUNTEAMS_DOCUMENT_SOURCE||'web/index.html','utf8')+['documents','document-reader'].map(name=>'\n'+fs.readFileSync('web/modules/'+name+'.js','utf8')).join('');
 test('restoring a pipeline task from Trash uses its original team and stage visit',async()=>{
  const item={id:41,pipeline_visit:3,pipeline_reference:{library_id:'local',source_id:'worker'}};
  const receipt={status:'committed'};

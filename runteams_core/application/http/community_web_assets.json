@@ -459,6 +459,14 @@
     "web/modules/conversation.js",
     "text/javascript; charset=utf-8"
   ],
+  "/modules/document-reader.js": [
+    "web/modules/document-reader.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/documents.js": [
+    "web/modules/documents.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/modules/employee.css": [
     "web/modules/employee.css",
     "text/css; charset=utf-8"

@@ -17,7 +17,7 @@ for (const file of ['ui/host.js', 'ui/empty-states.js', 'ui/load-failure.js',
                     'ui/page-skeletons.js', 'ui/static-pages.js', 'modules/account.js']) {
   vm.runInContext(fs.readFileSync(path.join(web, file), 'utf8'), context, {filename: file});
 }
-const html = fs.readFileSync(path.join(web, 'index.html'), 'utf8');
+const html = fs.readFileSync(path.join(web, 'modules/documents.js'), 'utf8');
 const start = html.indexOf('function docsListMarkup(');
 const end = html.indexOf('function docsMain(', start);
 assert.ok(start >= 0 && end > start);
