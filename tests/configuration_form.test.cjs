@@ -32,6 +32,15 @@ for(const entry of [{},{pipeline_own:true},{pipeline_reference:{}}]){
  s.data.definition=emptyDefinition;
  assert.equal(c.employeeFormParts(s,entry.pipeline_own?{name:'Pipeline'}:null).content,'');
 }
+// A position refresh must never introduce a temporary configuration section.
+const positionRead={...employeeState({pipeline_reference:{}}),inlineSelection:{id:'position'},loading:true};
+assert.equal(c.employeeFormParts({...positionRead,data:null}).content,'');
+assert.equal(c.employeeFormParts({...positionRead,data:{definition:emptyDefinition}}).content,'');
+const refreshing=c.employeeFormParts(positionRead).content;
+assert.match(refreshing,/Custom service group/);
+assert.doesNotMatch(refreshing,/rail-section-loading-mark|configuration-empty-heading/);
+assert.match(c.employeeFormParts({...positionRead,data:null,loading:false,readFailure:true}).content,/retryRead/);
+assert.match(c.employeeFormParts({...positionRead,data:null,inlineSelection:null}).content,/rail-section-loading-mark/);
 // An employee can have application settings without any ordinary fields.
 c.workspaceAccountCacheToken=()=>'account';
 c.S.localLibrary={cache_scope:'device'};
@@ -49,6 +58,13 @@ assert.match(c.employeeFormParts(appState).content,/Gmail/);
 appState.data.definition=emptyDefinition;
 appState.applications=[{provider:'mcp',id:'saved',name:'Saved app'}];
 assert.match(c.employeeFormParts(appState).content,/Saved app/);
+// Positions expose the same employee bindings, independently of ordinary fields.
+appState.entry.pipeline_reference={id:2};
+appState.inlineSelection={id:'position'};
+assert.match(c.employeeFormParts(appState).content,/Saved app/);
+appState.inlineSelection={id:'settings'};
+assert.equal(c.employeeFormParts(appState).content,'');
+delete appState.entry.pipeline_reference;
 const accountSelection={taskApplicationRequirements:[{toolkits:['gmail','outlook']}]};
 c.S.sel=accountSelection;
 appState.inlineSelection=accountSelection;

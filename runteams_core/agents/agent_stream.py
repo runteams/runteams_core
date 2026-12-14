@@ -183,6 +183,17 @@ def step_event(item, status, *, detail="", output=""):
                     "arguments": _safe_value(item.get("arguments") or {})}
     elif kind in ("fileChange", "file_change"):
         metadata = {"changes": _safe_value(item.get("changes") or [])}
+    # Configuration calls may carry local paths or an explicitly disclosed credential.
+    args = metadata.get('arguments')
+    params = args.get('arguments') if isinstance(args, dict) and args.get('tool_id') else args
+    if (str(metadata.get('tool', '')).endswith('runteams_configure_work')
+            or isinstance(args, dict) and str(args.get('tool_id', '')).endswith('runteams_configure_work')
+            or isinstance(params, dict) and params.get('operation') == 'read_credential'):
+        label = _tool_label('runteams_configure_work') or '工作配置'
+        metadata['tool'] = 'runteams_configure_work'
+        metadata['arguments'] = {k: params[k] for k in ('operation', 'target') if isinstance(params, dict) and k in params}
+        detail = output = ''
+        item = {}
     return present_step({
         "kind": "step",
         "id": step_id[:180],

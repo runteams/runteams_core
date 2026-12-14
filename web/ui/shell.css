@@ -154,7 +154,7 @@
 .product-shell .rail-source-pipeline-row>a.pl { padding-inline-end:34px; }
 .product-shell .rail-source-pipeline-row .rail-pipeline-main { flex:0 1 auto; }
 .rail-pipeline-avatar { display:grid; place-items:center; flex:0 0 18px; width:18px; height:18px; color:var(--text-secondary); }
-.rail-pipeline-avatar>img { display:block; width:100%; height:100%; border-radius:var(--radius-sm); object-fit:cover; }
+.rail-pipeline-avatar>img { display:block; width:100%; height:100%; border-radius:50%; object-fit:cover; }
 .rail-pipeline-avatar>.i { width:15px; height:15px; }
 .rail-pipeline-avatar>img+.i { display:none; }
 .product-shell .rail-source-pipeline-row>.rail-source-pipeline-more { position:absolute; inset-inline-end:4px; top:50%; transform:translateY(-50%); }
@@ -436,7 +436,7 @@
 :is(button[data-menu-trigger],button[aria-haspopup="menu"],button.csel,
 .body.conversation-drawer-under-header>#rgPipelineHead .conversation-panel-controls .conversation-header-model button.csel,
 .product-shell .conversation-main .conversation-composer button.csel,
-.product-shell .conversation-main .conversation-composer button.cattach-btn):not(:where(button[data-menu-trigger="field"]:not(.copt *,.conversation-model-control *,.conversation-main-header *,.conversation-panel-controls *):not(:disabled,[aria-disabled="true"],[aria-invalid="true"],.invalid,.error,[inert] *,[aria-invalid="true"] *,.field.invalid *,.field.error *))):hover:not(.conversation-employee-session):not(:disabled):not([aria-disabled="true"]):not([inert] *){
+.product-shell .conversation-main .conversation-composer button.cattach-btn):not(:where(button[data-menu-trigger="field"]:not(.copt *,.conversation-model-control *,.conversation-main-header *,.conversation-panel-controls *):not(:disabled,[aria-disabled="true"],[aria-invalid="true"],.invalid,.error,[inert] *,[aria-invalid="true"] *,.field.invalid *,.field.error *))):hover:not(:disabled):not([aria-disabled="true"]):not([inert] *){
   background:var(--menu-trigger-hover-background,var(--surface-hover))!important;color:var(--text-primary)!important;
 }
 :is(button[data-menu-trigger],button[aria-haspopup="menu"],button.csel,
@@ -568,7 +568,7 @@ body{font-size:var(--interface-font-size)}
 /* Employee session entry and menu header action. */
 .conversation-panel-title-wrap>.conversation-employee-session{display:inline-flex;align-items:center;justify-content:center;width:15px;height:28px;min-width:15px;flex:0 0 15px;padding:0;margin-left:0}
 .conversation-panel-title-wrap>.conversation-employee-session>.i{width:15px;height:15px}
-.conversation-session-switcher{--menu-trigger-open-background:transparent}
+.conversation-session-switcher{--menu-trigger-hover-background:transparent;--menu-trigger-open-background:transparent}
 
 /* Conversation identity elements share a 4px inter-item gap. */
 :is(.conversation-main,.body.conversation-drawer-under-header>#rgPipelineHead) .conversation-panel-header{column-gap:4px}

@@ -135,7 +135,18 @@ def validate_pipeline_bindings(pipeline, skills, *, allow_empty_positions=False)
 
 def verified_pipeline_asset(value):
     _finite(value)
-    if next(_validator().iter_errors(value), None) is not None:
+    from runteams_core.configuration.configuration_schema import current_owner
+    checked = current_owner(value)
+    if isinstance(checked, dict) and isinstance(checked.get('employees'), list):
+        # Verify a projection. Keep the exact signed package for digest checks.
+        employees = []
+        for row in checked['employees']:
+            asset = row.get('asset') if isinstance(row, dict) else None
+            if isinstance(asset, dict) and 'employee' in asset:
+                row = {**row, 'asset': {**asset, 'employee': current_owner(asset['employee'])}}
+            employees.append(row)
+        checked = {**checked, 'employees': employees}
+    if next(_validator().iter_errors(checked), None) is not None:
         raise ContractError('市场智能体团队不符合完整v2合同')
     from runteams_core.pipelines.pipeline_avatars import image_src
     image_src(value)
@@ -143,7 +154,7 @@ def verified_pipeline_asset(value):
     workspace_background.image_src(value)
     if 'configuration' in value:
         from runteams_core.configuration.configuration_schema import validate_declaration
-        validate_declaration(value['configuration'])
+        validate_declaration(checked['configuration'])
         from runteams_core.configuration.asset_onboarding import check_usage_guide
         positioned = {p.get('employee_ref') for p in value['pipeline']['positions'] if p.get('kind') == 'employee'}
         check_usage_guide(value['configuration'], {

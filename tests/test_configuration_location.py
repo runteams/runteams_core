@@ -12,22 +12,21 @@ from runteams_core.conversations import chat_attachments
 
 class ConfigurationLocationTests(unittest.TestCase):
     def test_path_declaration_and_values(self):
-        for kind in ('file_path', 'directory_path'):
-            field = {'key': 'target', 'label': 'Target', 'type': kind}
-            definition = {'schema': 'runteams.employee-configuration/1', 'groups': [
-                {'key': 'paths', 'label': 'Locations', 'fields': [field]}]}
-            validate_declaration(definition)
-            for path in ('', '/tmp/my folder'):
-                self.assertEqual(validate_values(definition, {'target': path}), {'target': path})
-            for invalid in (42, '../folder', '/tmp/\x00'):
-                with self.assertRaises(ConfigurationInvalid):
-                    validate_values(definition, {'target': invalid})
-            field['required'] = True
+        field = {'key': 'target', 'label': 'Target', 'type': 'directory_path'}
+        definition = {'schema': 'runteams.employee-configuration/1', 'groups': [
+            {'key': 'paths', 'label': 'Locations', 'fields': [field]}]}
+        validate_declaration(definition)
+        for path in ('', '/tmp/my folder'):
+            self.assertEqual(validate_values(definition, {'target': path}), {'target': path})
+        for invalid in (42, '../folder', '/tmp/\x00'):
             with self.assertRaises(ConfigurationInvalid):
-                validate_values(definition, {'target': ''})
-            field['default'] = '/tmp'
-            with self.assertRaises(ValueError):
-                validate_declaration(definition)
+                validate_values(definition, {'target': invalid})
+        field['required'] = True
+        with self.assertRaises(ConfigurationInvalid):
+            validate_values(definition, {'target': ''})
+        field['default'] = '/tmp'
+        with self.assertRaises(ValueError):
+            validate_declaration(definition)
 
     @patch.object(chat_attachments.sys, 'platform', 'darwin')
     @patch.object(chat_attachments.subprocess, 'run')
@@ -35,10 +34,12 @@ class ConfigurationLocationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             file = Path(directory) / ' 空 格 '
             file.touch()
-            for kind, path in [('file', str(file)), ('folder', directory)]:
-                run.return_value = subprocess.CompletedProcess([], 0, path+'\n', '')
-                self.assertEqual(chat_attachments.pick_configuration_location({'kind': kind, 'language':'en'}), {'path': path})
-                self.assertIn('choose ' + kind, run.call_args.args[0][2])
+            with self.assertRaises(ValueError):
+                chat_attachments.pick_configuration_location({'kind': 'file', 'language':'en'})
+            run.assert_not_called()
+            run.return_value = subprocess.CompletedProcess([], 0, directory+'\n', '')
+            self.assertEqual(chat_attachments.pick_configuration_location({'kind': 'folder', 'language':'en'}), {'path': directory})
+            self.assertIn('choose folder', run.call_args.args[0][2])
             with self.assertRaises(ValueError):
                 chat_attachments.choose_location('file', 'Choose file')
         run.return_value = subprocess.CompletedProcess([], 1, '', 'User canceled. (-128)')

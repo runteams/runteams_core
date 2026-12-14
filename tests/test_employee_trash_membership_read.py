@@ -6,6 +6,24 @@ from runteams_core.pipelines import source_pipeline_trash
 
 
 class EmployeeTrashMembershipReadTests(unittest.TestCase):
+    def test_unavailable_employee_history_respects_employee_and_team_trash(self):
+        from runteams_core.employees import employee_references
+        ref = {'schema': employee_references.SOURCE_SCHEMA, 'source_id': 'project', 'employee_source': 'entry'}
+        session = {'kind': 'general', 'subject_type': 'employee', 'storage_scope': 'device',
+                   'employee_error': True, 'owner_path': '/history',
+                   'context': {'source_employee': ref, 'local_employee_package': {'reference': ref}}}
+        entry = {'key': 'source:project:entry', 'source': {'reference': ref}, 'record': {'name': 'Alex'}}
+        with (patch.object(employee_references, 'checked_reference', return_value=ref),
+              patch.object(directory.device_data, 'identity', return_value={'cache_scope': 'device'}),
+              patch.object(directory, 'current_store') as store,
+              patch.object(directory, '_source_employee_trash_kind', side_effect=['employee', 'pipeline', None]),
+              patch.object(directory, 'source_entries', return_value=[entry]) as read):
+            self.assertIsNone(directory.history_display(session))
+            self.assertIsNone(directory.history_display(session))
+            read.assert_not_called()
+            self.assertEqual(directory.history_display(session)['name'], 'Alex')
+            read.assert_called_once_with(store.return_value, 'project', display_only=True)
+
     def test_scan_full_roster_only_for_possible_hidden_member(self):
         store = Mock()
         key = 'source:employee:entry'

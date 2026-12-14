@@ -27,7 +27,10 @@ def _asset(files, ref):
     if ref['pipeline_source'] not in project['entrypoints'].get('pipelines', []):
         raise PermissionError('智能体团队不属于当前源码工程。')
     from runteams_core.authoring.creator_definitions import validate_author
-    return validate_author('pipeline', strict_json(files[ref['pipeline_source']]))
+    from runteams_core.assets import asset_profiles
+    asset = validate_author('pipeline', strict_json(files[ref['pipeline_source']]))
+    asset_profiles.apply_names(asset, asset_profiles.embedded_profiles(asset, files))
+    return asset
 
 
 class PipelineConfiguration(ConfigurationStore):
@@ -250,7 +253,10 @@ def _settings_employees(ref, revision, files, asset, *, configuration_employees=
                    **({'application_requirements': employee['configuration']['application_requirements']}
                       if employee.get('configuration', {}).get('application_requirements') else {}),
                    'skills': [skill for bundle in member_asset.get('skill_bundles', [])
-                              if (skill := skill_description(bundle)) is not None]}
+                              if (skill := skill_description(bundle, employee,
+                                  source_id=reference.get('source_id'))) is not None]}
+            if member['ref'] in embedded:
+                row['description'] = strict_json(files[path]).get('description', '')
             if configuration_employees is not None and row['field_count'] and member['ref'] in embedded and roles:
                 configuration_employees[member['source']] = (reference, employee)
         except (ValueError, OSError, PermissionError) as error:
@@ -260,11 +266,49 @@ def _settings_employees(ref, revision, files, asset, *, configuration_employees=
     return employees
 
 
+def _duplicate(revisions, files, ref, data, operation, before_commit):
+    """Add a distinct board to this project, retaining member and skill identities."""
+    from runteams_core.authoring.source import knowledge_packages, publication_exclusions
+    from runteams_core.authoring.source.creator_source_import import validate_source
+    from runteams_core.automation import automation_template_contract
+
+    original = ref['pipeline_source']
+    key = 'p-' + uuid.UUID(data['operation_id']).hex
+    path = 'pipelines/' + key + '.json'
+    if path in files:
+        raise ContractError('团队副本已存在，请刷新后查看。')
+    asset = strict_json(files[original])
+    asset['key'] = key
+    asset['pipeline']['name'] = data['duplicate_name'].strip()
+    files[path] = canonical(asset)
+    project = strict_json(files['project.json'])
+    project['entrypoints']['pipelines'].append(path)
+    files['project.json'] = canonical(project)
+    templates = automation_template_contract.read(files, original)
+    if templates:
+        files = automation_template_contract.put(files, path, templates)
+    excluded = publication_exclusions.index(files).get(original)
+    if excluded:
+        files = publication_exclusions.edit(
+            files, path, remove_automations=excluded['automations'],
+            remove_sources=[{'owner': path if owner == original else owner, 'path': item}
+                            for owner, items in excluded['knowledge'].items() for item in items])
+    with knowledge_packages.duplicate_owner(revisions, files, original, path) as stage:
+        validate_source(files)
+        if before_commit is not None:
+            before_commit()
+        result = revisions.commit(files, data['base_revision'], operation, knowledge_stage=stage)
+    return {'reference': pipeline_references.reference(ref['source_id'], path),
+            'revision': result['revision'], 'storage_scope': 'device'}
+
+
 def edit(core, data, *, before_commit=None, board_edit=False):
     from runteams_core.assets.rented_references import is_rented
     if is_rented(data.get('reference')):raise PermissionError('租用资产只可配置使用，不能修改或恢复源码。')
     core._actor()
     if set(data) not in ({'reference', 'base_revision', 'operation_id', 'asset'},
+                         {'reference', 'base_revision', 'operation_id', 'name'},
+                         {'reference', 'base_revision', 'operation_id', 'duplicate_name'},
                          {'reference', 'base_revision', 'operation_id', 'avatar'},
                          {'reference', 'base_revision', 'operation_id', 'restore_revision'}):
         raise ContractError('智能体团队保存参数无效。')
@@ -276,6 +320,14 @@ def edit(core, data, *, before_commit=None, board_edit=False):
     files = revisions.files_at(data['base_revision']); previous = _asset(files, ref)
     operation = 'pipeline-edit-' + digest(ref)[:32] + '-' + data['operation_id']
     asset = data.get('asset')
+    if 'name' in data or 'duplicate_name' in data:
+        name = data.get('name', data.get('duplicate_name'))
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
+            raise ContractError('请填写不超过 80 字的智能体团队名称。')
+        if 'duplicate_name' in data:
+            return _duplicate(revisions, files, ref, data, operation, before_commit)
+        asset = copy.deepcopy(previous)
+        asset['pipeline']['name'] = name.strip()
     if 'avatar' in data:
         from runteams_core.pipelines.pipeline_avatars import image_src, prepare_picture, source_fields
         reference, picture = prepare_picture(data['avatar'])
@@ -302,6 +354,11 @@ def edit(core, data, *, before_commit=None, board_edit=False):
     from runteams_core.authoring.source.creator_source_import import validate_source
     from runteams_core.authoring.creator_conversation_assets import compile_catalog
     original = compile_catalog(files, validate_source(files))
+    from runteams_core.authoring.creator_definitions import validate_author
+    from runteams_core.assets import asset_profiles
+    from copy import deepcopy
+    asset = deepcopy(validate_author('pipeline', asset))
+    asset_profiles.apply_names(asset, asset_profiles.embedded_profiles(asset, files))
     files[ref['pipeline_source']] = canonical(asset)
     checked = compile_catalog(files, validate_source(files))
     if original['employees'] != checked['employees']:

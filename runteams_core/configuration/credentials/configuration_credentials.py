@@ -2,7 +2,7 @@
 
 A saved user selection is scoped to the same work. Original private MCP binding
 still authorizes each exact release; neither portable records nor key presence
-starts code. Plaintext remains in app_secrets and the declared child env only.
+starts code. Interactive disclosure is separate from program execution and requires explicit approval.
 """
 from contextlib import contextmanager
 import hmac
@@ -44,6 +44,9 @@ def verify_record(field,value,scope):
 
 def reveal_text(field,selection,scope):
  if field.get('file_input'):raise ValueError('文件凭据不能显示明文。')
+ return read_selected(field,selection,scope)
+
+def read_selected(field,selection,scope):
  verify_record(field,selection,scope)
  key=field['binding']['key']
  return _values((key,))[key]

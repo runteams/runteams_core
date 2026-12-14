@@ -16,12 +16,15 @@ from runteams_core.foundation.contracts import ContractError, PipelineIntakeCont
 
 READ_TOOL = 'runteams_pipeline_workspace'
 PROPOSE_TOOL = 'runteams_propose_pipeline_work'
-PROJECT_GUIDANCE_REVISION = 3
+PROJECT_GUIDANCE_REVISION = 4
 PROJECT_GUIDANCE = (
     f'For work involving a project, read contract using {READ_TOOL} first. '
     'Use intake_guidance when present to determine scope. When the team offers a read-only audit order, a request to review the project authorizes submitting that order. '
     'Deliver verified findings for read-only reviews. Implementation requires an explicit assignment. '
-    f'Use {PROPOSE_TOOL} for assignment and report progress from the original admission receipt.'
+    f'Use {PROPOSE_TOOL} for assignment. RunTeams applies a change_proposal after your reply ends. '
+    'Once proposed, end the turn with a brief statement that the work is pending. '
+    'Do not poll for its receipt or submit it again in the same turn. '
+    'Report task creation or progress only from a confirmed receipt or workspace record.'
 )
 READ_SCHEMA = {'type':'object','properties':{
     'operation':{'type':'string','enum':['list','read','read_report','contract','receipt']},

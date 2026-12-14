@@ -1,6 +1,8 @@
 from contextlib import contextmanager, nullcontext
 import json
 import sqlite3
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Event
 from types import SimpleNamespace
 from unittest import TestCase
@@ -27,7 +29,7 @@ class ChatSetupTest(TestCase):
             {'key': 'setup', 'label': 'Setup', 'fields': [
                 {'key': 'audience', 'label': 'Audience', 'type': 'text', 'required': True},
                 {'key': 'format', 'label': 'Format', 'type': 'text', 'required': True},
-                {'key': 'location', 'label': 'Local file', 'type': 'file_path'},
+                {'key': 'location', 'label': 'Folder', 'type': 'directory_path'},
             ]},
         ]}
         self.store = ConfigurationStore({'employee': 'test'}, self.definition, 'version')
@@ -114,11 +116,170 @@ class ChatSetupTest(TestCase):
             cancel.background_employee_work = True
             self.assertFalse(chat_setup.bind_turn({'chat_id': 111}, 222, cancel))
 
-    def test_private_values_not_projected(self):
-        public = self.store.save(**self.operation(values={'audience': 'Editors', 'format': 'Brief', 'location': '/private/real.txt'}))
+    def test_removed_selectors_do_not_block_setup_or_expose_saved_values(self):
+        legacy = self.definition['groups'][0]['fields']
+        legacy.extend({'key': kind, 'label': kind, 'type': kind, 'required': True}
+                      for kind in ('file_path', 'resource', 'runtime'))
+        config = ConfigurationStore(self.turn.reference, self.definition, 'old')
+        public = config.save(**self.operation(values={'audience': 'Editors', 'format': 'Brief'}))
         projected = chat_setup._view(111, {'target': 'employee'}, public)
-        location = next(field for field in projected['fields'] if field['key'] == 'location')
-        self.assertEqual(location['input'], 'settings')
-        self.assertEqual(location['state'], 'unavailable')
-        self.assertNotIn('value', location)
-        self.assertNotIn('/private/real.txt', json.dumps(projected))
+        self.assertTrue(projected['ready'])
+        self.assertEqual([item['key'] for item in projected['fields']], ['audience', 'format', 'location'])
+        self.assertFalse(config.snapshot()['bindings'])
+        with self.assertRaises(ConfigurationInvalid):
+            config.save(**self.operation(values={'file_path': '/path'}))
+
+    def test_saved_legacy_values_and_receipts_are_filtered_without_changing_the_database(self):
+        request = self.operation(values={'audience': 'Editors', 'format': 'Brief'})
+        self.store.save(**request)
+        key = self.store.receipt_prefix + request['operation_id']
+        receipt = json.loads(self.db.execute('SELECT value FROM device_settings WHERE key=?', (key,)).fetchone()[0])
+        result = receipt['result']
+        result['definition']['groups'][0]['fields'].extend([
+            {'key': 'old', 'type': 'file_path', 'required': True},
+            {'key': 'doc', 'type': 'resource', 'required': True}])
+        result.update(ready=False, runtime_fields={'system': 'missing'})
+        result['bindings']['doc'] = {'grant_id': 8}
+        result['states'].update(doc='missing', old='configured')
+        result['values']['old'] = '/unused'
+        row = self.store._load(self.db)
+        row['values']['old'] = '/unused'
+        row['types']['old'] = 'file_path'
+        row['bindings']['doc'] = {'grant_id': 8}
+        with self.db:
+            for name, data in ((self.store.key, row), (key, receipt)):
+                self.db.execute('UPDATE device_settings SET value=? WHERE key=?', (json.dumps(data), name))
+        current = self.store.read()
+        self.assertTrue(current['ready'])
+        self.assertEqual(self.store.receipt(request['operation_id'])['result'], current)
+        self.assertEqual(self.store.save(**request), current)
+        self.assertNotIn('/unused', json.dumps(self.store.snapshot()))
+        self.assertEqual(self.store._load(self.db), row)
+
+    def setup_tools(self):
+        from runteams_core.configuration.credentials import app_secrets
+        from runteams_core.employees.mcp import employee_applications as apps
+        self.db.row_factory = sqlite3.Row
+        self.directory = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(app_secrets.vault_scope(self.directory / 'test.json'))
+        self.definition['groups'][0]['fields'].extend([
+            {'key': 'folder', 'type': 'directory_path', 'label': 'Directory'},
+            {'key': 'service', 'type': 'secret', 'label': 'API key',
+             'binding': {'provider': 'native_credential', 'key': 'SERVICE_TOKEN'}},
+        ])
+        self.store = ConfigurationStore(self.turn.reference, self.definition, 'version')
+        self.activity = Mock()
+        self.turn = chat_setup.SetupTurn(111, 222, 'epoch', self.scope, 'employee',
+                                         self.turn.reference, Event(), self.activity)
+        self.enterContext(patch.object(chat_setup, '_store', side_effect=lambda *_: nullcontext(self.store)))
+        self.enterContext(patch('runteams_core.configuration.credentials.configuration_credentials.device_data',
+                                self.device))
+        self.enterContext(patch.object(apps, 'device_data', self.device))
+        self.device.epoch.return_value = 'epoch'
+        self.message = {'role': 'user', 'text': '请修改本项配置，读取密钥，连接或解除绑定\nKey: dummy-value'}
+        self.enterContext(patch.object(chat_setup, 'current_user_message', return_value=self.message))
+        self.enterContext(patch.object(chat_setup.product_store, 'get_chat_message', return_value=self.message))
+        self.context = {'chat_id': 111, 'actor_id': 'testing', chat_setup.TURN_CONTEXT: self.turn}
+
+    def tool(self, operation, **kwargs):
+        from runteams_core.agents.tools.agent_tool_registry import dispatch
+        args = {'operation': operation, 'target': 'employee'}
+        if operation not in ('inspect', 'list_apps'):
+            args['intent'] = self.message['text'].splitlines()[0]
+        if operation == 'save' or operation in chat_setup._CREDENTIALS:
+            args.update(revision=self.store.read()['revision'], definition_sha256=self.store.definition_sha256)
+        if operation in chat_setup._CREDENTIALS:
+            args['field'] = 'service'
+        return dispatch(chat_setup.TOOL, {**args, **kwargs}, self.context).data
+
+    def test_real_directory_roundtrip_preserves_settings_and_rejects_an_invalid_directory(self):
+        self.setup_tools()
+        path = str(self.directory)
+        self.tool('save', values={'folder': path, 'audience': 'Editors'})
+        fields = {f['key']: f for f in self.tool('inspect')['targets'][0]['fields']}
+        self.assertEqual(fields['folder']['value'], path)
+        with self.assertRaises(ValueError):
+            self.tool('save', values={'folder': path + '/missing'})
+        with self.assertRaises(ConfigurationInvalid):
+            self.store.save(**self.operation(values={'folder': path}, patch_values=True))
+        self.tool('save', values={'folder': ''})
+        self.assertEqual(self.store.read()['values'], {'audience': 'Editors', 'folder': ''})
+
+    def test_scoped_credential_approval_staleness_and_vault_reuse(self):
+        self.setup_tools()
+        save = self.tool('save_credential', message_line=2, line_prefix='Key: ')
+        self.assertEqual(save['status'], 'saved')
+        self.assertNotIn('dummy-value', json.dumps([save, self.tool('inspect')]))
+        self.assertNotIn('dummy-value', str(list(self.db.iterdump())))
+        self.activity.request_user_input.return_value = {}
+        self.assertEqual(self.tool('read_credential'), {'status': 'cancelled'})
+        self.activity.request_user_input.return_value = {'answers': {'read-credential': {'answers': ['允许本次读取']}}}
+        self.assertEqual(self.tool('read_credential')['value'], 'dummy-value')
+        with self.assertRaises(ValueError):
+            self.tool('clear_credential', revision=0)
+        with self.assertRaises(ValueError):
+            self.tool('read_credential', field='folder')
+        self.tool('clear_credential')
+        with self.assertRaises(ValueError):
+            self.tool('read_credential')
+        self.tool('save_credential', use_saved=True)
+        self.assertEqual(self.tool('read_credential')['value'], 'dummy-value')
+        self.assertNotIn('dummy-value', str(self.activity.mock_calls))
+
+    def test_user_edits_during_read_confirmation_win(self):
+        self.setup_tools()
+        self.tool('save_credential', message_line=2)
+        def replace(_):
+            self.store.credential(field='service', definition_sha256=self.store.definition_sha256, value='new')
+            return {'answers': {'read-credential': {'answers': ['允许本次读取']}}}
+        self.activity.request_user_input.side_effect = replace
+        with self.assertRaisesRegex(ValueError, '配置已更新'):
+            self.tool('read_credential')
+
+    def test_app_management_uses_same_employee_binding_from_position(self):
+        from runteams_core.employees.mcp import employee_applications as apps
+        self.setup_tools()
+        self.enterContext(patch.object(apps, 'storage_key', side_effect=lambda ref: 'employee-applications:' + ref['employee']))
+        self.enterContext(patch.object(apps.ApplicationTurn, 'local_mcp', return_value=[{'id':'sample','name':'Demo'}]))
+        self.enterContext(patch.object(apps.ApplicationTurn, 'request', return_value={}))
+        self.assertEqual(self.tool('connect_app', application='mcp:sample')['state'], 'connected')
+        target = {'target':'position', 'position':'review'}
+        self.context[chat_setup.TURN_CONTEXT] = chat_setup.SetupTurn(
+            111, 222, 'epoch', self.scope, 'pipeline', {'pipeline':'team'}, Event(), self.activity)
+        with patch.object(chat_setup, '_targets', return_value=[{**target, 'employee_source':'test'}]):
+            app = self.tool('list_apps', **target)['applications'][0]
+            self.assertEqual(app['application'], 'mcp:sample')
+            self.tool('disconnect_app', **target, application='mcp:sample', binding_revision=app['binding_revision'])
+            self.assertEqual(self.tool('list_apps', **target)['applications'], [])
+            with self.assertRaises(ValueError):
+                self.tool('list_apps', target='position', position='unknown')
+
+    def test_setup_trace_omits_both_arguments_and_result_for_native_and_mcp(self):
+        from runteams_core.agents.agent_stream import step_event
+        args = {'operation':'read_credential', 'intent':'dummy-value'}
+        for item in ({'type':'dynamicToolCall', 'tool':chat_setup.TOOL, 'arguments':args},
+                     {'type':'dynamicToolCall', 'tool':'Generic tool', 'arguments':args},
+                     {'type':'mcpToolCall', 'arguments':{'tool_id':chat_setup.TOOL, 'arguments':args}}):
+            step = step_event({**item, 'result':'dummy-value'}, 'completed', detail='dummy-value')
+            self.assertNotIn('dummy-value', json.dumps(step))
+            self.assertEqual(step['meta']['arguments']['operation'], 'read_credential')
+
+    def test_key_file_must_be_attached_to_current_message_and_shows_only_filename(self):
+        import base64
+        self.setup_tools()
+        self.definition['groups'][0]['fields'][-1]['file_input'] = {'accept': '.p8'}
+        self.store = ConfigurationStore(self.turn.reference, self.definition, 'updated')
+        material = base64.b64encode(b'0' + b'x'*36).decode()
+        pem = f'-----BEGIN PRIVATE KEY-----\n{material}\n-----END PRIVATE KEY-----'
+        file = self.directory / 'fixture.p8'
+        file.write_text(pem)
+        self.message['attachments'] = [{'id': 'selected', 'name': file.name, 'stored_name': 'fixture.p8'}]
+        with patch('runteams_core.conversations.chat_attachments.path_for', return_value=str(file)) as read:
+            with self.assertRaises(ValueError):
+                self.tool('save_credential', attachment_id='unrelated')
+            read.assert_not_called()
+            result = self.tool('save_credential', attachment_id='selected')
+        self.assertIn(file.name, json.dumps(result))
+        self.assertNotIn(material, json.dumps(result))
+        self.activity.request_user_input.return_value = {'answers': {'read-credential': {'answers': ['允许本次读取']}}}
+        self.assertEqual(self.tool('read_credential')['value'], pem)

@@ -126,7 +126,7 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
     from runteams_core.documents import chat_delivery_revision
     from runteams_core.pipelines import chat_delivery_export
     from runteams_core.work import chat_repeat_order
-    if chat_setup.bind_turn(context, user_message_id, cancel):
+    if chat_setup.bind_turn(context, user_message_id, cancel, activity=activity):
         names += (chat_setup.TOOL,)
         instructions += chat_setup.GUIDANCE
         if worker or authoring or pipeline_workspace:
@@ -134,6 +134,20 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
             context["repeat_order_confirm"] = activity.request_user_input
             names += (chat_delivery_revision.TOOL, chat_delivery_export.TOOL, chat_repeat_order.TOOL)
             instructions += chat_delivery_revision.GUIDANCE + chat_delivery_export.GUIDANCE + chat_repeat_order.GUIDANCE
+    from runteams_core.assets import chat_profiles
+    if chat_profiles.bind_turn(context):
+        names += (chat_profiles.TOOL,)
+        instructions += chat_profiles.GUIDANCE
+        if not pipeline_workspace:
+            from runteams_core.pipelines import chat_pipeline_avatars, chat_position_runtime
+            if chat_pipeline_avatars.available(context):
+                names += (chat_pipeline_avatars.TOOL,)
+                instructions += chat_pipeline_avatars.GUIDANCE
+            if chat_position_runtime.bind_turn(context, user_message_id, cancel):
+                names += (chat_position_runtime.TOOL,)
+                instructions += chat_position_runtime.GUIDANCE
+    elif worker or authoring or pipeline_workspace:
+        instructions += chat_profiles.UNAVAILABLE
     from runteams_core.employees import chat_employee_followup
     if (worker or authoring) and chat_employee_followup.bind_turn(context, user_message_id, cancel, wake_pipeline_work):
         names += (chat_employee_followup.TOOL,)
@@ -142,6 +156,8 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
         instructions += chat_automation_tool.GUIDANCE
     purpose_guidance = agent_guidance.conversation_purpose(chat.get('context'))
     if purpose_guidance:instructions += '\n\n' + purpose_guidance
+    elif not authoring and 'runteams_creator_source' in names:
+        instructions += '\n' + agent_guidance.ASSET_NEEDS_INSTRUCTION
     from runteams_core.assets.resource_discovery import GUIDANCE
     instructions+='\n'+GUIDANCE
     from runteams_core.conversations.conversation_capabilities import _capability_context, _channel_capability_context
@@ -172,11 +188,15 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
     if pipeline_workspace:
         from runteams_core.pipelines.pipeline_work_access import PROJECT_GUIDANCE
         instructions += '\n' + PROJECT_GUIDANCE
-        from runteams_core.pipelines import chat_pipeline_control, chat_pipeline_flow
+        from runteams_core.pipelines import chat_pipeline_avatars, chat_pipeline_control, chat_pipeline_flow
         if chat_pipeline_control.bind_turn(context, user_message_id, cancel, activity.request_user_input,
                                         pipeline_active_ids, wake_pipeline_work):
             names += (chat_pipeline_flow.TOOL, chat_pipeline_control.TOOL)
             instructions += chat_pipeline_flow.GUIDANCE + chat_pipeline_control.GUIDANCE
+            if chat_pipeline_avatars.available(context):
+                names += (chat_pipeline_avatars.TOOL,)
+        instructions += (chat_pipeline_avatars.GUIDANCE if chat_pipeline_avatars.TOOL in names
+                         else chat_pipeline_avatars.UNAVAILABLE)
         from runteams_core.pipelines import chat_position_runtime
         if chat_position_runtime.bind_turn(context, user_message_id, cancel):
             names += (chat_position_runtime.TOOL,)
@@ -258,7 +278,7 @@ def run_setup(channel, chat, message, history, activity, cancel, actor, user_mes
     from runteams_core.configuration import chat_setup, employee_configuration
 
     context = {'chat_id': chat['id'], 'actor_id': actor}
-    if not chat_setup.bind_turn(context, user_message_id, cancel):
+    if not chat_setup.bind_turn(context, user_message_id, cancel, activity=activity):
         raise PermissionError('请在员工的直属对话中完成开工配置。')
     policy = snapshot(getattr(cancel, 'language_policy', None))
     context['language_policy'] = policy

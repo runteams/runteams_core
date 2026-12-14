@@ -7,8 +7,6 @@ section.asset-interfaces li{display:inline-flex;align-items:center;gap:7px;margi
 .interface-icon{display:inline-grid;place-items:center;width:15px;height:15px;flex:none}
 .interface-icon svg{width:15px;height:15px;fill:currentColor}
 .interface-icon b{font-size:12px;line-height:1}
-section.asset-interfaces.is-compact{margin:10px 0 0}
-section.asset-interfaces.is-compact ul{gap:10px}
 /* Example work: the request, then the answer as a conversation would show it. */
 .marketplace-detail-page .marketplace-example-input{width:fit-content;max-width:85%;margin:0 0 16px auto;padding:8px 14px;border-radius:14px;background:var(--surface-subtle,#f2f4f7);font-size:14px;line-height:22px;color:var(--text-primary)}
 .marketplace-example-output{display:flex;flex-direction:column;gap:12px;min-width:0;font-size:14px;line-height:22px;color:var(--text-primary)}

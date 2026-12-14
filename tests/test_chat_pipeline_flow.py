@@ -216,6 +216,7 @@ class ChatPipelineFlowTests(TestCase):
         self.assertEqual(self.read(), original)
 
     def test_explicit_fallback_confirmation_uses_current_turn_and_does_not_emit_duplicate_proposal(self):
+        self.context['language_policy'] = {'communication_language': 'zh-CN'}
         self.message['text'] = '继续原任务，做完剩下的工作。'
         action = {'op': 'create_pipeline_work', 'title': '再交办', 'payload': {'parameters': {}}}
         with patch.object(flow.control, 'dispatch_contract', return_value={'position_name': '选题岗'}):

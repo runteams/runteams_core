@@ -5,7 +5,7 @@ _TRASH_PATHS = {'/api/device/work/source-employees/' + action for action in ('tr
 _LOCAL_REFERENCE_PATHS = {'/api/local-references/' + action for action in ('pick', 'confirm', 'paste', 'drop', 'prepare')}
 
 def handles(path):
-    return path in _TRASH_PATHS or path in _LOCAL_REFERENCE_PATHS or path in {'/api/employee-configuration/pick-location','/api/employee-directory','/api/employee-directory/open','/api/employee-workbench/prepare','/api/employee-configuration/resources','/api/employee-configuration/resources/import','/api/device/work/results','/api/device/work/files'} or bool(re.fullmatch(r'/api/chat/[1-9][0-9]*/(?:employee-configuration|employee-mcp|pipeline-mcp|pipeline-work|work)',path) or re.fullmatch(r'/api/device/work/chats/[1-9][0-9]*',path) or re.fullmatch(r'/api/(?:core|device/work)/workflows/[1-9][0-9]*(?:/(?:cancel|retry|pause|resume))?',path))
+    return path in _TRASH_PATHS or path in _LOCAL_REFERENCE_PATHS or path in {'/api/employee-configuration/pick-location','/api/employee-directory','/api/employee-directory/open','/api/employee-workbench/prepare','/api/device/work/results','/api/device/work/files'} or bool(re.fullmatch(r'/api/chat/[1-9][0-9]*/(?:employee-configuration|employee-mcp|pipeline-mcp|pipeline-work|work)',path) or re.fullmatch(r'/api/device/work/chats/[1-9][0-9]*',path) or re.fullmatch(r'/api/(?:core|device/work)/workflows/[1-9][0-9]*(?:/(?:cancel|retry|pause|resume))?',path))
 
 def dispatch(runtime,method,path,data):
     from runteams_core.employees.employee_directory import read, open_entry, with_activity
@@ -82,10 +82,6 @@ def dispatch(runtime,method,path,data):
             raise ValueError('位置选择请求无效。')
         from runteams_core.conversations.chat_attachments import pick_configuration_location
         return pick_configuration_location(data)
-    if path.startswith('/api/employee-configuration/resources'):
-        if 'employee_id' in data:raise PermissionError('请选择本机源码资产。')
-        from runteams_core.employees.employee_collection_operations import dispatch
-        return dispatch(method,data,importing=path.endswith('/import'))
     if path in _LOCAL_REFERENCE_PATHS and method=='POST':
         from runteams_core.assets import local_references
         from runteams_core.conversations import chat_attachments

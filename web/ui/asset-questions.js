@@ -79,15 +79,20 @@
   trigger(item,index){
    const title=esc(conversationWorkExampleText(item).title);
    const edit=this.picking?'':`<span class="dq-edit-action" aria-hidden="true">${t('editQuestion')}</span>`;
-   return button('open',this.icon(item.icon)+`<span class="dq-title" translate="no">${title}</span>${edit}`,`class="dq-trigger" data-value="${index}" title="${title}"`);
+   const icon=this.icon(item.icon);
+   const label=this.saveSource?icon+`<span class="dq-title" translate="no">${title}</span>`:
+    `<span class="dq-title" translate="no"><span class="overview-example-icon" aria-hidden="true">${icon}</span>${title}</span>`;
+   return button('open',label+edit,`class="dq-trigger" data-value="${index}" title="${title}"`);
   }
   draw(){
    this.language=RunTeamsLocale.language;
-   this.innerHTML=`<div class="settings-section-bar"><h3 class="settings-section-title">${t('title')}</h3>
-    ${button('add',t(this.picking?'cancel':'add'),'class="settings-section-action"')}</div>
-    <div class="dq-notice" role="status">${this.picking?t('limit'):''}</div>
+   const title=t('title'),add=button('add',t(this.picking?'cancel':'add'),'class="settings-section-action"');
+   const body=`<div class="dq-notice" role="status">${this.picking?t('limit'):''}</div>
     <div class="dq-list">${this.info.questions.map((q,i)=>'<div class="dq-row">'+this.trigger(q,i)+'</div>').join('')}</div>
     ${this.undo&&!this.picking&&!this.edit?'<div class="dq-notice">'+t('removed')+' '+button('undo',t('undo'))+'</div>':''}`;
+   this.innerHTML=this.saveSource?
+    `<div class="settings-section-bar"><h3 class="settings-section-title">${title}</h3>${add}</div>${body}`:
+    RunTeamsAssetOverview.section(title,add,body,'overview-questions',{id:'overview-questions-section',showChevron:false});
   }
   warn(message){
    const target=this.querySelector('.dq-error')||this.querySelector('.dq-notice');
@@ -103,6 +108,10 @@
    return false;
   }
   async act(action,value){
+   if(action==='add'){
+    const collapsed=this.querySelector('.settings-section-toggle[aria-expanded="false"]');
+    if(collapsed)RunTeamsAssetOverview.toggleSection(collapsed);
+   }
    if(action==='cancel')return this.close();
    if(action==='pick'||action==='icon')return this.pick(value);
    if(action==='save'||action==='delete')return this.save(action);
@@ -127,6 +136,7 @@
    const list=this.querySelector('.dq-list');
    const row=this.row=item?list.children[index]:list.appendChild(this.ownerDocument.createElement('div'));
    const from=row.offsetHeight;
+   this.closedHeight=from;
    const translate=fresh||!item.translations;
    row.className='dq-row dq-edit';
    row.innerHTML=`<div class="dq-head">
@@ -169,7 +179,7 @@
    const row=this.row,from=row.getBoundingClientRect().height;
    for(const a of row.getAnimations({subtree:true}))a.cancel();
    row.inert=true;
-   await resize(row,from,target<0?0:34,false);
+   await resize(row,from,target<0?0:this.closedHeight,false);
    this.row=this.first=this.edit=null;
    this.busy=false;
    this.draw();

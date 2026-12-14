@@ -62,7 +62,7 @@ class ChatPositionRuntimeTest(TestCase):
                 self.tool(case, 'Inspect only')
         self.handler.assert_not_called()
 
-    def test_background_and_employee_chats_cannot_attach_tool(self):
+    def test_background_and_unverified_employee_chats_cannot_attach_tool(self):
         from runteams_core.storage import device_data
         cancel = Event()
         cancel.background_employee_work = True

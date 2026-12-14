@@ -45,6 +45,23 @@ def read(store, identity, kind, entry):
     return result
 
 
+def apply_guide(files, info, guide):
+    """Apply a complete guide to the inspected entry without changing its settings."""
+    kind, entry = info['kind'], info['entry']
+    source = strict_json(files[entry])
+    if guide is None and not (info['guide'] or info['legacy']):
+        return
+    definition = source.setdefault('configuration', dict(EMPTY))
+    definition.pop('onboarding', None)
+    if guide is None:
+        definition.pop('usage_guide', None)
+    else:
+        definition['usage_guide'] = guide
+    validate_author(kind, source)
+    check_usage_guide(definition, {o['id']: o for o in info['owners'][1:]})
+    files[entry] = canonical(source) + b'\n'
+
+
 def save(store, identity, body):
     if not isinstance(body, dict) or set(body) != {'kind', 'entry', 'base_revision', 'operation_key', 'guide'}:
         raise ValueError('引导保存参数无效。')
@@ -52,13 +69,9 @@ def save(store, identity, body):
     files = revisions.files_at(body['base_revision'])
     kind, entry = body['kind'], body['entry']
     info = describe(files, identity, body['base_revision'], kind, entry)
-    source = strict_json(files.get(entry))
-    definition = source.setdefault('configuration', dict(EMPTY))
-    definition.pop('onboarding', None)
-    definition['usage_guide'] = body['guide']
-    validate_author(kind, source)
-    check_usage_guide(definition, {o['id']: o for o in info['owners'][1:]})
-    files[entry] = canonical(source) + b'\n'
+    if not isinstance(body['guide'], dict):
+        raise ValueError('引导保存参数无效。')
+    apply_guide(files, info, body['guide'])
     result = revisions.commit(files, body['base_revision'], body['operation_key'])
     store.check_scope()
     return {'revision': result['revision'], 'guide': body['guide']}

@@ -200,12 +200,36 @@ function agentWorkStepDescription(step){
   const kind=step.stepKind||'',meta=step.meta||{},raw=String(step.label||'');
   const nativeTool=String(meta.arguments?.tool_id||meta.tool||'').split(/__|\//).at(-1).match(/^runteams_[a-z0-9_]+$/)?.[0],args=meta.arguments?.tool_id&&meta.arguments.arguments&&typeof meta.arguments.arguments==='object'?meta.arguments.arguments:meta.arguments||{};
   if(kind==='image'||['imageView','image_view','view_image'].includes(raw)||['view_image','image_view'].includes(meta.tool))return {label:'查看图像',icon:'image',group:'image',category:'image'};
+  if(nativeTool==='runteams_configure_work'){
+    const label={inspect:'查看工作配置',save:'更新工作配置',read_credential:'读取密钥',save_credential:'保存密钥',
+      clear_credential:'解除密钥绑定',list_apps:'查看应用连接',connect_app:'连接应用',disconnect_app:'解除应用绑定'}[args.operation];
+    const read=['inspect','list_apps','read_credential'].includes(args.operation);
+    if(typeof label==='string')return {label,icon:read?'search':'edit',category:'operation'};
+  }
+  if(nativeTool==='runteams_edit_profiles'&&['inspect_section','save_section'].includes(args.operation)){
+    const name={team_standard:'团队规范',quick_questions:'快捷提问',usage_guide:'使用指南'}[args.section];
+    const read=args.operation==='inspect_section';
+    if(typeof name==='string')return {label:(read?'查看':'更新')+name,icon:read?'search':'edit',category:'operation'};
+  }
+  if(nativeTool==='runteams_manage_market_contents'&&['inspect_sample','save_sample','remove_sample'].includes(args.operation)){
+    const read=args.operation==='inspect_sample';
+    return {label:read?'查看作品示例':args.operation==='remove_sample'?'移除作品示例':'更新作品示例',icon:read?'search':'edit',category:'operation'};
+  }
+  if(nativeTool==='runteams_manage_market_contents'&&args.operation==='inspect')return {label:'查看发布内容',icon:'search',category:'inspect'};
   if(nativeTool==='runteams_creator_source'){
     if(['schema','reference'].includes(args.action))return {label:'查看资料',icon:'search',group:'explore',category:'inspect'};
     if(args.action==='import')return {label:'导入资料',icon:'folder',group:'import',category:'import'};
     return {label:'处理资源',icon:'edit',group:'resource',category:'resource'};
   }
+  if(meta.server==='cua_repl'&&meta.tool==='js')return {label:'操作浏览器',icon:'wrench',category:'operation'};
   const teamActions={
+    runteams_edit_profiles:{inspect:['查看团队和员工资料','search'],receipt:['核对保存结果','search'],other:['更新团队和员工资料','edit']},
+    runteams_pipeline_position_models:{inspect:['查看员工模型','search'],other:['设置员工模型','edit']},
+    runteams_pipeline_avatars:{inspect:['查看头像','search'],receipt:['核对保存结果','search'],other:['更新头像','image']},
+    runteams_control_pipeline_runtime:{
+      inspect_draft:['查看流程草稿','search'],save_draft:['保存流程草稿','edit'],draft_receipt:['核对保存结果','search'],
+      save_staffing:['更新岗位员工','edit'],add_member:['添加团队成员','edit'],staffing_choices:['查看可用员工','search'],
+      other:['管理团队运行','wrench']},
     runteams_pipeline_work:{submit:['提交岗位结果','edit'],link_delivery:['登记交付文件','folder'],temporary_directory:['准备临时目录','folder'],other:['查看岗位交接','search']},
     runteams_work_report:{read:['读取工作汇报','search'],other:['保存工作汇报','edit']},
     runteams_pipeline_workspace:{other:['查看团队任务','search']},
@@ -323,7 +347,8 @@ function agentTraceGroups(trace,streaming){
   for(const item of agentTraceActivity(trace,streaming)){
     if(item.type==='text'){items.push(item);continue;}
     const step=trace.cancelled&&item.step.status==='running'?{...item.step,status:'cancelled'}:item.step;
-    const last=items.at(-1),group=step.status==='cancelled'?'stopped':step.status==='failed'?'failed':agentWorkStepDescription(step).category==='image'?'image':'activity';
+    const stopped=step.status==='cancelled'||(trace.failed&&step.status==='running');
+    const last=items.at(-1),group=stopped?'stopped':step.status==='failed'?'failed':agentWorkStepDescription(step).category==='image'?'image':'activity';
     if((group==='activity'||group==='image')&&last?.type==='steps'&&last.group===group)last.steps.push(step);
     else items.push({type:'steps',group,steps:[step]});
   }
@@ -331,8 +356,40 @@ function agentTraceGroups(trace,streaming){
 }
 
 const agentWorkVerbKeys=new Map([
+  ["查看团队规范", "standardRead"],
+  ["更新团队规范", "standardSave"],
+  ["查看快捷提问", "startersRead"],
+  ["更新快捷提问", "startersSave"],
+  ["查看使用指南", "usageGuideRead"],
+  ["更新使用指南", "usageGuideSave"],
+  ["查看工作配置", "setupInspect"],
+  ["更新工作配置", "setupSave"],
+  ["读取密钥", "credentialRead"],
+  ["保存密钥", "credentialSave"],
+  ["解除密钥绑定", "credentialClear"],
+  ["查看应用连接", "appList"],
+  ["连接应用", "appConnect"],
+  ["解除应用绑定", "appDisconnect"],
+  ["查看作品示例", "sampleRead"],
+  ["更新作品示例", "sampleSave"],
+  ["移除作品示例", "sampleRemove"],
+  ["查看团队和员工资料", "profileRead"],
+  ["更新团队和员工资料", "profileSave"],
+  ["核对保存结果", "verifySave"],
+  ["操作浏览器", "browserAction"],
+  ["查看头像", "avatarRead"],
+  ["查看员工模型", "employeeModelRead"],
+  ["设置员工模型", "employeeModelSave"],
+  ["更新头像", "avatarSave"],
+  ["查看流程草稿", "draftRead"],
+  ["保存流程草稿", "draftSave"],
+  ["更新岗位员工", "staffSave"],
+  ["添加团队成员", "memberAdd"],
+  ["查看可用员工", "staffRead"],
+  ["管理团队运行", "teamControl"],
   ["查看图像", "image"],
   ["查看资料", "inspect"],
+  ["查看发布内容", "inspectPublication"],
   ["导入资料", "import"],
   ["处理资源", "resource"],
   ["读取文件", "read"],
@@ -903,7 +960,6 @@ function conversationMessageFailure(message,index,surface,chatId=null){
     return conversationProviderNotice(message);
   }
   if(['plan_cancelled','work_state','action_result'].includes(kind))return '';
-  if(!message?.ephemeral&&!notice?.text)return '';
   const text=notice?.text||(message.ephemeral?message.text:'');
   if(!text)return '';
   const systemError=message.role!=='user'&&(kind==='error'||message.ephemeral);
@@ -922,6 +978,9 @@ function conversationMessageFailure(message,index,surface,chatId=null){
 function conversationSystemNoticeKey(message){
   const notice=message.systemNotice;
   if(!notice||message.role==='user')return '';
+  if(notice.code==='reply_stream_interrupted'||(notice.kind==='error'&&
+     ['回复中断。请检查对话后再试。','Reply interrupted. Check the conversation before retrying.'].includes(notice.text)))
+    return 'conversationDetail.replyInterrupted';
   if(notice.kind==='stopped'){
     if(notice.code==='response_generation_stopped')return 'conversationDetail.responseGenerationStopped';
     if(notice.code==null&&(notice.text==='回复已停止。'||notice.text==='Reply stopped.'))return 'conversationDetail.replyStopped';
@@ -977,6 +1036,12 @@ function conversationRetryAppAuthorization(surface,button){
   _sendConversationText(surface,globalThis.RunTeamsLocale?.t('conversationApp.retryRequest',{app},fallback)||fallback);
 }
 
+// Keep terminal errors visible at the end of a long tool history.
+function conversationTraceAndReply(message,trace,answer,notice){
+  const interrupted=message.systemNotice?.kind==='runtime_interrupted'||(message.trace?.failed&&message.trace.steps?.length);
+  return interrupted?trace+answer+notice:notice+trace+answer;
+}
+
 /* module-function:botConversationBody */
 function botConversationBody(m,index,surface,chatId=null){
   const appCard=conversationAppAuthorization(m,surface);
@@ -984,7 +1049,8 @@ function botConversationBody(m,index,surface,chatId=null){
   const trace=waitingForAuthorization?'':agentTraceMarkup(agentTraceBesideReply(m.trace,m.text),!!m.streaming,surface,!!m.stopping,!!m.text,m.id||m.localId||`${surface}:${index}`);
   const answer=m.text?(typeof RunTeamsReplyContent!=='undefined'?RunTeamsReplyContent.markup(m.text,{key:[typeof workspaceAccountCacheToken==='function'?workspaceAccountCacheToken():'preview',chatId||conversationChatId(surface)||surface,m.localId||m.id||index].join(':'),streaming:!!m.streaming},conversationMarkdown):`<div class="cmessage-markdown">${conversationMarkdown(m.text)}</div>`):'';
   const work=Number(m.workReference)||0,link=work?`<p class="cmessage-markdown"><a href="#" onclick="event.preventDefault();workItemOpenTask(${work})">${esc(m.workTitle||'查看工作')}</a></p>`:'';
-  return `${conversationMessageFailure(m,index,surface,chatId)}${trace}${answer}${link}${appCard}${conversationQuestionCard(m,index,surface)}`;
+  const body=conversationTraceAndReply(m,trace,answer,conversationMessageFailure(m,index,surface,chatId));
+  return `${body}${link}${appCard}${conversationQuestionCard(m,index,surface)}`;
 }
 
 /* module-function:copyConversationMessage */
@@ -1102,7 +1168,7 @@ function finalizeInterruptedAgentReply(message){
   if(!message.text?.trim())return false;
   message.streaming=false;
   message.stopping=false;
-  message.systemNotice={kind:'runtime_interrupted',code:'reply_stream_interrupted'};
+  message.systemNotice={kind:'runtime_interrupted',code:'reply_stream_interrupted',text:'回复中断。请检查对话后再试。'};
   Object.assign(message.trace,{complete:true,failed:true,finishedAt:Date.now()});
   return true;
 }
@@ -1112,7 +1178,7 @@ function conversationRetainInterruptedReply(messages,live,reply){
   if(!reply){messages.push(live);return;}
   if(!reply.stopped&&(reply.trace?.failed||reply.systemNotice?.kind==='runtime_interrupted')){
     if(!reply.text||live.text.startsWith(reply.text))reply.text=live.text;
-    reply.systemNotice=live.systemNotice;
+    if(!reply.systemNotice?.text)reply.systemNotice=live.systemNotice;
   }
 }
 
@@ -1279,7 +1345,12 @@ function conversationMessages(messages,options={}){
       return `${date}<div class="cmsg user ${esc(m.state||'')}" role="article" aria-label="你的消息" data-app-i18n-aria-label="conversationDetail.userMessage" ${m.localId?`data-local-message="${esc(m.localId)}"`:""}><div class="cmessage-stack">${files}${bubble}${showActions?conversationMessageActions(m,index,surface,{user:true}):""}</div></div>`;
     }
     const waiting=!!m.streaming&&!m.text&&!agentTraceHasDetails(m.trace,m.streaming)&&!(m.trace?.requests||[]).some(item=>item.status==='pending'),identity=conversationMessageIdentity(surface,{waiting});
-    if(m.ephemeral){const unconfirmed=typeof m.retryAccepted==='boolean';return `<div class="cmsg bot" ${unconfirmed?'data-reply-unknown="true"':''} role="article" aria-label="${unconfirmed?'回复结果待确认':'回复失败'}" data-app-i18n-aria-label="conversationDetail.${unconfirmed?'replyUnknown':'replyFailed'}">${identity}<div class="cmessage-stack"><div class="cbubble">${m.systemNotice&&m.text?`<div class="cmessage-markdown">${conversationMarkdown(m.text)}</div>`:''}${failure}${agentTraceMarkup(m.trace,false)}</div></div></div>`;}
+    if(m.ephemeral){
+      const unconfirmed=typeof m.retryAccepted==='boolean';
+      const answer=m.systemNotice&&m.text?`<div class="cmessage-markdown">${conversationMarkdown(m.text)}</div>`:'';
+      const body=conversationTraceAndReply(m,agentTraceMarkup(m.trace,false),answer,failure);
+      return `<div class="cmsg bot" ${unconfirmed?'data-reply-unknown="true"':''} role="article" aria-label="${unconfirmed?'回复结果待确认':'回复失败'}" data-app-i18n-aria-label="conversationDetail.${unconfirmed?'replyUnknown':'replyFailed'}">${identity}<div class="cmessage-stack"><div class="cbubble">${body}</div></div></div>`;
+    }
     return `<div data-reply-chat="${Number(chatId||conversationChatId(surface))||''}" class="cmsg bot${m.streaming?' streaming':''}${waiting?' is-waiting':''}" role="article" aria-label="${m.systemNotice&&!m.text?'系统提示':'助手消息'}" data-app-i18n-aria-label="conversationDetail.${m.systemNotice&&!m.text?'systemNotice':'assistantMessage'}" ${m.localId?`data-live-agent="${esc(m.localId)}"`:''}>${identity}<div class="cmessage-stack"><div class="cbubble">${botConversationBody(m,index,surface,chatId)}</div>${showActions?conversationMessageActions(m,index,surface):''}</div></div>`;
   }).join("");
 }
@@ -2639,9 +2710,9 @@ async function saveConversationRuntimeChoice(panel,choice){
     }
   }
 }
-async function checkSavedConversationRuntime(){
+async function checkSavedConversationRuntime({refresh=false}={}){
   const panel=S.conversationPanel,generation=_workspaceBusinessGeneration,button=document.getElementById('conversation_runtime_recheck');
-  if(!panel?.id||!panel.runtimeUnconfirmed||panel.runtimeSaving)return;
+  if(!panel?.id||!refresh&&!panel.runtimeUnconfirmed||panel.runtimeSaving)return;
   panel.runtimeSaving=true;
   button?.setAttribute('aria-busy','true');button?.setAttribute('aria-disabled','true');
   try{
@@ -2692,7 +2763,10 @@ function conversationWorkspaceMain(options={}){
 }
 
 /* module-function:conversationScrollNearBottom */
-function conversationScrollNearBottom(scroll,threshold=72){if(!scroll||scroll.clientHeight<=0)return true;return scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<=threshold;}
+function conversationScrollNearBottom(scroll){
+  // Allow rounding between fractional scrollTop and integer layout heights only.
+  return !scroll||scroll.clientHeight<=0||scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<=1;
+}
 
 /* Local helpers compose existing host data and controls; no duplicate state. */
 function conversationMessageDate(message,previous){
