@@ -745,6 +745,8 @@
     "web/modules/skill-icons/soft-layer-v1/text.png",
     "web/modules/skills.css",
     "web/modules/skills.js",
+    "web/modules/task-runs.js",
+    "web/modules/tasks.js",
     "web/vendor/licenses/LOTTIE-WEB-LICENSE.txt",
     "web/vendor/licenses/RESOURCE_VIEWER_DEPENDENCIES.txt",
     "web/vendor/licenses/USEANIMATIONS-LICENSE.txt",

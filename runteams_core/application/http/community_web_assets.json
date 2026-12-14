@@ -563,6 +563,14 @@
     "web/modules/skills.js",
     "text/javascript; charset=utf-8"
   ],
+  "/modules/task-runs.js": [
+    "web/modules/task-runs.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/tasks.js": [
+    "web/modules/tasks.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/vendor/licenses/LOTTIE-WEB-LICENSE.txt": [
     "web/vendor/licenses/LOTTIE-WEB-LICENSE.txt",
     "text/plain; charset=utf-8"

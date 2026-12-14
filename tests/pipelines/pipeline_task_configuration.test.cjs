@@ -14,7 +14,7 @@ const c={console,structuredClone,requestAnimationFrame:()=>{},ICON:()=>'',csel:(
  host:()=>({sameScope:x=>x===s,request:async(action,data)=>{calls.push({action,data:structuredClone(data)});if(typeof reply==='function')return reply(data);if(fail)throw fail;return reply;}})};
 c.window=c;vm.createContext(c);
 for(const name of ['configuration-form','configuration-fields'])vm.runInContext(fs.readFileSync('web/ui/'+name+'.js','utf8'),c);
-vm.runInContext(html.slice(html.indexOf('function requiredTaskInputMark('),html.indexOf('function workflowDetailState(')),c);
+const tasks=fs.readFileSync('web/modules/tasks.js','utf8');vm.runInContext(tasks.slice(tasks.indexOf('function requiredTaskInputMark('),tasks.indexOf('function workflowDetailState(')),c);
 // The task adapter reads the same frozen feedback/visit state as the full panel.
 vm.runInContext(source.slice(source.indexOf('const flowKey='),source.indexOf('async function flow(')),c);
 vm.runInContext(part,c);

@@ -11,12 +11,12 @@ const workReaders = workspace.slice(workspace.indexOf(' let activityConnection;'
 const flow = panels.slice(panels.indexOf('const flowKey='), panels.indexOf('function inputDraft('));
 
 test('pipeline cards expose six icon-only states and omit the status for discarded cards', () => {
-  const index = fs.readFileSync('web/index.html', 'utf8');
+  const tasks = fs.readFileSync('web/modules/tasks.js', 'utf8');
   const context = vm.createContext({esc: String, ICON: name => `<svg data-glyph="${name}"></svg>`,
     RunTeamsLocale: {t: (_key, _vars, fallback) => fallback}});
   context.window = context;
   vm.runInContext(fs.readFileSync('web/ui/work-status.js', 'utf8'), context);
-  vm.runInContext(index.slice(index.indexOf('function coreWorkflowCardStatus('), index.indexOf('function coreWorkflowCard(')), context);
+  vm.runInContext(tasks.slice(tasks.indexOf('function coreWorkflowCardStatus('), tasks.indexOf('function coreWorkflowCard(')), context);
   const render = context.coreWorkflowCardStatus;
   for (const [state, label, icon] of [['ready', '等待开始', 'data-work-status-icon="ready"'],
     ['running', '进行中', 'data-work-status-animated'], ['paused', '已暂停', 'pipeline-card-paused-dot'],

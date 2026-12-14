@@ -291,8 +291,8 @@ test('pipeline detail keeps reply and confirmation beside their content', () => 
     RunTeamsSourcePipelines:{taskWorkspace:()=>team,taskCardControl:()=>({}), operationError:()=>''},
     RunTeamsWorkRecords:ui,RunTeamsConfigurationFields:{bindCredentialEditor() {}},
   });
-  const index=fs.readFileSync('web/index.html','utf8');
-  vm.runInContext(index.slice(index.indexOf('function workflowDetailCopy('),index.indexOf('function workflowHumanChoiceMarkup(')),context);
+  const tasks=fs.readFileSync('web/modules/tasks.js','utf8');
+  vm.runInContext(tasks.slice(tasks.indexOf('function workflowDetailCopy('),tasks.indexOf('function workflowHumanChoiceMarkup(')),context);
   vm.runInContext(fs.readFileSync('web/ui/source-pipeline-panels.js','utf8'),context);
   context.RunTeamsSourcePipelinePanels=context.window.RunTeamsSourcePipelinePanels;
   context.S.sel=selection;
@@ -396,8 +396,8 @@ test('pipeline detail keeps reply and confirmation beside their content', () => 
   selection.inputContract={input_schema:{type:'object',required:['language'],properties:{
     language:{type:'string',title:'验收语言',description:'用于记录验收范围。'},
   }},values:{}};
-  vm.runInContext(index.slice(index.indexOf('const _TASK_SCHEMA_ENVELOPE_LABELS='),index.indexOf('async function loadCoreWorkflowTaskInputs(')),context);
-  vm.runInContext(index.slice(index.indexOf('function coreTaskParameterField('),index.indexOf('function coreTaskParameterValue(')),context);
+  vm.runInContext(tasks.slice(tasks.indexOf('const _TASK_SCHEMA_ENVELOPE_LABELS='),tasks.indexOf('async function loadCoreWorkflowTaskInputs(')),context);
+  vm.runInContext(tasks.slice(tasks.indexOf('function coreTaskParameterField('),tasks.indexOf('function coreTaskParameterValue(')),context);
   const repair=draw();
   assert.match(repair,/source-work-feedback-prompt[^]*验收语言<\/span> <span data-app-i18n="pipelineWork.feedbackRequiredMark">（必填）<\/span><\/span><textarea[^>]* required>/);
   assert.match(repair,/<small>用于记录验收范围。<\/small>/);
@@ -421,8 +421,8 @@ test('pipeline detail keeps reply and confirmation beside their content', () => 
 
 test('pipeline preparation embeds application configuration or a directory field in the task', () => {
   const {context,ui}=fixture();
-  const index=fs.readFileSync('web/index.html','utf8');
-  vm.runInContext(index.slice(index.indexOf('function coreTaskParameterField('),index.indexOf('function coreTaskParameterValue(')),context);
+  const tasks=fs.readFileSync('web/modules/tasks.js','utf8');
+  vm.runInContext(tasks.slice(tasks.indexOf('function coreTaskParameterField('),tasks.indexOf('function coreTaskParameterValue(')),context);
   const reference={source_id:'pipeline'}, employee={source_id:'employee'};
   const work=task('blocked').workflow;
   Object.assign(work.snapshot_json,{pipeline_work:{reference},pipeline_visit:2,package:{reference:employee},
@@ -657,14 +657,14 @@ test('a paused independent task cannot navigate to its work conversation through
 
 test('task menus offer conversation or editing and trash without a stop action', () => {
   const {context} = fixture();
-  const page = fs.readFileSync('web/index.html', 'utf8');
+  const tasks = fs.readFileSync('web/modules/tasks.js', 'utf8');
   let labels;
   Object.assign(context, {
     RunTeamsSourcePipelines: {current: () => null},
     accountWorkspaceReadOnly: () => false,
     openMenu: (_anchor, items) => { labels = Array.from(items, item => item.labelKey); },
   });
-  vm.runInContext(page.slice(page.indexOf('function coreWorkflowMenu('), page.indexOf('\n}', page.indexOf('function coreWorkflowMenu(')) + 2), context);
+  vm.runInContext(tasks.slice(tasks.indexOf('function coreWorkflowMenu('), tasks.indexOf('\n}', tasks.indexOf('function coreWorkflowMenu(')) + 2), context);
   const event = {type: 'contextmenu', preventDefault() {}, stopPropagation() {}};
   for (const state of ['running', 'paused']) {
     context.S.coreWorkflows = [task(state).workflow];

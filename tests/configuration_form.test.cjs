@@ -13,7 +13,7 @@ const header=fs.readFileSync('web/ui/employee-drawer-header.js','utf8');
 vm.runInContext(header.slice(header.indexOf(' function section('),header.indexOf(' function toggleSection('))+';RunTeamsEmployeeDrawerHeader={section};',c);
 const employee=fs.readFileSync('web/ui/employee-configuration.js','utf8');
 vm.runInContext(employee.replace('window.RunTeamsEmployeeConfiguration=', 'window.employeeFormParts=formParts;window.employeeTransaction=configurationTransaction;window.installEmployeeSession=s=>{active=s;sessions.set(s.cacheKey,s);};window.RunTeamsEmployeeConfiguration='),c);
-const html=fs.readFileSync('web/index.html','utf8');
+const html=fs.readFileSync('web/modules/tasks.js','utf8');
 vm.runInContext(html.slice(html.indexOf('function requiredTaskInputMark('),html.indexOf('function workflowDetailState(')),c);
 const f=c.RunTeamsConfigurationForm,fields=[{key:'app_id',label:'App ID',type:'text',required:true,note:'Service identifier',constraints:{min_length:2,max_length:20}}];
 const group={key:'service',label:'Custom service group',fields};
