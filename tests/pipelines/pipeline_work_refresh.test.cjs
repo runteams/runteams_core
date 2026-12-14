@@ -565,7 +565,7 @@ test('the initial open still offers a retry when no task details have loaded', a
 
 test('pipeline task details return to the overview only when opened from its work record', async () => {
   const {context, work, pipeline} = fixture();
-  const index = fs.readFileSync('web/index.html', 'utf8');
+  const index = fs.readFileSync('web/modules/detail-drawer.js', 'utf8');
   const overview = {type: 'source-pipeline', id: 'settings'};
   pipeline.data = {};
   Object.assign(context, {

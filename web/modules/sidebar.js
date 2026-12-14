@@ -756,3 +756,14 @@ function railMarqueeStart(row){
   const label=row&&row.querySelector(".rail-marquee");if(!label)return;label.dataset.marqueeHovered='true';syncRailMarquee(label);
 }
 function railMarqueeStop(row){const label=row&&row.querySelector(".rail-marquee");if(label){delete label.dataset.marqueeHovered;label.classList.remove("is-overflowing");}}
+function setRailNavTab(tab){
+  tab=tab==="bots"?"bots":"team";
+  if(tab==="bots"&&!S.coreTeamLoaded&&!RunTeamsEmployeeDirectory.isLoading()&&RunTeamsHost.session.sourceReady(S))void refreshCoreTeam({localFirst:true}).catch(()=>{});
+  if(S.railNavTab===tab){if(S.railCollapsed){expandRail();return;}return;}
+  if(tab==="team"){
+    _botListClick=null;
+    if(S.workspaceSwitchPending?.employeeOpen)workspaceFinishSwitchPending();
+  }
+  S.railNavTab=tab;saveRailLayout();S._railLocatedKey="";closeRailSearch();
+  render();
+}

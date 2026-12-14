@@ -3,7 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const web = path.join(__dirname, '../web');
 const scripts = ['results', 'documents', 'document-reader', 'tasks', 'task-runs',
-  'conversation-composer', 'conversation-panel', 'workspace-windows', 'sidebar', 'trash', 'channels'];
+  'conversation-composer', 'conversation-panel', 'workspace-windows', 'sidebar', 'trash', 'channels',
+  'worker-avatars', 'employee-desk', 'detail-drawer', 'markdown', 'automation-schedule', 'local-asset-grants'];
 const pageSource = (index = path.join(web, 'index.html')) =>
   [index, ...scripts.map(name => path.join(web, 'modules', name + '.js'))]
     .map(file => fs.readFileSync(file, 'utf8')).join('\n');

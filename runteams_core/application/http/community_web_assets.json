@@ -451,6 +451,10 @@
     "web/modules/account.js",
     "text/javascript; charset=utf-8"
   ],
+  "/modules/automation-schedule.js": [
+    "web/modules/automation-schedule.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/modules/channels.js": [
     "web/modules/channels.js",
     "text/javascript; charset=utf-8"
@@ -471,6 +475,10 @@
     "web/modules/conversation.js",
     "text/javascript; charset=utf-8"
   ],
+  "/modules/detail-drawer.js": [
+    "web/modules/detail-drawer.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/modules/document-reader.js": [
     "web/modules/document-reader.js",
     "text/javascript; charset=utf-8"
@@ -479,12 +487,24 @@
     "web/modules/documents.js",
     "text/javascript; charset=utf-8"
   ],
+  "/modules/employee-desk.js": [
+    "web/modules/employee-desk.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/modules/employee.css": [
     "web/modules/employee.css",
     "text/css; charset=utf-8"
   ],
   "/modules/employee.js": [
     "web/modules/employee.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/local-asset-grants.js": [
+    "web/modules/local-asset-grants.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/markdown.js": [
+    "web/modules/markdown.js",
     "text/javascript; charset=utf-8"
   ],
   "/modules/results.js": [
@@ -589,6 +609,10 @@
   ],
   "/modules/trash.js": [
     "web/modules/trash.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/worker-avatars.js": [
+    "web/modules/worker-avatars.js",
     "text/javascript; charset=utf-8"
   ],
   "/modules/workspace-windows.js": [
