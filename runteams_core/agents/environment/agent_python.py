@@ -28,7 +28,8 @@ for name in json.loads(sys.argv[1]):
  except Exception as error:
   modules[name]={'ok':False,'error':str(error)[:1000]}
 print('RUNTEAMS_ENVIRONMENT_PROBE='+json.dumps({'version':sys.version.split()[0],
- 'prefix':sys.prefix,'modules':modules,'library':sysconfig.get_config_var('LDLIBRARY'),
+ 'prefix':sys.prefix,'modules':modules,
+ 'library':'python%d%d.dll'%sys.version_info[:2] if sys.platform=='win32' else sysconfig.get_config_var('LDLIBRARY'),
  'library_directory':sysconfig.get_config_var('LIBDIR'),'base_prefix':sys.base_prefix,
  'framework_prefix':sysconfig.get_config_var('PYTHONFRAMEWORKPREFIX')}))
 '''
