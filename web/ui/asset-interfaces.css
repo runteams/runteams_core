@@ -20,5 +20,5 @@ section.asset-interfaces.is-compact ul{gap:10px}
 .marketplace-detail-sidebar section.asset-interfaces.asset-interfaces header{margin:0 0 8px}
 .marketplace-detail-page .marketplace-detail-sidebar section.asset-interfaces header h3{margin:0;font-size:calc(12.5px * var(--interface-font-scale,1));line-height:18px;font-weight:400;color:var(--text-muted)}
 .marketplace-detail-sidebar section.asset-interfaces ul{gap:6px}
-.marketplace-detail-sidebar section.asset-interfaces li{gap:5px;padding:3px 8px 3px 6px;border-radius:6px;background:var(--surface-subtle);font-size:calc(12px * var(--interface-font-scale,1));line-height:18px}
+.marketplace-detail-sidebar section.asset-interfaces li{gap:5px;padding:3px 8px 3px 6px;border-radius:var(--radius-sm);background:var(--surface-subtle);font-size:var(--fs-sm);line-height:18px}
 .marketplace-detail-sidebar .interface-icon,.marketplace-detail-sidebar .interface-icon svg{width:13px;height:13px}
