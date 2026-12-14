@@ -323,9 +323,11 @@ function drawer(){const s=current();if(!s)return '';const p=state(s),positionKey
   const publication=window.RunTeamsHost?.pipeline?.overviewAction?.(s);
   const extras=s.data.programs_available?RunTeamsCreatorWork.controls(host().workContext()):'';
   // A team installed from the market is not the user's to publish.
-  const sample=creator&&s.reference?.schema==='runteams.local-pipeline-reference/1'?window.RunTeamsWorkSample?.markup({kind:'pipeline',sourceId:s.reference.source_id,entry:s.reference.pipeline_source})||'':'';
-  return overview.shell({sample,title:pipeline.name||s.data.name,description,descriptionControl:descriptionRow+standardToggle,descriptionDetails,avatar:host().pipelineIcon(s,false),
-   examples:host().quickQuestionChips(s),
+  const sample=!window.RunTeamsMarketPublish&&creator&&s.reference?.schema==='runteams.local-pipeline-reference/1'?window.RunTeamsWorkSample?.markup({kind:'pipeline',sourceId:s.reference.source_id,entry:s.reference.pipeline_source})||'':'';
+  const guide=creator&&!window.RunTeamsMarketPublish&&window.RunTeamsGuideEditor?.section('pipeline',s.reference?.source_id,s.reference?.pipeline_source);
+  return overview.shell({sample:sample+(guide||''),title:pipeline.name||s.data.name,description,descriptionControl:descriptionRow+standardToggle,descriptionDetails,avatar:host().pipelineIcon(s,false),
+   examples:(creator&&s.reference?.schema==='runteams.local-pipeline-reference/1'&&
+    RunTeamsAssetQuestions.markup('pipeline',s.reference.source_id,s.reference.pipeline_source,s.data.source_revision,s.data.pipeline?.quick_questions||[]))||host().quickQuestionChips(s),
    environment:RunTeamsEnvironment.pipelineRows(p.data),interfaces:RunTeamsEnvironment.pipelineInterfaces(p.data),configuration:body,records:RunTeamsWorkRecords.taskResults(s.data.workflows||[],s.reference).results,
    version,versionLoading:settingsLoading,
    publication:publication&&{...publication,id:publication.platformId,action:'RunTeamsSourcePipelinePanels.overviewVersion()'},extras:extras+(window.RunTeamsHost?.pipeline?.overviewPopover?.(s)||'')});
@@ -2371,5 +2373,5 @@ function toggleStandard(button){
  if(RunTeamsAssetOverview.pipeline()&&!state(current()).settingsEdit)RunTeamsEmployeeDrawerHeader.toggleSection(button,S.sel.standardSections);
 }
 function overviewVersion(){const s=current();if(!s||!RunTeamsAssetOverview.pipeline())return;const action=window.RunTeamsHost?.pipeline?.overviewAction?.(s);if(action&&!action.disabled&&!action.passive)action.onPress();}
-window.RunTeamsSourcePipelinePanels={loadSettingsData,editStandard,toggleStandard,overviewVersion,taskReportDelivery,mountSigningConfiguration,resumeSigning,taskConfigurationDraft,confirmTaskConfiguration,leaveTaskConfiguration,saveTaskConfiguration,addStageMenu,columns,columnClick,columnAvatar,columnMenu,position,retryPositionRuntime,setRoute,routeMenu,togglePositionSection,toggleRouteConditions,programContext,workspaceDirectory,retryTaskApplications,configureOwn,configureChat,settings,startSettingsEdit,updateSettingsEdit,finishSettingsEdit,rename,read,drawer,changed,save,receipt,retryCommittedRefresh,cancel,configurationRequest,holdDrawer,taskView,taskControlPhase,resumePausedTeam,pausedTaskProblem,flow,flowPhase,recoverPendingTaskActions,refreshTaskFeedback,answer,inputDraft};
+window.RunTeamsSourcePipelinePanels={memberConfigurationEntry,ownConfigurationEntry,loadSettingsData,editStandard,toggleStandard,overviewVersion,taskReportDelivery,mountSigningConfiguration,resumeSigning,taskConfigurationDraft,confirmTaskConfiguration,leaveTaskConfiguration,saveTaskConfiguration,addStageMenu,columns,columnClick,columnAvatar,columnMenu,position,retryPositionRuntime,setRoute,routeMenu,togglePositionSection,toggleRouteConditions,programContext,workspaceDirectory,retryTaskApplications,configureOwn,configureChat,settings,startSettingsEdit,updateSettingsEdit,finishSettingsEdit,rename,read,drawer,changed,save,receipt,retryCommittedRefresh,cancel,configurationRequest,holdDrawer,taskView,taskControlPhase,resumePausedTeam,pausedTaskProblem,flow,flowPhase,recoverPendingTaskActions,refreshTaskFeedback,answer,inputDraft};
 })();

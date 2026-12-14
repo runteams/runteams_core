@@ -52,6 +52,9 @@ def dispatch(runtime,method,path,data):
                 return config.reveal_credential(field=data['field'],definition_sha256=data['definition_sha256'])
             if method=='POST' and set(data)=={'action','field','definition_sha256','value'} and data['action']=='credential':
                 return config.credential(field=data['field'],definition_sha256=data['definition_sha256'],value=data['value'])
+            if (method == 'POST' and data.get('action') == 'save-guide'
+                    and set(data) == {'action','operation_id','expected_revision','definition_sha256','values'}):
+                return config.save(**{k:v for k,v in data.items() if k != 'action'}, patch_values=True)
             if method=='POST' and set(data) in ({'operation_id','expected_revision','definition_sha256','values'},{'operation_id','expected_revision','definition_sha256','values','bindings'}):return config.save(**data)
         elif match[2]=='pipeline-work':
             from runteams_core.pipelines.pipeline_work_access import read

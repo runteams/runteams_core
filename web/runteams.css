@@ -292,6 +292,21 @@ body.rail-resizing,body.detail-resizing{cursor:col-resize;user-select:none}.rail
   outline: 1px dashed var(--control-focus);
   outline-offset: 2px;
 }
+/* Tint only the default artwork. Keep the picker background and focus ring unmasked. */
+:is(.rail-pipeline-avatar, .pipeline-avatar, .pipeline-avatar-picker button):has(>img[src="/worker-avatars/pipeline/default.svg"]) {
+  color: var(--text-secondary);
+}
+:is(.rail-pipeline-avatar, .pipeline-avatar, .pipeline-avatar-picker button):has(>img[src="/worker-avatars/pipeline/default.svg"])::before {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: currentColor;
+  mask: url("/worker-avatars/pipeline/default.svg") center/contain no-repeat;
+}
+:is(.rail-pipeline-avatar, .pipeline-avatar, .pipeline-avatar-picker button)>img[src="/worker-avatars/pipeline/default.svg"] {
+  display: none;
+}
 .worker-avatar-upload-tile .i{width:18px;height:18px}
 .av.a1{background:linear-gradient(155deg,#847a6c,#6b6153)}.av.a2{background:linear-gradient(155deg,#4e8f84,#3c766c)}
 .av.a3{background:linear-gradient(155deg,#b3854e,#976b3a)}.av.a4{background:linear-gradient(155deg,#a0637f,#834f68)}

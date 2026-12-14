@@ -110,6 +110,9 @@ function conversationEmployeeExamples(panel,guidance=conversationEmployeeGuidanc
 }
 
 function conversationExampleIcon(icon){
+  // Keep the stored question keys independent of document attachment artwork.
+  if(icon==='file-table')return 'question-table';
+  if(icon==='file-code')return 'question-code';
   if(typeof icon==='string'&&/^[a-z][a-z0-9-]{0,47}$/.test(icon)&&document.getElementById('i-'+icon)?.localName==='symbol')return icon;
   return 'spark';
 }
@@ -2496,6 +2499,8 @@ function conversationPanelEmptyPresentation(){return {icon:'user-guide',title:'�
 
 /* module-function:conversationPanelEmpty */
 function conversationPanelEmpty(panel=S.conversationPanel,composer=''){
+  const guide=window.RunTeamsUsageGuide?.home(panel,composer);
+  if(guide)return guide;
   if(panel?.context?.source_pipeline_workspace)return conversationNewEmpty({title:'与团队对话',titleKey:'pipelineBoard.chatWelcome',notice:'告诉团队你想完成什么，也可以询问任务进展。',noticeKey:'pipelineBoard.chatHint',composer});
   const guidance=conversationEmployeeGuidance(panel),type=conversationContextType(panel),employeeCreation=conversationEmployeeCreation(panel);
   if(!employeeCreation&&(guidance||RunTeamsAssetOverview.employeeEligible(panel)||(type==='worker'&&['chat','work'].includes(conversationIntent(panel)))))return conversationEmployeeEmpty(panel,guidance,composer);

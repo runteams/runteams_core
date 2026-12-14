@@ -212,6 +212,8 @@ function groupParts(key,owner){
 function restore(){if(!owned(active))return;selectDetailWorkspace({type:'employee-configuration',id:active.entry.key});paint();}
 async function required(error,chatId){
  const panel=String(S.conversationPanel?.id)===String(chatId)?S.conversationPanel:String(S.chatId)===String(chatId)?{id:S.chatId,context:S.chatCfg?.context,kind:'general'}:null;
+ if(panel&&panel===S.conversationPanel&&!panel.context?.pipeline_work&&!panel.context?.source_pipeline_workspace&&
+    await window.RunTeamsUsageGuide?.load(panel,false,'required'))return true;
  if(panel?.context?.pipeline_work||panel?.context?.source_pipeline_workspace){toast('请在团队设置中完成配置。','info','employeeSettings.configurePipeline');return true;}
  const entry=panel&&(workTarget(panel)||RunTeamsEmployeeDirectory.forPanel(panel));if(!entry)return false;
  const token=scope(),device=deviceScope();
@@ -373,6 +375,7 @@ async function changeApplication(s,row,remove=false){
   const result=await accountMcpTestRequest({action:'employee-apps-set',
    employee:employeeApplicationReference(owner),row,remove});
   publishApplicationBindings(state,result.applications);
+   window.RunTeamsUsageGuide?.refresh();
  }catch{
   toast(copy('appsSaveFailed','无法保存应用配置。'),'err','employeeSettings.appsSaveFailed');
   return false;
@@ -980,7 +983,7 @@ async function configurationTransaction(s,receipt=false){
    }
    return {status:result?.state==='not_found'?'not_found':'unknown'};
   },
-  accept:value=>accept(s,value),confirmedError:error=>error.status>=400&&error.status<500,
+  accept:value=>{accept(s,value);window.RunTeamsUsageGuide?.refresh();},confirmedError:error=>error.status>=400&&error.status<500,
   rejected:async error=>{
    revealFieldErrors(s);
    if(!s.pending&&error.code==='employee_configuration_conflict'){
@@ -1220,272 +1223,49 @@ RunTeamsConfigurationFields.bindCredentialEditor(target=>{
 },(s,key,value)=>queueCredential(s,key,value),revealCredential);
 document.addEventListener('submit',event=>{const s=current(event.target);if(s&&event.target.id===formId(s)){event.preventDefault();capture(s);queueSave(s);}});
 window.addEventListener('runteams:business-scope-will-change',()=>{if(document.querySelector('[data-employee-app-dialog]'))closeChildDialog();sessions.clear();active=null;});
-async function showOnboarding(panel){
- const entry=workTarget(panel);
- if(!entry||panel.messages?.length||panel.busy||panel.onboardingChecked)return;
- panel.onboardingChecked=true;
- const s=sessionFor(entry),selected=S.sel;
- const currentPanel=()=>owned(s)&&S.conversationPanel===panel&&S.sel===selected&&!panel.messages?.length&&!panel.busy;
- const seenKey='runteams.employee.onboarding:'+JSON.stringify([RunTeamsEmployeeDirectory.referenceKey(entry.reference),entry.definition_revision]);
- const deviceSeenKey=(S.localLibrary?.library_id||deviceScope())&&JSON.stringify([RunTeamsHost.session.storageScope(S),seenKey]);
- const seen=()=>{try{return (deviceSeenKey&&localStorage.getItem(deviceSeenKey)==='1')||RunTeamsBusinessStorage.getItem(seenKey)==='1';}catch{return false;}};
- function remember(){
-  if(!currentPanel())return;
-  try{if(deviceSeenKey)localStorage.setItem(deviceSeenKey,'1');else RunTeamsBusinessStorage.setItem(seenKey,'1');}catch{}
- }
- let model;
- try{
-  if(seen())return;
-  model=await request(s);
-  if(RunTeamsEmployeeDirectory.referenceKey(model?.reference)!==RunTeamsEmployeeDirectory.referenceKey(entry.reference)||model?.definition_revision!==entry.definition_revision)return;
- }catch{panel.onboardingChecked=false;return;}
- if(!currentPanel()||document.getElementById('modalHost')||document.getElementById('childModalHost')||seen()){panel.onboardingChecked=false;return;}
- const all=model?.definition?.onboarding;
- if(!Array.isArray(all)||!all.length)return;
- const index=new Map(model.definition.groups.flatMap(group=>group.fields).map(field=>[field.key,field]));
- const requirements=new Map((model.definition.application_requirements||[]).map(item=>[item.key,item]));
- const appEntry=RunTeamsEmployeeDirectory.forPanel(panel);
- const appSession=appEntry&&sessionFor(appEntry);
- const connections=new Map(), candidates=new Map();
- async function readCandidates(requirement){
-  const status=await accountComposioRequest({},'status');
-  if(!status.configured)throw Error(copy('appsSetupFirst','请先在工具设置中配置 Composio。'));
-  const {items}=await accountComposioRequest(status,'compatible-applications',{operations:requirement.operations,toolkit:requirement.toolkit||''});
-  return await Promise.all(items.map(async item=>{
-   const {accounts}=await accountComposioRequest(status,'accounts',{toolkit:item.slug});
-   return {row:{provider:'composio',id:item.slug,name:item.name,logo:item.logo},
-    accounts:accounts.filter(account=>account.status==='ACTIVE'&&!account.disabled)};
-  }));
- }
- if(appSession&&all.some(step=>step.application)){
-  try{await readApplicationBindings(appSession);}catch{panel.onboardingChecked=false;return;}
-  if(!currentPanel())return;
-  try{
-   for(const step of all.filter(item=>item.application)){
-    const requirement=requirements.get(step.application);
-    const bound=applications(appSession).filter(row=>row.provider==='composio'&&row.account?.id&&(!requirement.toolkit||requirement.toolkit===row.id));
-    if(!bound.length)continue;
-    if(requirement.toolkit){connections.set(step.application,bound[0]);continue;}
-    const compatible=await readCandidates(requirement);candidates.set(step.application,compatible);
-    const chosen=bound.find(row=>compatible.some(candidate=>candidate.row.id===row.id&&candidate.accounts.some(account=>account.id===row.account.id)));
-    if(chosen)connections.set(step.application,chosen);
-   }
-  }catch{}
- }
- if(!currentPanel()||document.getElementById('modalHost')||document.getElementById('childModalHost')){panel.onboardingChecked=false;return;}
- const initiallyConnected=new Set(connections.keys());
- const visible=()=>{
-  const hasSetup=step=>step.questions.length||step.application;
-  const steps=all.map(step=>({...step,application:appSession&&!initiallyConnected.has(step.application)?step.application:null}))
-   .filter((step,i)=>step.application||step.questions.some(question=>['missing','needs_review'].includes(model.states[question.field]))||!hasSetup(all[i]));
-  return all.some(hasSetup)&&!steps.some(hasSetup)?[]:steps;
- };
- const empty=value=>value==null||typeof value==='string'&&!value.trim()||Array.isArray(value)&&!value.length;
- const comparable=value=>empty(value)?null:Array.isArray(value)?JSON.stringify([...value].sort()):value;
- const initialValues=steps=>Object.fromEntries(steps.flatMap(step=>step.questions)
-  .filter(question=>model.states[question.field]==='configured'&&Object.hasOwn(model.values||{},question.field))
-  .map(question=>[question.field,model.values[question.field]]));
- let steps=visible(),position=0,base=initialValues(steps),values=structuredClone(base),errors={},busy=false,host=null,pending=null;
- if(!steps.length)return;
- const t=(key,text,vars={})=>window.RunTeamsLocale?.t('employeeOnboarding.'+key,vars,text)??text;
- function finish(){
-  remember();
-  if(host?.isConnected)closeChildDialog();
- }
- function fields(){
-  return steps[position].questions.map(question=>({...index.get(question.field),label:question.prompt,
-   placeholder:question.placeholder,helpTooltip:false,showRequiredHint:false}));
- }
- const controls=RunTeamsConfigurationFields.create({
-  icon:ICON,idPrefix:'employee_onboarding_',
-  singleSelect:(id,items,selected,_change,{disabled,required,accessibleAttrs})=>'<select class="inp" id="'+esc(id)+'" data-key="'+esc(id.slice('employee_onboarding_'.length))+'" '+accessibleAttrs+
-   (disabled?' disabled':'')+(required?' aria-required="true"':'')+'><option value="">'+esc(t('choose','选一项'))+'</option>'+
-   items.map(({value,label})=>'<option value="'+esc(value)+'"'+(value===selected?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>'
- });
- function capture(){
-  if(!host?.isConnected)return;
-  for(const el of host.querySelectorAll('select[data-key]'))el.dataset.value=el.value;
-  values=controls.collect(fields(),host,values);
- }
- async function applicationPicker(requirement){
-  capture();
-  if(!currentPanel()||!host?.isConnected)return;
-  let status,list;
-  const current=()=>currentPanel()&&!!status?.isConnected;
-  const buttons=()=>list?list.querySelectorAll('button'):[host.querySelector('[data-guide-application]')];
-  function showError(error){applicationStatus(status,error,true);}
-  async function bind(row,account){
-   const controls=buttons();
-   if(!current())return;
-   for(const button of controls)button.disabled=true;
+// Share the settings session, revision checks and authorization flow with the guide.
+function guideTarget(entry,applicationEntry=entry){
+ const session=sessionFor(entry);
+ const apps=!RunTeamsHost.session.workspace(S)&&applicationEntry&&employeeApplicationReference(applicationEntry)?sessionFor(applicationEntry):null;
+ return {
+  read:()=>request(session),
+  settings:()=>open(entry,{returnToChat:true}),
+  async save(body){
+   if(session.draft||session.pending||session.saving||session.resourcePending)throw Error(copy('reviewFields','请先在设置中处理未保存的修改。'));
+   const saved=await request(session,'POST',{...body,action:'save-guide'});
+   if(!session.draft&&!session.pending&&!session.saving)accept(session,saved);
+   return saved;
+  },
+  async bindings(){
+   if(!apps)return [];
+   await readApplicationBindings(apps);
+   return apps.applications||[];
+  },
+  async choices(requirement){
+   if(!apps||!owned(apps))throw Error(copy('appsSetupFirst','请先在工具设置中配置 Composio。'));
+   const status=await accountComposioRequest({},'status');
+   if(!status.configured)throw Error(copy('appsSetupFirst','请先在工具设置中配置 Composio。'));
+   const {items}=await accountComposioRequest(status,'compatible-applications',{operations:requirement.operations,toolkit:requirement.toolkit||''});
+   return Promise.all(items.map(async item=>{
+    const {accounts}=await accountComposioRequest(status,'accounts',{toolkit:item.slug});
+    return {row:{provider:'composio',id:item.slug,name:item.name,logo:item.logo},
+     accounts:accounts.filter(account=>account.status==='ACTIVE'&&!account.disabled)};
+   }));
+  },
+  connect:(row,context)=>connectEmployeeComposio(apps,row,true,context),
+  async bind(row,account){
+   if(!apps||!owned(apps))throw Error(copy('reopenSettings','请重新打开设置。'));
    const next={...row,account:{id:account.id,name:account.name}};
-   try{
-    const result=await accountMcpTestRequest({action:'employee-apps-set',employee:employeeApplicationReference(appEntry),row:next,remove:false});
-    publishApplicationBindings(appSession,result.applications);
-    if(!current())return;
-   }finally{
-    for(const button of controls)button.disabled=false;
-   }
-   connections.set(requirement.key,next);
-   if(position===steps.length-1&&steps.every(step=>!step.questions.length&&(!step.application||connections.has(step.application))))remember();
-   errors={};
-   paint();
+   const result=await accountMcpTestRequest({action:'employee-apps-set',employee:employeeApplicationReference(applicationEntry),row:next,remove:false});
+   publishApplicationBindings(apps,result.applications);
+   return next;
   }
-  function authorize(row){
-   connectEmployeeComposio(appSession,row,true,{
-    current,complete:account=>bind(row,account),error:showError,
-    status:state=>{
-     if(!current())return;
-     for(const button of buttons())button.disabled=!!state;
-     if(!state)return;
-     status.setAttribute('role','status');
-     status.textContent=copy(state.label.key,state.label.fallback);
-     if(state.url){
-      const link=document.createElement('a');link.href=state.url;link.target='_blank';link.rel='noopener noreferrer';
-      link.textContent=toolsText('composioAuthorize','前往授权');status.append(' ',link);
-     }
-    }
-   });
-  }
-  if(requirement.toolkit){
-   status=host.querySelector('[data-guide-auth-status]');
-   authorize({provider:'composio',id:requirement.toolkit,name:requirement.label});
-   return;
-  }
-  const title=t('chooseApp','选择应用');
-  const guide=host;
-  const options={className:'employee-app-picker employee-guide-app-picker',title,showClose:false,scrimHandler:'void 0',scrimClass:'employee-onboarding-scrim',
-   attrs:'role="dialog" aria-modal="true" aria-label="'+esc(title)+'"',
-   headerHtml:'<div class="employee-app-picker-heading"><div class="tt">'+esc(title)+'</div><p class="employee-app-picker-target">'+esc(requirement.label)+'</p></div>'+
-    '<button type="button" class="x modal-x" data-guide-picker-back aria-label="'+esc(t('back','上一步'))+'">'+ICON('x')+'</button>',
-   body:'<div class="employee-app-picker-scroll" data-guide-app-list></div><p data-guide-app-status role="status"></p>'};
-  replaceChildDialog(options);
-  list=guide.querySelector('[data-guide-app-list]');status=guide.querySelector('[data-guide-app-status]');
-  const back=guide.querySelector('[data-guide-picker-back]');
-  back.onclick=paint;back.focus();
-  function rowMarkup(row,detail,action){
-   return '<div class="employee-app-picker-row">'+applicationMark(row)+'<span class="employee-application-name"><strong>'+esc(row.name)+'</strong><small>'+
-    esc(detail)+'</small></span><div class="employee-app-picker-action"><button type="button" class="btn">'+esc(action)+'</button></div></div>';
-  }
-  try{
-   status.textContent=t('loadingApps','正在读取可用应用');
-   const compatible=candidates.get(requirement.key)||await readCandidates(requirement);
-   if(!current())return;
-   status.textContent='';
-   if(!compatible.length){status.textContent=t('noApps','暂时没有符合要求的应用。');return;}
-   const actions=[];
-   const markup=[];
-   for(const {row,accounts} of compatible){
-    for(const account of accounts){
-     markup.push(rowMarkup(row,account.name,t('useApp','使用')));
-     actions.push(()=>bind(row,account).catch(error=>{if(current())showError(error.message);}));
-    }
-    if(accounts.length)continue;
-    markup.push(rowMarkup(row,t('newAccount','连接新账号'),t('connectApp','连接')));
-    actions.push(()=>authorize(row));
-   }
-   list.innerHTML=markup.join('');
-   [...list.querySelectorAll('button')].forEach((button,i)=>button.onclick=actions[i]);
-  }catch(error){if(current())showError(error.message);}
- }
- function paint(){
-  if(!currentPanel())return;
-  const step=steps[position],last=position===steps.length-1,application=requirements.get(step.application),connection=connections.get(step.application);
-  const progress=steps.length>1?'<div class="employee-onboarding-progress" aria-label="'+
-   esc(t('step','第 {current} 步，共 {total} 步',{current:position+1,total:steps.length}))+'" role="img">'+
-   steps.map((_,i)=>'<span aria-hidden="true"'+(i<=position?' class="is-reached"':'')+'></span>').join('')+'</div>':'';
-  const buttons=(position?'<button type="button" class="btn ghost" data-guide-back>'+esc(t('back','上一步'))+'</button>':'')+
-   (step.questions.length||application||steps.length>1?'<button type="button" class="btn ghost" data-guide-skip>'+esc(t('later','稍后再说'))+'</button>':'')+
-   '<button type="button" class="btn pri" data-guide-next>'+esc(busy?t('saving','保存中'):errors._form?t('retry','重新保存'):!last?t('next','下一步'):steps.some(row=>row.questions.length)?t('start','开始使用'):application?t('finish','完成'):t('done','知道了'))+'</button>';
-  const options={attrs:'role="dialog" aria-modal="true" aria-labelledby="employee-onboarding-title"'+
-   (step.description?' aria-describedby="employee-onboarding-description"':''),showClose:false,
-   scrimHandler:'void 0',closeOnScrim:false,className:'employee-onboarding-dialog',scrimClass:'employee-onboarding-scrim',
-   body:'<div class="employee-onboarding-intro"><h2 id="employee-onboarding-title">'+esc(step.title)+'</h2>'+
-    (step.description?'<p id="employee-onboarding-description">'+esc(step.description)+'</p>':'')+'</div>'+
-    fields().map(field=>controls.field({...field,disabled:busy},values[field.key],errors[field.key])).join('')+
-    (application?applicationRow(connection||{provider:'composio',id:application.toolkit,name:application.label},
-     (connection?applicationAccountLabel(connection.account.name):'')+
-     '<button type="button" class="btn" data-guide-application>'+esc(connection?t('changeApp','更换连接'):t('connectApp','连接'))+'</button>'):'')+
-    (application?.toolkit?'<p class="employee-guide-auth-status" data-guide-auth-status role="status"></p>':'')+
-    (errors._form?'<p role="alert" class="error">'+fieldErrorMarkup(errors._form)+'</p>':''),footer:progress+'<div class="employee-onboarding-actions">'+buttons+'</div>'};
-  if(host?.isConnected)replaceChildDialog(options);
-  else{
-   host=openChildDialog({...options,manageFocus:true});
-   host.addEventListener('keydown',event=>{
-    if(event.isComposing||busy)return;
-    if(event.key==='Escape'){
-     event.preventDefault();event.stopPropagation();
-     const pickerBack=host.querySelector('[data-guide-picker-back]');
-     if(pickerBack)pickerBack.click();else finish();
-    }
-    if(event.key==='Enter'&&event.target.matches('input[type="text"]')){
-     event.preventDefault();host.querySelector('[data-guide-next]')?.click();
-    }
-   });
-  }
-  for(const button of host.querySelectorAll('button'))button.disabled=busy;
-  const onBack=host.querySelector('[data-guide-back]'),onSkip=host.querySelector('[data-guide-skip]');
-  if(onBack)onBack.onclick=()=>{capture();position--;paint();};
-  if(onSkip)onSkip.onclick=finish;
-  const next=host.querySelector('[data-guide-next]');
-  next.onclick=advance;
-  if(application&&!connection)next.disabled=true;
-  const appButton=host.querySelector('[data-guide-application]');
-  if(appButton)appButton.onclick=()=>applicationPicker(application);
-  (host.querySelector('[aria-invalid="true"]')||host.querySelector('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [data-guide-application], [data-guide-next]:not([disabled])'))?.focus();
- }
- async function advance(){
-  if(busy||!currentPanel())return;
-  capture();
-  if(steps[position].application&&!connections.has(steps[position].application))return;
-  errors={};
-  for(const f of fields())if(f.required&&empty(values[f.key]))errors[f.key]=
-   ['select','multiselect','checklist'].includes(f.type)?t('missingChoice','请至少选一项。'):t('missingText','这项还没填。');
-  if(Object.keys(errors).length){paint();return;}
-  if(position<steps.length-1){position++;paint();return;}
-  const supplied=Object.fromEntries(Object.entries(values).filter(([key,value])=>comparable(value)!==comparable(base[key]))
-   .map(([key,value])=>[key,empty(value)?null:value]));
-  if(!Object.keys(supplied).length){finish();return;}
-  const prior=JSON.stringify(supplied);
-  if(!pending||pending.valuesKey!==prior)pending={valuesKey:prior,body:{action:'save-onboarding',operation_id:crypto.randomUUID(),
-   expected_revision:model.revision,definition_sha256:model.definition_sha256,values:supplied}};
-  busy=true;paint();
-  try{
-   const saved=await request(s,'POST',pending.body);
-   if(!s.loading&&!s.saving&&!s.pending&&!s.draft&&!s.resourcePending&&(!s.data||saved.revision>=s.data.revision))accept(s,saved);
-   if(currentPanel())finish();
-  }catch(error){
-   if(!currentPanel())return;
-   errors=error.fields||{_form:error.uiMessage?.fallback||error.message};
-   if(error.status===409){
-    try{
-     const fresh=await request(s);
-     if(!currentPanel())return;
-     if(fresh.definition_sha256!==model.definition_sha256){errors={_form:t('changed','引导内容已更新，请重新打开员工。')};return;}
-     const previousBase=base;
-     model=fresh;
-     steps=visible();base=initialValues(steps);pending=null;
-     const keys=new Set(steps.flatMap(step=>step.questions.map(question=>question.field)));
-     values={...base,...Object.fromEntries(Object.entries(supplied).filter(([key])=>keys.has(key)&&
-      comparable(base[key])===comparable(previousBase[key])))};
-     if(!steps.length){finish();return;}
-     position=Math.min(position,steps.length-1);
-     errors={_form:t('settingsUpdated','员工设置已更新。请检查当前内容后继续。')};
-    }catch{}
-   }
-   const errorStep=steps.findIndex(step=>step.questions.some(question=>errors[question.field]));
-   if(errorStep!==-1)position=errorStep;
-  }finally{
-   busy=false;
-   if(host?.isConnected&&currentPanel())paint();
-  }
- }
- paint();
+ };
 }
 
 window.RunTeamsEmployeeConfiguration={
  retryRead:button=>read(current(button)),
  retryResource:(button,key)=>pickResource(current(button),key,true),
  retryApplications:button=>{const s=current(button);return s&&loadApplicationBindings(s,bindingsState(s));},
- showOnboarding,workTarget,open,openConversation,mountInline,taskApplications,recheckTaskApplications,mountGroup,groupParts,toggleSection,embeddedSettings,inlineParts,holdInlineInput,restore,required,current,drawer,decorateHeader,capture,leave,close,closeState,read,save,receipt,resources};
+ guideTarget,workTarget,open,openConversation,mountInline,taskApplications,recheckTaskApplications,mountGroup,groupParts,toggleSection,embeddedSettings,inlineParts,holdInlineInput,restore,required,current,drawer,decorateHeader,capture,leave,close,closeState,read,save,receipt,resources};
 })();

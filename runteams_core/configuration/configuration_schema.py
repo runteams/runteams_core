@@ -141,6 +141,9 @@ def validate_declaration(value):
     if len(applications) != len(set(applications)):
         raise ValueError('应用需求标识重复。')
     result = copy.deepcopy(value)
+    if 'usage_guide' in result:
+        from runteams_core.configuration.asset_onboarding import check_usage_guide
+        check_usage_guide(result)
     if 'onboarding' in result:
         from runteams_core.configuration.asset_onboarding import validate_guide
         result['onboarding'] = validate_guide(result['onboarding'], result)

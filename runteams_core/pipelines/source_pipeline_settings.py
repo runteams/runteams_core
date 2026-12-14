@@ -68,7 +68,7 @@ def own_configuration_store(ref):
 def own_configuration(core, data):
     core._actor()
     action = data.get('action')
-    extra = {'read': set(), 'receipt': {'operation_id'}, 'credential':{'field','definition_sha256','value'},
+    extra = {'save-guide': {'operation_id', 'expected_revision', 'definition_sha256', 'values'}, 'read': set(), 'receipt': {'operation_id'}, 'credential':{'field','definition_sha256','value'},
         'reveal-credential': {'field','definition_sha256'}, 'save': {
         'operation_id', 'expected_revision', 'definition_sha256', 'values', 'bindings'}}.get(action)
     if extra is None or set(data) != {'reference', 'action'} | extra:
@@ -76,6 +76,7 @@ def own_configuration(core, data):
     with own_configuration_store(data['reference']) as config:
         if action == 'reveal-credential': return config.reveal_credential(**{k:data[k] for k in extra})
         if action == 'credential': return config.credential(**{k:data[k] for k in extra})
+        if action == 'save-guide': return config.save(**{k: data[k] for k in extra}, patch_values=True)
         if action == 'read': return config.read()
         if action == 'receipt': return config.receipt(data['operation_id'])
         return config.save(**{key: data[key] for key in extra})
@@ -129,7 +130,7 @@ def employee_configuration(core, data):
     core._actor()
     allowed = {'reference', 'employee_source', 'action'}
     action = data.get('action')
-    extra = {'read': set(), 'receipt': {'operation_id'}, 'credential':{'field','definition_sha256','value'},
+    extra = {'save-guide': {'operation_id', 'expected_revision', 'definition_sha256', 'values'}, 'read': set(), 'receipt': {'operation_id'}, 'credential':{'field','definition_sha256','value'},
         'reveal-credential': {'field','definition_sha256'}, 'save': {
         'operation_id', 'expected_revision', 'definition_sha256', 'values', 'bindings'}}.get(action)
     if extra is None or set(data) != allowed | extra:
@@ -150,6 +151,7 @@ def employee_configuration(core, data):
     with configuration(data['reference'], data['employee_source']) as config:
         if action == 'reveal-credential': return config.reveal_credential(**{k:data[k] for k in extra})
         if action == 'credential': return config.credential(**{k:data[k] for k in extra})
+        if action == 'save-guide': return config.save(**{k: data[k] for k in extra}, patch_values=True)
         if action == 'read': return config.read()
         return config.save(**{k: v for k, v in data.items() if k in extra})
 
@@ -245,6 +247,8 @@ def _settings_employees(ref, revision, files, asset, *, configuration_employees=
             employee = member_asset['employee']
             row = {'reference': reference, 'name': employee['name'], 'revision': member_revision,
                    'field_count': len(fields(employee.get('configuration', EMPTY))),
+                   **({'application_requirements': employee['configuration']['application_requirements']}
+                      if employee.get('configuration', {}).get('application_requirements') else {}),
                    'skills': [skill for bundle in member_asset.get('skill_bundles', [])
                               if (skill := skill_description(bundle)) is not None]}
             if configuration_employees is not None and row['field_count'] and member['ref'] in embedded and roles:

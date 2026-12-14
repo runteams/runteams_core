@@ -4,7 +4,7 @@ from runteams_core.authoring.creator_authoring import file_payload
 from runteams_core.authoring.creator_contracts import relative
 from runteams_core.authoring.source.creator_source_revisions import Revisions
 
-ACTIONS = frozenset({'', '/file', '/workspace', '/history', '/receipt', '/edit', '/restore', '/build', '/session', '/recovery', '/export','/configuration','/identity','/attach-knowledge'})
+ACTIONS = frozenset({'', '/file', '/workspace', '/history', '/receipt', '/edit', '/restore', '/build', '/session', '/recovery', '/export','/configuration','/identity','/questions','/guide','/attach-knowledge'})
 
 @dataclass(frozen=True)
 class SourceDownload:
@@ -25,6 +25,9 @@ class SourceDownload:
 
 
 def read(store, identity, file, query):
+    if file == '/guide' and set(query) == {'kind', 'entry'} and all(len(v) == 1 for v in query.values()):
+        from runteams_core.authoring.source.guide_editor import read as read_guide
+        return read_guide(store, identity, query['kind'][0], query['entry'][0])
     if file == '/identity' and set(query) == {'employee_source'} and len(query['employee_source']) == 1:
         from runteams_core.employees.employee_avatars import identity as employee_identity
         from runteams_core.authoring.creator_contracts import strict_json
@@ -72,6 +75,12 @@ def read(store, identity, file, query):
 
 
 def write(store, identity, file, body, scope, serialize):
+    if file == '/questions':
+        from runteams_core.authoring.source.question_editor import save
+        return save(store, identity, body)
+    if file == '/guide':
+        from runteams_core.authoring.source.guide_editor import save
+        return save(store, identity, body)
     if file == '/attach-knowledge':
         from runteams_core.authoring.source.knowledge_packages import attach
         return attach(store, identity, body)

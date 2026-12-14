@@ -144,6 +144,11 @@ def verified_pipeline_asset(value):
     if 'configuration' in value:
         from runteams_core.configuration.configuration_schema import validate_declaration
         validate_declaration(value['configuration'])
+        from runteams_core.configuration.asset_onboarding import check_usage_guide
+        positioned = {p.get('employee_ref') for p in value['pipeline']['positions'] if p.get('kind') == 'employee'}
+        check_usage_guide(value['configuration'], {
+            row['ref']: row['asset']['employee'].get('configuration', {'groups': []})
+            for row in value['employees'] if row['ref'] in positioned})
     from runteams_core.authoring.compilation.creator_mcp_source import verify_pipeline_programs
     if 'program_bundles' in value:
         try:verify_pipeline_programs(value['program_bundles'])

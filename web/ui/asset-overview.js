@@ -926,8 +926,8 @@ const RunTeamsEnvironment = (() => {
   }
   if(!sel.overviewRecords&&!sel.overviewLoading&&!sel.overviewError)queueMicrotask(()=>{if(S.sel===sel&&!sel.overviewRecords)void load(sel);});
   const intro=identityLoading?loadingIntro(pipeline()?'pipeline':'employee'):
-   RunTeamsEmployeeDrawerHeader.identity({title,avatar,description,descriptionControl,descriptionDetails,runtime})+(window.RunTeamsAssetInterfaces?.markup(interfaces,{compact:true})||'')+examples+sample;
-  const body=part('identity',intro)+part('environment',RunTeamsEnvironment.markup(environment))+
+   RunTeamsEmployeeDrawerHeader.identity({title,avatar,description,descriptionControl,descriptionDetails,runtime})+(window.RunTeamsAssetInterfaces?.markup(interfaces,{compact:true})||'');
+  const body=part('identity',intro)+part('questions',identityLoading?'':examples)+part('sample',identityLoading?'':sample)+part('environment',RunTeamsEnvironment.markup(environment))+
    part('pending',pending)+part('deliveries',deliverySection())+
    part('activity',activity(records||sel.overviewRecords||[]))+part('automation',RunTeamsEmployeeAutomation.overviewSection())+
    part('knowledge',knowledgeSection(knowledgeState()))+
@@ -951,7 +951,10 @@ const RunTeamsEnvironment = (() => {
  }
  function employeeDrawer(){
   const panel=S.conversationPanel,entry=RunTeamsEmployeeDirectory.overviewEntry(panel),record=entry?.record||{},binding=panel.employee_binding||{};
-  const examples=conversationEmployeeExamples(panel);
+  const source=entry?.source;
+  const local=source?.reference?.schema==='runteams.local-employee-reference/1'&&!entry.work?.history_only&&!panel.debug_preview;
+  const examples=local?RunTeamsAssetQuestions.markup('employee',source.id,source.path,source.revision,
+   workExampleItems(source.capabilities||[],{includeDuplicates:true}).map(({title,prompt,icon,translations})=>({title,prompt,icon,translations}))):'';
   const version=entry?.source?.version||entry?.work?.origin?.listing_version||record.active_release?.version||entry?.asset?.version||'';
   const versionFooter=RunTeamsHost.assets.employeeVersionFooter?.(panel,entry,version);
   const publication=versionFooter?null:RunTeamsHost.assets.employeePublicationAction?.(panel,entry);
@@ -962,10 +965,11 @@ const RunTeamsEnvironment = (() => {
   const runtime=identityLoading?'':conversationRuntimeControl('overview',!!panel.busy,placeholder('runtime','composer.runtimeLoading'));
   return shell({title:name||conversationSessionTitle(panel),identityLoading,
    // Only the author's own source can be published, so only it carries a work sample.
-   sample:publication&&entry?.source?window.RunTeamsWorkSample?.markup({kind:'employee',sourceId:entry.source.id,entry:entry.source.path})||'':'',
+   sample:(!window.RunTeamsMarketPublish&&publication&&entry?.source?window.RunTeamsWorkSample?.markup({kind:'employee',sourceId:entry.source.id,entry:entry.source.path})||'':'')+
+    ((entry?.source?!window.RunTeamsMarketPublish&&window.RunTeamsGuideEditor?.section('employee',entry.source.id,entry.source.path):window.RunTeamsUsageGuide?.section(panel))||''),
    environment:[{name:name||'当前员工',tools:binding.environment_tools??entry?.source?.environment_tools}],
    avatar:workerAvatarMarkup({...record,...binding}),description,runtime,
-   examples:exampleChips(examples),versionLoading:directoryLoading,
+   examples:examples||exampleChips(conversationEmployeeExamples(panel)),versionLoading:directoryLoading,
    configuration:employeeConfiguration(panel,entry),pending:conversationQuestionDock('panel','overview'),version,publication,versionFooter});
  }
  window.RunTeamsAssetOverview={prefetchEmployeeActivity,beginEmployeeActivity,patchDrawer,active,employee,pipeline,employeeEligible,pendingPage,prepare,closed,takeManualMotion,trigger,toggle,section,toggleSection,loadingSection,labels,previewLimit,shell,exampleChips,employeeDrawer,back,backMarkup,openKnowledge,observeKnowledgeImages,knowledgeMenu,toggleKnowledge,retryKnowledge,refreshKnowledgeAfterTurn,uploadKnowledge,exportKnowledge,openDelivery,deliveryMenu,openRow,toggleActivity,openEmployeeActivity,toggleDeliveries,invalidateDeliveries,load};

@@ -20,6 +20,8 @@ def verify(value):
         from runteams_core.configuration.configuration_schema import validate_declaration
         try:
             validate_declaration(asset['employee']['configuration'])
+            from runteams_core.configuration.asset_onboarding import check_usage_guide
+            check_usage_guide(asset['employee']['configuration'], {})
         except ValueError as error:
             raise ContractError(str(error)) from error
     avatar = asset["employee"]["avatar"]

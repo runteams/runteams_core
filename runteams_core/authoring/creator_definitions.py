@@ -109,6 +109,13 @@ def validate_author(kind, value):
         from runteams_core.configuration.configuration_schema import validate_declaration
         try:
             validate_declaration(value['configuration'])
+            from runteams_core.configuration.asset_onboarding import check_usage_guide
+            if kind == 'pipeline' and any(step.get('application') and not step.get('member')
+                                          for step in value['configuration'].get('usage_guide', {}).get('steps', [])):
+                raise ValueError('请为应用连接选择使用它的岗位。')
+            members = {p.get('employee_ref'): None for p in value.get('pipeline', {}).get('positions', [])
+                       if p.get('kind') == 'employee'}
+            check_usage_guide(value['configuration'], members)
         except ValueError as error:
             raise CreatorContractError('invalid_' + kind + '_configuration', str(error)) from error
     return value
