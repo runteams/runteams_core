@@ -93,4 +93,3 @@ function employeeDeskNowMarkup(employeeId,previous=null){
     }));
   return RunTeamsHeaderStatus.markup(employeeId,items,{employee:true,previous});
 }
-

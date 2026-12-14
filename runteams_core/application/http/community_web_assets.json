@@ -455,6 +455,10 @@
     "web/modules/automation-schedule.js",
     "text/javascript; charset=utf-8"
   ],
+  "/modules/board-scroll.js": [
+    "web/modules/board-scroll.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/modules/channels.js": [
     "web/modules/channels.js",
     "text/javascript; charset=utf-8"
@@ -477,6 +481,10 @@
   ],
   "/modules/detail-drawer.js": [
     "web/modules/detail-drawer.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/device-preferences.js": [
+    "web/modules/device-preferences.js",
     "text/javascript; charset=utf-8"
   ],
   "/modules/document-reader.js": [
@@ -505,6 +513,14 @@
   ],
   "/modules/markdown.js": [
     "web/modules/markdown.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/page-navigation.js": [
+    "web/modules/page-navigation.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/page-render.js": [
+    "web/modules/page-render.js",
     "text/javascript; charset=utf-8"
   ],
   "/modules/results.js": [
@@ -613,6 +629,10 @@
   ],
   "/modules/worker-avatars.js": [
     "web/modules/worker-avatars.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/workspace-refresh.js": [
+    "web/modules/workspace-refresh.js",
     "text/javascript; charset=utf-8"
   ],
   "/modules/workspace-windows.js": [

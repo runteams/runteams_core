@@ -118,6 +118,11 @@
 <script src="/modules/markdown.js?v=1"></script>
 <script src="/modules/automation-schedule.js?v=1"></script>
 <script src="/modules/local-asset-grants.js?v=1"></script>
+<script src="/modules/device-preferences.js?v=1"></script>
+<script src="/modules/page-navigation.js?v=1"></script>
+<script src="/modules/workspace-refresh.js?v=1"></script>
+<script src="/modules/page-render.js?v=1"></script>
+<script src="/modules/board-scroll.js?v=1"></script>
 <script src="/modules/skills.js?v=employee-resource-controls-20261104.retired-pages-20261113.unused-removed"></script>
 <script src="/modules/account.js?v=default-model-copy-20261104.wallet-copy-20261104.language-device-copy-20261105.mcp-tests.composio-sessions.model-catalog-notice.quota-coalescing.workspace-read.locale-review.standard-read-failure.unused-removed"></script>
 
@@ -454,10 +459,7 @@ const DOC_IMAGE_SCALE_KEY="runteams_doc_image_scale_v1";
 const CORE_BOARD_COLUMN_ORDER_KEY="runteams_core_board_column_order_v1";
 const CORE_BOARD_GROUP_PREFS_KEY="runteams_core_board_group_prefs_v1";
 const DOC_OUTLINE_KEY="runteams_doc_outline_v3";   // v3: 默认收起目录，展开后记住个人阅读习惯
-function loadDocOutlineCollapsed(){try{return localStorage.getItem(DOC_OUTLINE_KEY)!=="0";}catch(e){return true;}}
 const DOC_VERSIONS_KEY="runteams_doc_versions_v1";   // 历史版本默认收着，要看的时候从设置菜单打开
-function loadDocVersionsOpen(){try{return localStorage.getItem(DOC_VERSIONS_KEY)==="1";}catch(e){return false;}}
-function loadDocImageScalePref(){try{return localStorage.getItem(DOC_IMAGE_SCALE_KEY)==="actual";}catch(e){return false;}}
 const RAIL_LAYOUT_KEY="runteams_sidebar_layout_v1";
 const CONVERSATION_DRAFTS_KEY="runteams_conversation_drafts_v1";
 const CONVERSATION_DRAFT_TTL=14*24*60*60*1000;
@@ -466,24 +468,8 @@ const WORKSPACE_WINDOWS_KEY="runteams_workspace_windows_v1";
 const RAIL_DEFAULT_WIDTH=RunTeamsLayout['rail-width'],RAIL_COMFORTABLE_WIDTH=RAIL_DEFAULT_WIDTH,RIGHT_DETAIL_WIDTH=RunTeamsLayout['drawer-width'];
 const RIGHT_DETAIL_MIN_WIDTH=360,RIGHT_DETAIL_MAX_WIDTH=640,RIGHT_DETAIL_MAIN_MIN=360,RIGHT_DETAIL_COLLAPSE_SNAP=180;
 const RAIL_COLLAPSE_SNAP=RAIL_DEFAULT_WIDTH/2;
-function loadAccountPrefs(){try{const theme=localStorage.getItem("runteams_device_theme");return {theme:['light','dark','system'].includes(theme)?theme:'system'};}catch(error){return {theme:"system"};}}
-function saveAccountPrefs(){let written=false;try{const theme=S.account.theme||"system";localStorage.setItem("runteams_device_theme",theme);written=true;if(localStorage.getItem("runteams_device_theme")!==theme)throw Error("主题未确认");if(S.appearanceSaveFailures)delete S.appearanceSaveFailures.theme;return true;}catch(error){const message=written?"主题已应用。请重新读取，确认是否已保存。":"主题已应用，但未能保存。";S.appearanceSaveFailures={...S.appearanceSaveFailures,theme:{value:S.account.theme,readOnly:written,message}};if(typeof document==='undefined'||!document.getElementById?.('appearanceSaveNotice'))toast(message,"err",written?"appearance.themeSaveUnknown":"appearance.themeSaveFailed");return false;}}
-function loadEnvironmentSnapshot(){try{const value=JSON.parse(localStorage.getItem(ENVIRONMENT_SNAPSHOT_KEY)||"null");return value&&Array.isArray(value.channels)?value:null;}catch(e){return null;}}
-function saveEnvironmentSnapshot(value){try{localStorage.setItem(ENVIRONMENT_SNAPSHOT_KEY,JSON.stringify(value));}catch(e){}}
-function loadChatModelPrefs(){try{const value=JSON.parse(localStorage.getItem(CHAT_MODEL_PREFS_KEY)||"null");return value&&typeof value==="object"?{channel_id:value.channel_id??null,by_channel:value.by_channel&&typeof value.by_channel==="object"?value.by_channel:{}}:{channel_id:null,by_channel:{}};}catch(e){return {channel_id:null,by_channel:{}};}}
-// Persisted metadata is restored only into the scoped display projection.
-// It cannot seed live connection or send readiness after a reload.
-function loadModelCatalogSnapshot(){return [];}
-function saveModelCatalogSnapshot(channels){if(S._modelCatalogPendingIds?.size)return;try{const display=RunTeamsModelChannels.displaySnapshot(S,channels);if(display){S.modelDisplaySnapshot=display;localStorage.setItem(MODEL_CATALOG_SNAPSHOT_KEY,JSON.stringify({saved_at:Date.now(),channels:channels||[],display}));}}catch(e){}}
-function restoreModelCatalogDisplay(){try{return RunTeamsModelChannels.restoreDisplay(S,JSON.parse(localStorage.getItem(MODEL_CATALOG_SNAPSHOT_KEY)||'null')?.display);}catch(error){return false;}}
-
-function loadRailPinnedChats(){try{const value=JSON.parse(workspaceBusinessStorage.getItem(RAIL_PINNED_CHATS_KEY)||"[]");return Array.isArray(value)?value.map(Number).filter(Number.isFinite):[];}catch(e){return [];}}
-
-function loadRailLayout(){try{const value=JSON.parse(localStorage.getItem(RAIL_LAYOUT_KEY)||"{}");return {collapsed:!!value.collapsed,navTab:value.navTab==="bots"?"bots":"team"};}catch(e){return {collapsed:false,navTab:"team"};}}
 let _workspaceBusinessGeneration=0;
 function workspaceAccountCacheToken(){return RunTeamsHost.session.cacheToken(S);}
-function workspaceDeviceStorageScope(){return RunTeamsHost.session.storageScope(S);}
-
 const workspaceBusinessStorage=RunTeamsHost.workspace.storage()||{
  key:key=>S.localLibrary?`runteams.library.v1:${S.localLibrary.library_id}:${key}`:null,
  getItem(key){const scoped=this.key(key);return scoped?localStorage.getItem(scoped):null;},
@@ -515,76 +501,6 @@ function deviceConversationVisible(){
  return !RunTeamsHost.session.workspace(S)&&RunTeamsHost.session.ready(S)&&S.deviceSessionActor===String(RunTeamsHost.session.actor(S))&&
   (S.workspaceStartup?.pending||S.conversationPanel?.storage_scope==='device'||!S.conversationPanel?.id&&S.railMode==='assistant');
 }
-async function refreshDeviceDirectory(options={}){
- const generation=_workspaceBusinessGeneration,token=workspaceAccountCacheToken(),actor=S.localLibrary?.library_id||String(RunTeamsHost.session.actor(S)||'');
- const current=()=>(!options.isCurrent||options.isCurrent())&&generation===_workspaceBusinessGeneration&&token===workspaceAccountCacheToken()&&!RunTeamsHost.session.workspace(S);
- async function readIndex(){
-  const query=new URLSearchParams();
-  if(options.publicChat)query.set('chat',options.publicChat);
-  if(options.sessionOwner!==undefined){query.set('view','conversation');query.set('owner',options.sessionOwner);}
-  const value=await api('/api/device/page-ids'+(query.size?'?'+query:''));if(!current())return;
-  if(value.error||(S.localLibrary?value.library_id:value.account_id)!==actor)throw Error(value.error||'本机资料库身份不匹配。');
-  if(options.sessionOwner!==undefined&&(!value.session?.id||value.session.public_id!==options.publicChat||
-     value.session.storage_scope!=='device'||(value.session.owner_path||'')!==options.sessionOwner||
-     !value.items?.some(row=>row.resource==='chats'&&row.public_id===options.publicChat&&String(row.id)===String(value.session.id)&&row.owner_path===options.sessionOwner))){
-    throw Error('对话链接与当前资料库不匹配。');
-  }
-  S.deviceSessionActor=actor;RunTeamsRoutes.installDevice(value.items,token);deviceChatRemember(value);
-  deviceChatKnown(0);for(const row of value.items){if(row.resource==='chats')deviceChatKnown.ids.add(Number(row.id));else deviceChatKnown.workIds.add(row.resource+':'+row.id);}
-  return value;
- }
- if(!current())return;
- const directoryIndex=options.identityReady?null:readIndex();
- if(options.sessionOwner!==undefined||options.identityOnly){
-  const value=await directoryIndex;
-  return options.sessionOwner!==undefined?value?.session:value;
- }
- // The summary read needs no short IDs. Publish its rows only after the
- // active library's links are installed; keep index errors with their caller.
- const indexReady=directoryIndex?.then(value=>Boolean(value)&&current(),()=>false);
- await Promise.all([directoryIndex,refreshChatDirectory(options,indexReady)]);
- if(!current())return;
- if(!S.localLibrary)void refreshDeviceWorkDirectory().catch(error=>{if(current())S.deviceWorkError=error.message;});
-}
-
-function mergeDeviceWorkflows(workflows){
- if(RunTeamsHost.session.workspace(S)||S.deviceWorkScope!==`${workspaceAccountCacheToken()}:${_workspaceBusinessGeneration}`)return workflows;
- const details=new Map((S.coreWorkflows||[]).filter(row=>row.storage_scope==='device'&&!row.summary_only).map(row=>[Number(row.id),row]));
- const local=(S.deviceWorkflows||[]).map(row=>{const detail=details.get(Number(row.id));return detail&&String(detail.updated_at||'')===String(row.updated_at||'')?detail:row;});
- const ids=new Set(local.map(row=>Number(row.id)));
- return [...workflows.filter(row=>!ids.has(Number(row.id))),...local];
-}
-async function refreshDeviceWorkDirectory(options={}){
- if(RunTeamsHost.session.workspace(S))return;
- const scope=`${workspaceAccountCacheToken()}:${_workspaceBusinessGeneration}`;
- const result=await api(options.board?'/api/device/work/board':'/api/device/work/workflows');
- if(RunTeamsHost.session.workspace(S)||scope!==`${workspaceAccountCacheToken()}:${_workspaceBusinessGeneration}`)return;
- if(result.error||result.storage_scope!=='device'||!Array.isArray(result.workflows))throw new Error(result.error||'本机工作暂时无法读取。');
- if(options.board)S.coreExecutor=result.executor;
- S.deviceWorkError='';S.deviceWorkScope=scope;S.deviceWorkflows=result.workflows.map(row=>({...row,storage_scope:'device'}));
- S.coreWorkflows=mergeDeviceWorkflows((S.coreWorkflows||[]).filter(row=>row.storage_scope!=='device'));
- return result;
-}
-
-function deviceWorkDetailActive(){
- return !RunTeamsHost.session.workspace(S)&&['core-workflow','core-employee-run'].includes(S.sel?.type)&&S.sel.workflow?.storage_scope==='device';
-}
-
-function workspaceBusinessRequest(path){
-  return /^\/api\/(?:core\/|workspace\/|chat(?:s|\/)|bots(?:\/|\?|$)|conversations(?:\/|\?|$)|interventions(?:\/|\?|$)|work-items(?:\/|\?|$)|documents(?:\/|\?|$)|automation(?:s|-attention|-run|\/)|trash(?:\/|\?|$)|attachments(?:\/|\?|$)|local-asset-grants(?:\/|\?|$)|local-references(?:\/|\?|$))/.test(path)&&
-    !['/api/core/profile','/api/core/contracts'].includes(path);
-}
-function loadConversationPanelDrafts(saved){try{const value=JSON.parse(saved??workspaceBusinessStorage.getItem(CONVERSATION_DRAFTS_KEY)??"{}"),now=Date.now();if(!value||typeof value!=="object"||Array.isArray(value))return {};return Object.fromEntries(Object.entries(value).filter(([,draft])=>draft&&typeof draft==="object"&&(!draft.saved_at||now-Number(draft.saved_at)<CONVERSATION_DRAFT_TTL)));}catch(e){return {};}}
-function normalizeWorkspaceWindows(rows){const seen=new Set(),valid=/^(?:chat:(?:new(?::create-employee)?|[0-9]+)|pipeline:(?:draft|[0-9][a-z][a-z0-9]{6})|document:[A-Za-z0-9_-]+|docs:list|trash|design-system)$/;return (Array.isArray(rows)?rows:[]).filter(item=>item&&typeof item.key==="string"&&(valid.test(item.key)||RunTeamsHost.shell.validWindowKey?.(item.key)===true)&&typeof item.route==="string"&&item.route).filter(item=>{if(seen.has(item.key))return false;seen.add(item.key);return true;});}
-function loadWorkspaceWindows(savedWindows){try{if(typeof accountDeviceDisplayPrefs==='function'&&!accountDeviceDisplayPrefs().restore_windows)return [];const value=JSON.parse(savedWindows??workspaceBusinessStorage.getItem(WORKSPACE_WINDOWS_KEY)??"[]");return normalizeWorkspaceWindows(value);}catch(e){return [];}}
-function saveWorkspaceWindows(){try{const windows=JSON.stringify((S.workspaceWindows||[]).map(row=>{
- const {key,route,title,titleKey,lastActiveAt}=row,image=workspaceWindowIconImage(key),employee=workspaceEmployeeWindowIdentity(key);
- if(image)row.iconImage=image;else delete row.iconImage;
- return {key,route:RunTeamsRoutes.unmount(publicAppRoute(route)),title:employee?.name||title,lastActiveAt,...((key.startsWith("document:")||(/^chat:\d+$/.test(key)&&titleKey==="shell.newChat"))&&titleKey?{titleKey}:{}),...(image?{iconImage:image}:{}),...(employee?{employeeReference:employee.reference,employeeName:employee.name||row.employeeName||'员工'}:{})};
-}));
- void globalThis.RunTeamsLocalDesktop?.saveWorkspace?.(accountDeviceDisplayPrefs().restore_windows?windows:"[]");
- workspaceBusinessStorage.setItem(WORKSPACE_WINDOWS_KEY,windows);
-}catch(e){}}
 const RAIL_LAYOUT=loadRailLayout();
 let _rightDetailWidth=loadRightDetailWidth();
 const MODEL_CATALOG_SNAPSHOT=loadModelCatalogSnapshot();
@@ -659,251 +575,7 @@ let _workspaceSwitchSequence=0,_workspaceSwitchTarget="",_workspaceSwitchRender=
 let _documentTableSaveInFlight=null;
 const _workspaceStateByKey=new Map();
 const _workspaceOverlayByKey=new Map();
-function beginPageTransition(label,options={}){const token=++_pageTransitionSequence;S.pageTransition={token,label:label||"正在打开页面",error:""};render();return token;}
-function pageTransitionCurrent(token){return !!(S.pageTransition&&S.pageTransition.token===token);}
-function cancelPageTransition(){_pageTransitionSequence+=1;S.pageTransition=null;}
-function failPageTransition(token,error){if(!pageTransitionCurrent(token))return false;S.pageTransition.error=(error&&error.message)||String(error||"暂时打不开这个页面");render();return true;}
-function conversationViewIdentity(){const panel=S.conversationPanel;if(!panel)return "";return `${panel.kind||"general"}:${String(panel.id??panel.newDraftKey??"new")}:${S.conversationDebugType||""}`;}
-function playSwitchAnimation(element,kind){
-  if(!element||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
-  if(element._switchAnimation)element._switchAnimation.cancel();
-  const distance=kind==="conversation"?6:9,duration=kind==="conversation"?155:190;
-  const animation=element.animate([{opacity:.58},{opacity:1}],{duration,easing:"cubic-bezier(.22,.8,.3,1)"});
-  element._switchAnimation=animation;
-  const release=()=>{if(element._switchAnimation===animation)element._switchAnimation=null;};
-  animation.addEventListener("finish",release,{once:true});
-  animation.addEventListener("cancel",release,{once:true});
-}
-function pageSkeleton(target){
-  const kind=target||bootSkeletonKind(parseAppRoute());
-  return RunTeamsBoot.pagePending(kind);
-}
-function pageTransitionMain(){
-  const state=S.pageTransition||{},route=parseAppRoute();
-  if(state.missingEmployee)return `<main class="home-workspace">${RunTeamsEmptyStates.markup('missingAsset',{title:state.error,titleKey:'employeeSettings.missingPage'})}</main>`;
-  Object.assign(RunTeamsStaticPages.values,{docs:S.docsQuery||''});
-  const retryKey=route.kind==='docs'?(route.documentId?'applyAppRoute()':'openDocs()'):'';
-  const pending=retryKey&&RunTeamsLoadFailure.pending(retryKey);
-  return RunTeamsBoot.pagePending(route,{error:state.error,retryMarkup:pending});
-}
 let _pageIdsRead=null,_pageIdsReadAt=0,_pageUrlSequence=0;
-
-async function restoreDeviceChatRoute(){
-  if(RunTeamsHost.session.workspace(S)||!/^[0-9][a-z][a-z0-9]{6}$/.test(new URL(location.href).searchParams.get('chat')||''))return;
-  const scope=workspaceAccountCacheToken(),generation=_workspaceBusinessGeneration;
-  const value=await api('/api/device/page-ids');
-  if(scope!==workspaceAccountCacheToken()||generation!==_workspaceBusinessGeneration||RunTeamsHost.session.workspace(S))throw Object.assign(new Error('账户已改变，请重新打开链接。'),{code:'workspace_account_changed'});
-  if(value.error||!RunTeamsHost.session.acceptsReceipt(S,value))throw new Error(value.error||'本机资料库身份不匹配。');
-  RunTeamsRoutes.installDevice(value.items,scope);deviceChatRemember(value);
-}
-function appRouteLocation(){return RunTeamsRoutes.toInternal(location.href);}
-function appRouteInput(value){try{return RunTeamsRoutes.toInternal(value);}catch(error){return new URL(value,location.origin);}}
-function publicAppRoute(value){return RunTeamsRoutes.toPublic(value);}
-function parseRailRoute(query){
-  // 左侧导航状态由当前应用状态管理，不再写入团队路由查询参数。
-  let value=String(query.get("chat")||"").trim();
-  let resolved=null;try{if(RunTeamsRoutes.ready)resolved=appRouteLocation();}catch(error){}
-  if(resolved&&/^(?:[a-z][a-z0-9]{7}|[0-9][a-z][a-z0-9]{6})$/.test(value))value=resolved.searchParams.get("chat")||"";
-  const navTab=S.railNavTab==="bots"?"bots":"team";
-  if(value==="new")return {mode:"assistant",chat:"new",navTab};
-  if(/^\d+$/.test(value))return {mode:"assistant",chat:Number(value),navTab};
-  if(/^[a-z][a-z0-9]{7}$/.test(value))return {mode:"assistant",chat:value,navTab};
-  return {mode:"navigation",chat:null,navTab};
-}
-
-function parseAppRoute(){
-  try{return RunTeamsRoutes.resolve(location.href);}
-  catch(error){return {kind:"invalid",error:error.message};}
-}
-
-function bootSkeletonKind(route){return RunTeamsBoot.normalizeKind(route);}
-function bootRailSkeleton(navTab){return RunTeamsBoot.railSkeleton(navTab||parseRailRoute(new URLSearchParams(location.search)).navTab);}
-
-function renderBootShell(route,error){
- if(RunTeamsHost.lifecycle.renderBootShell)return RunTeamsHost.lifecycle.renderBootShell(route,error);
- const app=document.getElementById('app'),rail=parseRailRoute(new URLSearchParams(location.search)),width=S.railCollapsed?0:RAIL_DEFAULT_WIDTH;
- const composer=RunTeamsStaticPages.captureComposer(app);delete app._sig;
- app.innerHTML=`<div class="body product-shell boot-body ${S.railCollapsed?'rail-collapsed ':''}" data-workspace-tabs-empty="false" style="grid-template-columns:${width}px 1fr 0">${bootRailSkeleton(rail.navTab)}${RunTeamsBoot.tabsSkeleton({scope:S.localLibrary?.library_id,verified:true})}<div class="mid" id="rgMid">${RunTeamsBoot.pagePending(route,{error,boot:true})}</div><div id="rgDrawer"></div></div>`;
- RunTeamsStaticPages.restoreComposer(composer,app);
-}
-async function boot(options={}){const result=await RunTeamsHost.lifecycle.boot(options,{state:S,render,newConversation:newRailConversationPanel,restoreAppearance:accountRestoreDesktopAppearance,restoreWorkspace:(savedWindows,savedDrafts)=>{S.workspaceWindows=loadWorkspaceWindows(savedWindows);S.conversationPanelDrafts=loadConversationPanelDrafts(savedDrafts);},restoreDraft:restoreConversationPanelDraft,restoreSettings:accountSettingsRestoreRoute,captureDraft:captureConversationPanelDraft,loadModels:()=>modelChannelData().configuration(true,{progressive:true,onCatalog:()=>{if(!S.booting){if(!initializeNewConversationModel(S.conversationPanel))normalizeConversationModelConfig(S.conversationPanel);if(S.modelCatalogReady&&!S._modelCatalogPendingIds?.size&&(S.settingsPreferencesState==='ready'||S.localLibrary))saveModelCatalogSnapshot(S.modelCatalog);render();}}}),loadChats:refreshDeviceDirectory,loadEmployees:refreshCoreTeam,loadPipelines:refreshPipelineAssets,remember:deviceChatRemember,normalize:()=>normalizeConversationModelConfig(S.conversationPanel),route:()=>RunTeamsRoutes.preview(location.href),openDocuments:()=>openDocs({route:false,folder:new URLSearchParams(location.search).get('folder')||''}),openTrash:()=>openTrash({route:false}),openRoute:()=>applyAppRoute({initial:true})});return result;}
-
-function currentRailRouteValue(){if(activeRailMode()!=="assistant")return null;const panel=S.conversationPanel;return panel&&panel.id!=null?String(panel.id):"new";}
-function currentRailIntent(){const panel=S.conversationPanel;if(!panel||panel.id!=null)return "";return conversationIs(panel,"pipeline","create")?"pipeline-create":"";}
-function routeWithRailNavTab(url){const target=appRouteInput(url),botMatch=target.pathname.match(/^\/bots\/(\d+)$/);if(botMatch)return botRoute(Number(botMatch[1]),target.searchParams.get("chat")||"new");target.searchParams.delete("view");const query=target.searchParams.toString();return publicAppRoute(target.pathname+(query?`?${query}`:"")+target.hash);}
-function botRoute(employeeId,chat="new"){if(chat&&chat!=="new")return publicAppRoute("/chat/"+chat);const target=new URL(`/bots/${encodeURIComponent(Number(employeeId)||0)}`,location.origin);if(chat!=null&&chat!=="")target.searchParams.set("chat",String(chat));return publicAppRoute(target.pathname+(target.searchParams.toString()?`?${target.searchParams}`:""));}
-function routeWithRailState(url,chat){
-  const target=appRouteInput(url),botMatch=target.pathname.match(/^\/bots\/(\d+)$/);
-  const thread=target.pathname.match(/^\/(?:employees|pipelines)\/[0-9][a-z][a-z0-9]{6}\/chats\/([1-9][0-9]*)$/);
-  if(thread){
-    if(chat!=null&&String(chat)!==thread[1])target.pathname=chat==='new'?'/chat/new':'/chat/'+Number(chat);
-    target.searchParams.delete('chat');
-    return publicAppRoute(target.pathname+target.search+target.hash);
-  }
-  if(/^\/(?:employees|pipelines)\/[0-9][a-z][a-z0-9]{6}$/.test(target.pathname)){
-    if(target.pathname.startsWith('/pipelines/')&&chat&&chat!=='new')target.pathname='/chat/'+Number(chat);
-    target.searchParams.delete('chat');
-    return publicAppRoute(target.pathname+target.search+target.hash);
-  }
-  if(botMatch){const value=arguments.length>1?chat:currentRailRouteValue();return botRoute(Number(botMatch[1]),value==null?"new":value);}
-  const value=arguments.length>1?chat:currentRailRouteValue(),intent=value==="new"?currentRailIntent():"",standalone=/^\/chat\/(?:new|\d+)\/?$/.test(target.pathname);
-  target.searchParams.delete("chat");target.searchParams.delete("intent");target.searchParams.delete("view");
-  if(standalone){
-    if(value!=null&&value!=="")target.pathname=value==="new"?"/chat/new":`/chat/${encodeURIComponent(String(value))}`;
-    if(target.pathname.replace(/\/$/,"")!=="/chat/new")target.searchParams.delete("purpose");
-  }else if(value!=null&&value!=="")target.searchParams.set("chat",String(value));
-  if(intent)target.searchParams.set("intent",intent);
-  const query=target.searchParams.toString();return publicAppRoute(target.pathname+(query?`?${query}`:"")+target.hash);
-}
-function syncRailRoute(chat,replace=true){
-  const current=parseAppRoute();
-  if(current.ownerPath&&String(current.id)===String(chat))return;
-  const standalone=/^\/chat\/(?:new|\d+)\/?$/.test(appRouteLocation().pathname);setAppUrl(standalone&&chat!=null?chat==="new"?conversationNewRoute(S.conversationPanel?.context?.purpose):`/chat/${Number(chat)}`:routeWithRailState(location.pathname+location.search,chat),replace);}
-
-function setAppUrl(url,replace,options={}){
-  const settingsOpen=typeof document!=='undefined'&&document.getElementById?.('settingsWorkspace')?.classList?.contains('account-settings-page');
-  if(settingsOpen){const target=accountSettingsApplyRoute(new URL(url,location.origin),S.settingsTab);url=target.pathname+target.search+target.hash;}
-  const sequence=++_pageUrlSequence,generation=_workspaceBusinessGeneration;
-  const stillCurrent=()=>sequence===_pageUrlSequence&&generation===_workspaceBusinessGeneration&&(!options.switchToken||options.switchToken===_workspaceSwitchSequence);
-  const commit=()=>{
-    if(!stillCurrent())return false;
-    const target=appRouteInput(url),bot=target.pathname.match(/^\/bots\/(\d+)\/?$/);
-    const detail=bot?new URL(botRoute(Number(bot[1]),target.searchParams.get("chat")||"new"),location.origin):null;
-    if(detail&&target.searchParams.get('results')==='1')for(const key of ['results','workflow','item','delivery'])if(target.searchParams.has(key))detail.searchParams.set(key,target.searchParams.get(key));
-    if(detail&&settingsOpen)accountSettingsApplyRoute(detail,S.settingsTab);
-    const canonical=publicAppRoute(detail?detail.pathname+detail.search:url),current=location.pathname+location.search+location.hash;
-    if(current!==canonical){history[replace?"replaceState":"pushState"]({runteams:true},"",canonical);RunTeamsShell.recordNavigation(replace);}
-    return true;
-  };
-  try{return commit();}catch(error){
-    // A freshly saved object may not yet be present in the disposable index.
-    // Personal local links must reload the verified device index, not the
-    // cloud asset index, which cannot supply local chats or documents.
-    const target=appRouteInput(url),localTarget=!RunTeamsHost.session.workspace(S)&&(/(?:^\/chat|^\/(?:employees|pipelines)\/[0-9][a-z][a-z0-9]{6}\/chats)\/[1-9][0-9]*\/?$/.test(target.pathname)||/\/chats\/[0-9][a-z][a-z0-9]{6}\/?$/.test(target.pathname)||/\/documents\/local-[a-f0-9]{32}\/?$/.test(target.pathname)||/^[0-9][a-z][a-z0-9]{6}$/.test(target.searchParams.get('chat')||''));
-    const read=localTarget?refreshDeviceDirectory({identityOnly:true}):RunTeamsHost.routes.readIndex?.({force:true});
-    return Promise.resolve(read).then(()=>commit()).catch(problem=>{
-      if(stillCurrent()){if(options.onError)options.onError(problem);else toast(problem.message||'页面链接暂时无法更新，请重试。','err');}
-      return false;
-    });
-  }
-}
-
-async function applyRailRouteState(rail,options={}){
-  const switchToken=Number(options.workspaceSwitchToken)||0,switchCurrent=()=>!switchToken||switchToken===_workspaceSwitchSequence;
-  const routeCurrent=options.routeCurrent||(()=>true);
-  if(!switchCurrent()||!routeCurrent())return;
-  const state=rail&&rail.mode==="assistant"?rail:{mode:"navigation",chat:null};
-  syncRailWidthForMode(state.mode);S.railMode=state.mode;saveRailLayout();
-  if(state.mode!=="assistant"){S.railRouteHydrating=false;render();if(switchToken&&switchCurrent()&&_workspaceSwitchTarget===workspaceCurrentKey())_workspaceSwitchTarget="";return;}
-  if(state.chat==="new"){
-    if(S.conversationPanel?.loading)++_conversationPanelLoadSequence;
-    captureConversationPanelDraft();const intent=new URLSearchParams(location.search).get("intent")||"",creatingPipeline=intent==="pipeline-create",pid=creatingPipeline?null:(null);S.conversationPanel=newRailConversationPanel(creatingPipeline?null:RunTeamsRoutes.preview(location.href).purpose);if(creatingPipeline)S.conversationPanel.context={context_type:"pipeline",intent:"create"};restoreConversationPanelDraft();hostConversationInRail(S.conversationPanel,{save:false});S.railRouteHydrating=false;render();if(switchToken&&switchCurrent()&&_workspaceSwitchTarget===workspaceCurrentKey())_workspaceSwitchTarget="";return;
-  }
-  const deferInitialRender=options.initial===true;
-  // 工作区切换期间由这里统一提交最后一次 render，避免旧对话请求完成时抢先重绘。
-  await loadConversationPanelSession(state.chat,{railHosted:true,focus:options.focus!==false,render:switchToken?false:!deferInitialRender});
-  if(!switchCurrent())return;
-  if(deferInitialRender){S.railRouteHydrating=false;render();}
-  else if(switchToken){render();}
-  if(switchToken&&switchCurrent()&&_workspaceSwitchTarget===workspaceCurrentKey())_workspaceSwitchTarget="";
-}
-async function applyAppRoute(options={}){
-  if(typeof accountSettingsRestoreRoute==='function'&&accountSettingsRestoreRoute()){
-    if(!options.initial)return;
-    options={...options,focus:false};
-  }
-  const taskReturn=options.taskReturn||S.docReader?.taskReturn;
-  const measurement=RunTeamsRequests.startPage(parseAppRoute());
-  const sequence=++_routeSequence,switchToken=Number(options.workspaceSwitchToken)||0,routeCurrent=()=>sequence===_routeSequence&&(!switchToken||switchToken===_workspaceSwitchSequence);
-  if(!switchToken&&S.workspaceSwitchPending){++_workspaceSwitchSequence;_workspaceSwitchTarget="";workspaceFinishSwitchPending();}
-  try{
-  try{if(!(['source-pipeline','employee-work'].includes(RunTeamsRoutes.preview(location.href).kind)||RunTeamsHost.routes.independent(location.href)||RunTeamsRoutes.ready&&(RunTeamsRoutes.isDeviceRoute?.(location.href)||!RunTeamsHost.session.workspace(S)&&(RunTeamsRoutes.preview(location.href).kind==='chat-new'||RunTeamsRoutes.preview(location.href).kind==='docs'&&!RunTeamsRoutes.preview(location.href).documentId))))await RunTeamsHost.routes.readIndex?.({loadedIndexScope:options.loadedIndexScope});if(!routeCurrent())return;await restoreDeviceChatRoute();if(!routeCurrent())return;appRouteLocation();}catch(error){if(!routeCurrent())return;if(S.workspaceSwitchPending){Object.assign(S.workspaceSwitchPending,{cold:true,painted:false,error});workspacePaintSwitch(S.workspaceSwitchPending);return;}const token=++_routeSequence;captureConversationPanelDraft();leaveConversationModeForPage();S.pageTransition={token,error:error.message};S.railRouteHydrating=false;render();return;}
-  if(S.workspaceSwitchPending)workspaceFinishSwitchPending();
-  const route=parseAppRoute(),query=appRouteLocation().searchParams,rail=parseRailRoute(query);if(!routeCurrent())return;if(route.assistant&&rail.mode!=="assistant"){rail.mode="assistant";rail.chat="new";}const initialRailHydration=options.initial===true&&rail.mode==="assistant";S.railRouteHydrating=initialRailHydration;
-  const targetWorkspaceKey=workspaceKeyFromRoute(route);
-  const folderMatches=targetWorkspaceKey!=='docs:list'||(query.get('folder')||'')===(_workspaceStateByKey.get(targetWorkspaceKey)?.docsFolder||'');
-  if(!options.initial&&!options.pipelineVersion&&route.kind!=="chat"&&!query.has("results")&&targetWorkspaceKey&&targetWorkspaceKey!==S.activeWorkspaceKey&&folderMatches&&_workspaceStateByKey.has(targetWorkspaceKey)){
-    workspaceCaptureCurrent({beforeRoute:true});workspaceRestoreSnapshot(targetWorkspaceKey,{switchToken,taskReturn});if(!routeCurrent())return;
-    await RunTeamsHost.routes.restored(route,routeCurrent);if(!routeCurrent())return;
-    if(route.kind==='source-pipeline')return;
-    await applyRailRouteState(rail,{focus:false,initial:initialRailHydration,workspaceSwitchToken:switchToken,routeCurrent});if(!routeCurrent())return;return;
-  }
-  if(query.has("view")){const clean=appRouteLocation();clean.searchParams.delete("view");setAppUrl(clean.pathname+(clean.searchParams.toString()?`?${clean.searchParams}`:""),true);}
-  closePop();
-  if(route.kind!=="design-system")applyAccountTheme(S.account.theme);
-  if(route.kind==="home"){setAppUrl(routeWithRailState("/chat/new",null),true);return applyAppRoute(options);}
-  if(route.kind==="design-system"){
-    cancelPageTransition();
-    clearConversationAttachments("chat");clearConversationCapabilities("chat");S.surface="design-system";S.chatId=null;S.chatMode="";resetDetailWorkspace();applyAccountTheme(route.theme);
-    render();await applyRailRouteState(rail,{focus:false,initial:initialRailHydration,workspaceSwitchToken:switchToken,routeCurrent});if(!routeCurrent())return;return;
-  }
-  if(route.kind==="employee-work"){
-    try{await RunTeamsEmployeeDirectory.openPage(route.pageId,routeCurrent);}
-    catch(error){
-      if(!routeCurrent())return;
-      leaveConversationModeForPage();resetDetailWorkspace();S.surface='team';
-      S.pageTransition={token:_routeSequence,error:error.message,missingEmployee:error.code==='employee_page_missing'};
-      S.railRouteHydrating=false;render();
-    }
-    return;
-  }
-  if(route.kind==="source-pipeline"){
-    await RunTeamsSourcePipelines.openRoute(route,options.pipelineVersion);return;
-  }
-
-  if(route.kind==="source-pipeline-new"){
-    await RunTeamsSourcePipelines.newPipeline();return;
-  }
-  if(await RunTeamsHost.routes.apply(route,{rail,routeCurrent,initialRailHydration,switchToken}))return;
-  if(route.kind==="docs"){
-    S.docsMode="documents";
-    if(route.documentId){
-      const detail=!route.revisionId&&options.localDocument?.id===route.documentId?options.localDocument.detail:null;
-      await openDocumentReaderById(route.documentId,{route:false,preserveStack:false,anchor:route.anchor||"",revisionId:route.revisionId,isCurrent:routeCurrent,detail});
-    }else{
-      await openDocs({route:false,folder:query.get('folder')||''});
-    }
-    if(routeCurrent())await applyRailRouteState(rail,{focus:false,initial:initialRailHydration,workspaceSwitchToken:switchToken,routeCurrent});if(!routeCurrent())return;return;
-  }
-  if(route.kind==="trash"){
-    await openTrash({route:false});if(routeCurrent())await applyRailRouteState(rail,{focus:false,initial:initialRailHydration,workspaceSwitchToken:switchToken,routeCurrent});if(!routeCurrent())return;return;
-  }
-  if(route.kind==="chat"){
-    const session=options.deviceSession?.id===route.id?options.deviceSession:await readConversationSession(route.id);
-    if(!routeCurrent())return;
-    if(!session?.id||session.error)throw Error(session?.error||'这段对话已不存在');
-    const owner=session.owner_path||'';
-    if(route.ownerPath!==owner)throw Error('这段对话不属于链接中的员工或流水线。');
-    RunTeamsStaticPages.rememberPipelineChatView(session);
-    if(owner&&session.context?.source_pipeline_workspace&&!session.context.source_pipeline_discussion){
-      await RunTeamsSourcePipelines.openRoute({pageId:owner.split('/').pop(),session});return;
-    }
-    if(options.initial){
-      await window.RunTeamsReplyContent?.prepareHistory?.(session.messages);
-      if(!routeCurrent())return;
-    }
-    await openRailConversationSession(route.id,{session,ownerPath:owner,forceWorkspace:true,replace:true,focus:options.focus!==false});
-    if(routeCurrent()&&Number(query.get('workflow'))){
-      if(query.get('results')==='1')await openContextResults({workflow_id:Number(query.get('workflow'))},{item:query.get('item')||'',delivery:query.get('delivery')||''});
-      else await workItemOpenTask(Number(query.get('workflow')));
-    }else if(routeCurrent()&&query.get('results')==='1'){
-      const scope=RunTeamsWorkRecords.scopeForPanel();
-      if(scope&&!query.get('item')&&!query.get('delivery'))RunTeamsAssetOverview.openEmployeeActivity();
-      else if(scope)await openContextResults(scope,{item:query.get('item')||'',delivery:query.get('delivery')||''});
-    }
-  }
-  else await newRailChat({forceWorkspace:true,replace:true,restoreDraft:true,context:route.purpose==='create-employee'?{context_type:'general',intent:'general',purpose:route.purpose}:undefined,focus:options.focus!==false});
-  if(!routeCurrent())return;
-  if(switchToken&&_workspaceSwitchTarget&&routeCurrent())_workspaceSwitchTarget="";
-  S.railRouteHydrating=false;
-  render();
-  }catch(error){
-    if(!routeCurrent())return;
-    if(options.initial)throw error;
-    if(switchToken){workspaceFinishSwitchPending();_workspaceSwitchTarget='';}
-    S.pageTransition={token:sequence,error:error.message};S.railRouteHydrating=false;render();
-  }finally{RunTeamsRequests.finishPage(measurement,S.pageTransition?.error?'error':'settled');}
-}
 
 function applyAccountTheme(theme){if(theme&&theme!=="system")document.documentElement.dataset.theme=theme;else delete document.documentElement.dataset.theme;}
 applyAccountTheme(S.account.theme);
@@ -932,85 +604,6 @@ window.addEventListener('runteams:pipeline-catalog-changed',()=>{
 RunTeamsLocale.onChange(()=>{if(S.railSearchOpen)railSearchRenderResults(false);});
 document.addEventListener("keydown",event=>{if(RunTeamsHost.lifecycle.blocked(S))return;if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();S.railSearchOpen?document.getElementById("rail_search_input")?.focus():openRailSearch();}else if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="n"&&S.railSearchOpen){event.preventDefault();railSearchNewChat();}});
 
-// Device content still uses current account/workspace isolation. It never
-// authorizes a cloud mutation or replaces a failed business profile read.
-function deviceChatKnown(id){
- const scope=`${_workspaceBusinessGeneration}:${workspaceAccountCacheToken()}`;
- if(deviceChatKnown.scope!==scope){deviceChatKnown.scope=scope;deviceChatKnown.ids=new Set();deviceChatKnown.workIds=new Set();}
- return !RunTeamsHost.session.workspace(S)&&(deviceChatKnown.ids.has(Number(id))||
-  (S.chats||[]).some(row=>Number(row.id)===Number(id)&&row.storage_scope==='device')||
-  Number(S.conversationPanel?.id)===Number(id)&&S.conversationPanel?.storage_scope==='device');
-}
-function deviceChatRemember(value){
- RunTeamsStaticPages.rememberConversationLayouts(value);
- deviceChatKnown(0);
- for(const row of [value,value?.session,...(value?.chats||[])])if(row?.storage_scope==='device'&&row.public_id){RunTeamsStaticPages.rememberPipelineChatView(row);deviceChatKnown.ids.add(Number(row.id));if(row.public_id)RunTeamsRoutes.installDevice([{resource:'chats',id:String(row.id),public_id:row.public_id,...(row.owner_path!==undefined?{owner_path:row.owner_path}:{})}]);}
- if(Array.isArray(value?.device_page_ids)){RunTeamsRoutes.installDevice(value.device_page_ids);for(const row of value.device_page_ids)deviceChatKnown.workIds.add(row.resource+':'+row.id);}
-}
-function deviceWorkPath(path){
- deviceChatKnown(0);if(RunTeamsHost.session.workspace(S))return path;
- const match=path.match(/^\/api\/core\/(workflows|artifacts|documents)\/(\d+)(.*)$/);
- if(match&&match[1]==='artifacts'&&/^\/(open|export)$/.test(match[3]))return path;
- if(match&&deviceChatKnown.workIds.has((match[1]==='documents'?'artifacts':match[1])+':'+match[2]))return '/api/device/work/'+match[1]+'/'+match[2]+match[3];
- const result=path.match(/^\/api\/core\/results\?workflow_id=(\d+)$/);
- if(result&&deviceChatKnown.workIds.has('workflows:'+result[1]))return path.replace('/api/core/','/api/device/work/');
- const employee=path.match(/^\/api\/core\/results\?employee_id=(\d+)$/);
- if(employee&&deviceEmployeeWorkRead(Number(employee[1])))return path.replace('/api/core/','/api/device/work/');
- return path;
-}
-function employeeWorkIdentity(employeeId){
- const id=Number(employeeId),current=RunTeamsEmployeeDirectory.assetIdentity(id);
- if(current)return current;
- const acquired=typeof downloadedEmployeeSummary==='function'?downloadedEmployeeSummary(id):null;if(acquired)return acquired;
- const panel=S.conversationPanel,identity=panel?.work_employee;
- return deviceEmployeeWorkRead(id)&&identity?.history_only===true&&identity.storage_scope==='device'&&Number(identity.id)===id?identity:null;
-}
-function conversationEmployeeAssetMissing(panel=S.conversationPanel){
- return RunTeamsEmployeeDirectory.employeePanel(panel)&&!RunTeamsEmployeeDirectory.forPanel(panel)&&!panel?.employee_binding&&panel?.work_employee?.history_only===true;
-}
-function deviceEmployeeWorkRead(employeeId){
- const id=Number(employeeId),panel=S.conversationPanel;
- return id>0&&!RunTeamsHost.session.workspace(S)&&RunTeamsHost.session.ready(S)&&true&&
-  S.deviceSessionActor===String(RunTeamsHost.session.actor(S)||'')&&(RunTeamsEmployeeDirectory.downloaded().some(row=>Number(row.id)===id)||
-   panel?.work_storage_scope==='device'&&Number(panel.employee_id||panel.context?.target_employee_id)===id);
-}
-async function conversationChatDirectory(chatId=null){
- const id=chatId||S.conversationPanel?.id||S.chatId;
- if(!deviceChatKnown(id))return api('/api/chats');
- const result=await api('/api/chats?device=1');if(result.error)return result;
- const ids=new Set((result.chats||[]).map(row=>Number(row.id)));
- return {...result,chats:[...(result.chats||[]),...(S.chats||[]).filter(row=>row.storage_scope!=='device'&&!ids.has(Number(row.id)))].sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||''))||b.id-a.id)};
-}
-async function api(path, method, body, options={}){
-  const provider=RunTeamsHost.lifecycle;
-  return provider.request(path,method,body,options);
-}
-async function streamApi(path,body,onEvent){
-  const generation=typeof _workspaceBusinessGeneration==='undefined'?null:_workspaceBusinessGeneration,owner=typeof workspaceAccountCacheToken==='function'?workspaceAccountCacheToken():null;
-  const current=()=>owner!==null&&owner===workspaceAccountCacheToken()&&generation===(typeof _workspaceBusinessGeneration==='undefined'?null:_workspaceBusinessGeneration);
-  let accepted=false,operation;
-  const deliver=event=>{
-    if(event.type==='accepted'){accepted=true;operation=event.operation_id;}
-    if(event.type==='result'&&Array.isArray(event.device_page_ids)&&current())deviceChatRemember(event);
-    onEvent(event);
-  };
-  try{
-    const provider=RunTeamsHost.lifecycle;
-    return await provider.stream(path,body,deliver);
-  }catch(error){
-    const chat=path.match(/^\/api\/chat\/([1-9][0-9]*)\/stream$/)?.[1];
-    if(current()&&chat&&operation&&!error.localTurnId){
-      try{
-        const saved=await api(`/api/chat/${chat}?withdrawal_operation_id=${encodeURIComponent(operation)}`,'GET',undefined,{readCurrent:true});
-        if(current()&&saved.turn_withdrawal?.withdrawn){deliver(saved.turn_withdrawal);return;}
-      }catch{}
-    }
-    if(current()&&chat&&!accepted&&error.status===422&&error.message_persisted!==true&&error.agent_started!==true&&['employee_configuration_required','employee_configuration_invalid'].includes(error.code)&&error.fields&&typeof error.fields==='object'&&!Array.isArray(error.fields))
-      try{error.configurationRequired=(await globalThis.RunTeamsEmployeeConfiguration?.required(error,chat))===true;}catch{}
-    throw error;
-  }
-}
-
 // ---------- 自定义弹窗 & toast(替代原生 alert/prompt/confirm) ----------
 /* module:controls:toast */
 /* module:controls:openModal */
@@ -1028,295 +621,8 @@ async function streamApi(path,body,onEvent){
 /* module:controls:inputModal */
 function displayAppVersion(value){const version=String(value||"").trim();return /^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)?version.replace(/^v/,""):"";}
 
-function deviceConversationBootKind(value){
-  const target=new URL(RunTeamsRoutes.unmount(value),location.origin),query=target.searchParams;
-  if(/^(?:\/(?:employees|pipelines)\/[0-9][a-z][a-z0-9]{6})?\/chats\/[0-9][a-z][a-z0-9]{6}$/.test(target.pathname))return 'existing';
-  if(!/^\/chats\/new\/?$/.test(target.pathname)||![...query].every(([key,value])=>key==='settings'||key==='chat'||key==='purpose'&&value==='create-employee'))return '';
-  const chat=query.get('chat');
-  return !chat||chat==='new'?'new':'';
-}
-function deviceDocumentBootKind(value){
-  const target=new URL(RunTeamsRoutes.unmount(value),location.origin);
-  return target.pathname==='/documents'?'list':/^\/documents\/local-[a-f0-9]{32}$/.test(target.pathname)?'existing':'';
-}
-
 let _navigationRefreshPromise=null;
-function updateWorkspaceNavigationError(){S.navigationError=S.chatDirectoryError||'';}
-async function refreshChatDirectory(options={},indexReady){
-  RunTeamsHost.lifecycle.resumeFeedback?.();
- const generation=_workspaceBusinessGeneration,token=workspaceAccountCacheToken(),scope=`${generation}:${token}`;
- const current=()=>(!options.isCurrent||options.isCurrent())&&generation===_workspaceBusinessGeneration&&token===workspaceAccountCacheToken();
- if(refreshChatDirectory.pending?.scope===scope){
-  if(!options.afterMutation)return refreshChatDirectory.pending;
-  await refreshChatDirectory.pending.catch(()=>{});
-  if(current())return refreshChatDirectory({...options,afterMutation:false});
-  return;
- }
- const pending=(async()=>{try{
-  if(RunTeamsHost.session.workspace(S))throw new Error('当前工作区暂时无法加载会话，请稍后重试。');
-  const read=api('/api/chats?device=1',undefined,undefined,{readCurrent:true,readPriority:options.readPriority,
-   retryOnDisconnect:S.chatDirectoryLoaded&&options.readPriority==='background'});
-  const [result,verified]=await Promise.all([read,indexReady]);
-  if(!current()||verified===false)return;
-  if(result.error||!Array.isArray(result.chats))throw Object.assign(new Error(result.error||'本机对话列表没有载入'),{code:result.code||''});
-  S.chats=result.chats;S.chatDirectoryLoaded=true;S.chatDirectoryError='';S.chatDirectoryErrorCode='';
-  if(typeof syncRailQuestionActivity==='function')void syncRailQuestionActivity();
- }catch(error){if(indexReady&&!await indexReady)return;if(current()){S.chatDirectoryError=error.message||'本机对话列表没有载入';S.chatDirectoryErrorCode=error.code||'';}throw error;}
- })();
- pending.scope=scope;refreshChatDirectory.pending=pending;
- if(!S.booting)render();
- try{return await pending;}finally{
-  if(refreshChatDirectory.pending===pending)refreshChatDirectory.pending=null;
-  if(current()){updateWorkspaceNavigationError();if(!S.booting)render();if(S.railSearchOpen)railSearchRenderResults(false);}
- }
-}
-async function refreshPipelineAssets(options={}){return RunTeamsSourcePipelines.refreshCatalog(options);}
-async function refreshWorkspaceNavigation(options={}){
- const generation=_workspaceBusinessGeneration,token=workspaceAccountCacheToken();
- const domains=['employees','chats','pipelines'].filter(name=>options[name]!==false);
- if(_navigationRefreshPromise?.scope===`${generation}:${token}`&&domains.every(name=>_navigationRefreshPromise.domains.includes(name)))return _navigationRefreshPromise;
- S.navigationLoading=true;
- const current=()=>generation===_workspaceBusinessGeneration&&token===workspaceAccountCacheToken();
- const employees=options.employees===false?Promise.resolve():refreshCoreTeam({...options,localFirst:true});
- // Its independent error/loading state remains visible, but another module
- // must not delay the employee directory or local conversations at startup.
- if(options.pipelines!==false)void refreshPipelineAssets(options).catch(()=>{});
- const chats=options.chats===false?Promise.resolve():refreshChatDirectory(options);
- const pending=(async()=>{const results=await Promise.allSettled([employees,chats]);
-  if(current()){S.navigationLoading=false;updateWorkspaceNavigationError();_chatDirectoryNextAt=Date.now()+(S.navigationError?30000:15000);if(!S.booting)render();}
-  // The employee directory is required here. Deferred pipeline failures remain
-  // visible in their own domain without blocking unrelated employee pages.
-  if(options.strict&&results[0].status==='rejected')throw results[0].reason;
- })();
- pending.scope=`${generation}:${token}`;pending.domains=domains;_navigationRefreshPromise=pending;try{return await pending;}finally{if(_navigationRefreshPromise===pending)_navigationRefreshPromise=null;}
-}
 let _interventionsRefreshPromise=null;
-
-async function refreshInterventions(options={}){
- const generation=_workspaceBusinessGeneration,token=workspaceAccountCacheToken();
- if(_interventionsRefreshPromise?.scope===`${generation}:${token}`)return _interventionsRefreshPromise;
- const pending=(async()=>{try{
-  if(RunTeamsHost.session.workspace(S))throw new Error('当前工作区暂时无法加载待处理事项，请稍后重试。');
-  const value=await api('/api/device/work/interventions?view=sidebar');
-  if(generation!==_workspaceBusinessGeneration||token!==workspaceAccountCacheToken())return;
-  if(value.error||value.storage_scope!=='device'||!Array.isArray(value.items))throw new Error(value.error||'本机待处理事项暂时无法读取。');
-  S.interventions=value.items;S.interventionsError='';
- }catch(error){if(generation===_workspaceBusinessGeneration&&token===workspaceAccountCacheToken())S.interventionsError=error.message||'本机待处理事项暂时无法读取。';}
- finally{if(!S.booting&&options.render!==false)render();}})();
- pending.scope=`${generation}:${token}`;_interventionsRefreshPromise=pending;try{return await pending;}finally{if(_interventionsRefreshPromise===pending)_interventionsRefreshPromise=null;}
-}
-
-// 分区增量渲染:把界面分成 顶栏/侧栏/主区/抽屉 四个持久区域,每次只重写「内容变了」的区域,
-// 不再整页 teardown。好处:未变区域保留滚动、焦点和看板位置，
-// 也为实时刷新打底——后台轮询只会重绘变化的看板/动态流,代价极低。
-function render(){
-  if(RunTeamsHost.lifecycle.blocked(S))return;
-  // Detaching an editor, even if it is reinserted in this render, ends native IME composition.
-  if(conversationComposerDeferRender())return;
-  detailWorkspaceController().reconcile();
-  window.RunTeamsSourcePipelines?.syncActivity?.();
-  if(typeof RunTeamsCreatorWork!=='undefined')RunTeamsCreatorWork.beforeRender();
-  const heldPane=document.querySelector("#rgBody[data-workspace-pane-held]");
-  const workspaceSwitching=!!(_workspaceSwitchRender||_workspaceSwitchTarget||heldPane);
-  const botListPosition=botListCaptureScroll();
-  const staticInput=RunTeamsStaticPages.capture(),composerFrame=RunTeamsStaticPages.captureComposer();
-  const restoreDraftPreview=conversationDraftPreviewTarget(document.activeElement);
-  const hostRenderState=RunTeamsHost.lifecycle.captureRender?.();
-  const editorOwner=S.conversationPanel;
-  const dockEditor=document.activeElement?.closest('.pipeline-chat-dock[data-session] #conversation_box');
-  const editingDock=!!dockEditor&&String(editorOwner?.id)===dockEditor.closest('.pipeline-chat-dock').dataset.session;
-  const startupCandidate=editingDock?dockEditor:S.workspaceStartup?.panel===editorOwner?document.getElementById('conversation_box'):null;
-  const startupEditor=startupCandidate&&startupCandidate.isContentEditable&&startupCandidate.getAttribute('data-placeholder')===conversationPanelPlaceholder(S.conversationPanel)&&conversationInputValue(startupCandidate)===String(S.conversationPanel?.input||'')?startupCandidate:null;
-  const startupFocused=!!startupEditor&&document.activeElement===startupEditor;
-  const startupSelection=startupFocused?conversationSelectionOffsets(startupEditor):null;
-  if(RunTeamsHost.lifecycle.beforeRender())return;
-  const employeeOpen=S.workspaceSwitchPending?.employeeOpen;
-  if(employeeOpen&&(employeeOpen.panel!==S.conversationPanel||employeeOpen.surface!==S.surface||employeeOpen.routeSequence!==_routeSequence))workspaceFinishSwitchPending();
-  if(S.workspaceSwitchPending){workspacePaintSwitch(S.workspaceSwitchPending);return;}
-  // An uncached pipeline gets a short grace period before its skeleton appears.
-  // Ignore unrelated background refreshes during that window so they cannot
-  // replace the still-valid current page with an empty target workspace.
-  if(S.surface==='team'&&!S.pageTransition&&S.workspaceStartup?.pending&&!S.workspaceStartup.navigationDetached&&
-     !S.conversationPanel?.id&&!S.conversationPanel?.error&&['board','pending'].includes(RunTeamsStaticPages.pipelineChatView())){
-    renderBootShell(RunTeamsRoutes.preview(location.href),S.bootError);return;
-  }
-  if(S.booting){renderBootShell(S.bootRoute||parseAppRoute(),S.bootError);return;}
-  // Other startup reads can render between resolving a saved URL and mounting
-  // its session. Keep the visible boot frame until there is a real panel.
-  const startup=S.workspaceStartup;
-  if(startup?.existing&&!startup.navigationDetached&&!S.pageTransition&&
-    (S.conversationPanel===startup.panel||S.conversationPanel?.loading)&&document.querySelector("#app > .boot-body"))return;
-  const sourcePipeline=RunTeamsSourcePipelines.current();
-  const employeeConversation=activeRailMode()==="assistant"&&conversationContextType(S.conversationPanel)==="worker";
-  const pipelineWorkspace=!S.pageTransition&&S.surface==="source-pipeline";
-  const workspaceAppearance=pipelineWorkspace?sourcePipeline?.data:employeeConversation?S.conversationPanel?.identity:undefined;
-  const loadingSwitch=workspaceSwitching&&!S.pageTransition&&(pipelineWorkspace?
-    sourcePipeline?.loading:
-    activeRailMode()==="assistant"&&S.conversationPanel?.loading);
-  if(loadingSwitch||RunTeamsWorkspaceTheme.preparePhoto(workspaceAppearance?.workspace_background_src,render)===false){
-    if(workspaceSwitching&&!S.pageTransition)workspaceHoldPane();
-    return;
-  }
-  if(!workspaceEnsureCurrent())return;
-  if(heldPane){
-    heldPane.removeAttribute("data-workspace-pane-held");
-    workspaceFinishSwitchPending();
-  }
-  RunTeamsHost.lifecycle.notificationsReady?.();
-  const app=document.getElementById("app");
-  const inTrash = S.surface==="trash";
-  const inDocs = S.surface==="docs";
-  const inDesignSystem = S.surface==="design-system";
-  const sourcePipelineLayout=S.surface==="source-pipeline";
-  const corePipelineLayout=sourcePipelineLayout&&!S.pageTransition;
-  const openingEmployeePage=S.surface==="team"&&!S.pageTransition&&!S.conversationPanel&&RunTeamsRoutes.preview(location.href).kind==="employee-work";
-  const conversationMainActive=activeRailMode()==="assistant"||openingEmployeePage;
-  const workspacePipelineLayout=corePipelineLayout;
-  const focusConversation=conversationFocusActive();
-  // Visibility and content come from the same selected drawer.
-  const conversationDrawerUnderHeader=conversationMainActive&&!focusConversation&&!workspacePipelineLayout;
-  const overviewPending=RunTeamsAssetOverview.prepare(corePipelineLayout,!S.pageTransition&&conversationDrawerUnderHeader);
-  const detailView=detailWorkspaceController().resolve()||overviewPending,showDrawer=!!detailView;
-  const overviewVisible=!!(overviewPending||RunTeamsAssetOverview.active()||app.querySelector("#rgDrawer > .asset-overview"));
-  const staticRight=!RunTeamsAssetOverview.takeManualMotion()&&overviewVisible;
-  const panelMotion=RunTeamsPanelMotion.capture(app,{rail:!S.railCollapsed,right:!!showDrawer,resources:false,staticRight});
-  const previousMainViewKey=S._mainViewKey,nextMainViewKey=mainViewIdentity(),mainViewChanged=!!previousMainViewKey&&previousMainViewKey!==nextMainViewKey,animateMainSwitch=!workspaceSwitching&&mainViewChanged;
-  S._mainViewKey=nextMainViewKey;
-  const nextRailMode=activeRailMode(),railModeChanged=!!S._renderedRailMode&&S._renderedRailMode!==nextRailMode,nextConversationViewKey=conversationViewIdentity(),animateConversationSwitch=!workspaceSwitching&&nextRailMode==="assistant"&&!railModeChanged&&!!S._conversationViewKey&&S._conversationViewKey!==nextConversationViewKey;
-  S._renderedRailMode=nextRailMode;S._conversationViewKey=nextConversationViewKey;
-  const pendingRailMode=S._pendingRailMode;S._pendingRailMode="";
-  const selKey = detailView?.key||'';
-  const anim = showDrawer && !S._selKey&&!workspaceSwitching&&!staticRight;   // 只在详情栏首次打开时滑入；切换对象保持外壳稳定
-  S._selKey = selKey;
-  // 从文档页切去别的页面时先收掉阅读器：不收的话下面的重绘守卫会一直冻住主区，点什么都换不了页
-  if(S.docReader&&!inDocs)teardownDocumentReader();
-  const content = sourcePipelineLayout?RunTeamsSourcePipelines.workspace():conversationMainActive?conversationWorkspaceMain({includeHeader:!conversationDrawerUnderHeader}):S.pageTransition?pageTransitionMain():inDesignSystem?designSystemMain():(RunTeamsHost.lifecycle.content?.()??(inDocs?(S.docReader?documentReaderMain():docsMain()):inTrash?trashMain():conversationWorkspaceMain()));
-  const drawerContent = detailView?.content()||'';
-  const drawerInner = showDrawer ? (anim ? drawerContent.replace('class="drawer"','class="drawer din"') : drawerContent) : "";
-  const railH   = rail().replace('class="rail"','class="rail" id="rgRail"');
-  const workspacePipelineHeadH=`<div id="rgPipelineHead">${sourcePipelineLayout?RunTeamsSourcePipelines.header():conversationDrawerUnderHeader?conversationPageHeader():corePipelineLayout&&!conversationMainActive?RunTeamsSourcePipelines.header():""}</div>`;
-  // Keep an editor's cursor/draft only while that exact editor is still selected.
-  // A restored reader may already be B while the DOM still contains A's iframe.
-  const editingInPlace=!!(!conversationMainActive&&inDocs&&S.docReader?.richToken&&document.getElementById("rich_document_frame")?.dataset.richToken===S.docReader.richToken);
-  const currentPdf=document.querySelector('#doc_reader_content [data-pdf-preview]');
-  const readingPdf=!!(!conversationMainActive&&inDocs&&S.docReader&&currentPdf?._pdfReader===S.docReader);
-  const workspaceTabsH=workspaceTabsMarkup();
-  const workspaceTabsShell=`<div id="rgWorkspaceTabs">${workspaceTabsH}</div>`;
-  // A restored chat owns a tab even while its window identity is being read.
-  const openingSavedChat=S.workspaceStartup?.existing&&!S.workspaceStartup.navigationDetached;
-  const workspaceTabsVisible=!!workspaceTabsH||!!(S.workspaceStartup?.deferChrome&&!S.workspaceStartup.chromeReady&&!S.workspaceStartup.navigationDetached);
-  let renderedContent=!conversationMainActive?(RunTeamsHost.lifecycle.decorateContent?.(content)??content):content;
-  const midH    = (editingInPlace||readingPdf)&&app._sig?.mid ? app._sig.mid : `<div class="mid" id="rgMid"><div id="rgWorkspaceContent">${renderedContent}</div></div>`;
-  const detailHandleH=showDrawer?detailResizeHandle():"";
-  const drawerH = `<div id="rgDrawer" data-conversation-chat="${conversationMainActive?esc(String(S.conversationPanel?.id??S.conversationPanel?.newDraftKey??'')):''}">${detailHandleH}${drawerInner}</div>`;
-  const railHandleH=focusConversation?"":`<div class="rail-resize-handle ${S.railCollapsed?"is-collapsed":""}" id="rgRailHandle" role="separator" aria-label="调整侧边栏宽度" data-app-i18n-aria-label="shell.sidebarResize" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="${RAIL_COMFORTABLE_WIDTH}" aria-valuenow="${S.railCollapsed?0:activeRailWidth()}" aria-valuetext="${S.railCollapsed?"已折叠":activeRailMode()==="assistant"?"对话宽度":"工作区宽度"}" data-app-i18n-aria-valuetext="shell.${S.railCollapsed?"sidebarCollapsed":activeRailMode()==="assistant"?"sidebarConversationWidth":"sidebarWorkspaceWidth"}" tabindex="0" onpointerdown="railResizeStart(event)" onkeydown="railResizeKeydown(event)"></div>`;
-  const railControlsH=`<div id="rgRailControls">${railHandleH}${S.railCollapsed?RunTeamsShell.collapsedActions(ICON):""}</div>`;
-  const railWidth=S.railCollapsed?0:activeRailWidth();
-  const drawerWidth=showDrawer?`${activeRightDetailWidth()}px`:"0px";
-  const visibleDrawerWidth=focusConversation?"0px":drawerWidth;
-  const cols    = focusConversation?"minmax(0,1fr) 0 0":`${railWidth}px minmax(0,1fr) ${visibleDrawerWidth}`;
-  const railEdge=focusConversation?"100%":`${railWidth}px`;
-  let midNew=false,playCardMoves,conversationNeedsInitialScroll=!app._sig||animateConversationSwitch,conversationDebugActive=!!conversationDebugDescriptor();
-  const g=(id)=>document.getElementById(id);
-  const documentFocus=app._documentReader&&app._documentReader===S.docReader
-    ?captureDocumentReaderFocus(g('rgMid')):null;
-  app._documentReader=S.docReader;
-  const restoreWorkStatus=app._workStatusGeneration===_workspaceBusinessGeneration?RunTeamsWorkStatus.capture(app):null;
-  if(!app._sig){
-    const shellClasses=[S.workspaceStartup?.deferChrome&&!S.workspaceStartup.chromeReady&&!S.workspaceStartup.navigationDetached?"conversation-chrome-pending":"",S.railCollapsed?"rail-collapsed":"",workspacePipelineLayout?"pipeline-layout":"",sourcePipelineLayout?"source-pipeline-layout":"",focusConversation?"conversation-focus":"",conversationDrawerUnderHeader?"conversation-drawer-under-header":"",workspaceSwitching?"workspace-switching":"",workspaceTabsVisible?"":"workspace-tabs-empty"].filter(Boolean).join(" ");
-    app.innerHTML=RunTeamsShell.frame({classes:shellClasses,columns:cols,railEdge,drawerWidth:visibleDrawerWidth,detailOpen:showDrawer,rail:railH,tabs:workspaceTabsShell,head:workspacePipelineHeadH,content:midH,drawer:drawerH,controls:railControlsH});
-    app._sig={rail:railH,workspaceTabs:workspaceTabsShell,pipelineHead:workspacePipelineHeadH,mid:midH,drawer:drawerH,drawerKey:selKey,railControls:railControlsH,cols,railEdge}; midNew=true;window.RunTeamsReplyContent?.mountReady?.(g("rgMid"));
-  } else {
-    const s=app._sig;
-    g("rgBody").classList.toggle("rail-collapsed",S.railCollapsed);g("rgBody").classList.toggle("pipeline-layout",workspacePipelineLayout);g("rgBody").classList.toggle("source-pipeline-layout",sourcePipelineLayout);g("rgBody").classList.toggle("conversation-focus",focusConversation);g("rgBody").classList.toggle("conversation-drawer-under-header",conversationDrawerUnderHeader);g("rgBody").classList.toggle("workspace-switching",workspaceSwitching);if(workspaceSwitching)g("rgBody").style.transition="none";g("rgBody").dataset.drawerWidth=visibleDrawerWidth;g("rgBody").dataset.detailOpen=String(showDrawer);
-    g("rgBody").classList.toggle("workspace-tabs-empty",!workspaceTabsVisible);
-    g("rgBody").classList.toggle("conversation-chrome-pending",!!S.workspaceStartup?.deferChrome&&!S.workspaceStartup.chromeReady&&!S.workspaceStartup.navigationDetached);
-    if(s.cols!==cols){ g("rgBody").style.gridTemplateColumns=cols; s.cols=cols; }
-    if(s.railEdge!==railEdge){ g("rgBody").style.setProperty("--rail-edge-x",railEdge);s.railEdge=railEdge; }
-    if(s.rail!==railH){
-      const o=g("rgRail"),om=o?.querySelector(".railmid"),os=document.getElementById("conversation_scroll");
-      const st=om?om.scrollTop:S.railNavScrollTop,ast=os?os.scrollTop:0,followLatest=conversationScrollNearBottom(os);
-      const active=document.activeElement,recentFocus=o?.contains(active)?active.dataset.recentFocus:null;
-      S.railNavScrollTop=st;
-      if(!RunTeamsShell.patchSections(o,s.rail,railH,[['.rail-pending-list'],['.rail-favorites'],['.rail-pipeline-status'],['.pipeline-sec'],['.rail-recent']]))o.outerHTML=railH;
-      s.rail=railH;
-      const n=g("rgRail"),nm=n?.querySelector(".railmid"),ns=document.getElementById("conversation_scroll");
-      if(nm)nm.scrollTop=st;
-      if(ns&&ns!==os){if(followLatest)ns.scrollTop=ns.scrollHeight;else ns.scrollTop=ast;syncConversationScrollState(ns);}
-      if(recentFocus&&document.activeElement===document.body){
-        const section=n?.querySelector('[data-rail-section="recent"]');
-        const target=section&&[...section.querySelectorAll('[data-recent-focus]')].find(node=>node.dataset.recentFocus===recentFocus);
-        (target?.getClientRects().length?target:section?.querySelector('summary'))?.focus({preventScroll:true});
-      }
-    }
-    if(s.workspaceTabs!==workspaceTabsShell){RunTeamsShell.patchWindowTabs(g("rgWorkspaceTabs"),workspaceTabsH);s.workspaceTabs=workspaceTabsShell;}
-    if(s.pipelineHead!==workspacePipelineHeadH&&!RunTeamsSourcePipelines.current()?.nameEdit?.isConnected){g("rgPipelineHead").outerHTML=workspacePipelineHeadH;s.pipelineHead=workspacePipelineHeadH;}
-    if(s.mid!==midH){ const o=g("rgMid"),oc=o&&o.querySelector(".board"),oldConversationScroll=document.getElementById("conversation_scroll"),conversationScrollTop=oldConversationScroll?.scrollTop||0,conversationFollow=conversationScrollNearBottom(oldConversationScroll),sameMainView=!mainViewChanged,mainPosition=sameMainView?captureMainWorkspacePosition():null,processState=sameMainView&&!animateConversationSwitch?conversationCaptureProcessState(o):null,sx=sameMainView&&oc?oc.scrollLeft:0,laneScrolls=sameMainView&&oc?[...oc.querySelectorAll(".lane[data-node-id]")].map(lane=>[lane.dataset.nodeId,lane.scrollTop]):[];
-      if(sameMainView&&!workspaceSwitching&&pipelineWorkspace&&app._workStatusGeneration===_workspaceBusinessGeneration)playCardMoves=RunTeamsSourcePipelines.captureCardMoves(oc);
-      const stableTranscript=sameMainView&&!animateConversationSwitch&&conversationMainActive&&!S.conversationPanel?.busy&&oldConversationScroll?.querySelector('.conversation-messages:not(.is-empty)')&&
-        !document.activeElement?.closest('.agent-question-dock')&&RunTeamsShell.patchSections(o,s.mid,midH,[['.rail-assistant-input'],['.conversation-messages a.doc-internal-link','href']]);
-      const stableBoard=sameMainView&&pipelineWorkspace&&o.querySelector('.source-pipeline-layers .pipeline-chat-dock')&&
-        !document.activeElement?.closest('.agent-question-dock')&&RunTeamsShell.patchSections(o,s.mid,midH,[['.pipeline-chat-dock']]);
-      if(!stableBoard&&!stableTranscript&&(!sameMainView||!conversationPatchQuestionFocus(o,midH)))o.outerHTML=midH;
-      s.mid=midH;midNew=true;if(!stableTranscript)window.RunTeamsReplyContent?.mountReady?.(g("rgMid"));restoreMainWorkspacePosition(mainPosition);if(!stableTranscript)conversationRestoreProcessState(g("rgMid"),processState);const nc=g("rgMid").querySelector(".board");if(nc&&sx)nc.scrollLeft=sx;if(nc){const nextLanes=[...nc.querySelectorAll(".lane[data-node-id]")];laneScrolls.forEach(([nodeId,scrollTop])=>{const lane=nextLanes.find(item=>item.dataset.nodeId===nodeId);if(lane&&scrollTop)lane.scrollTop=scrollTop;});}const nextConversationScroll=document.getElementById("conversation_scroll");if(nextConversationScroll&&nextConversationScroll!==oldConversationScroll){nextConversationScroll.scrollTop=conversationFollow?nextConversationScroll.scrollHeight:conversationScrollTop;syncConversationScrollState(nextConversationScroll);}}
-    const drawer=g("rgDrawer"),activityPatched=drawer.hasAttribute("data-activity-patched");
-    if((s.drawer!==drawerH||activityPatched)&&(s.drawerKey!==selKey||!(window.RunTeamsEmployeeDrawerHeader?.holdDescription()||window.RunTeamsEmployeeConfiguration?.holdInlineInput()||window.RunTeamsSourcePipelinePanels?.holdDrawer()))){
-      const sameDrawer=s.drawerKey===selKey,position=sameDrawer?captureRightWorkspacePosition():null;
-      const attemptFocus=sameDrawer&&!workspaceSwitching&&!mainViewChanged&&drawer.contains(document.activeElement)?document.activeElement.dataset?.attemptFocus:null;
-      const workbenchRetryFocus=sameDrawer&&!mainViewChanged&&!workspaceSwitching&&window.RunTeamsCreatorWork?.hasRetryFocus(drawer);
-      if(!sameDrawer||mainViewChanged||workspaceSwitching||activityPatched||!RunTeamsAssetOverview.patchDrawer(drawer,s.drawer,drawerH))drawer.outerHTML=drawerH;
-      s.drawer=drawerH;s.drawerKey=selKey;if(position)restoreRightWorkspacePosition(position);
-      if(attemptFocus)RunTeamsWorkRecords.focusAttemptControl(attemptFocus);
-      if(workbenchRetryFocus)RunTeamsCreatorWork.restoreRetryFocus(g("rgDrawer"));
-    }
-    else s.drawerKey=selKey;
-    if(s.railControls!==railControlsH){g("rgRailControls").outerHTML=railControlsH;s.railControls=railControlsH;}
-  }
-  app._workStatusGeneration=_workspaceBusinessGeneration;
-  restoreWorkStatus?.();
-  RunTeamsWorkspaceTheme.sync(g("rgBody"),S.activeWorkspaceKey,pipelineWorkspace||employeeConversation,
-    workspaceAppearance?.workspace_background_src,workspaceAppearance?.workspace_background_color);
-  playCardMoves?.(g('rgMid')?.querySelector('.core-pipeline-board'));
-  RunTeamsHeaderStatus.sync();
-  RunTeamsSourcePipelines.syncSidebarMotion();
-  RunTeamsSourcePipelines.syncCardMotion();
-  RunTeamsStaticPages.restoreComposer(composerFrame);
-  if(pipelineWorkspace)RunTeamsSourcePipelines.animateComposer(sourcePipeline);
-  if(workspaceSwitching)requestAnimationFrame(()=>requestAnimationFrame(()=>{const body=document.getElementById("rgBody");body?.classList.remove("workspace-switching");body?.style.removeProperty("transition");}));
-  if(pipelineWorkspace){
-    if(workspaceSwitching&&RunTeamsSourcePipelines.dockPanel()&&!sourcePipeline.messagesCollapsed)restoreConversationReadingPosition(S.conversationPanel);
-  }
-  syncRailChatActivity();
-  if(activeRailMode()==="assistant"&&railConversationIsVisible(S.conversationPanel)){if(conversationDebugActive&&conversationNeedsInitialScroll)setTimeout(()=>{const scroll=document.getElementById("conversation_scroll");if(scroll){scroll.scrollTop=0;syncConversationScrollState(scroll);}},0);else if(conversationNeedsInitialScroll){const owner=S.conversationPanel;if(openingSavedChat||owner?.readingPosition)restoreConversationReadingPosition(owner);else setTimeout(()=>restoreConversationReadingPosition(owner),0);}else requestAnimationFrame(()=>syncConversationScrollState(document.getElementById("conversation_scroll")));}
-  if(activeRailMode()==="assistant"&&!S.railRouteHydrating&&!railConversationIsVisible(S.conversationPanel))setTimeout(()=>ensureRailConversation({focus:false}),0);
-  if(animateMainSwitch&&!openingSavedChat)requestAnimationFrame(()=>playSwitchAnimation(g("rgMid"),"main"));
-  if(animateConversationSwitch&&!openingSavedChat)requestAnimationFrame(()=>playSwitchAnimation(g("rgMid")?.querySelector(".conversation-main"),"conversation"));
-  if(pendingRailMode&&pendingRailMode!==activeRailMode())requestAnimationFrame(()=>setRailMode(pendingRailMode));
-  requestAnimationFrame(()=>{syncRailScrollState(g("rgRail")?.querySelector(".railmid"));syncRailMarquees(g("rgRail"));});
-  decorateCoreEmployeeSettings();
-  locateRailActiveItem();
-  if(startupEditor&&editorOwner===S.conversationPanel&&(editingDock||S.workspaceStartup?.panel===editorOwner)){
-    const replacement=document.getElementById('conversation_box');
-    if(replacement&&replacement!==startupEditor&&replacement.isContentEditable)replacement.replaceWith(startupEditor);
-    if(startupFocused){startupEditor.focus({preventScroll:true});if(startupSelection)restoreConversationSelection('panel',startupSelection.start,startupSelection.end);}
-  }
-  RunTeamsHost.lifecycle.restoreRender?.(hostRenderState);
-  RunTeamsStaticPages.restore(staticInput);
-  if(documentFocus&&document.activeElement===document.body)restoreDocumentReaderFocus(g('rgMid'),documentFocus);
-  syncListSelection();
-  docsObserveNextPage();
-  botListSyncScroll(botListPosition);
-  RunTeamsShell.syncHistoryControls();
-  RunTeamsPanelMotion.finish(panelMotion,app);
-  mountDocumentPdf();
-  RunTeamsAssetOverview.observeKnowledgeImages(g('rgDrawer'));
-  RunTeamsHost.lifecycle.afterRender();
-  if(typeof RunTeamsEmployeeDrawerHeader!=='undefined')RunTeamsEmployeeDrawerHeader.decorate();
-  if(typeof RunTeamsCreatorWork!=='undefined')RunTeamsCreatorWork.sync();
-  if(typeof RunTeamsEmployeeAvatarLive!=='undefined')RunTeamsEmployeeAvatarLive.sync();
-  if(document.activeElement===document.body)restoreDraftPreview?.()?.focus({preventScroll:true});
-  scheduleAutoRefresh();
-}
 
 let _chatSync=null,_chatSyncBusy=false;
 let _attentionSync=null,_attentionSyncBusy=false;
@@ -1324,79 +630,9 @@ let _trashSync=null,_trashSyncBusy=false;
 
 const TRASH_SYNC_INTERVAL_MS=15000;
 
-function syncRailChatActivity(){
- if(typeof RunTeamsChatActivity==='undefined')return;
- const panel=S.conversationPanel,dock=RunTeamsSourcePipelines.dockPanel(),collapsed=dock&&RunTeamsSourcePipelines.current().messagesCollapsed;
- const focused=!document.hidden&&document.hasFocus()&&!document.getElementById('settingsWorkspace')&&!document.getElementById('modalHost')&&!document.getElementById('childModalHost');
- const visible=focused&&(dock?!collapsed:activeRailMode()==='assistant')&&panel&&!panel.loading&&!panel.error&&railConversationIsVisible(panel)?panel:focused&&S.surface==='chat'?{id:S.chatId,messages:S.chatMsgs}:null;
- const panels=[panel,...Object.values(S.conversationPanelsByChat||{}),...Object.values(S.conversationPanelsByWorkspace||{}),{id:S.chatId,busy:S.chatBusy,stopping:S.chatStopping,stopRequested:S.chatStopRequested,messages:S.chatMsgs}].filter(Boolean);
- RunTeamsChatActivity.sync(S,S.chats||[],panels,visible);
- RunTeamsSourcePipelines.syncSidebarReplyActivity(panels);
- const badge=document.getElementById('pipeline_session_unread');
- if(badge&&dock){
-  const row=(S.chats||[]).find(chat=>String(chat.id)===String(dock.id))||dock;
-  const unread=!!collapsed&&RunTeamsChatActivity.status(S,row)==='unread';
-  badge.hidden=!unread;
-  if(unread)badge.parentElement.setAttribute('aria-describedby',badge.id);
-  else badge.parentElement.removeAttribute('aria-describedby');
- }
-}
-function refreshRailChatActivity(){
- if(typeof RunTeamsChatActivity==='undefined')return;
- syncRailChatActivity();
- for(const button of document.querySelectorAll('.rail-recent-link[data-chat-id]')){
-  const chat=(S.chats||[]).find(item=>Number(item.id)===Number(button.dataset.chatId)),slot=button.querySelector('.rail-recent-status');
-  if(!chat||!slot)continue;
-  const markup=RunTeamsChatActivity.markup(S,chat);if(slot._activityMarkup===markup)continue;
-  slot._activityMarkup=markup;if(slot.innerHTML!==markup){slot.innerHTML=markup;window.RunTeamsLocale?.apply(slot);}
- }
-}
-function railChatStatus(ch){
-  const panelCurrent=String(S.conversationPanel?.id||"")===String(ch?.id||""),pageCurrent=String(S.chatId||"")===String(ch?.id||"");
-  const stopping=(panelCurrent&&S.conversationPanel?.stopRequested)||(pageCurrent&&S.chatStopRequested);
-  if(!stopping&&(ch?.awaiting_reply||(panelCurrent&&S.conversationPanel?.busy)||(pageCurrent&&S.chatBusy)))return `<span class="rail-chat-status running" role="img" aria-label="正在等待 AI 回复" title="正在等待 AI 回复" data-app-i18n-aria-label="shell.chatStatus.waiting" data-app-i18n-title="shell.chatStatus.waiting"></span>`;
-  if(panelCurrent&&S.conversationPanel?.error)return `<span class="rail-chat-status error" role="img" aria-label="对话加载失败" title="对话加载失败" data-app-i18n-aria-label="shell.chatStatus.failed" data-app-i18n-title="shell.chatStatus.failed"></span>`;
-  if(ch?.kind!=="general"&&ch?.status==="ready")return `<span class="rail-chat-status attention" role="img" aria-label="改动待确认" title="改动待确认" data-app-i18n-aria-label="shell.chatStatus.ready" data-app-i18n-title="shell.chatStatus.ready"></span>`;
-  return "";
-}
 // ---- 团队体检(纯前端·即时·随每次改动更新):确定性结构规则,不靠 AI ----
 
-function scheduleAutoRefresh(){
-  RunTeamsEmployeeDirectory.paintStatus?.();
-  RunTeamsSidebar.sync();
-  if(S.workspaceStartup?.pending)return;
-  ensureConversationEmployeeGuidance();
-  const panel=S.conversationPanel;if(panel?.kind==="general"&&(panel.id||conversationContextType(panel)==="worker")&&!panel.workRequested){panel.workRequested=true;queueMicrotask(()=>syncConversationWork(true));}
-  RunTeamsHost.lifecycle.startMonitor();
-  if(!_chatSync)_chatSync=setInterval(syncChats,2000);
-  if(!_attentionSync)_attentionSync=setInterval(syncInterventions,10000);
-  if(S.surface==="trash"){if(!_trashSync)_trashSync=setInterval(syncTrash,TRASH_SYNC_INTERVAL_MS);}
-  else if(_trashSync){clearInterval(_trashSync);_trashSync=null;}
-}
 let _chatDirectoryNextAt=0;
-async function syncRailQuestionActivity(){
- if(typeof RunTeamsChatActivity==='undefined'||RunTeamsHost.session.workspace(S))return;
- const generation=_workspaceBusinessGeneration,token=workspaceAccountCacheToken();
- const changed=await RunTeamsChatActivity.refreshWaiting(S,path=>api(path,undefined,undefined,{readCurrent:true,readPriority:'background'}));
- if(changed&&generation===_workspaceBusinessGeneration&&token===workspaceAccountCacheToken()&&!S.booting)refreshRailChatActivity();
-}
-async function syncChats(){
-  if(document.hidden||RunTeamsSourcePipelines.current()?.loading)return;
-  if(typeof syncRailQuestionActivity==='function')void syncRailQuestionActivity();
-  // Live work must keep refreshing while the independent chat directory waits.
-  const workSync=syncConversationWork();if(_chatSyncBusy||S.navigationLoading||Date.now()<_chatDirectoryNextAt){await workSync;return;}_chatSyncBusy=true;
-  try{
-    await refreshWorkspaceNavigation({readPriority:'background'});
-  }catch(error){}finally{_chatSyncBusy=false;}await workSync;
-}
-
-async function syncInterventions(){if(_attentionSyncBusy||document.hidden)return;_attentionSyncBusy=true;const before=JSON.stringify(S.interventions||[]);try{await refreshInterventions({render:false});if(before!==JSON.stringify(S.interventions||[]))render();}catch(error){}finally{_attentionSyncBusy=false;}}
-async function syncTrash(){
-  if(_trashSyncBusy||S.booting||S.pageTransition||S.trashLoading||S.surface!=="trash"||!documentsLocalAvailable()||document.hidden||Date.now()<_trashNextAt)return;
-  for(const deadline of document.querySelectorAll('.trash-status-cell time'))updateTrashDeadline(deadline);
-  _trashSyncBusy=true;try{await refreshTrash({silent:true,renderIfChanged:true});}catch(error){}finally{_trashSyncBusy=false;}
-}
-
 function setDesignSystemTheme(theme){
   applyAccountTheme(theme);
   setAppUrl(routeWithRailState(`/design-system?theme=${theme}`),true);
@@ -1407,26 +643,10 @@ function setDesignSystemTheme(theme){
   }
 }
 
-function leaveConversationModeForPage(){
-  if(activeRailMode()!=="assistant")return;
-  captureConversationPanelDraft();S.railMode="navigation";S._pendingRailMode="";S.railCollapsed=false;saveRailLayout();
-}
-async function openDefaultWorkspace(options={}){if(options.route!==false)workspaceCaptureCurrent();return newRailChat({forceWorkspace:true,replace:options.replace!==false});}
 function toggleRailPipelines(){
   toggleRailSection("pipelines");
   render();
   document.querySelector(".rail-pipelines")?.focus({preventScroll:true});
-}
-function openRailSettings(event){const anchor=(_accountMenuAnchor?.isConnected===false?null:_accountMenuAnchor)||document.querySelector("#rgRail .railfoot")||event?.currentTarget;openSettingsPage('general',{returnFocus:anchor});}
-async function openTrash(options={}){
-
-  if(options.route!==false)workspaceCaptureCurrent();
-  leaveConversationModeForPage();RunTeamsHost.settings.closeMenu();clearConversationAttachments("chat");clearConversationCapabilities("chat");S.surface="trash";S.chatId=null;S.chatMode="";resetDetailWorkspace();
-  if(options.route!==false)setAppUrl(routeWithRailState("/trash"),!!options.replace);
-  cancelPageTransition();const generation=_workspaceBusinessGeneration,pending=refreshTrash(),sequence=_trashRefreshSequence;render();
-  try{
-    await pending;
-  }catch(error){}finally{if(generation===_workspaceBusinessGeneration&&sequence===_trashRefreshSequence&&S.surface==='trash')render();}
 }
 let _trashRefreshSequence=0,_trashNextAt=0;
 RunTeamsLocale.onChange(()=>{
@@ -1468,45 +688,6 @@ window.addEventListener('runteams:languagechange',()=>{
   for(const time of document.querySelectorAll('time[data-automation-run-time]'))time.textContent=automationRunTime(time.dataset.automationRunTime);
 });
 let _coreBoardRefreshPromise=null;
-async function refreshCoreBoard(options={}){
- const generation=_workspaceBusinessGeneration,token=workspaceAccountCacheToken();
- if(_coreBoardRefreshPromise?.scope===`${generation}:${token}`)return _coreBoardRefreshPromise;
- const pending=(async()=>{
-  void refreshWorkspaceNavigation().catch(error=>{if(generation===_workspaceBusinessGeneration&&token===workspaceAccountCacheToken()){S.coreTeamError=error.message||'员工列表没有载入';if(!S.booting)render();}});
-  if(RunTeamsHost.session.workspace(S))throw new Error('当前工作区暂时无法加载工作记录，请稍后重试。');
-  try{await refreshDeviceWorkDirectory({board:true});}
-  catch(error){if(generation===_workspaceBusinessGeneration&&token===workspaceAccountCacheToken())S.deviceWorkError=error.message||'本机工作暂时无法读取。';throw error;}
-  if(generation!==_workspaceBusinessGeneration||token!==workspaceAccountCacheToken())return;
-  // Only actual device work belongs to the personal board. A cloud catalog
-  // failure cannot replace it or infer success/emptiness in the asset domain.
-  S.coreWorkflows=mergeDeviceWorkflows([]);
-  const selectedId=S.sel?.type==='core-workflow'?Number(S.sel.id):S.sel?.type==='core-employee-run'?Number(S.sel.workflowId):0;
-  const summary=(S.coreWorkflows||[]).find(item=>Number(item.id)===selectedId);
-  if(summary?.summary_only){
-   const detail=await api(`/api/core/workflows/${selectedId}`);
-   if(detail.error)throw new Error(detail.error);
-   if(generation!==_workspaceBusinessGeneration||token!==workspaceAccountCacheToken())return;
-   S.coreWorkflows=S.coreWorkflows.map(row=>Number(row.id)===selectedId?detail:row);
-   if(S.sel?.type==='core-workflow')updateDetailWorkspace({...S.sel,workflow:detail});
-   else if(S.sel?.type==='core-employee-run'){const run=detail.employee_runs?.find(row=>Number(row.id)===Number(S.sel.id));if(run)updateDetailWorkspace({...S.sel,workflow:detail,run});}
-  }
-  return {employees:RunTeamsEmployeeDirectory.assets(),workflows:S.coreWorkflows,executor:S.coreExecutor};
- })();
- pending.scope=`${generation}:${token}`;_coreBoardRefreshPromise=pending;try{return await pending;}finally{if(_coreBoardRefreshPromise===pending){_coreBoardRefreshPromise=null;if(generation===_workspaceBusinessGeneration&&token===workspaceAccountCacheToken()&&!S.booting)render();}}
-}
-async function refreshCoreTeam(options={}){
- const generation=_workspaceBusinessGeneration,token=workspaceAccountCacheToken();
- const pending=RunTeamsEmployeeDirectory.refresh(options);
- S.coreTeamLoading=RunTeamsEmployeeDirectory.isLoading();
- if(!S.booting)refreshBotList();
- try{return await pending;}
- catch(error){if(generation===_workspaceBusinessGeneration&&token===workspaceAccountCacheToken())S.coreTeamError=error.message||'员工目录没有载入';throw error;}
- finally{if(generation===_workspaceBusinessGeneration&&token===workspaceAccountCacheToken()){
-  S.coreTeamLoading=RunTeamsEmployeeDirectory.isLoading();
-  if(!S.booting)refreshBotList();
- }}
-}
-
 /* module:skills:environmentChannelAvailabilityKey */
 /* module:skills:warmEnvironment */
 
@@ -1679,27 +860,6 @@ function refreshBotList(){
 /* module:conversation:conversationWorkspaceMain */
 /* module:conversation:conversationScrollNearBottom */
 window.addEventListener('runteams:business-scope-changed',()=>_botListExpandedGroups.clear());
-let _boardWheelMode="",_boardWheelLockUntil=0,_boardWheelClassTimer=0;
-function boardWheelDelta(event){
-  const now=Date.now(),dx=Number(event.deltaX)||0,dy=Number(event.deltaY)||0,shiftScroll=event.shiftKey&&Math.abs(dy)>0,horizontal=Math.abs(dx)>.5&&Math.abs(dx)>=Math.abs(dy)*.65;
-  if(horizontal){_boardWheelMode="x";_boardWheelLockUntil=now+260;return dx;}
-  if(shiftScroll){_boardWheelMode="shift";_boardWheelLockUntil=now+260;return dy;}
-  if(now<_boardWheelLockUntil){_boardWheelLockUntil=now+260;return _boardWheelMode==="shift"?dy:dx;}
-  _boardWheelMode="";return null;
-}
-function markBoardWheelGesture(){
-  document.documentElement.classList.add("board-wheel-active");clearTimeout(_boardWheelClassTimer);_boardWheelClassTimer=setTimeout(()=>document.documentElement.classList.remove("board-wheel-active"),360);
-}
-function scrollBoardFromWheel(event,boardElement){
-  if(!boardElement)return false;const delta=boardWheelDelta(event);if(delta==null)return false;
-  markBoardWheelGesture();event.preventDefault();event.stopPropagation();const max=Math.max(0,boardElement.scrollWidth-boardElement.clientWidth);if(max<=1)return true;
-  const next=Math.max(0,Math.min(max,boardElement.scrollLeft+delta));if(next!==boardElement.scrollLeft)boardElement.scrollLeft=next;return true;
-}
-function boardWheelCapture(event){
-  const target=event.target instanceof Element?event.target:null;if(!target)return;
-  const boardElement=target.closest(".board");if(boardElement){scrollBoardFromWheel(event,boardElement);return;}
-  const drawerElement=target.closest(".pipeline-layout > #rgDrawer");if(drawerElement)isolateDrawerHorizontalWheel(event,drawerElement);
-}
 document.addEventListener("wheel",boardWheelCapture,{capture:true,passive:false});
 
 const _seenCards=new Set();   // 只让「首次出现」的卡入场,整页重渲染时已见过的卡不再重播动画
