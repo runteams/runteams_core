@@ -11,6 +11,10 @@
     "web/ui/asset-overview.js",
     "text/javascript; charset=utf-8"
   ],
+  "/ui/asset-questions.js": [
+    "web/ui/asset-questions.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/ui/avatars/admin-dark.svg": [
     "web/ui/avatars/admin-dark.svg",
     "image/svg+xml"
@@ -377,6 +381,18 @@
   ],
   "/ui/transfer-button.js": [
     "web/ui/transfer-button.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/usage-guide-editor.js": [
+    "web/ui/usage-guide-editor.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/ui/usage-guide.css": [
+    "web/ui/usage-guide.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/usage-guide.js": [
+    "web/ui/usage-guide.js",
     "text/javascript; charset=utf-8"
   ],
   "/ui/work-folder.js": [

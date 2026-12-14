@@ -178,9 +178,26 @@
   return {title:copy,titleKey:'pipelineBoard.'+key};
  }
  function sidebarAvatar(value){
+  value=pipelineAvatarSrc(value);
   const src=typeof value==='string'&&/^(?:https:\/\/|\/worker-avatars\/|data:image\/(?:png|jpeg|webp|svg\+xml);base64,)/i.test(value)?value:'';
   const image=src?`<img src="${esc(src)}" alt="" decoding="async" onerror="this.remove()">`:'';
   return `<span class="rail-pipeline-avatar" aria-hidden="true">${image}${ICON('flow')}</span>`;
+ }
+ // Saving the default preset embeds its SVG in the portable team. Only that exact
+ // image should use the theme mask; uploaded artwork keeps its own colors.
+ function pipelineAvatarSrc(src){
+  const prefix='data:image/svg+xml;base64,';
+  if(typeof src!=='string'||src.length>1024||!src.startsWith(prefix))return src;
+  const preset=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 26 26" width="256" height="256" role="img" aria-label="Workflow" fill="#250e18" stroke="#250e18" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <title>Workflow</title>
+  <rect x="3" y="3" width="8" height="8" rx="2"/>
+  <path d="M7 11v4a2 2 0 0 0 2 2h4" fill="none"/>
+  <rect x="13" y="13" width="8" height="8" rx="2"/>
+</svg>`;
+  try{
+   if(atob(src.slice(prefix.length)).replace(/\r\n/g,'\n').trim()===preset)return '/worker-avatars/pipeline/default.svg';
+  }catch{} // Let the normal image error fallback handle invalid data.
+  return src;
  }
  function sidebarStatus(id,counts={}){
   const {sidebarSlides,taskStatus}=window.RunTeamsWorkStatus,groups=new Map();
@@ -409,7 +426,11 @@
    if(taskDetail)await taskDetail;
    if(matches(s)&&s.openResults&&!recoveryBlocked(s))await openOverviewResults(s);
   }catch(error){if(matches(s)){s.loading=false;s.error=error.message;}}
-  if(matches(s))render();
+  if(matches(s)){
+   render();
+   if(!s.error&&!s.loading&&!s.recovering&&s.data?.ui?.mode!=='creator')
+    void window.RunTeamsUsageGuide?.load(s,!value.session&&!s.data?.workflows?.length);
+  }
  }
  async function readRecovery(reload=false){
   try{await RunTeamsWorkState.connect(reload);return true;}catch{return false;}
@@ -654,7 +675,7 @@
   });
  }
  function pipelineIcon(s,allowEdit=true){
-  const src=s.data?.avatar_src,editable=allowEdit&&canEditIcon(s),tag=editable?'button':'span';
+  const src=pipelineAvatarSrc(s.data?.avatar_src),editable=allowEdit&&canEditIcon(s),tag=editable?'button':'span';
   const attrs=editable?` type="button" onclick="RunTeamsSourcePipelines.editIcon(event)" aria-label="更换团队图标" title="更换团队图标" data-app-i18n-aria-label="pipelineBoard.iconChange" data-app-i18n-title="pipelineBoard.iconChange" aria-haspopup="dialog" aria-expanded="false"`:' aria-hidden="true"';
   return `<${tag} ${allowEdit?'id="pipeline_avatar"':''} class="av pipeline-avatar ${src?'has-image':'is-default'}${editable?' worker-avatar-button':''}"${attrs}>${src?`<img src="${esc(src)}" alt="" onerror="workerAvatarLoadFailed(this)">`:ICON('flow')}</${tag}>`;
  }
@@ -722,7 +743,7 @@
   const icon=`<span class="conversation-panel-context-icon bot">${pipelineIcon(s)}</span>`;
   const sessions=disabled?'':conversationEmployeeSessionControl(dockPanel(s));
   const heading=RunTeamsShell.workspaceHeading(name,titleAttributes,sessions+statusMarkup(s)+boardRefreshStatus(s),canRename);
-  const controls=`<div class="conversation-panel-controls">${recoveryStatus(s)}${runtimeAction(s,disabled)}${RunTeamsAssetOverview.trigger(disabled)}</div>`;
+  const controls=`<div class="conversation-panel-controls">${recoveryStatus(s)}${window.RunTeamsUsageGuide?.trigger(s)||''}${runtimeAction(s,disabled)}${RunTeamsAssetOverview.trigger(disabled)}</div>`;
   return RunTeamsShell.pageHeader(icon+heading,controls,true);
  }
  function headerWarning({busy,description,title,titleKey,label,labelKey,detail='',action,className=''}){

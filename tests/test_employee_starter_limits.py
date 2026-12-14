@@ -167,3 +167,58 @@ class StarterLimits(unittest.TestCase):
             session['context'] = {'creator_local_source_id': 'source-id', 'creator_submission_sha256': digest(request)}
             tool.tool(request, context)
             self.assertEqual(store.return_value.save.call_count, 3)
+
+
+class DrawerQuestions(unittest.TestCase):
+    def test_source_question_actions(self):
+        from runteams_core.authoring.source import creator_source_operations, question_editor
+        from runteams_core.authoring.source.creator_source_revisions import SourceRevisionChanged
+        questions = [STARTERS[0], {**STARTERS[1], 'translations': {
+            'zh-CN': {'title': '发现阻碍', 'prompt': '请指出项目里尚未解决的阻碍。'}}}]
+        value = {'icon': 'clock', 'title': '本周进度', 'prompt': '总结本周的进度'}
+        added = {'icon': 'search', 'title': '查找文件', 'prompt': '查找所有报告'}
+        translated = {'title': 'Find files', 'prompt': 'Find all reports'}
+        for kind, entry, files in [
+                ('employee', 'employee.json', project(questions)),
+                ('pipeline', 'pipelines/team.json', creator_source_tool._team_files(5, 'Test', quick_questions=questions))]:
+            with self.subTest(kind=kind), TemporaryDirectory() as directory, patch.object(
+                    question_editor, '_translate', return_value=translated) as translate:
+                store = LocalSources(Path(directory).resolve())
+                identity = tree(files)['sha256']
+                store.save(pack(files), identity, inspect_source)
+                def apply(revision, action, index, *values):
+                    return creator_source_operations.write(store, identity, '/questions', {
+                        'kind': kind, 'entry': entry, 'base_revision': revision, 'index': index, 'values': list(values),
+                        'action': action, 'language': 'zh-CN', 'operation_key': 'question-'+action}, None, None)
+                changed = apply(identity, 'edit', 0, value)
+                self.assertEqual(changed['questions'][0], {**value, 'translations': questions[0]['translations']})
+                with self.assertRaises(SourceRevisionChanged):
+                    apply(identity, 'edit', 0, value)
+                with self.assertRaises(ValueError):
+                    apply(changed['revision'], 'delete', 0)
+                translate.assert_not_called()
+                saved = apply(changed['revision'], 'add', -1, added)
+                translate.assert_called_once_with({'title': added['title'], 'prompt': added['prompt']}, 'en')
+                self.assertEqual(saved['questions'][2]['translations']['en'], translated)
+                removed = apply(saved['revision'], 'delete', 1)
+                self.assertEqual(len(removed['questions']), 2)
+                restored = apply(removed['revision'], 'undo', 1)
+                self.assertEqual(restored['questions'], saved['questions'])
+                revisions = Revisions(store, identity)
+                self.assertEqual(revisions.files(), revisions.files_at(saved['revision']))
+                translate.side_effect = RuntimeError()
+                with self.assertRaisesRegex(ValueError, '译文'):
+                    apply(restored['revision'], 'replace', 1, added)
+                self.assertEqual(revisions.current()['revision'], restored['revision'])
+
+    def test_empty_pipeline_requires_a_pair(self):
+        from runteams_core.authoring.source import question_editor
+        files = creator_source_tool._team_files(4, 'Empty')
+        data = {'kind': 'pipeline', 'entry': 'pipelines/team.json', 'action': 'add', 'language': 'en',
+                'index': -1, 'values': [{'title': 'Review', 'prompt': 'Review my work', 'icon': 'doc'}]}
+        with self.assertRaises(ValueError):
+            question_editor._apply(files, data)
+        data['values'].append({'title': 'Edit', 'prompt': 'Edit my work', 'icon': 'edit'})
+        with patch.object(question_editor, '_translate', side_effect=[
+                {'title': '检查', 'prompt': '请检查'}, {'title': '编辑', 'prompt': '请编辑'}]):
+            self.assertEqual(len(question_editor._apply(files, data)), 2)

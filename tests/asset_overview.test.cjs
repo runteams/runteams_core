@@ -649,6 +649,7 @@ test('unconfigured device employee and pipeline chats use the verified conversat
   const context = vm.createContext({
     window: {RunTeamsHost: host},
     RunTeamsHost: host,
+    chatRuntimeByPage: () => ({}), RunTeamsSourcePipelines: {referenceKey: ref => ref.schema},
     S: state, accountSettingsPrefs: () => ({default_model: '2::chosen', default_effort: 'high'}),
     channelCatalog: channel => catalogs[channel.id],
     modelChannelAvailable: channel => catalogs[channel.id].status === 'ready',
@@ -657,7 +658,7 @@ test('unconfigured device employee and pipeline chats use the verified conversat
   vm.runInContext(fs.readFileSync('web/ui/model-channels.js', 'utf8'), context);
   context.RunTeamsModelChannels = context.window.RunTeamsModelChannels;
   const shell = fs.readFileSync('web/index.html', 'utf8');
-  for (const name of ['defaultChatConfig', 'normalizeConversationModelConfig']) {
+  for (const name of ['chatRuntimeScopeOf', 'pageRuntime', 'defaultChatConfig', 'normalizeConversationModelConfig']) {
     vm.runInContext(shell.match(new RegExp('function '+name+'\\([^]*?\\n}'))[0], context);
   }
   const employee = {id: 3, kind: 'general', subject_type: 'employee', storage_scope: 'device',
@@ -733,7 +734,7 @@ test('pipeline overview keeps the description visible before its editor is ready
     const panel = {};
     const ctx = vm.createContext({
       current: () => ({data}), state: () => panel, S: {sel: {id: 'settings'}},
-      RunTeamsAssetOverview: {shell: args => args.descriptionControl + args.examples},
+      RunTeamsAssetOverview: {shell: args => args.descriptionControl + args.examples + args.sample},
       RunTeamsSkeletons: {region: () => ''}, RunTeamsEnvironment: {pipelineRows: () => [], pipelineInterfaces: () => ({})},
       RunTeamsHost: {}, RunTeamsWorkRecords: {taskResults: () => ({results: []})},
       host: () => ({pipelineIcon: () => '', quickQuestionChips: () => '<button>Check the handoff</button>'}), window: {}, settingsActions: () => '',
@@ -751,5 +752,10 @@ test('pipeline overview keeps the description visible before its editor is ready
     }
     assert.doesNotMatch(loading, /source_pipeline_edit_description/);
     assert.match(ready, /source_pipeline_edit_description/);
+    data.ui.mode = 'renter';
+    ctx.window.RunTeamsUsageGuide = {section: () => '<div class="ug-section"></div>'};
+    const installed = ctx.drawer();
+    assert.doesNotMatch(installed, /ug-section/);
+    assert.match(installed, /Check the handoff/);
   }
 });

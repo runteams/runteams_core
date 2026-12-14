@@ -57,10 +57,37 @@ def remaining_steps(definition, states):
     def has_setup(step):
         return step['questions'] or step.get('application')
 
+    guide = definition.get('usage_guide') or {}
     steps = definition.get('onboarding', [])
+    if guide.get('enabled'):
+        steps = [step for step in guide['steps'] if not step.get('member')]
     remaining = [step for step in steps if step.get('application') or not step['questions'] or
                  any(states.get(question['field']) in ('missing', 'needs_review') for question in step['questions'])]
     if any(map(has_setup, steps)) and not any(map(has_setup, remaining)):
         return []
     return remaining
 
+
+def check_usage_guide(definition, members=None):
+    """Only declarations can supply bindings. A member is checked again at packaging."""
+    guide = definition.get('usage_guide')
+    if guide is None:
+        return
+    if 'onboarding' in definition:
+        raise ValueError('使用引导不能同时包含两个版本。')
+    _copy(guide['title'], 100)
+    _copy(guide['description'], 600, empty=True)
+    _copy(guide['finish'], 100, empty=True)
+    _copy(guide['hint'], 600, empty=True)
+    for task in guide['tasks']:
+        _copy(task, 500)
+    groups = {}
+    for step in guide['steps']:
+        member = step.get('member')
+        if member and members is not None and member not in members:
+            raise ValueError('引导引用的岗位已不存在。')
+        groups.setdefault(member, []).append({k: v for k, v in step.items() if k != 'member'})
+    for member, steps in groups.items():
+        target = (members or {}).get(member) if member else definition
+        if target is not None:
+            validate_guide(steps, target)

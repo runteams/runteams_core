@@ -155,11 +155,6 @@
 .product-shell .rail-source-pipeline-row .rail-pipeline-main { flex:0 1 auto; }
 .rail-pipeline-avatar { display:grid; place-items:center; flex:0 0 18px; width:18px; height:18px; color:var(--text-secondary); }
 .rail-pipeline-avatar>img { display:block; width:100%; height:100%; border-radius:var(--radius-sm); object-fit:cover; }
-.rail-pipeline-avatar:has(>img[src="/worker-avatars/pipeline/default.svg"]) {
-  background-color:currentColor;
-  mask:url("/worker-avatars/pipeline/default.svg") center/contain no-repeat;
-}
-.rail-pipeline-avatar>img[src="/worker-avatars/pipeline/default.svg"] { visibility:hidden; }
 .rail-pipeline-avatar>.i { width:15px; height:15px; }
 .rail-pipeline-avatar>img+.i { display:none; }
 .product-shell .rail-source-pipeline-row>.rail-source-pipeline-more { position:absolute; inset-inline-end:4px; top:50%; transform:translateY(-50%); }

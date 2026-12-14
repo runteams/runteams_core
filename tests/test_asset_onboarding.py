@@ -101,6 +101,23 @@ class AssetGuideTests(unittest.TestCase):
                     store.save(**{**request, 'expected_revision': 2, 'operation_id': str(uuid.uuid4()),
                                   'values': {'outside': 'Not in guide'}}, onboarding=True)
                 self.assertEqual(store.read()['revision'], 2)
+                patch_request = {**request, 'operation_id': str(uuid.uuid4()), 'expected_revision': 2,
+                                 'values': {'outside': 'New value'}}
+                updated = store.save(**patch_request, patch_values=True)
+                self.assertEqual(updated['values'], {**result['values'], 'outside': 'New value'})
+                self.assertEqual(store.save(**patch_request, patch_values=True), updated)
+                with self.assertRaises(ConfigurationConflict):
+                    store.save(**{**patch_request, 'operation_id': str(uuid.uuid4())}, patch_values=True)
+
+    def test_reviewed_guide_only_projects_own_steps_into_chat(self):
+        definition = self.definition()
+        steps = definition.pop('onboarding')
+        definition['usage_guide'] = {'enabled': True, 'title': 'Start', 'description': '', 'finish': '',
+                                     'hint': '', 'tasks': [], 'steps': [steps[1], {**steps[1], 'member': 'reviewer'}]}
+        checked = validate_declaration(definition)
+        self.assertEqual(remaining_steps(checked, {'audience': 'missing'}), [steps[1]])
+        checked['usage_guide']['enabled'] = False
+        self.assertEqual(remaining_steps(checked, {'audience': 'missing'}), [])
 
     def test_market_conversation_exposes_same_revision_as_configuration(self):
         from runteams_core.employees.employee_binding import summary
