@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const source=fs.readFileSync('web/index.html','utf8');
+const source=require('./page_source.cjs').pageSource();
 function fn(name){const start=source.search(new RegExp('^(?:async )?function '+name+'\\(','m'));assert(start>=0);const tail=source.slice(start+1),next=tail.search(/\n(?:(?:async )?function |(?:const|let|class) )/);return next<0?source.slice(start):source.slice(start,start+1+next);}
 function fixture(){
  const host={},c={window:host,console,Map,Set,Error,Promise};

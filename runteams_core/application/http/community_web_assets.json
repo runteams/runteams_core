@@ -451,6 +451,10 @@
     "web/modules/account.js",
     "text/javascript; charset=utf-8"
   ],
+  "/modules/channels.js": [
+    "web/modules/channels.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/modules/conversation-composer.js": [
     "web/modules/conversation-composer.js",
     "text/javascript; charset=utf-8"
@@ -485,6 +489,10 @@
   ],
   "/modules/results.js": [
     "web/modules/results.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/sidebar.js": [
+    "web/modules/sidebar.js",
     "text/javascript; charset=utf-8"
   ],
   "/modules/skill-icons/soft-layer-v1/browser-test.png": [
@@ -577,6 +585,14 @@
   ],
   "/modules/tasks.js": [
     "web/modules/tasks.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/trash.js": [
+    "web/modules/trash.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/workspace-windows.js": [
+    "web/modules/workspace-windows.js",
     "text/javascript; charset=utf-8"
   ],
   "/vendor/licenses/LOTTIE-WEB-LICENSE.txt": [

@@ -208,7 +208,7 @@ test('removing the last role preserves the roster and an unassigned member can t
 });
 
 test('a pinned team member appears inside its team when browsing and searching', () => {
-  const html = fs.readFileSync('web/index.html','utf8');
+  const html = require('../page_source.cjs').pageSource();
   const member = {key:'reviewer',pipeline_groups:[{key:'app',name:'App',order:0}]};
   const independent = {key:'translator'};
   for(const search of ['', 'reviewer']){

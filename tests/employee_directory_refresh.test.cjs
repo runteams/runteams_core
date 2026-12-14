@@ -8,7 +8,7 @@ const source = fs.readFileSync(path.join(__dirname, '../web/ui/employee-director
 const workStatus = fs.readFileSync(path.join(__dirname, '../web/ui/work-status.js'), 'utf8');
 
 test('global and employee searches keep their results during IME selection and cancellation', () => {
- const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
+ const html = require('./page_source.cjs').pageSource();
  const functions = ['bindSearchInput', 'searchKeyComposing', 'railSearchInput', 'botListSearchInput', 'botListSearchKeydown'];
  let searches = 0;
  const context = {S: {railQuery: ''}, _botListQuery: '', document: {querySelector: () => null},
@@ -168,7 +168,7 @@ test('installation labels require a directory that includes downloads for this a
 });
 
 test('employee sidebar waits for a confirmed directory outcome', () => {
- const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
+ const html = require('./page_source.cjs').pageSource();
  const render = html.slice(html.indexOf('function botListReadState('), html.indexOf('function botListMarkup()'));
  const startup = html.slice(html.indexOf('function botListStartupError()'), html.indexOf('async function retryBotList()'));
  let reading = false;
@@ -300,7 +300,7 @@ test('a shared employee can be busy without showing that assignment under anothe
 });
 
 test('reply indicators appear beside the name while the previous description stays visible', () => {
- const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
+ const html = require('./page_source.cjs').pageSource();
  const start = html.indexOf('function botListActivityCopy(');
  let recent = 'Previous reply';
  const context = {
