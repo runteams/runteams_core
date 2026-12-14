@@ -43,7 +43,7 @@ def retain_build(runtime, store, identity, operation):
     owner=(identity,operation)
     if owner in runtime.source_builds:
         return
-    lease=runtime.app.request((runtime.app.binding.library_id,runtime.app.backups.generation))
+    lease=runtime.app.request((runtime.app.binding.library_id,runtime.app._generation))
     lease.__enter__()
     def wait():
         try:

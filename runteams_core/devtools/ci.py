@@ -26,6 +26,8 @@ def main():
     subprocess.run([sys.executable, '-B', '-m', 'runteams_core.devtools.build_community_web_manifest', '--check'],
                    cwd=ROOT, check=True)
     subprocess.run([sys.executable, '-B', ROOT / 'sdk/ui/build.py', '--check'], check=True)
+    subprocess.run([sys.executable, '-B', '-m', 'ruff', 'check', '--isolated', '--no-cache',
+                    '--select', 'F811,F821,F822,F823', 'runteams_core', 'runteams_creator_dev'], cwd=ROOT, check=True)
     report = {'repository': check_repository(ROOT, 'runteams_core'),
               'source': check(), 'core_build': build(output / 'wheels')}
     interpreter = output / 'environment' / ('Scripts/python.exe' if sys.platform == 'win32' else 'bin/python')

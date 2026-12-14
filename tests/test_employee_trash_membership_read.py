@@ -56,3 +56,29 @@ class EmployeeTrashMembershipReadTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     directory._hidden_team_member_keys(store, two)
                 self.assertEqual(scan.call_count, 3)
+
+    def test_history_display_follows_the_employee_trash_state(self):
+        from runteams_core.employees.employee_references import source_reference
+
+        source, path = 'a' * 64, 'employees/main.json'
+        scope = {'storage_kind': 'local', 'library_id': 'library', 'cache_scope': 'local'}
+        identity = patch.object(directory.device_data, 'identity', return_value=scope)
+        identity.start()
+        self.addCleanup(identity.stop)
+        reference = source_reference(source, path)
+        key = directory.source_links.source_key(source, path)
+        session = {'kind': 'general', 'subject_type': 'employee', 'storage_scope': 'device', 'owner_path': '/employees/x',
+                   'employee_error': 'unavailable',
+                   'context': {'source_employee': reference, 'local_employee_package': {'reference': reference}}}
+        entry = {'key': key, 'source': {'reference': reference}, 'record': {'name': 'Editor', 'avatar': '👤'}}
+        for kind in (None, 'employee', 'pipeline'):
+            with self.subTest(trash=kind), \
+                 patch.object(directory, 'current_store'), \
+                 patch.object(directory, 'source_entries', return_value=[entry]), \
+                 patch.object(directory, '_source_employee_trash_kind', return_value=kind):
+                display = directory.history_display(session)
+            if kind:
+                self.assertIsNone(display)
+            else:
+                self.assertEqual(display, {'reference': reference, 'owner_path': '/employees/x',
+                                           'name': 'Editor', 'avatar': '👤'})

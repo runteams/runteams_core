@@ -3,6 +3,7 @@ import errno
 from contextlib import ExitStack
 import os
 from pathlib import Path
+import shutil
 import stat
 
 
@@ -31,6 +32,20 @@ def sqlite_file_uri(path):
         # its leading double slash in the filename, after the empty authority.
         return 'file://' + uri.removeprefix('file:')
     return uri
+
+
+def remove_tree(path, *, ignore_errors=False):
+    """Delete an application-owned tree, including sealed files and long Windows paths."""
+    def writable(remove, name, error):
+        try:
+            if os.name != 'nt' or not isinstance(error, PermissionError) or is_link(os.lstat(name)):
+                raise error
+            os.chmod(name, stat.S_IWRITE)
+            remove(name)
+        except OSError:
+            if not ignore_errors:
+                raise
+    shutil.rmtree(storage_path(path), onexc=writable)
 
 
 def is_link(info):

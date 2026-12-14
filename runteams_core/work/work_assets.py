@@ -1,6 +1,7 @@
 """Canonical asset preflight and mounts shared by both employee hosts."""
 import os,shutil
 from pathlib import Path
+from runteams_core.foundation.regular_files import remove_tree
 from runteams_core.assets import local_assets
 from runteams_core.foundation.contracts import ContractError, normalize_work_result
 class WorkAssets:
@@ -43,7 +44,7 @@ class WorkAssets:
         if not slots:
             return False, [], {}
         assets_root = workspace / ".runteams" / "assets"
-        shutil.rmtree(assets_root, ignore_errors=True)
+        remove_tree(assets_root, ignore_errors=True)
         records, grants_by_name = [], {}
         for slot in slots:
             name = slot["name"]
@@ -94,7 +95,7 @@ class WorkAssets:
             try:
                 record, before = local_assets.mount(grant, destination)
             except local_assets.AssetError as exc:
-                shutil.rmtree(assets_root, ignore_errors=True)
+                remove_tree(assets_root, ignore_errors=True)
                 return True, self._asset_blocked_result(str(exc)), None
             record = dict(record, name=name, repository_key="asset-{}".format(local_id),
                          path=str(destination.relative_to(workspace)).replace(os.sep, "/"))

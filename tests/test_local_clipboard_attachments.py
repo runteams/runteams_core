@@ -250,7 +250,9 @@ class LocalClipboardAttachmentsTests(unittest.TestCase):
                 'if "--help" in sys.argv:\n'
                 f'    print({" ".join(required_options("claude-code"))!r})\n'
                 '    sys.exit()\n'
-                f'Path({str(received)!r}).write_text(sys.argv[sys.argv.index("-p") + 1], encoding="utf-8")\n'
+                # Windows sends the prompt on stdin, outside its command line limit.
+                'prompt = sys.stdin.buffer.read().decode("utf-8") if sys.platform == "win32" else sys.argv[sys.argv.index("-p") + 1]\n'
+                f'Path({str(received)!r}).write_text(prompt, encoding="utf-8")\n'
                 'print(\'{"type":"result","subtype":"success","result":"received"}\')\n',
                 encoding='utf-8',
             )

@@ -1,6 +1,6 @@
 from runteams_core.foundation.resources import root as resource_root
 """Device host settings/secrets only. Business SQL is never sent to a server."""
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import re
 import sqlite3
 from pathlib import Path
@@ -42,7 +42,7 @@ class HostStorage:
 
     def initialize(self):
         schema = resource_root() / 'contracts/host-execution.sql'
-        with sqlite3.connect(self.path, timeout=30) as connection:
+        with closing(sqlite3.connect(self.path, timeout=30)) as connection, connection:
             tables = {row[0] for row in connection.execute(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
             if tables - HOST_TABLES - RETIRED_HOST_TABLES - {'product_model','document_native_links'}:

@@ -23,6 +23,9 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from runteams_core.foundation.regular_files import remove_tree
+from runteams_core.storage.product_store import local_file_identity
+
 
 GIT_MAX_WORKTREE_BYTES = 2 * 1024 * 1024 * 1024
 GIT_MAX_WORKTREE_FILES = 100_000
@@ -76,7 +79,7 @@ def preflight(grant, slot_name):
         if not roots or ",".join(roots) != (grant.get("git_root_commit") or ""):
             return False, "「{}」所在目录已经不是同一个 Git 仓库".format(slot_name)
     else:
-        if (st.st_dev, st.st_ino) != (grant.get("dev"), grant.get("ino")):
+        if local_file_identity(st) != (grant.get("dev"), grant.get("ino")):
             return False, "「{}」所在目录已经改变，可能已被移动或替换".format(slot_name)
     return True, ""
 
@@ -372,7 +375,10 @@ def _prune_excludes(root, patterns, skip_top=()):
                 relative_name = ((relative_dir / name).as_posix()
                                  if str(relative_dir) != "." else name)
                 excluded.append(relative_name + "/")
-                shutil.rmtree(current / name, ignore_errors=True)
+                try:
+                    remove_tree(current / name)
+                except OSError as error:
+                    raise AssetError("无法从资产副本中移除已排除的内容，请重试") from error
                 pruned.append(name)
         for name in pruned:
             dirnames.remove(name)
@@ -383,8 +389,8 @@ def _prune_excludes(root, patterns, skip_top=()):
                 excluded.append(relative_name)
                 try:
                     (current / name).unlink()
-                except OSError:
-                    pass
+                except OSError as error:
+                    raise AssetError("无法从资产副本中移除已排除的内容，请重试") from error
     return excluded
 
 

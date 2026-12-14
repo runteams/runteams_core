@@ -4,6 +4,7 @@
 Personal transcripts live in durable device storage. Business-bound, creator,
 organization and automation conversations continue through their cloud owner.
 """
+import hashlib
 import uuid
 from contextlib import nullcontext
 import json
@@ -142,15 +143,26 @@ def _git_uncommitted_count(path):
     return len([line for line in (result.stdout or "").splitlines() if line.strip()])
 
 
+def local_file_identity(info):
+    """Device and inode as values SQLite can store.
+
+    Windows reports unsigned volume and file IDs beyond SQLite's signed 64 bits.
+    """
+    return tuple(value if value < 2**63 else
+                 int.from_bytes(hashlib.sha256(str(value).encode()).digest()[:8], 'big', signed=True)
+                 for value in (info.st_dev, info.st_ino))
+
+
 def inspect_local_asset_source(resolved_path):
     """Identify a validated grant path for the confirmation card and identity checks."""
     root_commits = _git_root_commits(resolved_path) if os.path.isdir(os.path.join(resolved_path, ".git")) else []
     is_git = bool(root_commits)
     st = os.stat(resolved_path)
+    device, inode = local_file_identity(st)
     return {
         "name": os.path.basename(resolved_path.rstrip(os.sep)) or resolved_path,
         "path": resolved_path,
-        "dev": st.st_dev, "ino": st.st_ino,
+        "dev": device, "ino": inode,
         "is_git": is_git,
         "git_root_commit": ",".join(root_commits) if is_git else "",
         "branch": _git_branch(resolved_path) if is_git else "",

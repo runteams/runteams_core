@@ -179,7 +179,7 @@ def history_display(session):
     reference = checked_reference(reference)
     store = current_store(device_data.identity()['cache_scope'])
     key = source_links.source_key(reference['source_id'], reference['employee_source'])
-    if _hidden_source_employee(store, key):
+    if _source_employee_trash_kind(store, key):
         return None
     entries = source_entries(store, reference['source_id'], display_only=True)
     for entry in entries:

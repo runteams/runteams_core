@@ -189,7 +189,7 @@ def _stage_native_paths(paths, *, allow_folders=True):
                         folder_size += account(path)
                     else:
                         folder_size += len(sdk_files[relative])
-                    destination = os.path.join(folder_target, relative)
+                    destination = os.path.join(folder_target, *relative.split('/'))
                     os.makedirs(os.path.dirname(destination), exist_ok=True)
                     if sdk_files is None:shutil.copyfile(path, destination)
                     else:

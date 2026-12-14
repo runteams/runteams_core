@@ -7,6 +7,7 @@ from http.cookies import SimpleCookie, CookieError
 import json
 import secrets
 import re
+import socket
 import socketserver
 import sqlite3
 import sys
@@ -31,7 +32,9 @@ class LocalServer(ThreadingHTTPServer):
     daemon_threads = True
     # WebView2 can queue a burst of connections when a workspace page reloads.
     request_queue_size = 128
-    allow_reuse_address = True  # Restart after closed HTTP connections; never SO_REUSEPORT.
+    # Restart after closed HTTP connections; never SO_REUSEPORT. On Windows this
+    # option would let a second process take over the live port.
+    allow_reuse_address = sys.platform != 'win32'
 
     def __init__(self, application, port):
         self.application = None
@@ -68,6 +71,8 @@ class LocalServer(ThreadingHTTPServer):
             stopping.set()
 
     def server_bind(self):
+        if sys.platform == 'win32':
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         # HTTPServer's getfqdn performs DNS; this service has no DNS dependency.
         socketserver.TCPServer.server_bind(self)
         self.server_name, self.server_port = self.server_address
@@ -199,13 +204,12 @@ class LocalHandler(BaseHTTPRequestHandler):
                 return self._json(403, {'error': 'desktop_owner_required'})
             return self._json(200, self.server.application.desktop_work_active())
         image_read = self.command == 'GET' and re.fullmatch(r'/api/chat/[1-9][0-9]*/attachment/[a-f0-9]{24}', parsed.path)
-        archive_read = self.command == 'GET' and re.fullmatch(r'/api/backups/[a-f0-9-]{36}/download', parsed.path)
         application=self.server.application
         library=application.binding.library_id;generation=application._generation
         generation_header=str(generation)
         expected=self.headers.get_all('X-RunTeams-Library',[])
         generations=self.headers.get_all('X-RunTeams-Library-Generation',[])
-        exempt=parsed.path=='/api/library' or image_read or archive_read
+        exempt=parsed.path=='/api/library' or image_read
         if ((expected and expected!=[library]) or (generations and generations!=[generation_header])
                 or mode=='browser' and not exempt and (not expected or not generations)):
             return self._json(403,{'error':'library_scope_changed'})

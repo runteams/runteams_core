@@ -5,7 +5,7 @@ import hashlib
 import re
 import shutil
 
-from runteams_core.foundation.regular_files import storage_path
+from runteams_core.foundation.regular_files import remove_tree, storage_path
 
 PUBLIC_KEYS = ("id", "name", "mime_type", "size", "kind", "file_count", "ref")
 LOCAL_INPUT_REF = re.compile(r'device-input://([1-9][0-9]*)/([a-f0-9]{24})/([a-f0-9]{64})')
@@ -123,7 +123,7 @@ def discard_task(core_root, task_id):
     inputs_root = (root / "task-inputs").resolve()
     if target.parent != inputs_root:
         raise ValueError("任务资料目录无效")
-    shutil.rmtree(target, ignore_errors=True)
+    remove_tree(target, ignore_errors=True)
 
 
 def remove(core_root, task_id, input_id):
@@ -133,7 +133,7 @@ def remove(core_root, task_id, input_id):
     target = (task_root(core_root, task_id) / input_id).resolve()
     if target.parent != task_root(core_root, task_id).resolve() or not target.exists():
         raise ValueError("任务资料不存在")
-    shutil.rmtree(target)
+    remove_tree(target)
 
 
 def _safe_destination_name(value, fallback):
@@ -195,7 +195,7 @@ def materialize(core_root, task_id, items, workspace, database=None,
     destination = storage_path(workspace_root / input_directory).resolve()
     if workspace_root not in destination.parents:
         raise ValueError("交接文件目录必须在本次工作区内")
-    shutil.rmtree(destination, ignore_errors=True)
+    remove_tree(destination, ignore_errors=True)
     destination.mkdir(parents=True, exist_ok=True)
     materialized = []
     used = set()

@@ -11,8 +11,7 @@ from runteams_core.work.hosts.browser_work_host import transport
 class BrowserWorkTransportTests(unittest.TestCase):
     def test_local_workspace_and_library_generation_are_independent(self):
         from runteams_core.application.local_runtime import LocalRuntime
-        backups = SimpleNamespace(generation='first')
-        app = SimpleNamespace(binding=SimpleNamespace(library_id='test-library'), backups=backups,
+        app = SimpleNamespace(binding=SimpleNamespace(library_id='test-library'), _generation='first',
                               work_frame_host='work-' + '0' * 32 + '.localhost')
         router = SimpleNamespace(discover=lambda chat, workspace: {'chat': chat, 'workspace': workspace})
         runtime = SimpleNamespace(lock=RLock(), app=app, _browser_work=None, work_router=lambda: router)
@@ -23,7 +22,7 @@ class BrowserWorkTransportTests(unittest.TestCase):
         self.assertEqual(send('discover', client=client, chat_id=1, workspace_id=''), {'chat': 1, 'workspace': ''})
         with self.assertRaises(PermissionError):
             send('discover', client=client, chat_id=1, workspace_id='first')
-        backups.generation = 'restored'
+        app._generation = 'changed'
         with self.assertRaises(PermissionError):
             send('heartbeat', client=client)
 

@@ -110,7 +110,7 @@ class MobileDevice:
 
     @property
     def path(self):
-        scope = f'{self.app.binding.library_id}:{self.app.backups.generation}'
+        scope = f'{self.app.binding.library_id}:{self.app._generation}'
         filename = hashlib.sha256(scope.encode()).hexdigest() + '.json'
         return self.app.data_directory / 'host-credentials' / 'mobile-relay' / filename
 
@@ -201,7 +201,7 @@ class MobileDevice:
                     path.unlink()
 
     def _poll_files(self, relay, state, runtime):
-        expected = self.app.binding.library_id, self.app.backups.generation
+        expected = self.app.binding.library_id, self.app._generation
 
         def check_scope():
             self.app.check_request_scope(expected)
