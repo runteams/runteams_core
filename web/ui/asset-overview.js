@@ -1,163 +1,3 @@
-/* Device checks use the same declarations on employee and pipeline overviews. */
-const RunTeamsEnvironment = (() => {
- 'use strict';
- const t=(key,vars={})=>RunTeamsLocale.t('environmentCheck.'+key,vars);
- const allowed = ['ffmpeg','ffprobe'];
- let state, timer;
- const device = () => JSON.stringify([workspaceAccountCacheToken(), workspaceDeviceStorageScope()]);
- function current(){
-  const scope = device();
-  if(state?.scope !== scope){
-   clearTimeout(timer);
-   state = {scope, checks:{}, read:null, tools:[], checked:0, phase:'', error:'', repairError:'', chat:null};
-   restoreChat(state);
-  }
-  return state;
- }
- function restoreChat(s){
-  try{
-   const saved=JSON.parse(localStorage.getItem('runteams.media-repair.'+s.scope));
-   s.chat=saved?.id||null;s.repairTools=saved?.tools||[];
-  }catch{}
- }
- function remember(s,id,tools=[]){
-  s.chat=id;s.repairTools=tools;
-  try{
-   const key='runteams.media-repair.'+s.scope;
-   if(id)localStorage.setItem(key,JSON.stringify({id,tools}));
-   else localStorage.removeItem(key);
-  }catch{}
- }
- function visible(s){
-  return state===s && device()===s.scope && !!window.RunTeamsAssetOverview?.active();
- }
- async function check(s, tools){
-  if(s.read)return s.read;
-  s.read=(async()=>{
-   try{
-    const reply=await RunTeamsSourcePipelines.request('environment-check',{tools});
-    if(tools.some(tool=>!['ready','missing','failed'].includes(reply.checks?.[tool])))throw Error();
-    s.checks=reply.checks;s.error='';
-    if(!s.repairing && tools.every(tool=>s.checks[tool]==='ready')){
-     if(s.chat&&s.repairTools?.every(tool=>s.checks[tool]==='ready'))remember(s,null);
-     s.repairError='';
-    }
-   }catch{s.error=t('readError');s.checks={};}
-   finally{s.read=null;s.checked=String(s.tools)===String(tools)?Date.now():0;if(visible(s))render();}
-  })();
-  return s.read;
- }
- function schedule(s, tools){
-  const different=String(s.tools)!==String(tools);
-  s.tools=tools;
-  if(different)s.checked=0;
-  clearTimeout(timer);
-  const delay=Math.max(0,s.checked+30000-Date.now());
-  timer=setTimeout(()=>{
-   if(!visible(s)||!document.querySelector('.asset-overview .overview-body')||document.hidden)return;
-   if(!s.read && !s.repairing)void check(s,s.tools);
-  },delay);
-  if(!s.listening){
-   s.listening=true;
-   document.addEventListener('visibilitychange',function wake(){
-    if(state!==s){document.removeEventListener('visibilitychange',wake);return;}
-    if(!document.hidden && visible(s) && s.tools.length && !s.repairing)void check(s,s.tools);
-   });
-  }
- }
- function pipelineRows(data){
-  const members=new Map((data?.employees||[]).map(member=>[member.member_ref,member]));
-  return (data?.asset?.pipeline?.positions||[]).map(position=>({
-   name:position.name,tools:members.get(position.employee_ref)?.skills?.find(skill=>skill.key===position.skill_key)?.environment_tools||[]
-  }));
- }
- // Dependencies of the skills the positions actually use.
- function pipelineInterfaces(data){
-  const members=new Map((data?.employees||[]).map(member=>[member.member_ref,member]));
-  const skills=(data?.asset?.pipeline?.positions||[]).map(position=>
-   members.get(position.employee_ref)?.skills?.find(skill=>skill.key===position.skill_key)).filter(Boolean);
-  return {needs:skills.flatMap(skill=>skill.needs||[])};
- }
- function markup(rows){
-  const tools=allowed.filter(tool=>rows.some(row=>row.tools?.includes(tool)));
-  if(!tools.length){if(timer)clearTimeout(timer);return '';}
-  const s=current();schedule(s,tools);
-  const issues=tools.filter(tool=>['missing','failed'].includes(s.checks[tool]));
-  if(s.error)return '<section class="overview-environment">'+RunTeamsLoadFailure.markup({
-   variant:'section',title:t('readError'),titleKey:'environmentCheck.readError',
-   labelKey:'environmentCheck.retry',retry:'RunTeamsEnvironment.retry()',busy:s.phase==='verify'
-  })+'</section>';
-  if(!issues.length)return '';
-  const checking=s.phase==='verify', repairing=s.repairing;
-  const status=checking?t('checking'):s.phase==='approval'?t('approval'):repairing?t('repairing'):t('count',{count:issues.length});
-  const items=issues.map(tool=>{
-   const names=[...new Set(rows.filter(row=>row.tools?.includes(tool)).map(row=>row.name).filter(Boolean))];
-   const title=s.checks[tool]==='missing'?t('missing',{tool}):(tool==='ffmpeg'?t('decode'):t('duration'));
-   return '<div class="environment-issue"><strong>'+esc(title)+'</strong><p>'+esc(t('impacts',{names:names.join('、')}))+'</p></div>';
-  }).join('');
-  const retry='<button type="button" class="btn sm" onclick="RunTeamsEnvironment.retry()">'+esc(t('retry'))+'</button>';
-  const button=repairing||checking?'':
-   '<button type="button" class="btn pri sm" onclick="RunTeamsEnvironment.repair()">'+esc(t('repair'))+'</button>'+retry;
-  const chat=s.chat?'<button type="button" class="btn sm" onclick="RunTeamsEnvironment.openChat()">'+esc(t('chat'))+'</button>':'';
-  return '<section class="overview-environment" data-busy="'+(repairing||checking)+'" aria-label="'+esc(t('title'))+'"><header><h3>'+esc(t('title'))+'</h3><span role="status">'+status+'</span></header><div class="environment-details">'+items+
-   (s.repairError?'<p role="status">'+esc(s.repairError)+'</p>':'')+'<div class="environment-actions">'+button+chat+'</div></div></section>';
- }
- async function retry(){const s=current();if(!s.tools.length||s.repairing)return;s.phase='verify';render();await check(s,s.tools);s.phase='';if(visible(s))render();}
- function openChat(){const s=current();if(s.chat)openConversationSession(s.chat,'general');}
- async function repair(){
-  const s=current();
-  if(s.repairing)return;
-  if(!navigator.locks)return runRepair(s);
-  await navigator.locks.request('runteams.media-repair.'+s.scope,{ifAvailable:true},async lock=>{
-   if(!visible(s))return;
-   restoreChat(s);
-   if(lock)return runRepair(s);
-   s.repairError=t('confirm');render();
-  });
- }
- async function runRepair(s){
-  if(s.repairing||s.read||s.error)return;
-  const tools=s.tools.filter(tool=>['missing','failed'].includes(s.checks[tool]));
-  if(!tools.length)return;
-  s.repairing=true;s.phase='repair';s.repairError='';render();
-  try{
-   const config=defaultChatConfig();
-   if(!config.channel_id||!config.model)throw Error(t('channel'));
-   // Use a separate native conversation so work drafts and production cards stay intact.
-   if(s.chat){
-    const interaction=await api('/api/chat/'+encodeURIComponent(s.chat)+'/interaction');
-    if(interaction?.error||interaction?.active!==false)throw Error(t('confirm'));
-   }else{
-    const reply=await api('/api/conversations','POST',{kind:'general',...config,context:{context_type:'general',intent:'general',ambient_disabled:true}});
-    if(device()!==s.scope)return;
-    if(!reply?.session?.id)throw Error(reply?.error||t('createFailed'));
-    remember(s,reply.session.id,tools);
-   }
-   if(device()!==s.scope)return;
-   if(visible(s))render();
-   const message='请修复本机媒体运行环境。RunTeams 实测发现：'+tools.map(tool=>tool+(s.checks[tool]==='missing'?' 未找到':' 功能检查失败')).join('、')+
-    '。先查找本机已有可执行程序并诊断原因。涉及安装、重装、提权或更改系统设置，先在本对话列出具体变更并向用户请求确认，收到确认后再执行。不要改动员工、智能体团队、现有任务或素材。完成后 RunTeams 会用短音频独立复检。';
-   let terminal=false;
-   await streamApi('/api/chat/'+encodeURIComponent(s.chat)+'/stream',{message,attachments:[],capabilities:[]},event=>{
-    if(event.type==='agent_event' && ['user_input','user_input_resolved','user_input_expired'].includes(event.event?.kind)){
-     s.phase=event.event.kind==='user_input'?'approval':'repair';
-     if(visible(s))render();
-    }
-    if(event.type==='error')throw Error(event.message||t('runFailed'));
-    if(event.type==='result'||event.type==='cancelled')terminal=true;
-   });
-   s.repairError=terminal?t('remaining'):t('disconnected');
-  }catch(error){s.repairError=error.message||t('startFailed');}
-  finally{
-   if(device()===s.scope){
-    s.phase='verify';if(visible(s))render();await check(s,s.tools);s.phase='';
-    if(!s.error&&s.repairTools?.every(name=>s.checks[name]==='ready')){remember(s,null);s.repairError='';}
-   }
-   s.repairing=false;if(visible(s))render();
-  }
- }
- return {markup,pipelineRows,pipelineInterfaces,repair,retry,openChat};
-})();
 /* Shared employee and pipeline drawer. The selected asset owns its reads and controls. */
 (()=>{
  'use strict';
@@ -166,10 +6,19 @@ const RunTeamsEnvironment = (() => {
  const employee=()=>S.sel?.type==='employee-overview';
  const pipeline=()=>S.sel?.type==='source-pipeline'&&S.sel.id==='settings';
  const active=()=>employee()||pipeline();
+ function toolsSection(interfaces){
+  const tools=window.RunTeamsAssetInterfaces?.list(interfaces,{models:false});
+  if(!tools?.count)return '';
+  const title=labels('tools','工具与平台')+'<small class="overview-tools-count">'+tools.count+'</small>';
+  return section(title,'',tools.html,'overview-tools',{id:'overview-tools-section'});
+ }
  function section(title,headerActions,body,className='',{id,footer,showChevron}={}){
   const classes=className?'overview-section '+className:'overview-section';
+  if(showChevron===false&&headerActions&&!body&&!footer){
+   return `<section class="drawer-settings-section ${classes}"><div class="settings-section-bar"><h3 class="settings-section-title">${title}</h3>${headerActions}</div></section>`;
+  }
   return RunTeamsEmployeeDrawerHeader.section({id,title,body,headerActions,footer,showChevron,
-   collapsedSections:S.sel.overviewCollapsed,action:'RunTeamsAssetOverview.toggleSection',className:classes});
+   collapsedSections:S.sel?.overviewCollapsed,action:'RunTeamsAssetOverview.toggleSection',className:classes});
  }
  function toggleSection(button){
   if(active()&&button.isConnected)RunTeamsEmployeeDrawerHeader.toggleSection(button,S.sel.overviewCollapsed??=new Set());
@@ -723,6 +572,45 @@ const RunTeamsEnvironment = (() => {
   if(!employee())render();
   return pending;
  }
+ function refreshDrawerAfterTurn(panel,steps){
+  let profiles=false,sample=false,configuration=false,applications=false,models=false;
+  for(const {meta} of steps||[]){
+   const wrapped=meta?.arguments,tool=String(wrapped?.tool_id||meta?.tool||'');
+   const action=wrapped?.tool_id?wrapped.arguments?.operation:wrapped?.operation;
+   if(tool.endsWith('runteams_configure_work')){
+    if(!action||['save','save_credential','clear_credential'].includes(action))configuration=true;
+    if(!action||['connect_app','disconnect_app'].includes(action))applications=true;
+   }
+   if(tool.endsWith('runteams_employee_apps')&&(!action||['connect','disconnect'].includes(action)))applications=true;
+   if(tool.endsWith('runteams_pipeline_avatars')&&(!action||action==='save'))profiles=true;
+   if(tool.endsWith('runteams_pipeline_position_models')&&(!action||action==='set'||action==='reset'))models=true;
+   if(tool.endsWith('runteams_edit_profiles')&&(!action||action==='save'||action==='save_section'))profiles=true;
+   if(tool.endsWith('runteams_manage_market_contents')&&(!action||action==='save_sample'||action==='remove_sample'))sample=true;
+  }
+  if(configuration||applications)void window.RunTeamsEmployeeConfiguration?.refreshAfterTurn?.({configuration,applications});
+  if(models&&panel===S.conversationPanel){
+   if(panel.context?.source_pipeline_workspace)window.RunTeamsSourcePipelinePanels?.refreshModels?.();
+   else if(typeof checkSavedConversationRuntime==='function')void checkSavedConversationRuntime({refresh:true});
+  }
+  if(!profiles&&!sample)return;
+  const team=panel.context?.source_pipeline_workspace,kind=team?'pipeline':'employee';
+  const source=team?null:RunTeamsEmployeeDirectory.overviewEntry(panel)?.source;
+  const reference=team||RunTeamsEmployeeDirectory.panelReference(panel);
+  const id=reference?.source_id||source?.id||panel.context?.creator_local_source_id;
+  const entry=team?.pipeline_source||reference?.employee_source||source?.path||panel.context?.creator_employee_source;
+  if(id&&entry){
+   window.RunTeamsAssetMarketVersion?.invalidate(kind,id,entry);
+   window.RunTeamsMarketPublish?.sampleUpdated?.(kind,id,entry);
+   if(sample)window.RunTeamsWorkSample?.refreshAfterEdit?.(kind,id,entry);
+   if(profiles)window.RunTeamsGuideEditor?.refreshAfterEdit?.(id);
+  }
+  if(profiles){
+   window.RunTeamsMarketPublish?.forgetEmployeeOverview?.();
+   void RunTeamsEmployeeDirectory.refreshAfterMutation().then(()=>{
+    if(S.conversationPanel===panel){window.RunTeamsUsageGuide?.refresh?.();render();}
+   },()=>{});
+  }
+ }
  function refreshKnowledgeAfterTurn(panel){
   if(S.conversationPanel!==panel||!(pipeline()?panel.context?.source_pipeline_workspace:employee()&&panel.kind==='general'))return;
   const s=knowledgeState();
@@ -735,9 +623,6 @@ const RunTeamsEnvironment = (() => {
    disabled:s.busy||s.total===null||board?.recovering||!!board?.errorKey})+
    '<input type="file" hidden accept=".png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.wav,.mp3,.m4a,.ogg,.flac,.txt,.md,.markdown,.csv,.json,.srt,.vtt,.pdf,.doc,.docx,.xls,.xlsx" onchange="RunTeamsAssetOverview.uploadKnowledge(this.files[0])">';
  }
- function knowledgeEmpty(){
-  return RunTeamsEmptyStates.markup('documents',{title:knowledgeText('empty'),titleKey:'assetKnowledge.empty'});
- }
  function knowledgeSection(s){
   if(!s)return '';
   if(!s.request){s.request++;queueMicrotask(()=>{if(knowledgeState()===s&&!s.busy)void readKnowledge(s);});}
@@ -745,7 +630,7 @@ const RunTeamsEnvironment = (() => {
   const readOptions={
    loading:s.reading||s.total===null&&!s.error,loadingLabel:'正在加载知识库',loadingKey:'assetKnowledge.loading',
    title:s.error?'暂时无法读取知识库':'',titleKey:'assetKnowledge.readFailed',
-   retry:'RunTeamsAssetOverview.retryKnowledge()',focusFallback:'.overview-knowledge .settings-section-toggle'
+   retry:'RunTeamsAssetOverview.retryKnowledge()',focusFallback:'.overview-knowledge .settings-section-toggle, .overview-knowledge .settings-section-action:not(:disabled)'
   };
   const status=employeeOverview?overviewReadStatus(readOptions):'';
   if(s.directChatRequired)return section(esc(knowledgeText('title')),status,
@@ -755,8 +640,8 @@ const RunTeamsEnvironment = (() => {
   const rows=s.expanded?s.items:s.items.slice(0,previewLimit);
   const pending=s.total===null?previewLimit:s.busy&&s.expanded?Math.min(previewLimit,s.total-rows.length):0;
   const skeleton=!employeeOverview&&!s.error&&pending>0?RunTeamsSkeletons.region('overview-knowledge',pending):'';
-  let body=`<div class="work-deliverable-list" id="overview-knowledge-files" role="list">${rows.map(knowledgeRow).join('')}${skeleton}</div>`;
-  if((employeeOverview||!s.error)&&s.total===0)body=knowledgeEmpty();
+  let body=rows.length||skeleton?
+   `<div class="work-deliverable-list" id="overview-knowledge-files" role="list">${rows.map(knowledgeRow).join('')}${skeleton}</div>`:'';
   if(!employeeOverview&&s.error)body+=RunTeamsLoadFailure.markup({
    ...readOptions,variant:rows.length?'local':'section',busyLabelKey:'assetKnowledge.loading'
   });
@@ -788,7 +673,7 @@ const RunTeamsEnvironment = (() => {
    await readKnowledge(s);
    if(knowledgeState()===s&&document.activeElement===document.body){
     const buttons=document.querySelectorAll('#overview-knowledge-files .work-delivery-more');
-    (buttons[Math.min(index,buttons.length-1)]||document.querySelector('.overview-knowledge .settings-section-footer-action'))?.focus({preventScroll:true});
+    (buttons[Math.min(index,buttons.length-1)]||document.querySelector('.overview-knowledge .settings-section-action:not(:disabled)'))?.focus({preventScroll:true});
    }
   }catch(error){if(knowledgeState()===s)toast(error.message||knowledgeText('trashFailed'),'err');}
   finally{if(knowledgeState()===s){s.busy=false;render();}}
@@ -909,7 +794,13 @@ const RunTeamsEnvironment = (() => {
   }
   return true;
  }
- function shell({title,avatar,description,descriptionControl='',descriptionDetails='',runtime='',examples='',interfaces={},pending='',environment=[],configuration='',version='',publication=null,versionFooter='',extras='',records,identityLoading=false,versionLoading=false,sample=''}){
+ function pipelineInterfaces(data){
+  const members=new Map((data?.employees||[]).map(member=>[member.member_ref,member]));
+  const skills=(data?.asset?.pipeline?.positions||[]).map(position=>
+   members.get(position.employee_ref)?.skills?.find(skill=>skill.key===position.skill_key)).filter(Boolean);
+  return {needs:skills.flatMap(skill=>skill.needs||[])};
+ }
+ function shell({title,avatar,description,descriptionSource,descriptionId='',standardSection='',runtime='',examples='',interfaces={},pending='',configuration='',version='',publication=null,versionFooter='',extras='',records,identityLoading=false,versionLoading=false,sample=''}){
   const sel=S.sel;
   if((sel.overviewDeliveriesRevision||0)!==deliveriesRevision){
    sel.overviewDeliveriesRevision=deliveriesRevision;
@@ -926,12 +817,16 @@ const RunTeamsEnvironment = (() => {
   }
   if(!sel.overviewRecords&&!sel.overviewLoading&&!sel.overviewError)queueMicrotask(()=>{if(S.sel===sel&&!sel.overviewRecords)void load(sel);});
   const intro=identityLoading?loadingIntro(pipeline()?'pipeline':'employee'):
-   RunTeamsEmployeeDrawerHeader.identity({title,avatar,description,descriptionControl,descriptionDetails,runtime})+(window.RunTeamsAssetInterfaces?.markup(interfaces,{compact:true})||'');
-  const body=part('identity',intro)+part('questions',identityLoading?'':examples)+part('sample',identityLoading?'':sample)+part('environment',RunTeamsEnvironment.markup(environment))+
+   RunTeamsEmployeeDrawerHeader.identity({title,avatar,description,descriptionSource,runtime,
+    descriptionId:employee()?'employee-overview-description':descriptionId});
+  const body=part('identity',intro)+part('questions',identityLoading?'':examples)+
+   part('sample',identityLoading?'':sample)+
    part('pending',pending)+part('deliveries',deliverySection())+
-   part('activity',activity(records||sel.overviewRecords||[]))+part('automation',RunTeamsEmployeeAutomation.overviewSection())+
-   part('knowledge',knowledgeSection(knowledgeState()))+
-   part('configuration',configuration)+part('extras',extras);
+   part('activity',activity(records||sel.overviewRecords||[]))+
+   part('automation',RunTeamsEmployeeAutomation.overviewSection())+
+   part('knowledge',knowledgeSection(knowledgeState()))+part('standard',standardSection)+
+   part('configuration',configuration)+part('extras',extras)+
+   part('tools',identityLoading?'':toolsSection(interfaces));
   return `<aside class="drawer right-detail-drawer asset-overview employee-configuration-drawer ${pipeline()?'source-pipeline-settings-drawer':''}"><div class="right-detail-scroll overview-scroll"><div class="right-detail-body overview-body">${body}</div></div>${part('version',versionFooter||versionToolbar({version,publication,loading:versionLoading}))}</aside>`;
  }
  function employeeConfiguration(panel,entry){
@@ -961,16 +856,17 @@ const RunTeamsEnvironment = (() => {
   const directoryLoading=!entry&&RunTeamsEmployeeDirectory.isLoading();
   const name=record.name||binding.name;
   const identityLoading=!name&&!panel.error&&(panel.loading||panel.guidanceReading||directoryLoading);
-  const description=binding.description||entry?.source?.description||record.description||entry?.source?.capabilities?.[0]?.summary;
+  const description=local?source.description??'':binding.description||source?.description||record.description||source?.capabilities?.[0]?.summary;
+  const descriptionSource=local&&source.revision&&!panel.error&&!panel.employee_error&&!panel.loading?
+   {kind:'employee',id:source.id,entry:source.path,revision:source.revision}:null;
   const runtime=identityLoading?'':conversationRuntimeControl('overview',!!panel.busy,placeholder('runtime','composer.runtimeLoading'));
-  return shell({title:name||conversationSessionTitle(panel),identityLoading,
+  return shell({title:name||conversationSessionTitle(panel),identityLoading,interfaces:{needs:source?.needs||[]},
    // Only the author's own source can be published, so only it carries a work sample.
    sample:(!window.RunTeamsMarketPublish&&publication&&entry?.source?window.RunTeamsWorkSample?.markup({kind:'employee',sourceId:entry.source.id,entry:entry.source.path})||'':'')+
     ((entry?.source?!window.RunTeamsMarketPublish&&window.RunTeamsGuideEditor?.section('employee',entry.source.id,entry.source.path):window.RunTeamsUsageGuide?.section(panel))||''),
-   environment:[{name:name||'当前员工',tools:binding.environment_tools??entry?.source?.environment_tools}],
-   avatar:workerAvatarMarkup({...record,...binding}),description,runtime,
+   avatar:workerAvatarMarkup(local?{...binding,...record}:{...record,...binding}),description,descriptionSource,runtime,
    examples:examples||exampleChips(conversationEmployeeExamples(panel)),versionLoading:directoryLoading,
    configuration:employeeConfiguration(panel,entry),pending:conversationQuestionDock('panel','overview'),version,publication,versionFooter});
  }
- window.RunTeamsAssetOverview={prefetchEmployeeActivity,beginEmployeeActivity,patchDrawer,active,employee,pipeline,employeeEligible,pendingPage,prepare,closed,takeManualMotion,trigger,toggle,section,toggleSection,loadingSection,labels,previewLimit,shell,exampleChips,employeeDrawer,back,backMarkup,openKnowledge,observeKnowledgeImages,knowledgeMenu,toggleKnowledge,retryKnowledge,refreshKnowledgeAfterTurn,uploadKnowledge,exportKnowledge,openDelivery,deliveryMenu,openRow,toggleActivity,openEmployeeActivity,toggleDeliveries,invalidateDeliveries,load};
+ window.RunTeamsAssetOverview={pipelineInterfaces,prefetchEmployeeActivity,beginEmployeeActivity,patchDrawer,active,employee,pipeline,employeeEligible,pendingPage,prepare,closed,takeManualMotion,trigger,toggle,section,toggleSection,loadingSection,labels,previewLimit,shell,exampleChips,employeeDrawer,back,backMarkup,openKnowledge,observeKnowledgeImages,knowledgeMenu,toggleKnowledge,retryKnowledge,refreshKnowledgeAfterTurn,uploadKnowledge,exportKnowledge,openDelivery,deliveryMenu,openRow,toggleActivity,openEmployeeActivity,toggleDeliveries,invalidateDeliveries,refreshDrawerAfterTurn,load};
 })();

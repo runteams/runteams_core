@@ -10,7 +10,7 @@ from runteams_core.pipelines import source_pipeline_workspace as workspace
 OPERATIONS = ('staffing_choices', 'save_staffing', 'add_member')
 REQUIRED = {'staffing_choices': set(), 'add_member': {'source_revision', 'intent', 'choice_id'},
             'save_staffing': {'source_revision', 'intent', 'choice_id', 'position_key'}}
-OPTIONAL = {'staffing_choices': {'query'}, 'save_staffing': {'position_name', 'edges'}}
+OPTIONAL = {'staffing_choices': {'query'}, 'save_staffing': {'edges'}}
 PROPERTIES = {
     'query': {'type': 'string', 'minLength': 1, 'maxLength': 160,
               'description': 'Optional name, project, version or skill filter for staffing_choices only.'},
@@ -18,8 +18,6 @@ PROPERTIES = {
                   'description': 'Exact employee and skill choice returned by staffing_choices in this turn.'},
     'position_key': {'type': 'string', 'pattern': '^[a-z][a-z0-9-]{0,79}$',
                      'description': 'Copy the existing employee role key. For a new role, use a unique key with lowercase letters, digits and hyphens.'},
-    'position_name': {'type': 'string', 'minLength': 1, 'maxLength': 160,
-                      'description': 'Name of the new employee role. Omit when changing an existing assignment.'},
 }
 DESCRIPTION = (
     ' For author drafts, staffing_choices finds available employee versions to recruit. Use add_member to add a member without creating a board role. '
@@ -34,8 +32,8 @@ GUIDANCE = (
     'to add a member only, use add_member and retain current positions and routes. Filter by employee, skill, '
     'project, or version. When ambiguous, show the returned names, projects, or versions. Use the exact '
     'choice_id. On explicit save intent, pass the position key, verified source_revision, and exact intent to '
-    'save_staffing. Keep the position name and unrelated settings on reassignment. For new positions, use an '
-    'unused lowercase letter, digit, and hyphen position_key and provide position_name. flow-order teams use '
+    'save_staffing. Position names follow the selected employee. Keep unrelated settings. For new positions, use an '
+    'unused lowercase letter, digit, and hyphen position_key. flow-order teams use '
     'shared ordering for handoff. Send complete edges preserving other routes only when a destination is '
     'specified. Other teams require complete edges. Ask when a needed destination is ambiguous. Never use '
     'save_draft to fabricate a reference. Report real save receipts and reconcile unknown results with '
@@ -93,17 +91,16 @@ def _staff(previous, reference, choice, arguments, operation_id):
     if position is None:
         if any(state['key'] == key for state in graph.get('states', [])):
             raise ContractError('这个编号已用于结束或等待状态，请选择新的岗位编号。')
-        name = arguments.get('position_name', '').strip()
-        if not name or (graph.get('routing_policy') != 'flow-order' and not any(
-                key in (edge.get('from'), edge.get('to')) for edge in arguments.get('edges', []))):
-            raise ContractError('添加岗位需要名称，并在流转中连到该岗位。')
-        position = {'key': key, 'kind': 'employee', 'name': name}
+        if graph.get('routing_policy') != 'flow-order' and not any(
+                key in (edge.get('from'), edge.get('to')) for edge in arguments.get('edges', [])):
+            raise ContractError('添加岗位需要在流转中连到该岗位。')
+        position = {'key': key, 'kind': 'employee'}
         graph['positions'].append(position)
-    elif position['kind'] != 'employee' or 'position_name' in arguments:
+    elif position['kind'] != 'employee':
         raise ContractError('只能更换现有员工岗位的负责人，或用新编号添加岗位。')
 
     member = _member(asset, reference, choice, operation_id, key)
-    position.update(employee_ref=member['ref'], skill_key=choice['skill_key'])
+    position.update(name=choice['employee_name'], employee_ref=member['ref'], skill_key=choice['skill_key'])
     if 'edges' in arguments:
         graph['edges'] = arguments['edges']
     return asset
@@ -126,7 +123,7 @@ def execute(core, runtime, arguments, *, save, draft_message):
         if reference['schema'] == SOURCE_SCHEMA and not any(
                 entry['source']['reference'] == reference for entry in workspace.source_staffing_entries(errors={})):
             raise ContractError('所选员工已不在可用目录中，请重新选择。')
-        operation_id = turn.operation_id(0, 'save_draft')
+        operation_id = turn.operation_id(0, 'save_draft:' + arguments['source_revision'])
         selection.update(employee_name=choice['employee_name'], skill_name=choice['skill_name'], version=choice['version'])
         if arguments['operation'] == 'add_member':
             asset = deepcopy(previous)

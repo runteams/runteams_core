@@ -22,7 +22,11 @@ function automationContentFixture(){
 test('the team pause notice appears only if it affects an enabled schedule',()=>{
  const {render}=automationContentFixture();
  const paused={pipeline:true,hasRead:true,pipelineStatus:'paused',items:[]};
- assert.equal(render(paused),'automationList.empty');
+ assert.equal(render(paused),'');
+ assert.equal(render({...paused,pipeline:false}),'');
+ assert.match(render({...paused,error:'failed'}),/automationList.readFailed/);
+ assert.match(render({...paused,unavailable:true}),/scheduledAutomation.unavailable/);
+ assert.match(render({...paused,recoveryFailed:true}),/scheduledAutomation.recoveryReadFailed/);
  assert.doesNotMatch(render({...paused,templates:[{}]}),/pipelinePaused/);
  const enabled={name:'Daily review',enabled:true};
  assert.doesNotMatch(render({...paused,items:[{...enabled,enabled:false}]}),/pipelinePaused/);

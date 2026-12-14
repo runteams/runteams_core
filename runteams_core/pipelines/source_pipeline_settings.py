@@ -27,7 +27,10 @@ def _asset(files, ref):
     if ref['pipeline_source'] not in project['entrypoints'].get('pipelines', []):
         raise PermissionError('智能体团队不属于当前源码工程。')
     from runteams_core.authoring.creator_definitions import validate_author
-    return validate_author('pipeline', strict_json(files[ref['pipeline_source']]))
+    from runteams_core.assets import asset_profiles
+    asset = validate_author('pipeline', strict_json(files[ref['pipeline_source']]))
+    asset_profiles.apply_names(asset, asset_profiles.embedded_profiles(asset, files))
+    return asset
 
 
 class PipelineConfiguration(ConfigurationStore):
@@ -250,7 +253,10 @@ def _settings_employees(ref, revision, files, asset, *, configuration_employees=
                    **({'application_requirements': employee['configuration']['application_requirements']}
                       if employee.get('configuration', {}).get('application_requirements') else {}),
                    'skills': [skill for bundle in member_asset.get('skill_bundles', [])
-                              if (skill := skill_description(bundle)) is not None]}
+                              if (skill := skill_description(bundle, employee,
+                                  source_id=reference.get('source_id'))) is not None]}
+            if member['ref'] in embedded:
+                row['description'] = strict_json(files[path]).get('description', '')
             if configuration_employees is not None and row['field_count'] and member['ref'] in embedded and roles:
                 configuration_employees[member['source']] = (reference, employee)
         except (ValueError, OSError, PermissionError) as error:
@@ -348,6 +354,11 @@ def edit(core, data, *, before_commit=None, board_edit=False):
     from runteams_core.authoring.source.creator_source_import import validate_source
     from runteams_core.authoring.creator_conversation_assets import compile_catalog
     original = compile_catalog(files, validate_source(files))
+    from runteams_core.authoring.creator_definitions import validate_author
+    from runteams_core.assets import asset_profiles
+    from copy import deepcopy
+    asset = deepcopy(validate_author('pipeline', asset))
+    asset_profiles.apply_names(asset, asset_profiles.embedded_profiles(asset, files))
     files[ref['pipeline_source']] = canonical(asset)
     checked = compile_catalog(files, validate_source(files))
     if original['employees'] != checked['employees']:

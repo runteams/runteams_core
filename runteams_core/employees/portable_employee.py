@@ -19,7 +19,8 @@ def verify(value):
     if 'configuration' in asset['employee']:
         from runteams_core.configuration.configuration_schema import validate_declaration
         try:
-            validate_declaration(asset['employee']['configuration'])
+            from runteams_core.configuration.configuration_schema import current_declaration
+            validate_declaration(current_declaration(asset['employee']['configuration']))
             from runteams_core.configuration.asset_onboarding import check_usage_guide
             check_usage_guide(asset['employee']['configuration'], {})
         except ValueError as error:

@@ -380,3 +380,22 @@ test('paused and failed records show their own execution previews', async () => 
   draw();
   assert.doesNotMatch(row(1), /Latest completed step/);
 });
+
+test('a linked employee follows the live directory name without mutating the pinned role', () => {
+  const {state} = fixture();
+  const row = state.data.pipeline.positions[0];
+  Object.assign(row, {name:'Historical label', employee_ref:'author'});
+  state.data.linked_employees = {author:'team-a/employee.json'};
+  const entry = {reference:'team-a/employee.json', record:{name:'Current'}};
+  const directory = {referenceKey:String, references:item=>[item.reference],
+    current:()=>[{reference:'team-b/employee.json',record:{name:'Wrong'}}, entry]};
+  const env = {window:{addEventListener(){}, RunTeamsEmployeeDirectory:directory},
+    RunTeamsConfigurationFields:{bindCredentialEditor(){}}};
+  vm.runInNewContext(panels, env);
+  const {columns} = env.window.RunTeamsSourcePipelinePanels;
+  assert.equal(columns(state)[0].name, 'Current');
+  entry.record.name = 'Renamed';
+  assert.equal(columns(state)[0].name, 'Renamed');
+  assert.equal(row.name, 'Historical label');
+  assert.equal(columns(state)[1].key, 'done');
+});

@@ -8,17 +8,26 @@
   // These POST endpoints only read a verified workspace or its original receipt.
   // Commands and endpoints that also accept mutations keep the write barrier.
   const pipelineReads=new Set(['ui-state-read','catalog','trash-catalog','workspace','creation-choices','settings','history','records','state','contract','work','operation','control-operation','edit-operation','flow-operation'].map(action=>'/api/device/work/source-pipelines/'+action));
+  // The drawer loads apps, model and configuration concurrently. Only the
+  // exact read shapes below can follow writes. Never replay a save or credential operation.
+  const drawerReads=new Map([
+    ['/api/mcp-connections',{action:'employee-apps-read',fields:['action','employee']}],
+    ['/api/device/work/source-pipelines/position-runtime',{fields:['reference','position_key']}],
+    ['/api/device/work/source-pipelines/configuration',{action:'read',fields:['action','reference']}],
+    ['/api/device/work/source-pipelines/employee-configuration',{action:'read',fields:['action','reference','employee_source']}],
+    ['/api/device/work/source-pipelines/work-configuration',{action:'read',fields:['action','reference','workflow_id']}],
+  ]);
   function isPanelRead(path,body){
-    if(path!=='/api/device/work/source-pipelines/asset-knowledge'&&path!=='/api/mcp-connections'&&
-        path!=='/api/device/work/source-pipelines/external-delivery'&&
-        path!=='/api/device/work/source-pipelines/position-runtime')return false;
+    const drawer=drawerReads.get(path);
+    if(!drawer&&path!=='/api/device/work/source-pipelines/asset-knowledge'&&
+        path!=='/api/device/work/source-pipelines/external-delivery')return false;
     if(typeof body==='string'){
       try{body=JSON.parse(body);}catch{return false;}
     }
     if(!body||typeof body!=='object'||Array.isArray(body))return false;
     const fields=Object.keys(body);
-    if(path==='/api/device/work/source-pipelines/position-runtime')return fields.length===2&&fields.includes('reference')&&fields.includes('position_key');
-    if(path==='/api/mcp-connections')return body.action==='employee-apps-read'&&fields.length===2&&fields.includes('employee');
+    if(drawer)return body.action===drawer.action&&fields.length===drawer.fields.length&&
+      drawer.fields.every(key=>fields.includes(key));
     if(path==='/api/device/work/source-pipelines/external-delivery')return body.action==='preview'&&fields.length===4&&
       fields.includes('reference')&&fields.includes('workflow_id')&&fields.includes('delivery_key');
     if(fields.length===3&&fields.includes('reference')&&fields.includes('source')&&body.thumbnail===true)return true;
@@ -51,6 +60,7 @@
   }
   async function request(path,options={},scope=''){
     const method=options.method||'GET',read=isRead(path,method,options.body);
+    if(read&&method==='POST'&&drawerReads.has(path))options={...options,readCurrent:true};
     const url=new URL(path,'http://localhost');url.searchParams.sort();
     // Preferences and read-only runtime probes do not invalidate unrelated reads.
     if(!read&&options.invalidates!==false&&!/^\/api\/channel\/\d+\/probe$/.test(url.pathname)){if(options.device)deviceVersion++;else version++;flights.clear();}
@@ -81,7 +91,7 @@
     // on the wire in addition to an unbounded wait for a slot.
     const timer=setTimeout(()=>{expired=true;controller.abort();if(!executing&&rejectWaiting){removeQueued();rejectWaiting(timeout());}},options.timeoutMs??(read?30000:120000));
     const run=async()=>{
-      // Only opted-in directory reads follow ordinary writes. Scope resets
+      // Only current reads follow ordinary writes. Scope resets
       // and superseding search jobs still cancel, and writes are never replayed.
       for(;;){
       if(expired)throw timeout();

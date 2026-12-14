@@ -7,23 +7,17 @@ from runteams_core.foundation.identity.work_identity import principal
 
 TOOL = 'runteams_pipeline_position_models'
 DESCRIPTION = (
-    'Inspect model channels, effective models and effort for employee positions in the current pipeline. '
-    'Without position_key, inspect all employee positions. Inspect a specific position to get its available '
-    'channels and model values. For set or reset target one position only and copy '
-    'its source_revision and selection from inspect into source_revision and expected_selection. For set use '
-    'an exact channel_id, model value, and supported effort from that position. Reset removes its local '
-    'override. Quote a clear instruction from the current user as intent. Changes apply to newly admitted '
-    'work and do not alter already admitted work, other positions, or device-wide defaults.'
+    'Inspect or set the model channel, model and reasoning effort shared by an employee and their team '
+    'positions. In an employee chat omit position_key. In a team inspect all positions or provide one '
+    'position_key to see selectable channels or change that employee. For set or reset use source_revision '
+    'and expected_selection from inspect and quote the user instruction in intent.'
 )
 GUIDANCE = (
-    '\n\n'
-    'Use inspect in runteams_pipeline_position_models to answer which models the team positions use. Report '
-    'effective model, effort, and inheritance from verified results. Inspect the specific position_key and '
-    'available choices before set or reset. Quote explicit user intent. Set only a channel, model, and effort '
-    'available for that position. Ask when multiple options remain. Use reset for an explicit return to '
-    'defaults and verify the effective model from the receipt. Changes apply to new work at the position. '
-    'Accepted work keeps its original model snapshot.'
-
+    '\n\nUse runteams_pipeline_position_models for employee models. Inspect first. In an employee chat '
+    'omit position_key. In a team inspect the specific position_key before set or reset. State that all '
+    'positions using this employee share the choice. Use exact channel_id, model and effort from channels. '
+    'Clarify ambiguous choices. Reset only on explicit request. Changes affect future turns and new work, '
+    'never accepted work or device defaults. Verify the returned effective model.'
 )
 
 _SELECTION = {
@@ -49,6 +43,15 @@ _CONTEXT_KEY = 'pipeline_position_model_turn'
 def bind_turn(context, message_id, cancel):
     from runteams_core.automation.chat_automation_tool import _binding as asset_chat
 
+    from runteams_core.employees import employee_references
+    profile = context.get(chat_setup.TURN_CONTEXT)
+    if (isinstance(profile, chat_setup.SetupTurn) and profile.kind == 'employee'
+            and profile.reference.get('schema') == employee_references.SOURCE_SCHEMA
+            and profile.message_id == message_id and not context.get('background_chat_turn')
+            and not getattr(cancel, 'background_employee_work', False)
+            and not getattr(cancel, 'background_chat_turn', False)):
+        context[_CONTEXT_KEY] = profile
+        return True
     if (type(message_id) is not int or message_id < 1
             or getattr(cancel, 'background_employee_work', False)
             or getattr(cancel, 'background_chat_turn', False)):
@@ -72,14 +75,19 @@ def _execute(core, pipeline_context, turn, arguments, message):
     from jsonschema import Draft202012Validator
 
     if not Draft202012Validator(INPUT_SCHEMA).is_valid(arguments):
-        raise ContractError('岗位模型请求无效。')
+        raise ContractError('员工模型请求无效。')
     operation, key = arguments['operation'], arguments.get('position_key')
+    employee = turn.kind == 'employee'
+    if employee and key is not None:
+        raise ContractError('员工对话只能修改当前员工的模型。')
     change = None
     if operation == 'inspect':
         if arguments.keys() - {'operation', 'position_key'}:
             raise ContractError('检查只接受岗位。')
     else:
-        required = {'operation', 'position_key', 'source_revision', 'expected_selection', 'intent'}
+        required = {'operation', 'source_revision', 'expected_selection', 'intent'}
+        if not employee:
+            required.add('position_key')
         if operation == 'set':
             required.add('selection')
         intent = (arguments.get('intent') or '').strip()
@@ -87,6 +95,10 @@ def _execute(core, pipeline_context, turn, arguments, message):
             raise ContractError('请根据本轮用户的明确要求提交原话和岗位选择。')
         change = {name: arguments[name] for name in ('source_revision', 'expected_selection')}
         change['selection'] = arguments.get('selection')
+    status = {'inspect': 'checked', 'set': 'saved', 'reset': 'reset'}[operation]
+    if employee:
+        from runteams_core.pipelines.pipeline_position_runtime import employee_configuration
+        return {'status': status, 'applies_to': 'employee_and_positions', **employee_configuration(turn.reference, change)}
     _, asset = pipeline_context.definition(turn.reference)
     positions = [position for position in asset['pipeline']['positions']
                  if position['kind'] == 'employee' and (key is None or position['key'] == key)]
@@ -98,7 +110,7 @@ def _execute(core, pipeline_context, turn, arguments, message):
         if key is None:
             configuration = {name: value for name, value in configuration.items() if name != 'channels'}
         result.append({'position_key': position['key'], 'position_name': position['name'], **configuration})
-    return {'status': {'inspect': 'checked', 'set': 'saved', 'reset': 'reset'}[operation],
+    return {'status': status, 'shared_by_employee': True,
             'applies_to': 'new_work_only', 'positions': result}
 
 
@@ -108,14 +120,17 @@ def call(arguments, context):
     from runteams_core.work.device_work_services import current as work_core
 
     turn = context.get(_CONTEXT_KEY)
-    if (not isinstance(turn, chat_setup.SetupTurn) or turn.kind != 'pipeline' or context.get('chat_id') != turn.chat_id
+    if (not isinstance(turn, chat_setup.SetupTurn) or turn.kind not in ('employee','pipeline') or context.get('chat_id') != turn.chat_id
             or context.get('actor_id') != principal(turn.scope)):
-        raise AgentToolError('请在当前团队的直属对话中检查岗位模型。')
+        raise AgentToolError('请在当前员工或团队的直属对话中检查员工模型。')
     try:
         message = chat_setup._current_message(turn)
-        result = _execute(work_core(), pipeline_context(), turn, arguments, message)
+        if turn.kind == 'employee':
+            result = _execute(None, None, turn, arguments, message)
+        else:
+            result = _execute(work_core(), pipeline_context(), turn, arguments, message)
     except (ValueError, PermissionError) as exc:
         raise AgentToolError(str(exc)) from exc
     except (OSError, sqlite3.Error) as exc:
-        raise AgentToolError('暂时无法读取或保存岗位模型，请重新检查原设置。') from exc
-    return AgentToolResult('pipeline_position_models', '已返回岗位模型设置。', result)
+        raise AgentToolError('暂时无法读取或保存员工模型，请重新检查原设置。') from exc
+    return AgentToolResult('pipeline_position_models', '已返回员工模型设置。', result)

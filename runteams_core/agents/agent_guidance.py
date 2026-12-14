@@ -94,6 +94,18 @@ ASSET_NAMING_INSTRUCTION = (
     'at a glance what the employee specializes in or what work the team can do. '
 )
 
+ASSET_NEEDS_INSTRUCTION = (
+    'When creating or changing skills or employee instructions, infer actual external dependencies from the '
+    'final workflow, commands and app integrations in this same turn. Keep the needs array in each affected '
+    'skill runteams.json up to date, removing obsolete entries. Declare only tools actually used and '
+    'services actually contacted, never examples, prohibited actions, private URLs, accounts or keys. '
+    'Use optional:true for conditional alternatives. Service access is read, write or send. Example: '
+    '[{"ref":"service:github","access":"read","via":"tool:browser"},{"ref":"tool:shell","optional":true}]. '
+    'Supported services: github,web,bilibili,v2ex,xueqiu,xiaohongshu,youtube,x,reddit,linkedin,facebook,instagram,boss. '
+    'Supported tools: browser,computer,shell,ffmpeg,ffprobe. Let the product derive models, inputs and other '
+    'integrations. Do not run tools just to detect them. These are display facts only. '
+)
+
 EMPLOYEE_STARTER_INSTRUCTION = (
     'When creating or editing employee starter questions, choose 2–3 representative tasks the employee can '
     'deliver and users would assign independently, counted across visible skills. Distinguish by work object '
@@ -149,6 +161,6 @@ def conversation_purpose(context):
     return ('# Conversation purpose\nThis conversation is for creating an AI employee. '
             'Interpret the request in terms of the employee’s responsibilities, working method, and deliverables. '
             'When enough information is available, follow the existing creation workflow. '
-            + ASSET_NAMING_INSTRUCTION + EMPLOYEE_STARTER_INSTRUCTION
+            + ASSET_NAMING_INSTRUCTION + EMPLOYEE_STARTER_INSTRUCTION + ASSET_NEEDS_INSTRUCTION
             + 'Follow the latest user request if the goal changes. This purpose grants no extra permissions. '
             'Claim creation only when the tool returns a receipt confirming it.')

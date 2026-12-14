@@ -225,12 +225,13 @@ class AccountRequired(ValueError):
 
 
 class ApplicationTurn:
-    def __init__(self, key, identity, activity, cancel, *, task_tools=None):
+    def __init__(self, key, identity, activity, cancel, *, task_tools=None, binding_reference=None):
         self.key = key
         self.identity, self.activity, self.cancel = identity, activity, cancel
         self.authorization_attempts = set()
         self.revision = None
         self.tool_definitions = {}
+        self.binding_reference = binding_reference
         self.task_tools = task_tools
         self.turn_id = uuid.uuid4().hex
         self.source_message = None
@@ -250,6 +251,8 @@ class ApplicationTurn:
     def save_connection(self, row, previous, account):
         row = normalize({**row, 'account': account})
         identifier = row_key(row)
+        if self.binding_reference and storage_key(self.binding_reference()) != self.key:
+            raise PermissionError('员工绑定已变化，请重新检查。')
         with device_data.connect() as db:
             self.check()
             rows = {row_key(item): item for item in _read(db, self.key) or []}
@@ -437,10 +440,13 @@ class ApplicationTurn:
         revision, intent = args['binding_revision'], args['intent']
         if not isinstance(revision, str) or not re.fullmatch('[0-9a-f]{64}', revision):
             raise ValueError('请重新读取本轮的应用绑定。')
+        if self.binding_reference:
+            reference = self.binding_reference()
         with device_data.connect() as db:
             self.check()
-            session = product_store.get_chat(chat_id, include_messages=False)
-            reference = _reference(session) if session else None
+            if not self.binding_reference:
+                session = product_store.get_chat(chat_id, include_messages=False)
+                reference = _reference(session) if session else None
             if not reference or device_data.epoch(chat_id) != epoch or storage_key(reference) != self.key:
                 raise PermissionError('员工对话已变化，请重新检查绑定。')
             message = product_store.get_chat_message(chat_id, message_id)

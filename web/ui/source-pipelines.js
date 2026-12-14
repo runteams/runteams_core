@@ -71,6 +71,8 @@
    throw Object.assign(Error((['dispatch','control','create','edit','flow'].includes(action)||action==='employee-configuration'&&data.action==='save')?'尚未收到服务回执，请刷新后查看结果。':'本机团队暂时无法读取，请重试。'),{cause:error});
   }
   if(token!==scope())throw Error('工作区已改变，请重新打开团队。');
+  // A role can have a saved choice that is no longer available. Keep its alternatives editable.
+  if(action==='position-runtime'&&reply?.source_revision&&Array.isArray(reply.channels))return reply;
   if(reply?.error&&workScopeChanged(reply))throw Object.assign(Error('library_scope_changed'),{code:'library_scope_changed'});
   if(reply?.error)throw Object.assign(Error(reply.error),{code:reply.code,fields:reply.fields,reason:reply.reason,status:reply.status??(reply.code==='employee_configuration_invalid'?422:409),
    confirmedReply:action==='create'&&reply.status!=null?creationRefused(reply):!(control||edit||flow)||reply.status>=400&&reply.status<500});
@@ -626,8 +628,19 @@
    // The conversation list belongs to this visit. Background board reads can
    // finish after a conversation has been created in the dock.
    data.discussions=s.data?.discussions||data.discussions;
+   // A chat save can replace multiple profiles in one source revision. Board
+   // columns read the employee directory, while the rail uses the team catalog.
+   if(s.data?.source_revision&&data.source_revision!==s.data.source_revision){
+    const directory=RunTeamsEmployeeDirectory.refresh({readPriority:'background'});
+    const p=s.panels;
+    const settings=p?.data&&!p.draft&&!p.pending&&!p.saving&&!p.commitRefresh&&!p.settingsEdit
+      ?window.RunTeamsSourcePipelinePanels?.read(s):null;
+    void Promise.allSettled([directory,settings,refreshCatalog({readPriority:'background'})]).then(()=>{
+     if(ownsTask(s))render();
+    });
+   }
    repaint||=JSON.stringify(s.data)!==JSON.stringify(data)||!!s.error&&!s.errorKey;
-   s.data=data;if(!s.errorKey)s.error='';return true;
+   s.data=data;s.name=data.name;if(!s.errorKey)s.error='';return true;
   }
   catch(error){
    if(active()&&!s.errorKey&&(!silent||matches(s))){
@@ -832,7 +845,11 @@
   const icon=`<span class="conversation-panel-context-icon bot">${pipelineIcon(s)}</span>`;
   const sessions=disabled?'':conversationEmployeeSessionControl(dockPanel(s));
   const heading=RunTeamsShell.workspaceHeading(name,titleAttributes,sessions+statusMarkup(s)+boardRefreshStatus(s),canRename);
-  const controls=`<div class="conversation-panel-controls">${recoveryStatus(s)}${window.RunTeamsUsageGuide?.trigger(s)||''}${runtimeAction(s,disabled)}${RunTeamsAssetOverview.trigger(disabled)}</div>`;
+  const models=s.data?.pipeline?.positions.some(row=>row.kind==='employee')?RunTeamsShell.headerAction({
+   label:'员工模型',labelKey:'pipelineRuntime.roles',icon:ICON('sliders'),action:'RunTeamsSourcePipelinePanels.roleModels()',
+   className:'pipeline-models-trigger',disabled
+  }):'';
+  const controls=`<div class="conversation-panel-controls">${recoveryStatus(s)}${window.RunTeamsUsageGuide?.trigger(s)||''}${models}${runtimeAction(s,disabled)}${RunTeamsAssetOverview.trigger(disabled)}</div>`;
   return RunTeamsShell.pageHeader(icon+heading,controls,true);
  }
  function headerWarning({busy,description,title,titleKey,label,labelKey,detail='',action,className=''}){

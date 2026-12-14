@@ -859,6 +859,9 @@ class LocalRuntime:
                                                    **({'source_directory': source_directory} if authoring else {}))
                         if turn['cancel'].is_set():raise Cancelled(system_text('stopped', policy))
                         from runteams_core.conversations.local_conversation_tools import apply_completed
+                        if employee and not incomplete:
+                            from runteams_core.assets.asset_need_index import record_usage
+                            record_usage(chat_context, turn['events'])
                         activity.document_result=apply_completed(chat_id,getattr(activity,'native_tool_results',[]),turn['cancel'])
                         turn['cancel'].questions.close()
                         final = self.finish(chat_id, operation, text, failed=incomplete, system_notice=system_notice,

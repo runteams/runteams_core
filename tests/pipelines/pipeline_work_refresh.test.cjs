@@ -671,6 +671,21 @@ test('a settled drawer does not stop later board synchronization', async () => {
   assert.equal(owner.workflow, blocked);
 });
 
+test('a new team source revision refreshes employee portraits and the team icon together', async () => {
+  const {context, pipeline} = fixture();
+  const updates = [];
+  context.RunTeamsEmployeeDirectory = {refresh: async () => updates.push('employees')};
+  context.refreshCatalog = async () => updates.push('teams');
+  pipeline.data = {source_revision: 'old', runtime: {status: 'running'}, discussions: [{id: 3}]};
+  context.reply = () => ({source_revision: 'new', runtime: {status: 'running'}, avatar_src: 'new-icon'});
+  vm.runInContext(refresh, context);
+  assert.equal(await context.refresh({silent: true}), true);
+  assert.equal(pipeline.data.avatar_src, 'new-icon');
+  assert.equal(pipeline.data.discussions[0].id, 3);
+  await context.refresh({silent: true});
+  assert.deepEqual(updates, ['employees', 'teams']);
+});
+
 test('background workspace reads retain cards, report failures and clear the warning on recovery', async () => {
   const {context, pipeline} = fixture();
   context.reading = false;

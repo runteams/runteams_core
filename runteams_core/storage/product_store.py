@@ -759,6 +759,12 @@ def get_chat(chat_id, include_messages=True, *, message_limit=None, message_curs
         if item['storage_scope']=='device':
             from runteams_core.conversations.page_paths import chat_owner_path
             item['owner_path'] = chat_owner_path(item['context'])
+            if item['kind'] == 'employee_design':
+                from runteams_core.employees import employee_models
+                reference = employee_models.chat_reference(item['kind'], item['context'])
+                choice = employee_models.read(connection, reference) if reference else None
+                if choice:
+                    item.update(channel_id=choice['channel_id'], model=choice['model'], reasoning_effort=choice['effort'])
         if message_limit is not None:
             from runteams_core.foundation.read_pages import page_size, scope_key, cursor_after, cursor_for, CursorError
             from runteams_core.storage.business_storage import storage_for
@@ -799,8 +805,14 @@ def update_chat_config(chat_id, channel_id, model, reasoning_effort,
                        scope_pipeline_id=None, extensions_enabled=False, context=None):
     with chat_lock(chat_id), chat_conn(chat_id) as connection:
         current = connection.execute(
-            "SELECT subject_type,context_json FROM chats WHERE id=?", (chat_id,)).fetchone()
+            "SELECT kind,subject_type,context_json FROM chats WHERE id=?", (chat_id,)).fetchone()
         pipeline_context = json.loads(current['context_json'] or '{}') if current else {}
+        if current and current['kind'] == 'employee_design' and device_chat(chat_id):
+            from runteams_core.employees import employee_models
+            reference = employee_models.chat_reference(current['kind'], pipeline_context)
+            if reference and channel_id and model:
+                employee_models.save(connection, reference, {'channel_id': channel_id, 'model': model,
+                                                              'effort': reasoning_effort or ''})
         pipeline_binding = pipeline_context.get('source_pipeline_workspace')
         if pipeline_binding is not None:
             from runteams_core.pipelines.pipeline_references import checked_reference

@@ -13,7 +13,8 @@ class SettingsMembersTests(unittest.TestCase):
             'pipeline': {'positions': [{'name': name, 'employee_ref': name}
                                        for name in ('one', 'two', 'external')]},
         }
-        self.files = {'project.json': b'{}'}
+        self.files = {'project.json': b'{}', **{member['source']: b'{"description":"Bio"}'
+                      for member in self.members if 'source' in member}}
         self.ref = {'source_id': 'project'}
         self.catalog = {'employees': {m['source']: {'employee': {'name': m['ref']}}
                                       for m in self.members if 'source' in m}}
@@ -45,6 +46,7 @@ class SettingsMembersTests(unittest.TestCase):
         self.assertEqual([r['name'] for r in rows], ['one', 'two', 'unused', 'Bound'])
         self.assertEqual([r['revision'] for r in rows], ['head', 'head', 'head', 'pinned'])
         self.assertEqual(rows[2]['positions'], [])
+        self.assertEqual(rows[0]['description'], 'Bio')
 
     def test_invalid_shared_snapshot_keeps_independent_member_settings_available(self):
         rows = self.read(invalid=True)

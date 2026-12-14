@@ -96,6 +96,7 @@ function holdDrawer(){
   if(!state.saving&&!state.pending&&input?.closest?.('#source_task_configuration'))
    return RunTeamsConfigurationForm.holdInput(input,()=>owned(s)&&S.sel===selection,()=>render());
  }
+ if(s?.panels?.settingsEdit&&selection?.id==='settings'&&document.activeElement?.id==='source_pipeline_setting_standard')return true;
  const field=activeTextField(s);
  return field?RunTeamsConfigurationForm.holdInput(field,()=>owned(s),()=>render()):false;
 }
@@ -196,72 +197,108 @@ async function receipt(){const s=current(),p=s&&state(s);if(!p?.pending||p.savin
  catch{if(owned(s))p.error=p.pending?(restoring?'pipelineSettings.restoreReceiptFailed':'pipelineEditor.receiptFailed'):(restoring?'pipelineSettings.restoredRefreshFailed':'pipelineEditor.savedRefreshFailed');}finally{p.saving=false;if(p.pending&&!owned(s))p.unknown=true;if(owned(s)){render();focusAfterSettingsAction(s,focused);}}
 }
 function cancel(){const s=current();if(!s||state(s).pending)return;const p=state(s);clearTimeout(p.saveTimer);p.draft=null;p.conflict=false;p.error='';p.validationError='';persist(s);void read(s);}
-const settingsFields={
- standard:{path:['pipeline','team_standard'],label:'团队规范',labelKey:'standards'},
- description:{path:['description'],label:'说明',labelKey:'description'}
-};
-const settingsValue=(asset,field)=>settingsFields[field].path.reduce((node,key)=>node[key],asset);
-function focusSettingsField(s,id){
- requestAnimationFrame(()=>{
-  if(owned(s)&&S.sel?.id==='settings')document.getElementById(id)?.focus({preventScroll:true});
- });
+// Only edit the rendered Markdown when converting it back reproduces the source.
+// Other syntax (tables, links, nested lists, etc.) keeps its original Markdown.
+function standardMarkdown(root){
+ function inline(node){
+  if(node.nodeType===Node.TEXT_NODE)return node.data;
+  const text=Array.from(node.childNodes,inline).join('');
+  switch(node.tagName){
+   case 'STRONG':return text?'**'+text+'**':'';
+   case 'EM':return text?'*'+text+'*':'';
+   case 'CODE':return text?'`'+text+'`':'';
+   case 'BR':return '\n';
+   case 'DIV':return '\n'+text;
+   default:return text;
+  }
+ }
+ const blocks=[];
+ for(const node of root.childNodes){
+  if(node.nodeType===Node.TEXT_NODE&&node.data==='\n')continue;
+  if(node.matches?.('ol,ul')){
+   blocks.push(Array.from(node.children,(li,index)=>{
+    const text=inline(li),marker=node.tagName==='OL'?(node.start+index)+'. ':'- ';
+    return text.trim()?marker+text:text;
+   }).join('\n'));
+  }else{
+   const prefix=/^H[1-6]$/.test(node.tagName)?'#'.repeat(Number(node.tagName[1]))+' ':'';
+   const text=inline(node);
+   blocks.push(text.trim()?prefix+text:text);
+  }
+ }
+ return blocks.join('\n\n');
 }
-function startSettingsEdit(field){
+function fitStandard(input){
+ if(input.tagName!=='TEXTAREA'||CSS.supports('field-sizing:content'))return;
+ input.style.height='auto';
+ input.style.height=input.scrollHeight+'px';
+}
+function editStandard(event){
+ if(event.type==='keydown'&&!['Enter',' '].includes(event.key)||event.target.closest('a,input,button,textarea'))return;
  const s=current(),p=s&&state(s);
- if(!Object.hasOwn(settingsFields,field)||S.sel?.id!=='settings'||!p?.data||s.data.ui.mode!=='creator'||
-    p.settingsEdit||p.draft||p.pending||p.saving||p.commitRefresh||p.conflict)return;
- p.settingsEdit={field,base:p.data,value:settingsValue(p.data.asset,field)||''};
+ if(S.sel?.id!=='settings'||!p?.data||s.data.ui.mode!=='creator'||p.settingsEdit||p.draft||p.pending||p.saving||p.commitRefresh||p.conflict)return;
+ event.preventDefault();
+ const value=p.data.asset.pipeline.team_standard||'',view=event.currentTarget;
+ const formatted=!!value&&!view.querySelector(':not(p,h1,h2,h3,h4,h5,h6,ul,ol,li,strong,em,code,br),li :is(ul,ol)')&&
+  standardMarkdown(view)===value;
+ p.settingsEdit={base:p.data,value,formatted};
  render();
- focusSettingsField(s,'source_pipeline_setting_'+field);
+ const input=document.getElementById('source_pipeline_setting_standard');
+ if(!input)return;
+ fitStandard(input);
+ input.focus({preventScroll:true});
+ if(!formatted||!event.detail)return;
+ const {clientX:x,clientY:y}=event;
+ const caret=document.caretPositionFromPoint?.(x,y);
+ const range=!caret&&document.caretRangeFromPoint?.(x,y);
+ const node=caret?.offsetNode??range?.startContainer;
+ if(node&&input.contains(node))window.getSelection().collapse(node,caret?.offset??range.startOffset);
 }
-function updateSettingsEdit(field,value){
+function updateStandard(input){
  const s=current(),edit=s&&state(s).settingsEdit;
- if(S.sel?.id==='settings'&&edit?.field===field)edit.value=value;
+ if(!edit||S.sel?.id!=='settings')return;
+ edit.value=edit.formatted?standardMarkdown(input):input.value;
+ fitStandard(input);
 }
-async function finishSettingsEdit(field,submit){
+async function finishStandard(submit){
  const s=current(),p=s&&state(s),edit=p?.settingsEdit,selection=S.sel;
- if(selection?.id!=='settings'||edit?.field!==field)return;
- const value=field==='description'?edit.value:edit.value.trim(),original=settingsValue(edit.base.asset,field)||'';
+ if(selection?.id!=='settings'||!edit)return;
+ const value=edit.value.trim(),original=edit.base.asset.pipeline.team_standard||'';
  if(submit&&(s.data.ui.mode!=='creator'||p.draft&&!edit.rejected||p.pending||p.saving||p.commitRefresh||!p.data))return;
  p.settingsEdit=null;
- document.activeElement?.blur?.();
- if(submit&&value!==original){
+ if(submit&&value!==original.trim()){
   const asset=structuredClone(edit.base.asset);
-  const path=settingsFields[field].path,key=path.at(-1);
-  const target=path.slice(0,-1).reduce((node,part)=>node[part],asset);
-  if(field==='standard'&&!value)delete target[key];
-  else target[key]=value;
+  if(value)asset.pipeline.team_standard=value;
+  else delete asset.pipeline.team_standard;
   p.draft=asset;
   if(p.data.source_revision===edit.base.source_revision){
    await save();
-   if(field==='standard'&&p.draft===asset&&!p.pending&&!p.conflict&&p.error==='pipelineEditor.saveRejected'){
-    p.settingsEdit={...edit,rejected:true};
-    if(owned(s)&&S.sel===selection){render();focusSettingsField(s,'source_pipeline_setting_'+field);}
-    return;
+   if(p.draft===asset&&!p.pending&&!p.conflict&&p.error==='pipelineEditor.saveRejected'){
+    p.settingsEdit={...edit,rejected:true,formatted:false};
+    if(owned(s)&&S.sel===selection)render();
    }
-  }
-  else{
+  }else{
    p.data=edit.base;p.conflict=true;
    try{persist(s);}catch{p.error='pipelineEditor.saveStorageFailed';}
    render();
   }
  }else if(edit.rejected)cancel();else render();
- if(owned(s)&&S.sel===selection&&(!document.activeElement||document.activeElement===document.body))focusSettingsField(s,'source_pipeline_edit_'+field);
+ if(!submit&&owned(s)&&S.sel===selection)document.getElementById('source_pipeline_edit_standard')?.focus({preventScroll:true});
 }
-function settingsEditForm(p,field){
+function standardEditor(p){
  const edit=p.settingsEdit;
- if(edit?.field!==field)return '';
- const {label,labelKey}=settingsFields[field],id='source_pipeline_setting_'+field;
+ const id='source_pipeline_setting_standard';
  const error=edit.rejected?(p.validationError?RunTeamsLocale.errorText(p.validationError):RunTeamsLocale.t('pipelineEditor.saveRejected')):'';
- const attributes=`id="${id}" class="inp" ${error?`aria-invalid="true" aria-describedby="${id}_error" `:''}oninput="RunTeamsSourcePipelinePanels.updateSettingsEdit('${field}',this.value)"`;
- const finish="RunTeamsSourcePipelinePanels.finishSettingsEdit('"+field+"',";
- return `<form class="configuration-surface source-pipeline-field-form" onsubmit="event.preventDefault();${finish}true)" onkeydown="if(event.key==='Escape'&&!event.isComposing){event.preventDefault();event.stopPropagation();${finish}false)}">
-  <label class="sr-only" for="${id}" data-app-i18n="pipelineSettings.${labelKey}">${label}</label>
-  <textarea ${attributes}>
-${esc(edit.value)}</textarea>
-  ${error?`<p id="${id}_error" class="field-error" role="alert">${esc(error)}</p>`:''}
-  <div class="source-pipeline-field-actions"><button type="button" class="btn" onclick="${finish}false)" data-app-i18n="employeeSettings.cancel">取消</button><button class="btn pri" type="submit" data-app-i18n="pipelineSettings.saveField">保存</button></div>
- </form>`;
+ const attrs=`id="${id}" aria-label="编辑团队规范" data-app-i18n-aria-label="assetOverview.editStandard"
+  ${error?`aria-invalid="true" aria-describedby="${id}_error"`:''}
+  oninput="RunTeamsSourcePipelinePanels.updateStandard(this)"
+  onblur="RunTeamsSourcePipelinePanels.finishStandard(true)"
+  onkeydown="if(event.key==='Escape'&&!event.isComposing){event.preventDefault();event.stopPropagation();RunTeamsSourcePipelinePanels.finishStandard(false)}"`;
+ // Marked separates block tags with newlines. Plaintext editing would show them as extra rows.
+ const input=edit.formatted?
+  `<div ${attrs} class="overview-standard markdown-compact overview-standard-input" contenteditable="plaintext-only" role="textbox" aria-multiline="true">${renderMarkdown(edit.value).replace(/>\n(?=<|$)/g,'>')}</div>`:
+  `<textarea ${attrs} class="overview-standard overview-standard-input" rows="1" placeholder="尚未填写团队规范。" data-app-i18n-placeholder="pipelineSettings.empty">\n${esc(edit.value)}</textarea>`;
+ return input+(error?`<p id="${id}_error" class="field-error" role="alert">${esc(error)}</p>`:'');
 }
 function settingsContent(s,p,asset){
  const employees=p.data.employees;
@@ -301,34 +338,36 @@ function drawer(){const s=current();if(!s)return '';const p=state(s),positionKey
  }
  if(!positionKey){
   const overview=RunTeamsAssetOverview,sel=S.sel,pipeline=asset?.pipeline||s.data.pipeline||{};
-  const standard=(p.data?.asset.pipeline||pipeline).team_standard||'',creator=s.data.ui.mode==='creator';
-  const standardBody=p.settingsEdit?.field==='standard'?settingsEditForm(p,'standard'):standard?renderMarkdown(standard):'<span data-app-i18n="pipelineSettings.empty">尚未填写团队规范。</span>';
+  const standard=pipeline.team_standard||'',creator=s.data.ui.mode==='creator';
+  const editingStandard=creator&&!!p.settingsEdit;
   const editable=creator&&asset&&!locked&&!p.conflict&&!p.settingsEdit&&!p.draft;
   const description=asset?asset.description||'':s.data.description||'';
-  const descriptionText=description?`<span>${esc(description)}</span>`:'<span data-app-i18n="pipelineSettings.descriptionEmpty">尚未填写说明。</span>';
-  const descriptionControl=p.settingsEdit?.field==='description'?settingsEditForm(p,'description'):editable?
-   `<button type="button" id="source_pipeline_edit_description" class="overview-edit-description" aria-label="编辑说明" data-app-i18n-aria-label="pipelineSettings.editDescription" onclick="RunTeamsSourcePipelinePanels.startSettingsEdit('description')">${descriptionText}</button>`:'';
-  const standardContent=`<div class="overview-standard markdown-compact" ${editable?'id="source_pipeline_edit_standard" role="button" tabindex="0" aria-label="编辑团队规范" data-app-i18n-aria-label="assetOverview.editStandard" onclick="RunTeamsSourcePipelinePanels.editStandard(event)" onkeydown="RunTeamsSourcePipelinePanels.editStandard(event)"':''}>${standardBody}</div>`;
-  const hasStandard=!!standard||creator;
-  const standardId='overview-team-standard';
-  const standardSections=hasStandard?(sel.standardSections??=new Set([standardId])):null;
-  if(p.settingsEdit?.field==='standard')standardSections?.delete(standardId);
-  const collapsed=!!standardSections?.has(standardId);
-  const standardToggle=hasStandard?RunTeamsEmployeeDrawerHeader.inlineToggle({
-   id:standardId,label:'团队规范',labelKey:'pipelineSettings.standards',expanded:!collapsed,disabled:!!p.settingsEdit,
-   action:'RunTeamsSourcePipelinePanels.toggleStandard',className:'overview-standard-toggle'}):'';
-  const descriptionRow=descriptionControl||(hasStandard?descriptionText:'');
-  const descriptionDetails=hasStandard?`<div id="${standardId}" class="settings-section-body detail-drawer-identity-details overview-standard-body"${collapsed?' hidden':''}>${standardContent}</div>`:'';
+  const descriptionSource=editable&&s.reference?.schema==='runteams.local-pipeline-reference/1'?
+   {kind:'pipeline',id:s.reference.source_id,entry:s.reference.pipeline_source,revision:p.data.source_revision}:null;
+  let standardSection='';
+  if(standard||creator){
+   const id='overview-team-standard',collapsedSections=sel.standardSections??=new Set([id]);
+   if(editingStandard)collapsedSections.delete(id);
+   const editAttrs=editable?'id="source_pipeline_edit_standard" role="button" tabindex="0" aria-label="编辑团队规范" data-app-i18n-aria-label="assetOverview.editStandard" onclick="RunTeamsSourcePipelinePanels.editStandard(event)" onkeydown="RunTeamsSourcePipelinePanels.editStandard(event)"':'';
+   const body=editingStandard?standardEditor(p):
+    `<div class="overview-standard markdown-compact" ${editAttrs}>${standard?renderMarkdown(standard):'<span data-app-i18n="pipelineSettings.empty">尚未填写团队规范。</span>'}</div>`;
+   standardSection=RunTeamsEmployeeDrawerHeader.section({
+    id,collapsedSections,body,title:'<span data-app-i18n="pipelineSettings.standards">团队规范</span>',
+    className:'overview-section overview-team-standard',action:'RunTeamsSourcePipelinePanels.toggleStandard',disabled:editingStandard
+   });
+  }
   const version=creator?p.data?.version:s.data.installed_version||p.data?.version;
   const publication=window.RunTeamsHost?.pipeline?.overviewAction?.(s);
   const extras=s.data.programs_available?RunTeamsCreatorWork.controls(host().workContext()):'';
   // A team installed from the market is not the user's to publish.
   const sample=!window.RunTeamsMarketPublish&&creator&&s.reference?.schema==='runteams.local-pipeline-reference/1'?window.RunTeamsWorkSample?.markup({kind:'pipeline',sourceId:s.reference.source_id,entry:s.reference.pipeline_source})||'':'';
   const guide=creator&&!window.RunTeamsMarketPublish&&window.RunTeamsGuideEditor?.section('pipeline',s.reference?.source_id,s.reference?.pipeline_source);
-  return overview.shell({sample:sample+(guide||''),title:pipeline.name||s.data.name,description,descriptionControl:descriptionRow+standardToggle,descriptionDetails,avatar:host().pipelineIcon(s,false),
+  return overview.shell({sample:sample+(guide||''),title:pipeline.name||s.data.name,description:description||(!descriptionSource&&creator?stageCopy('pipelineSettings.descriptionEmpty','尚未填写说明。'):''),
+   descriptionId:description||descriptionSource?'pipeline-overview-description':'',descriptionSource,
+   standardSection,avatar:host().pipelineIcon(s,false),
    examples:(creator&&s.reference?.schema==='runteams.local-pipeline-reference/1'&&
     RunTeamsAssetQuestions.markup('pipeline',s.reference.source_id,s.reference.pipeline_source,s.data.source_revision,s.data.pipeline?.quick_questions||[]))||host().quickQuestionChips(s),
-   environment:RunTeamsEnvironment.pipelineRows(p.data),interfaces:RunTeamsEnvironment.pipelineInterfaces(p.data),configuration:body,records:RunTeamsWorkRecords.taskResults(s.data.workflows||[],s.reference).results,
+   interfaces:RunTeamsAssetOverview.pipelineInterfaces(p.data),configuration:body,records:RunTeamsWorkRecords.taskResults(s.data.workflows||[],s.reference).results,
    version,versionLoading:settingsLoading,
    publication:publication&&{...publication,id:publication.platformId,action:'RunTeamsSourcePipelinePanels.overviewVersion()'},extras:extras+(window.RunTeamsHost?.pipeline?.overviewPopover?.(s)||'')});
  }
@@ -363,7 +402,7 @@ function memberConfigurationEntry(s,e){
 function positionConfigurationEntry(s,position){
  if(position?.kind!=='employee')return null;
  const member=memberFor(state(s),position);
- return member&&(member.field_count||member.error)?memberConfigurationEntry(s,member):null;
+ return member&&(member.field_count||member.error||member.reference)?memberConfigurationEntry(s,member):null;
 }
 function openPositionConfiguration(s){
  const selection=S.sel,p=state(s);
@@ -684,12 +723,16 @@ function saveBoard(s,patch){
  catch(error){boardSaveError(s);}
  render();
 }
+function columnName(s,column){
+ if(column?.kind!=='employee'||!s.data.linked_employees?.[column.employee_ref])return column?.name;
+ return columnEmployee(s,column)?.record?.name||column.name;
+}
 function columns(s,includeHidden=false,sharedOnly=false){
  const prefs=boardPreferences(s),hidden=prefs.hidden||[];
  const sharedOrder=s.panels?.draft?.pipeline?.board_order??s.data.pipeline.board_order??[];
  const sort=sharedOnly?'default':prefs.sort;
  const order=sort==='manual'&&prefs.order?.length?prefs.order:sharedOrder;
- const rows=boardColumns(s).map(row=>{const color=prefs.colors?.[row.key]||'';return {...row,color,tone:color||defaultTone(row.kind)};});
+ const rows=boardColumns(s).map(row=>{const color=prefs.colors?.[row.key]||'';return {...row,name:columnName(s,row),color,tone:color||defaultTone(row.kind)};});
  if(sort==='name'||sort==='name-desc')rows.sort((a,b)=>a.name.localeCompare(b.name,'zh')*(sort==='name-desc'?-1:1));
  else if(order.length){
   const rank=new Map(order.map((key,index)=>[key,index]));
@@ -837,11 +880,15 @@ async function openEmployee(s,key){
 function columnClick(event,key){
  if(!event.target.closest('.card,button,a,input,textarea,select'))void position(key);
 }
+function columnEmployee(s,column){
+ const directory=window.RunTeamsEmployeeDirectory;
+ const reference=s?.data?.linked_employees?.[column.employee_ref]||s&&memberFor(state(s),column)?.reference;
+ const ref=reference&&directory?.referenceKey(reference);
+ return ref&&directory.current().find(item=>directory.references(item).some(value=>directory.referenceKey(value)===ref));
+}
 function columnAvatar(column,{wrap=true}={}){
  if(column.kind!=='employee')return '';
- const s=current(),member=s&&memberFor(state(s),column),directory=window.RunTeamsEmployeeDirectory;
- const ref=member?.reference&&directory?.referenceKey(member.reference);
- const entry=ref&&directory.current().find(item=>directory.references(item).some(value=>directory.referenceKey(value)===ref));
+ const entry=columnEmployee(current(),column);
  const avatar=typeof workerAvatarMarkup==='function'?workerAvatarMarkup(entry?.record):ICON('user');
  return wrap?`<span class="column-worker-avatar">${avatar}</span>`:avatar;
 }
@@ -1092,12 +1139,28 @@ function positionRuntimeRequest(s,key,change={}){
  const body={reference:s.reference,position_key:key,...change};
  return RunTeamsHost.pipeline.positionRuntime(host().request,body);
 }
+function modelOwner(s,column){
+ const reference=s.data?.linked_employees?.[column.employee_ref];
+ return reference&&window.RunTeamsEmployeeDirectory?.referenceKey?.(reference)||column.employee_ref||column.key;
+}
 function syncSavedPositionRuntimeChoice(s,key,data){
- const currentSettings=state(s).data;
- if(!currentSettings||!data||data.source_revision!==currentSettings.source_revision)return;
+ const settings=state(s).data;
+ if(!data)return;
+ const positions=s.data?.pipeline?.positions||settings?.asset?.pipeline?.positions||[];
+ const source=positions.find(row=>row.key===key);
+ if(!source)return;
  const next=data.effective||data.selection;
- if(!next?.model)return;
- currentSettings.position_runtime_choices={...(currentSettings.position_runtime_choices||{}),[key]:next};
+ for(const row of positions){
+  if(row.kind!=='employee'||modelOwner(s,row)!==modelOwner(s,source))continue;
+  if(row.key!==key){
+   const peer=positionRuntimeState(s,row.key);
+   if(!peer.loading&&!peer.saving){peer.data=data;peer.error='';}
+  }
+  if(settings?.source_revision===data.source_revision){
+   if(next?.model)(settings.position_runtime_choices??={})[row.key]=next;
+   else delete settings.position_runtime_choices?.[row.key];
+  }
+ }
 }
 async function readPositionRuntime(s,key){
  if(!owned(s)||!s.panels?.data?.asset?.pipeline?.positions?.some(p=>p.key===key&&p.kind==='employee'))return;
@@ -1111,14 +1174,16 @@ async function readPositionRuntime(s,key){
  })();
  return p.promise;
 }
+function writePositionRuntime(s,key,original,selection){
+ return positionRuntimeRequest(s,key,{selection,source_revision:original.source_revision,expected_selection:original.selection});
+}
 async function savePositionRuntime(s,key,selection){
  const p=positionRuntimeState(s,key);
  if(!positionRuntimeSelected(s,key)||p.saving)return;
  if(p.loading&&p.promise)await p.promise;
  if(!positionRuntimeSelected(s,key)||!p.data||p.saving||p.loading)return;
  p.saving=true;p.error='';
- try{p.data=await positionRuntimeRequest(s,key,{selection,
-      source_revision:p.data.source_revision,expected_selection:p.data.selection});
+ try{p.data=await writePositionRuntime(s,key,p.data,selection);
      syncSavedPositionRuntimeChoice(s,key,p.data);}
  catch(error){p.error=error.message;throw error;}
  finally{
@@ -1187,6 +1252,217 @@ function positionRuntimeHeader(s,key){
  });
  return `<span class="node-position-runtime" title="${esc(positionRuntimeTitle(p))}">${picker}${retryButton}</span>`;
 }
+function roleModels(){
+ const s=current();
+ if(!s?.data||s.recovering||s.errorKey)return;
+ const revision=s.data.source_revision;
+ const owners=new Set();
+ const rows=columns(s,true).filter(column=>{
+  if(column.kind!=='employee')return false;
+  const owner=modelOwner(s,column);
+  if(owners.has(owner))return false;
+  owners.add(owner);return true;
+ }).map((column,index)=>({column,index,loading:true}));
+ if(!rows.length)return;
+ const dialog=openDialog({className:'pipeline-models',scrimClass:'pipeline-models-overlay',
+  attrs:'role="dialog" tabindex="-1" aria-modal="true" aria-label="员工模型" data-app-i18n-aria-label="pipelineRuntime.roles"',
+  body:'',footer:'',closeOnScrim:false});
+ const panel=dialog.querySelector('.pipeline-models'),body=dialog.querySelector('.mb'),footer=dialog.querySelector('.mf');
+ const active=()=>dialog.isConnected&&owned(s);
+ const stale=()=>!active()||s.data?.source_revision!==revision||s.recovering||s.errorKey;
+ const pickerId=row=>'pipeline_role_model_'+(row?.index??'all');
+ const selected=()=>rows.filter(row=>row.checked);
+ // A null draft clears an override. An absent draft leaves the saved choice alone.
+ const changed=row=>Object.hasOwn(row,'draft');
+ const value=row=>changed(row)?row.draft:row.data?.effective||row.data?.selection;
+ const text=(key,vars)=>esc(RunTeamsLocale.t('pipelineRuntime.'+key,vars));
+ let saving=false;
+ const overlay=dialog.firstElementChild;
+ const trigger=()=>document.querySelector('.pipeline-models-trigger');
+ function positionPanel(){
+  if(!active())return;
+  const button=trigger();
+  if(!button)return;
+  const rect=button.getBoundingClientRect();
+  overlay.style.setProperty('--button-bottom',rect.bottom+'px');
+  overlay.style.setProperty('--button-right',rect.right+'px');
+  button.setAttribute('aria-expanded','true');
+  button.setAttribute('aria-pressed','true');
+ }
+ const resize=new ResizeObserver(positionPanel);
+ resize.observe(overlay);
+ positionPanel();
+ function dismiss(){
+  if(saving)return;
+  resize.disconnect();
+  closeModal();
+  for(const row of [null,...rows])_runtimeCselConfigs.delete(pickerId(row));
+  const button=trigger();
+  button?.setAttribute('aria-expanded','false');
+  button?.setAttribute('aria-pressed','false');
+  button?.focus({preventScroll:true});
+ }
+ overlay.onclick=event=>{
+  if(event.target!==overlay)return;
+  if(saving)panel.focus({preventScroll:true});
+  else dismiss();
+ };
+ dialog.addEventListener('keydown',event=>{
+  if(event.defaultPrevented||event.isComposing)return;
+  if(event.key==='Escape'){
+   event.preventDefault();event.stopPropagation();dismiss();return;
+  }
+  if(event.key!=='Tab')return;
+  const items=dialog.querySelectorAll('button:enabled,input:enabled');
+  if(!items.length){event.preventDefault();return;}
+  const first=items[0],last=items[items.length-1];
+  if(event.shiftKey&&(document.activeElement===first||document.activeElement===panel)){event.preventDefault();last.focus();}
+  else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
+ });
+ function stage(targets,next){
+  for(const row of targets){
+   const old=row.data.selection;
+   const unchanged=next===old||next&&old&&old.channel_id===next.channel_id&&old.model===next.model&&old.effort===next.effort;
+   if(unchanged)delete row.draft;
+   else row.draft=next;
+  }
+  paint();
+ }
+ function picker(row){
+  const targets=row?[row]:selected();
+  const local=targets[0]?.data.channels||[];
+  const channels=()=>{
+   const available=RunTeamsModelChannels.selectableChannels(S);
+   return available.length?available:local;
+  };
+  const common=()=>{
+   const first=targets.length?value(targets[0]):null;
+   return first&&targets.every(r=>value(r)?.channel_id===first.channel_id&&value(r)?.model===first.model)?first:null;
+  };
+  return runtimeCsel(pickerId(row),{
+   getState:()=>{
+    const available=channels();
+    const choice=common();
+    const entry=available.find(c=>c.id===choice?.channel_id)?.models.find(m=>m.value===choice.model);
+    const same=choice&&targets.every(r=>value(r)?.effort===choice.effort);
+    return {models:runtimeModelListItems(available),preview:true,disabled:!targets.length||saving,
+     value:choice?choice.channel_id+'::'+choice.model:'',modelLabel:choice?.model,
+     modelLabelKey:choice?'':!row?'pipelineRuntime.bulk':row.draft===null?'pipelineRuntime.default':'runtimeSelector.chooseModel',
+     status:entry?'ready':choice?'removed':'empty',efforts:same?runtimeEffortListItems(entry?.efforts):[],
+     effort:same?choice.effort:'',defaultEffort:entry?.default_effort};
+   },
+   onModel:id=>{
+    const [channel,...parts]=id.split('::'),model=parts.join('::');
+    const entry=channels().find(c=>c.id===Number(channel))?.models.find(m=>m.value===model);
+    stage(targets,{channel_id:Number(channel),model,effort:entry?.default_effort||''});
+   },
+   onEffort:effort=>{
+    const choice=common();
+    if(choice)stage(targets,{channel_id:choice.channel_id,model:choice.model,effort});
+   }
+  });
+ }
+ function rowMarkup(row){
+  const {column,index,loading,error,checked}=row;
+  const issue=!loading&&(error||(!changed(row)&&row.data?.error));
+  const control=loading?RunTeamsStaticPages.runtimePending():error?
+   `<button type="button" class="btn ghost" data-retry="${index}" data-app-i18n="pipelineRuntime.retry">重试读取</button>`:picker(row);
+  return `<div class="pipeline-model-row"${changed(row)?' data-edited':''}>
+   <label><input type="checkbox" id="role_check_${index}" data-row="${index}" ${checked?'checked':''} ${loading||error||saving?'disabled':''}>
+    ${columnAvatar(column)}<span title="${esc(column.name)}">${esc(column.name)}</span></label>
+   <div class="pipeline-model-choice">${control}</div>
+   ${issue?`<span class="pipeline-model-error" role="alert">${esc(RunTeamsLocale.errorText(issue))}</span>`:''}
+  </div>`;
+ }
+ function paint(){
+  if(!active())return;
+  const focus=dialog.contains(document.activeElement)?document.activeElement.id:'';
+  const count=selected().length,loading=rows.some(row=>row.loading),dirty=rows.some(changed);
+  const ready=rows.filter(row=>row.data&&!row.error);
+  const failed=rows.filter(row=>row.unconfirmed).length;
+  const scroll=body.querySelector('.pipeline-model-list')?.scrollTop||0;
+  body.innerHTML=`<div class="pipeline-model-tools">
+   <label><input type="checkbox" id="role_check_all" ${!ready.length||loading||saving?'disabled':''}>
+    <span data-app-i18n="pipelineRuntime.all">全选</span></label>
+   ${count?`<span class="pipeline-model-count">${text('count',{count})}</span>`:''}
+   <div class="pipeline-model-choice">${picker()}</div>
+   <button type="button" id="role_reset" class="btn ghost" ${saving||!count?'disabled':''} data-app-i18n="pipelineRuntime.reset">重置</button>
+  </div><div class="pipeline-model-list">${rows.map(rowMarkup).join('')}</div>`;
+  const all=body.querySelector('#role_check_all');
+  all.checked=count>0&&count===ready.length;
+  all.indeterminate=count>0&&!all.checked;
+  footer.innerHTML=`<span role="status">${stale()?text('changed'):saving?text('saving'):failed?text('unconfirmed',{count:failed}):text('future')}</span>
+   <button type="button" class="btn pri" id="role_save" ${saving||loading||!dirty||stale()?'disabled':''}>${text('save')}</button>`;
+  RunTeamsLocale.apply(dialog);
+  body.querySelector('.pipeline-model-list').scrollTop=scroll;
+  if(focus){
+   const control=document.getElementById(focus);
+   (control&&!control.disabled?control:panel).focus({preventScroll:true});
+  }
+ }
+ async function load(row){
+  const p=positionRuntimeState(s,row.column.key);
+  try{
+   if(p.loading)await p.promise;
+   if(!active())return;
+   if(p.saving)throw Error(positionRuntimeText('saving'));
+   const data=await positionRuntimeRequest(s,row.column.key);
+   if(!active())return;
+   if(data.source_revision!==revision)throw Error(positionRuntimeText('changed'));
+   row.data=data;row.error='';row.unconfirmed=false;
+   sync(row);
+  }catch(error){row.error=error.message||positionRuntimeText('retry');}
+  finally{row.loading=false;}
+ }
+ function sync(row){
+  const key=row.column.key,p=positionRuntimeState(s,key);
+  p.data=row.data;p.error='';
+  syncSavedPositionRuntimeChoice(s,key,p.data);
+  if(positionRuntimeSelected(s,key))render();
+ }
+ async function save(){
+  if(saving||stale()||rows.some(row=>row.loading))return paint();
+  saving=true;paint();
+  // Each write checks the original selection. Never retry an unconfirmed write blindly.
+  for(const row of rows.filter(changed)){
+   if(stale())break;
+   try{
+    row.data=await writePositionRuntime(s,row.column.key,row.data,row.draft);
+    sync(row);
+   }catch(error){
+    row.error=error.message||positionRuntimeText('retry');row.unconfirmed=true;row.checked=false;
+   }
+   delete row.draft;
+  }
+  saving=false;
+  if(!active())return;
+  if(stale()||rows.some(row=>row.error||row.data?.error)){
+   paint();(body.querySelector('[data-retry]')||panel).focus();
+  }
+  else dismiss();
+ }
+ body.onchange=event=>{
+  const input=event.target;
+  if(input.id==='role_check_all'){
+   for(const row of rows)row.checked=input.checked&&!!row.data&&!row.error;
+  }else if(input.dataset.row!==undefined)rows[Number(input.dataset.row)].checked=input.checked;
+  else return;
+  paint();
+ };
+ body.onclick=async event=>{
+  const button=event.target.closest('button');
+  if(button?.id==='role_reset')return stage(selected(),null);
+  if(button?.dataset.retry!==undefined){
+   const row=rows[Number(button.dataset.retry)];
+   row.loading=true;paint();await load(row);paint();
+   body.querySelector('#role_check_'+row.index)?.focus();
+  }
+ };
+ footer.onclick=event=>{if(event.target.closest('#role_save'))void save();};
+ paint();panel.focus({preventScroll:true});
+ // The shared runtime request pool limits simultaneous catalog reads.
+ void Promise.all(rows.map(load)).then(paint);
+}
 function positionRuntimeTitle(p){
  const data=p.data,source={author:'author',buyer_override:'override',buyer_default:'fallback',position_override:'positionOverride'}[data?.effective?.selection_source];
  const issue=p.error||data?.error;
@@ -1194,15 +1470,23 @@ function positionRuntimeTitle(p){
 }
 function positionHeader(s,asset,key){
  const node=(asset&&[...asset.pipeline.positions,...(asset.pipeline.states||[])].find(row=>row.key===key))||boardColumns(s).find(row=>row.key===key);
- const title=node?.name;
+ const title=columnName(s,node);
  const stateHints={done:['stateDoneHint','任务进入这里后标记为已完成。','check'],
   dropped:['stateDroppedHint','任务进入这里后停止执行。','stop'],pool:['statePoolHint','任务在这里等待后续处理。','clock']};
  const hint=stateHints[node?.kind];
- const description=hint?stageCopy('pipelineSettings.'+hint[0],hint[1]):node?.kind==='employee'?node.description:node?.prompt;
+ const p=state(s),member=node?.kind==='employee'?memberFor(p,node):null;
+ const bio=node?.kind==='employee'?(member?.description??columnEmployee(s,node)?.source?.description):null;
+ const description=hint?stageCopy('pipelineSettings.'+hint[0],hint[1]):node?.kind==='employee'?(bio??node.description):node?.prompt;
+ const ref=member?.reference;
+ const descriptionSource=s.data?.ui?.mode==='creator'&&ref?.schema==='runteams.local-employee-reference/1'&&
+  ref.source_id===s.reference.source_id&&asset?.employees?.some(row=>row.ref===node.employee_ref&&row.source===ref.employee_source)&&
+  !member.error&&!p.draft&&!p.pending&&!p.saving&&!p.commitRefresh&&!p.conflict&&!p.settingsEdit?
+  {kind:'employee',id:ref.source_id,entry:ref.employee_source,revision:member.revision}:null;
  const avatar=node?.kind==='employee'?columnAvatar(node,{wrap:false}):`<span class="av">${ICON(hint?.[2]||(node?.kind==='approval'?'check':'flow'))}</span>`;
  const more=`<button type="button" class="detail-head-more" data-menu-trigger="quiet" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作" data-app-i18n-aria-label="automationList.more" data-position="${esc(key)}" onclick="RunTeamsSourcePipelinePanels.columnMenu(event,this.dataset.position)">${ICON('more')}</button>`;
  const identity=RunTeamsEmployeeDrawerHeader.identity({title:title||'岗位详情',titleKey:title?undefined:'pipelineSettings.position',avatar,
-  description:description||stageCopy('pipelineSettings.descriptionEmpty','尚未填写说明。')});
+  descriptionId:(description||descriptionSource)&&!hint?'position-description-'+key:'',descriptionSource,
+  description:description||(descriptionSource?'':stageCopy('pipelineSettings.descriptionEmpty','尚未填写说明。'))});
  const actions=(node?.kind==='employee'?positionRuntimeHeader(s,key):'')+more;
  return detailDrawerHeader(identity,'node-detail-head',actions);
 }
@@ -2361,17 +2645,29 @@ function taskView(selection){const s=current(),w=selection.workflow,readOnly=!!(
   sections,inputId,retry:'RunTeamsSourcePipelines.retryWork()'};
 }
 
-window.addEventListener('beforeunload',event=>{const p=current()?.panels;if(p?.draft||p?.pending){event.preventDefault();event.returnValue='';}});
+window.addEventListener('beforeunload',event=>{
+ const p=current()?.panels,edit=p?.settingsEdit;
+ if(p?.draft||p?.pending||edit&&edit.value!==(edit.base.asset.pipeline.team_standard||'')){
+  event.preventDefault();event.returnValue='';
+ }
+});
 async function revealTaskCredential({s,selection,w,c,state},field){
  if(state.credentialBusy||state.saving||state.pending||state.draft||!c.editable)return null;
  const reply=await host().request('work-configuration',{reference:s.reference,workflow_id:w.id,action:'reveal-credential',expected_revision:c.revision,field});
  return owned(s)&&S.sel===selection&&selection.taskConfiguration===c?reply.value:null;
 }
 RunTeamsConfigurationFields.bindCredentialEditor(taskCredentialOwner,saveTaskCredential,revealTaskCredential);
-function editStandard(event){if(event.type==='keydown'&&!['Enter',' '].includes(event.key)||event.target.closest('a,input,button,textarea'))return;event.preventDefault();startSettingsEdit('standard');}
 function toggleStandard(button){
- if(RunTeamsAssetOverview.pipeline()&&!state(current()).settingsEdit)RunTeamsEmployeeDrawerHeader.toggleSection(button,S.sel.standardSections);
+ if(RunTeamsAssetOverview.pipeline()&&button.isConnected&&!button.disabled)RunTeamsEmployeeDrawerHeader.toggleSection(button,S.sel.standardSections);
 }
 function overviewVersion(){const s=current();if(!s||!RunTeamsAssetOverview.pipeline())return;const action=window.RunTeamsHost?.pipeline?.overviewAction?.(s);if(action&&!action.disabled&&!action.passive)action.onPress();}
-window.RunTeamsSourcePipelinePanels={memberConfigurationEntry,ownConfigurationEntry,loadSettingsData,editStandard,toggleStandard,overviewVersion,taskReportDelivery,mountSigningConfiguration,resumeSigning,taskConfigurationDraft,confirmTaskConfiguration,leaveTaskConfiguration,saveTaskConfiguration,addStageMenu,columns,columnClick,columnAvatar,columnMenu,position,retryPositionRuntime,setRoute,routeMenu,togglePositionSection,toggleRouteConditions,programContext,workspaceDirectory,retryTaskApplications,configureOwn,configureChat,settings,startSettingsEdit,updateSettingsEdit,finishSettingsEdit,rename,read,drawer,changed,save,receipt,retryCommittedRefresh,cancel,configurationRequest,holdDrawer,taskView,taskControlPhase,resumePausedTeam,pausedTaskProblem,flow,flowPhase,recoverPendingTaskActions,refreshTaskFeedback,answer,inputDraft};
+function refreshModels(){
+ const s=current();
+ if(!s)return;
+ s.positionRuntimes?.clear();
+ const p=state(s);
+ if(p.data)p.data.position_runtime_choices={};
+ if(S.sel?.type==='source-pipeline'&&S.sel.id==='position')void readPositionRuntime(s,S.sel.positionKey);
+}
+window.RunTeamsSourcePipelinePanels={refreshModels,memberConfigurationEntry,ownConfigurationEntry,loadSettingsData,editStandard,toggleStandard,overviewVersion,taskReportDelivery,mountSigningConfiguration,resumeSigning,taskConfigurationDraft,confirmTaskConfiguration,leaveTaskConfiguration,saveTaskConfiguration,addStageMenu,columns,columnClick,columnAvatar,columnMenu,position,roleModels,retryPositionRuntime,setRoute,routeMenu,togglePositionSection,toggleRouteConditions,programContext,workspaceDirectory,retryTaskApplications,configureOwn,configureChat,settings,updateStandard,finishStandard,rename,read,drawer,changed,save,receipt,retryCommittedRefresh,cancel,configurationRequest,holdDrawer,taskView,taskControlPhase,resumePausedTeam,pausedTaskProblem,flow,flowPhase,recoverPendingTaskActions,refreshTaskFeedback,answer,inputDraft};
 })();

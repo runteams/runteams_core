@@ -62,9 +62,9 @@ The local runtime directory stores attachments in pipeline_programs by source en
 
 ### Team configuration and authorized data
 
-Employees and teams can declare file_path and directory_path to select a local file or directory. Read the selected path through its configuration key. Leave optional settings empty for default behavior, and keep device paths out of the declaration. Bundle distributable resources separately.
+Employees and teams can declare directory_path to select a local directory. Read the selected path through its configuration key. Leave optional settings empty for default behavior, and keep device paths out of the declaration. Bundle distributable resources separately.
 
-Optional top-level configuration in pipeline-source/3 uses runteams.employee-configuration/1 and its field, requirement, resource, and validation rules. Declarations ship with source and portable release. User values and approvals stay on device. Team settings, employee settings within a team, and independent employee defaults are separate.
+Optional top-level configuration in pipeline-source/3 uses runteams.employee-configuration/1 and its field, requirement, and validation rules. Declarations ship with source and portable release. User values and approvals stay on device. Team settings, employee settings within a team, and independent employee defaults are separate.
 
 A team program binds only to its workspace conversation. Before first run, pause, apply, and start the whole team, then explicitly enable the program in its trusted host. Opening, reading, or importing does not execute code. Saved source or configuration is a draft and the runtime uses the applied program and settings. Missing required values keep a failed update paused.
 
@@ -88,14 +88,14 @@ async function pipelineHost(method, params) {
 
 | Method | Arguments and results |
 | --- | --- |
-| configuration/read | Use {} and receive applied values, states, and resources. Local files are authorized and validated copies, without writable original paths. |
+| configuration/read | Use {} and receive applied values, states, and resources. Resources include connected services and managed collections. |
 | data/call | Use {operation:'list'} for aliases and schema. Supports query, read, upsert, upsert_many, and receipt. resource accepts only authorized team aliases, not arbitrary collection IDs, permissions, or employee identities. |
 
 Collections preserve existing records, versions, stable business keys, operation_id, transactions, and receipts. Writes identify the actual team, program, and chat. Only declared managed_resources are managed. The host handles write leases. Employee leases and contracts remain separate.
 
 Write only during an authorized invocation. Discovery and page load have no write permission. Pause stops the team program and in-flight confirmations and requests. Update after confirmed stop. Old connections, pages, and closed programs cannot invoke authored operations. The open workspace retains trusted read-only projections. Reconcile unknown results under the original call or operation_id. Use unified work features for dispatch, acceptance, decisions, and schedules. Local extensions do not constitute hostile-code isolation.
 
-The /api/device/work/source-pipelines/configuration endpoint uses read/save/receipt by exact team reference. In /api/employee-configuration/resources and import, use pipeline_reference instead of an employee target. Encode the reference for GET as a JSON string. Existing validation of definition digests, values, bindings, revisions, and receipts applies.
+The /api/device/work/source-pipelines/configuration endpoint uses read/save/receipt by exact team reference. Existing validation of definition digests, values, bindings, revisions, and receipts applies.
 
 ### Team work, reports, and dispatch
 

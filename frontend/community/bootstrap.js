@@ -158,7 +158,7 @@ async function preparePost(path){
 export async function request(path,method='GET',body,options={}){
  await connect();
  if(closing)throw Error('窗口正在关闭。');
- const writing=!globalThis.RunTeamsRequests.isRead(path,method||'GET');if(writing)pending++;
+ const writing=!globalThis.RunTeamsRequests.isRead(path,method||'GET',body);if(writing)pending++;
  try{
   if(method==='POST')await preparePost(path);
   return await client.request(path,method||'GET',body,options);

@@ -42,6 +42,7 @@ def author_schema(kind, *, version='3'):
             'properties': {'schema': {'const': 'runteams.employee-source/' + version},
                 'key': {'type': 'string', 'pattern': '^[a-z][a-z0-9-]{0,79}$'},
                 'name': definitions['portable_employee']['properties']['name'],
+                'description': {'type': 'string', 'maxLength': 12000},
                 'avatar': {**definitions['portable_employee']['properties']['avatar'],
                     'description':'Project-root-relative path to a bundled employee image, such as assets/avatar.webp. Save the image with the source. Use preset:colleague:colleague-001 when no custom avatar is provided.'},
                 'soul_file': {'type': 'string', 'minLength': 1, 'maxLength': 240},
@@ -102,6 +103,9 @@ def _author_validator(kind):
 
 
 def validate_author(kind, value):
+    if kind in ('employee', 'pipeline'):
+        from runteams_core.configuration.configuration_schema import current_owner
+        value = current_owner(value)
     version = str(value.get('schema', '')).rsplit('/', 1)[-1] if kind != 'skill' else '3'
     if version != '3' or next(_author_validator(kind).iter_errors(value), None) is not None:
         raise CreatorContractError('invalid_' + kind + '_source')

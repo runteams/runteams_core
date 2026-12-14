@@ -1,8 +1,6 @@
 """Employee declarations and personal defaults, separate from asset/work authority.
 
-Ordinary values and explicit resource selections use their original mechanisms.
-Runtime conditions are observed by the existing native hosts. Resource/connection/
-credential authority never comes from a text value or client ready flag.
+Personal settings are scoped to the selected asset.
 """
 from contextlib import contextmanager
 import copy
@@ -12,7 +10,6 @@ import uuid
 
 
 from runteams_core.storage import device_data
-from runteams_core.configuration import configuration_runtime, configuration_documents, configuration_collections
 from runteams_core.configuration.credentials import configuration_credentials
 from runteams_core.configuration.connections import configuration_connections
 from runteams_core.configuration import configuration_schema as _configuration_schema
@@ -58,32 +55,10 @@ def local_binding(field, selection, *, reference=None, revision=None, connection
     """Reuse a real grant; neither a filesystem path nor ready=true is accepted."""
     if configuration_connections.supports(field):return configuration_connections.select(field,selection,reference,revision,connection_asset)
     if configuration_credentials.supports(field):return configuration_credentials.select(field,selection)
-    if configuration_documents.supports(field):return configuration_documents.select(field,selection)
-    if configuration_collections.supports(field):return configuration_collections.select(field,selection)
     if field.get('type') == 'resource' and field['binding']['provider'] == 'local_collection':
         from runteams_core.assets.collections.local_collections import Collections
         return Collections().select(field, selection)
-    from runteams_core.storage import product_store
-    from runteams_core.assets import local_assets
-    if (field['type'] != 'resource' or field['binding']['provider'] != 'local_asset'
-            or not isinstance(selection, dict)
-            or set(selection) not in ({'grant_id'}, {'grant_id', 'name', 'kind', 'identity'})
-            or type(selection.get('grant_id')) is not int or selection['grant_id'] < 1):
-        raise ValueError('请通过资料选择入口选择已授权的文件或文件夹。')
-    grant = product_store.get_local_asset_grant(selection['grant_id'])
-    ok, reason = local_assets.preflight(grant, field['label'])
-    if not ok:
-        raise ValueError(reason)
-    from pathlib import Path
-    kind = 'file' if Path(grant['path']).is_file() else 'folder'
-    if kind != field['binding']['resource_kind']:
-        raise ValueError('所选资料类型与此项要求不符。')
-    identity = digest({key: grant.get(key) for key in
-                       ('id', 'path', 'dev', 'ino', 'is_git', 'git_root_commit', 'excluded')})
-    result = {'grant_id': grant['id'], 'name': grant['name'], 'kind': kind, 'identity': identity}
-    if 'identity' in selection and any(selection[k] != result[k] for k in ('grant_id', 'kind', 'identity')):
-        raise ValueError('所选资料或授权范围已变化，请重新选择。')
-    return result
+    raise ValueError('此配置项不支持绑定。')
 
 
 def for_package(package):
@@ -136,7 +111,7 @@ def acquired_admission(session, config=None):
         return None
     fixed = context.get('employee_configuration_snapshot')
     if fixed is not None:
-        return _validate_snapshot(config.definition, config.reference, config.definition_revision, fixed,connection_asset=config.connection_asset)
+        return _validate_snapshot(config.source_definition, config.reference, config.definition_revision, fixed,connection_asset=config.connection_asset)
     return config.snapshot()
 
 
@@ -172,6 +147,16 @@ def validate_snapshot(package, snapshot):
 
 def verify_snapshot_record(definition, reference, revision, snapshot, scope):
     """Validate portable facts; backup verification grants no current access."""
+    active = _configuration_schema.current_declaration(definition)
+    if active is not definition:
+        if isinstance(snapshot, dict) and snapshot.get('definition_sha256') == digest(definition):
+            retired = {f['key'] for g in definition['groups'] for f in g['fields']
+                       if f['type'] in _configuration_schema.RETIRED_FIELDS}
+            snapshot = {**snapshot, 'definition_sha256': digest(active)}
+            for key in ('states', 'bindings', 'values'):
+                if isinstance(snapshot.get(key), dict):
+                    snapshot[key] = {k: v for k, v in snapshot[key].items() if k not in retired}
+        definition = active
     if (not isinstance(snapshot, dict)
             or set(snapshot) != {'schema', 'reference', 'revision', 'definition_sha256', 'definition_revision', 'values', 'states', 'bindings'}
             or snapshot.get('schema') != SNAPSHOT
@@ -199,41 +184,24 @@ def verify_snapshot_record(definition, reference, revision, snapshot, scope):
         if state!='configured':raise ValueError('配置状态与原记录不符。')
         if configuration_connections.supports(field):configuration_connections.verify_record(field,selected,scope,reference,revision)
         elif configuration_credentials.supports(field):configuration_credentials.verify_record(field,selected,scope)
-        elif field['type']=='runtime':configuration_runtime.verify_record(field,selected,scope)
-        elif configuration_documents.supports(field):configuration_documents.verify_record(selected,scope)
-        elif configuration_collections.supports(field):configuration_collections.verify_record(selected,scope)
         elif field['type']=='resource' and field['binding']['provider']=='local_collection':
             if (not isinstance(selected,dict) or set(selected)!={'collection_id','model_sha256','access','name'}
                     or not isinstance(selected.get('collection_id'),str) or str(uuid.UUID(selected['collection_id']))!=selected['collection_id']
                     or selected['model_sha256']!=digest(field['binding']['record_schema']) or selected['access']!=field['binding']['access']):raise ValueError('原集合记录无效。')
-        elif field['type']=='resource' and field['binding']['provider']=='local_asset':
-            if (not isinstance(selected,dict) or set(selected)!={'grant_id','name','kind','identity','fingerprint'}
-                    or type(selected['grant_id']) is not int or selected['grant_id']<1 or selected['kind']!=field['binding']['resource_kind']
-                    or not isinstance(selected['identity'],str) or not re.fullmatch('[a-f0-9]{64}',selected['identity'])
-                    or not isinstance(selected['fingerprint'],dict) or selected['fingerprint'].get('mode') not in ('git','file','snapshot')):raise ValueError('原文件资料记录无效。')
         else:raise ValueError('此配置尚无可用的接入记录。')
     return copy.deepcopy(snapshot)
 
 
 def _validate_snapshot(definition, reference, revision, snapshot, *, connection_asset=None):
-    verify_snapshot_record(definition,reference,revision,snapshot,device_data.identity())
+    snapshot = verify_snapshot_record(definition,reference,revision,snapshot,device_data.identity())
     bindings=snapshot['bindings']
     for field in _configuration_schema.data_fields(definition):
         if field['type'] in _configuration_schema.PRIVATE:
             selected = bindings.get(field['key'])
-            if (field['type']=='runtime' or configuration_documents.supports(field)) and snapshot['states'][field['key']]=='configured' and selected is None:
-                raise ValueError('原运行条件缺少平台检查记录。')
             if field.get('required') and selected is None:
                 raise ConfigurationInvalid({field['key']: '此项还需配置。'})
             if selected is not None:
-                if field['type']=='runtime':
-                    if snapshot['states'][field['key']]!='configured':raise ValueError('原运行条件状态与检查记录不符。')
-                    configuration_runtime.verify(field, selected)
-                elif configuration_documents.supports(field):
-                    if snapshot['states'][field['key']]!='configured':raise ValueError('原文档状态与版本记录不符。')
-                    configuration_documents.verify(field,selected)
-                elif configuration_collections.supports(field):configuration_collections.verify(field,selected)
-                elif configuration_credentials.supports(field):
+                if configuration_credentials.supports(field):
                     try:configuration_credentials.select(field,selected)
                     except ValueError:raise ConfigurationInvalid({field['key']:'本机凭据已不可用，请重新检查。'}) from None
                 else:local_binding(field, {k: v for k, v in selected.items() if k != 'fingerprint'},reference=reference,revision=revision,connection_asset=connection_asset)
@@ -244,43 +212,24 @@ def _validate_snapshot(definition, reference, revision, snapshot, *, connection_
 
 
 def materialize_snapshot(package, snapshot, workspace):
-    """Mount authorized read copies; do not pass original writable paths to AI."""
+    """Expose validated values, app connections and managed collections to a task."""
     snapshot = validate_snapshot(package, snapshot)
     return _materialize(snapshot, workspace)
 
 
 def materialize_for_chat(chat_id, snapshot, workspace):
     config = for_chat(chat_id)
-    return _materialize(_validate_snapshot(config.definition, config.reference, config.definition_revision, snapshot,connection_asset=config.connection_asset), workspace)
+    return _materialize(_validate_snapshot(config.source_definition, config.reference, config.definition_revision, snapshot,connection_asset=config.connection_asset), workspace)
 
 
 def _materialize(snapshot, workspace):
-    from runteams_core.storage import product_store
-    import tempfile
-    from pathlib import Path
-    from runteams_core.assets import local_assets
-    from runteams_core.foundation.regular_files import storage_path
     resources = {}
-    directory = storage_path(workspace) / '.runteams' / 'configuration'
-    for parent in (directory.parent, directory):
-        if parent.is_symlink():
-            raise ValueError('工作配置目录无效。')
-        parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     for key, selected in snapshot.get('bindings', {}).items():
         if selected.get('schema')==configuration_connections.SCHEMA:
             resources[key]={'provider':'sdk_connection','connection':selected['connection'],'origin':selected['origin'],'scopes':selected['scopes'],'authorization':'required_at_use'}
             continue
         if selected.get('schema')==configuration_credentials.SCHEMA:
             # Secrets are not materialized as model instructions/files/resources.
-            continue
-        if selected.get('schema')==configuration_runtime.SCHEMA:
-            resources[key]={'provider':'runtime','runtime':selected['key'],'status':'ready'}
-            continue
-        if selected.get('schema')==configuration_documents.SNAPSHOT:
-            resources[key]=configuration_documents.materialize(selected,directory)
-            continue
-        if selected.get('schema')==configuration_collections.SNAPSHOT:
-            resources[key]=configuration_collections.materialize(selected,directory)
             continue
         if 'collection_id' in selected:
             resources[key] = {**copy.deepcopy(selected), 'provider': 'local_collection',
@@ -292,16 +241,25 @@ def _materialize(snapshot, workspace):
                 state=strict_json(row[0].encode())
                 resources[key]['maintenance']={name:state[name] for name in ('seed_status','seed_count')}
             continue
-        grant = product_store.get_local_asset_grant(selected['grant_id'])
-        ok, reason = local_assets.preflight(grant, key)
-        if not ok or local_assets.fingerprint(grant) != selected.get('fingerprint'):
-            raise ConfigurationInvalid({key: reason or '资料内容已变化，请重新检查这次工作。'})
-        destination = Path(tempfile.mkdtemp(prefix='input-', dir=directory))
-        record, before = local_assets.mount(grant, destination)
-        if before != selected['fingerprint']:
-            raise ConfigurationInvalid({key: '资料在准备过程中发生变化。'})
-        resources[key] = {'name': selected['name'], 'path': str(destination), 'access': 'read-copy', 'content': record}
     return {'values': snapshot['values'], 'states': snapshot['states'], 'resources': resources}
+
+
+def _current_receipt(result):
+    """Keep old saves replayable without returning obsolete selections or paths."""
+    old = result.get('definition')
+    active = _configuration_schema.current_declaration(old)
+    if active is old and 'runtime_fields' not in result:
+        return result
+    current = {k: v for k, v in result.items() if k != 'runtime_fields'}
+    if active is not old:
+        fields = _configuration_schema.fields(active)
+        names = {f['key'] for f in fields}
+        current.update(definition=active, definition_sha256=digest(active))
+        for key in ('values', 'states', 'bindings'):
+            current[key] = {k: v for k, v in current.get(key, {}).items() if k in names}
+        current['ready'] = 'needs_review' not in current['states'].values() and all(
+            current['states'].get(f['key']) == 'configured' for f in fields if f.get('required'))
+    return current
 
 
 class ConfigurationStore:
@@ -312,7 +270,8 @@ class ConfigurationStore:
             raise PermissionError('使用配置保存在当前使用者的本机工作区。')
         self.reference = copy.deepcopy(reference)
         self.connection_asset = copy.deepcopy(connection_asset)
-        self.definition = _configuration_schema.validate_declaration(definition)
+        self.source_definition = copy.deepcopy(definition)
+        self.definition = _configuration_schema.validate_declaration(_configuration_schema.current_declaration(definition))
         self.definition_revision = definition_revision
         self.definition_sha256 = digest(self.definition)
         self.key = 'employee-configuration:' + digest(self.reference)
@@ -342,19 +301,12 @@ class ConfigurationStore:
         if not isinstance(value.get('managed_seeds',{}),dict):raise ValueError('内部资料迁移记录无效。')
         return value
 
-    def _runtime_states(self):
-        states={}
-        for field in _configuration_schema.fields(self.definition):
-            if configuration_runtime.supports(field):
-                try:configuration_runtime.observe(field);states[field['key']]='configured'
-                except (ValueError,PermissionError,OSError,RuntimeError):states[field['key']]='unavailable'
-        return states
-
-    def _project(self, row, runtime_states=None):
-        if runtime_states is None:runtime_states=self._runtime_states()
+    def _project(self, row):
         values, retained, review = {}, copy.deepcopy(row['retained']), []
         index = {f['key']: f for f in _configuration_schema.fields(self.definition)}
         for key, old in row['values'].items():
+            if row['types'].get(key) in _configuration_schema.RETIRED_FIELDS:
+                continue
             field = index.get(key)
             if (field is None or row['types'].get(key) != field['type']
                     or _configuration_schema._value_error(field, old)):
@@ -373,9 +325,7 @@ class ConfigurationStore:
             elif field['type'] in _configuration_schema.PRIVATE:
                 # No read of an employee declaration can grant/confirm access.
                 states[key] = 'unverified'
-                if configuration_runtime.supports(field):
-                    states[key]=runtime_states.get(key,'unavailable')
-                if configuration_connections.supports(field) or configuration_credentials.supports(field) or field['type'] == 'resource' and (field['binding']['provider'] in ('local_asset', 'local_collection') or configuration_documents.supports(field) or configuration_collections.supports(field)):
+                if configuration_connections.supports(field) or configuration_credentials.supports(field):
                     selected = row.get('bindings', {}).get(key)
                     if selected is None:
                         states[key] = 'missing'
@@ -392,8 +342,8 @@ class ConfigurationStore:
         ready = not review and all(states[f['key']] == 'configured' for f in index.values() if f.get('required'))
         return values, retained, states, ready
 
-    def _view(self, row, runtime_states=None):
-        values, retained, states, ready = self._project(row, self._runtime_states() if runtime_states is None else runtime_states)
+    def _view(self, row):
+        values, retained, states, ready = self._project(row)
         credential_fields = {}
         for field in _configuration_schema.fields(self.definition):
             if configuration_credentials.supports(field):
@@ -415,9 +365,8 @@ class ConfigurationStore:
                 'values': values, 'states': states, 'ready': ready,
                 'connection_fields':self.connection_fields(),
                 'credential_fields':credential_fields,
-                'runtime_fields':[field['key'] for field in _configuration_schema.fields(self.definition) if configuration_runtime.supports(field)],
                 'bindings': {key: copy.deepcopy(value) for key, value in row.get('bindings', {}).items()
-                             if any(f['key'] == key and (f['type'] == 'resource' or configuration_credentials.supports(f) or configuration_connections.supports(f)) for f in _configuration_schema.fields(self.definition))},
+                             if any(f['key'] == key and (configuration_credentials.supports(f) or configuration_connections.supports(f)) for f in _configuration_schema.fields(self.definition))},
                 'employee': copy.deepcopy(getattr(self, 'employee', {})),
                 'retained_keys': sorted(retained)}
 
@@ -449,16 +398,17 @@ class ConfigurationStore:
         self._check()
         return {'value': value}
 
-    def credential(self, *, field, definition_sha256, value):
+    def credential(self, *, field, definition_sha256, value, expected_revision=None):
         self._check()
         if definition_sha256 != self.definition_sha256:
             raise ConfigurationConflict('配置定义已更新，请重新检查。')
         selected = next((f for f in _configuration_schema.fields(self.definition) if f['key'] == field), None)
         if selected is None or not configuration_credentials.supports(selected):
             raise ValueError('凭据配置项已变化。')
-        runtime_states = self._runtime_states()
         with device_data.connect() as connection:
             row = self._load(connection)
+            if expected_revision is not None and row['revision'] != expected_revision:
+                raise ConfigurationConflict('配置已更新，请重新检查。')
             bindings = row.get('bindings', {})
             credential_files = row.get('credential_files', {})
             if value == '':
@@ -481,7 +431,7 @@ class ConfigurationStore:
             connection.execute('INSERT INTO device_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
                                (self.key, json.dumps(row, ensure_ascii=False, allow_nan=False)))
             self._check()
-        return self._view(row, runtime_states)
+        return self._view(row)
 
     def receipt(self, operation_id):
         self._check()
@@ -495,9 +445,9 @@ class ConfigurationStore:
             result = strict_json(row[0].encode())['result']
             if result['reference'] != self.reference:
                 raise PermissionError('保存回执不属于这名员工。')
-        return {'state': 'confirmed', 'result': result}
+        return {'state': 'confirmed', 'result': _current_receipt(result)}
 
-    def save(self, *, operation_id, expected_revision, definition_sha256, values, bindings=None, onboarding=False, patch_values=False):
+    def save(self, *, operation_id, expected_revision, definition_sha256, values, bindings=None, onboarding=False, patch_values=False, allow_directory=False):
         self._check()
         if (not isinstance(operation_id, str) or not re.fullmatch('[0-9a-f-]{36}', operation_id)
                 or str(uuid.UUID(operation_id)) != operation_id or type(expected_revision) is not int or expected_revision < 0):
@@ -514,15 +464,13 @@ class ConfigurationStore:
             request['patch_values'] = True
         fingerprint = digest(request)
         receipt_key = self.receipt_prefix + operation_id
-        # CLI catalog reads must not hold the personal SQLite write transaction.
-        runtime_states=self._runtime_states()
         with device_data.connect() as connection:
             previous = connection.execute('SELECT value FROM device_settings WHERE key=?', (receipt_key,)).fetchone()
             if previous:
                 receipt = strict_json(previous[0].encode())
                 if receipt['request_sha256'] != fingerprint:
                     raise ConfigurationConflict('同一保存编号不能用于另一份配置。')
-                return receipt['result']
+                return _current_receipt(receipt['result'])
             if definition_sha256 != self.definition_sha256:
                 raise ConfigurationConflict('配置定义已更新，请保留输入并重新检查。')
             row = self._load(connection)
@@ -530,7 +478,7 @@ class ConfigurationStore:
                 raise ConfigurationConflict('配置已被修改，请保留输入并重新检查。')
             if onboarding:
                 from runteams_core.configuration.asset_onboarding import remaining_steps
-                _, _, states, _ = self._project({**row, 'bindings': {}}, runtime_states)
+                _, _, states, _ = self._project({**row, 'bindings': {}})
                 fields = {question['field'] for step in remaining_steps(self.definition, states)
                           for question in step['questions']}
                 if bindings is not None or not isinstance(values, dict) or not values or values.keys() - fields:
@@ -543,10 +491,13 @@ class ConfigurationStore:
                 checked = {**previous, **checked}
             elif patch_values:
                 fields = {field['key'] for field in _configuration_schema.fields(self.definition)
-                          if field['type'] not in _configuration_schema.PRIVATE | {'file_path', 'directory_path'}}
+                          if field['type'] not in _configuration_schema.PRIVATE
+                          and (allow_directory or field['type'] != 'directory_path')}
                 if not isinstance(values, dict) or not values or values.keys() - fields:
                     raise ConfigurationInvalid({'_form': '此项必须在原设置页填写或授权。'})
-                checked = {**row['values'], **validate_values(self.definition, values, complete=False)}
+                previous = {key: val for key, val in row['values'].items()
+                            if row['types'].get(key) not in _configuration_schema.RETIRED_FIELDS}
+                checked = {**previous, **validate_values(self.definition, values, complete=False)}
             else:
                 checked = validate_values(self.definition, values)
             selected = row.get('bindings', {}) if bindings is None else bindings
@@ -567,10 +518,10 @@ class ConfigurationStore:
             # Only scalar retention is needed here. The newly resolved grants
             # replace old selections; preflighting stale grants would poison
             # this save transaction even when the user has repaired them.
-            _, retained, _, _ = self._project({**row, 'bindings': {}}, runtime_states)
+            _, retained, _, _ = self._project({**row, 'bindings': {}})
             types = {key: field['type'] for key, field in index.items() if key in (values if patch_values else checked)}
             if patch_values:
-                types = {**row['types'], **types}
+                types = {**{k: v for k, v in row['types'].items() if k in checked}, **types}
             result_row = {'schema': STATE, 'reference': self.reference, 'revision': row['revision'] + 1,
                           'definition_sha256': self.definition_sha256, 'values': checked,
                           'types': types,
@@ -579,7 +530,7 @@ class ConfigurationStore:
             managed_keys={f['key'] for f in _configuration_schema.managed_fields(self.definition)}
             seeds={**row.get('managed_seeds',{}),**{key:value for key,value in row.get('bindings',{}).items() if key in managed_keys}}
             if seeds:result_row['managed_seeds']=seeds
-            result = self._view(result_row, runtime_states)
+            result = self._view(result_row)
             for key, value in ((self.key, result_row), (receipt_key, {'request_sha256': fingerprint, 'result': result})):
                 connection.execute('INSERT INTO device_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
                                    (key, json.dumps(value, ensure_ascii=False, allow_nan=False)))
@@ -609,19 +560,8 @@ class ConfigurationStore:
                                         if state != 'configured'})
         bindings = {}
         for field in _configuration_schema.fields(self.definition):
-            if field['type']=='runtime' and value['states'][field['key']]=='configured':
-                try:bindings[field['key']]=configuration_runtime.observe(field)
-                except (ValueError,PermissionError,OSError,RuntimeError):
-                    if field.get('required'):raise ConfigurationInvalid({field['key']:'运行环境暂不可用，请重新检查。'}) from None
-                    value['states'][field['key']]='unavailable'
             if value['states'][field['key']] == 'configured' and field['key'] in value['bindings']:
-                from runteams_core.assets import local_assets
-                from runteams_core.storage import product_store
                 selected = local_binding(field, value['bindings'][field['key']],reference=self.reference,revision=self.definition_revision,connection_asset=self.connection_asset)
-                if configuration_documents.supports(field):selected=configuration_documents.freeze(field,selected)
-                if configuration_collections.supports(field):selected=configuration_collections.freeze(field,selected)
-                if field['binding']['provider'] == 'local_asset':
-                    selected['fingerprint'] = local_assets.fingerprint(product_store.get_local_asset_grant(selected['grant_id']))
                 bindings[field['key']] = selected
         states=copy.deepcopy(value['states'])
         if _configuration_schema.managed_fields(self.definition):
@@ -671,4 +611,4 @@ def source_receipt(reference, operation_id):
         if result['reference'] != reference:
             raise PermissionError('保存回执不属于这名员工。')
     store.check_scope()
-    return {'state': 'confirmed', 'result': result}
+    return {'state': 'confirmed', 'result': _current_receipt(result)}

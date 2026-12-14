@@ -57,6 +57,9 @@ class LocalLibrary:
         return LocalResources(self)
 
     def tool_service(self):
+        if getattr(self, 'work_factory', None) is None:
+            from runteams_core.agents.tools.tool_services import ToolServiceUnavailable
+            raise ToolServiceUnavailable('本机员工工作宿主尚未组装。')
         return self.device_work_service()
 
     def device_work_service(self, **kwargs):
