@@ -62,6 +62,8 @@
  .pipeline-chat-dock {width:calc(100% - 24px);bottom:max(12px,env(safe-area-inset-bottom))}
 }
 .source-pipeline-workspace{background:var(--panel)}
+.core-pipeline-column>.col-surface:has(>.lane>.core-workflow-card){padding-bottom:0}
+.core-pipeline-column .lane:has(>.core-workflow-card){min-height:0;padding-bottom:var(--s1)}
 .core-pipeline-board:not(.card-drag-active) .core-pipeline-column .lane:is(:empty,:has(>.source-pipeline-column-empty)){min-height:16px}
 .source-pipeline-column-empty{
  flex:none;margin:0;padding:0 2px 2px;pointer-events:none;overflow-wrap:anywhere;
