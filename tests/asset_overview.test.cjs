@@ -202,7 +202,7 @@ test('overview lists finalized documents and files directly, with overflow only 
   const opened=[];
   context.openDocumentReaderById=()=>assert.fail('deliverables open in the file browser dialog');
   context.openResultEvidenceFile=(id,files)=>opened.push([id,files[0].name,files[0].purpose,files[0].storage_scope]);
-  const hostSource=fs.readFileSync('web/index.html','utf8');
+  const hostSource=fs.readFileSync('web/modules/results.js','utf8');
   for(const name of ['resultEvidencePreviewKind','resultEvidenceIcon']){
     vm.runInContext(hostSource.match(new RegExp('function '+name+'\\([^]*?\\n}'))[0],context);
   }
@@ -496,7 +496,7 @@ test('asset overviews share collapsible sections and the knowledge file row', as
   context.workspaceDeviceStorageScope = () => 'device';
   context.RunTeamsLocale = {t:key=>key};
   context.S.conversationPanel={id:7};
-  const hostSource=fs.readFileSync('web/index.html','utf8');
+  const hostSource=fs.readFileSync('web/modules/results.js','utf8');
   for(const name of ['resultEvidencePreviewKind','resultEvidenceIcon']){
     vm.runInContext(hostSource.match(new RegExp('function '+name+'\\([^]*?\\n}'))[0],context);
   }

@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const source = fs.readFileSync('web/index.html', 'utf8');
+const source = fs.readFileSync('web/modules/results.js', 'utf8');
 const render = source.slice(source.indexOf('function contextResultDetailMarkup('), source.indexOf('function resultEvidenceFiles('));
 function detail(state, scope = {}, origin = {kind: 'employee_chat', chat_id: 7}) {
   const context = vm.createContext({

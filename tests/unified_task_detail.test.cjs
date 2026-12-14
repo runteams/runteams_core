@@ -1068,7 +1068,7 @@ test('task images request only thumbnails and a slow first image does not block 
 
 test('reopening a report reuses its saved version and loads a newer one when available', async () => {
   const {context, ui} = fixture();
-  const html = fs.readFileSync('web/index.html', 'utf8');
+  const results = fs.readFileSync('web/modules/results.js', 'utf8');
   const report = {id: 1, revision: 2, document_key: 'report'};
   const data = () => ({results: [{key: 'report-1', report_document: {...report}}]});
   const selection = context.S.sel = {type: 'core-results', scope: {employee_id: 1},
@@ -1089,7 +1089,7 @@ test('reopening a report reuses its saved version and loads a newer one when ava
   });
   context.S.conversationPanel = {id: 1};
   context.document.querySelector = () => null;
-  vm.runInContext(html.slice(html.indexOf('let _contextResultsSequence='), html.indexOf('function revealContextResultReference(')), context);
+  vm.runInContext(results.slice(results.indexOf('let _contextResultsSequence='), results.indexOf('function revealContextResultReference(')), context);
   await ui.loadReport(selection);
   reads.length = 0;
   paints.length = 0;

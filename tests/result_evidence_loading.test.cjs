@@ -1,6 +1,6 @@
 // The deliverable dialog goes straight to a skeleton shaped like its content.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const host=fs.readFileSync(path.join(__dirname,'../web/index.html'),'utf8').replace(/\r\n/g,'\n');
+const host=fs.readFileSync(path.join(__dirname,'../web/modules/results.js'),'utf8').replace(/\r\n/g,'\n');
 function source(name){
   const found=new RegExp(`\\n(?:async )?function ${name}\\([\\s\\S]*?\\n}\\n`).exec(host);
   assert(found,name);

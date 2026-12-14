@@ -467,6 +467,10 @@
     "web/modules/employee.js",
     "text/javascript; charset=utf-8"
   ],
+  "/modules/results.js": [
+    "web/modules/results.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/modules/skill-icons/soft-layer-v1/browser-test.png": [
     "web/modules/skill-icons/soft-layer-v1/browser-test.png",
     "image/png"
