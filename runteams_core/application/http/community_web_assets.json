@@ -3,6 +3,14 @@
     "web/index.html",
     "text/html; charset=utf-8"
   ],
+  "/ui/asset-interfaces.css": [
+    "web/ui/asset-interfaces.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/asset-interfaces.js": [
+    "web/ui/asset-interfaces.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/ui/asset-overview.css": [
     "web/ui/asset-overview.css",
     "text/css; charset=utf-8"
@@ -257,14 +265,6 @@
   ],
   "/ui/model-channels.js": [
     "web/ui/model-channels.js",
-    "text/javascript; charset=utf-8"
-  ],
-  "/ui/asset-interfaces.css": [
-    "web/ui/asset-interfaces.css",
-    "text/css; charset=utf-8"
-  ],
-  "/ui/asset-interfaces.js": [
-    "web/ui/asset-interfaces.js",
     "text/javascript; charset=utf-8"
   ],
   "/ui/page-routes.js": [
