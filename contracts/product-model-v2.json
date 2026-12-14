@@ -491,6 +491,33 @@
       ],
       "additionalProperties": false
     },
+    "need": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^(service|tool):[a-z0-9-]{1,40}$"
+        },
+        "access": {
+          "enum": [
+            "read",
+            "write",
+            "send"
+          ]
+        },
+        "via": {
+          "type": "string",
+          "pattern": "^tool:[a-z0-9-]{1,40}$"
+        },
+        "optional": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "additionalProperties": false
+    },
     "skill_extension": {
       "type": "object",
       "properties": {
@@ -514,6 +541,13 @@
         },
         "execution": {
           "$ref": "#/$defs/execution"
+        },
+        "needs": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/need"
+          }
         }
       },
       "required": [

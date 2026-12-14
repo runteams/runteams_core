@@ -322,9 +322,11 @@ function drawer(){const s=current();if(!s)return '';const p=state(s),positionKey
   const version=creator?p.data?.version:s.data.installed_version||p.data?.version;
   const publication=window.RunTeamsHost?.pipeline?.overviewAction?.(s);
   const extras=s.data.programs_available?RunTeamsCreatorWork.controls(host().workContext()):'';
-  return overview.shell({title:pipeline.name||s.data.name,description,descriptionControl:descriptionRow+standardToggle,descriptionDetails,avatar:host().pipelineIcon(s,false),
+  // A team installed from the market is not the user's to publish.
+  const sample=creator&&s.reference?.schema==='runteams.local-pipeline-reference/1'?window.RunTeamsWorkSample?.markup({kind:'pipeline',sourceId:s.reference.source_id,entry:s.reference.pipeline_source})||'':'';
+  return overview.shell({sample,title:pipeline.name||s.data.name,description,descriptionControl:descriptionRow+standardToggle,descriptionDetails,avatar:host().pipelineIcon(s,false),
    examples:host().quickQuestionChips(s),
-   environment:RunTeamsEnvironment.pipelineRows(p.data),configuration:body,records:RunTeamsWorkRecords.taskResults(s.data.workflows||[],s.reference).results,
+   environment:RunTeamsEnvironment.pipelineRows(p.data),interfaces:RunTeamsEnvironment.pipelineInterfaces(p.data),configuration:body,records:RunTeamsWorkRecords.taskResults(s.data.workflows||[],s.reference).results,
    version,versionLoading:settingsLoading,
    publication:publication&&{...publication,id:publication.platformId,action:'RunTeamsSourcePipelinePanels.overviewVersion()'},extras:extras+(window.RunTeamsHost?.pipeline?.overviewPopover?.(s)||'')});
  }

@@ -259,6 +259,14 @@
     "web/ui/model-channels.js",
     "text/javascript; charset=utf-8"
   ],
+  "/ui/asset-interfaces.css": [
+    "web/ui/asset-interfaces.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/asset-interfaces.js": [
+    "web/ui/asset-interfaces.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/ui/page-routes.js": [
     "web/ui/page-routes.js",
     "text/javascript; charset=utf-8"

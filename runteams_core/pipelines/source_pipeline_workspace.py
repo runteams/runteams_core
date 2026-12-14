@@ -351,8 +351,10 @@ def skill_description(bundle):
     route = contract.get('output_schema', {}).get('properties', {}).get('route', {})
     routes = route.get('enum', [route.get('const')]) if isinstance(route, dict) else []
     from runteams_core.assets.skills.skill_metadata import bundle_environment
+    from runteams_core.assets.asset_interfaces import skill_needs
     tools = bundle_environment(bundle)
-    return {**({'environment_tools': tools} if tools else {}), 'key': bundle['package_key'], 'name': skill.get('display_name') or contract['name'],
+    needs = skill_needs(skill, tools)
+    return {**({'environment_tools': tools} if tools else {}), **({'needs': needs} if needs else {}), 'key': bundle['package_key'], 'name': skill.get('display_name') or contract['name'],
             'inputs': _skill_fields(contract.get('input_schema', {})),
             'outputs': _skill_fields(contract.get('output_schema', {})),
             'routes': list(dict.fromkeys(value for value in routes if isinstance(value, str) and value.strip()))}
