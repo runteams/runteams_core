@@ -256,18 +256,6 @@ def normalize(spec=None, entry_path="", files=None):
     return result
 
 
-def _local_python_modules(bundle_files):
-    modules = set()
-    for path in (bundle_files or {}):
-        path = str(path).replace("\\", "/")
-        first = path.split("/", 1)[0]
-        if first.endswith(".py"):
-            first = first[:-3]
-        if first and first != "__init__":
-            modules.add(first)
-    return modules
-
-
 def command(entry, entry_path, arguments, env, frozen_launcher=None):
     """Build the command for a normalized contract without shell interpolation."""
     runtime = normalize((entry or {}).get("runtime"), (entry or {}).get("entry_path"))

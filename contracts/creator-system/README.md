@@ -283,7 +283,7 @@ POST /v1/business/creator/projects/{id}/compilations 接受 base_revision/operat
 
 GET 同一路径加 operation_key 只核对原快照/构建回执，不编译、安装或重放写入。受限完结身份不能读取作者定义/构建回执。完整定义需要版本声明，已冻结版本不能换字节；冲突明确要求更新来源版本。当前来源摘要变化后，项目不再显示旧编译为当前有效。
 
-可信当前创作工具新增 schema、compile、compilationReceipt；用户仍在原 Chat/完整资产编辑器中工作。compile 只冻结可移植定义及签名产物，尚不分配本机员工/智能体团队ID，不创建正式 runtime release、市场授权、安装或租用。实际安装时继续使用现有 compile_employee_release/MarketplaceInstaller 及同一云事务；这一步的产品接线仍未完成。作者页面的冻结 SDK、六个已有通用桥方法、执行器和消息账本保持。
+可信当前创作工具新增 schema、compile、compilationReceipt；用户仍在原 Chat/完整资产编辑器中工作。compile 只冻结可移植定义及签名产物，尚不分配本机员工/智能体团队ID，不创建正式 runtime release、市场授权、安装或租用。实际安装时继续使用现有 compile_employee_release 及同一云事务；这一步的产品接线仍未完成。作者页面的冻结 SDK、六个已有通用桥方法、执行器和消息账本保持。
 
 
 ### Product author installation (candidate, 2026-10-21)

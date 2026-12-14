@@ -17,7 +17,7 @@ dialog.ug-dialog{padding:0;border:0;border-radius:16px;max-width:calc(100vw - 32
 .ug-section .btn,.ug-reminder.btn{padding:5px 8px;font-size:var(--fs-sm)}
 .ug-reminder.btn{color:var(--accent-default)}
 .ug-setting{display:block;container-type:inline-size;margin-block-start:var(--detail-space-4,12px);font-size:var(--fs-md);line-height:1.4;color:var(--text-primary)}
-.ug-panel{background:var(--surface-subtle);border:1px solid color-mix(in srgb,var(--border-default) 64%,transparent);border-radius:12px;overflow:hidden}
+.ug-panel{background:var(--surface-subtle);border:1px solid color-mix(in srgb,var(--border-default) 64%,transparent);border-radius:var(--radius-xl);overflow:hidden}
 .ug-heading,.ug-tools,.ug-tools button,.ug-toggle{display:flex;align-items:center}
 .ug-heading{gap:10px;padding:12px}
 .ug-book{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:10px;color:var(--icon-blue);background:color-mix(in srgb,var(--icon-blue) 12%,transparent)}
@@ -25,12 +25,12 @@ dialog.ug-dialog{padding:0;border:0;border-radius:16px;max-width:calc(100vw - 32
 .ug-heading b{font-size:var(--fs-md);font-weight:600}
 .ug-heading small{display:block;color:var(--text-muted);font-size:var(--fs-sm);margin-top:2px}
 .ug-toggle{flex:none;justify-content:center;background:none;border:0;padding:0;width:36px;height:32px;cursor:pointer}
-.ug-toggle span{display:block;width:34px;height:20px;padding:3px;border-radius:12px;background:var(--border-control)}
+.ug-toggle span{display:block;width:34px;height:20px;padding:3px;border-radius:var(--radius-xl);background:var(--border-control)}
 .ug-toggle span::before{content:"";display:block;width:14px;height:14px;background:var(--theme-light-surface);border-radius:50%}
 .ug-toggle[aria-checked=true] span{background:var(--theme-light-icon-blue)}
 .ug-toggle[aria-checked=true] span::before{transform:translateX(14px)}
 .ug-tools{border-top:1px solid var(--border-default);padding:3px;gap:3px}
-.ug-tools button{justify-content:center;flex:1;min-width:0;border:none;padding:6px 4px;gap:6px;color:var(--text-secondary);background:transparent;border-radius:8px;font:inherit;font-size:var(--fs-sm);font-weight:500;cursor:pointer;overflow-wrap:anywhere}
+.ug-tools button{justify-content:center;flex:1;min-width:0;border:none;padding:6px 4px;gap:6px;color:var(--text-secondary);background:transparent;border-radius:var(--radius-md);font:inherit;font-size:var(--fs-sm);font-weight:500;cursor:pointer;overflow-wrap:anywhere}
 .ug-tools::after{content:"";width:1px;height:14px;background:var(--border-default);order:1}
 .ug-tools button:last-child{order:2}
 .ug-tools button .i{width:14px;height:14px;flex:none}
@@ -43,7 +43,7 @@ dialog.ug-dialog{padding:0;border:0;border-radius:16px;max-width:calc(100vw - 32
 .ug-tools button:focus-visible{outline:2px solid var(--icon-blue);outline-offset:-2px}
 .ug-tools:has(button:only-child)::after{display:none}
 .ug-heading .ug-warning{color:var(--status-danger)}
-.ug-wait{width:34px;height:20px;background:var(--border-default);border-radius:12px}
+.ug-wait{width:34px;height:20px;background:var(--border-default);border-radius:var(--radius-xl)}
 @media(prefers-reduced-motion:reduce){.ug-toggle span,.ug-toggle span::before{transition:none}}
 @container(max-width:235px){.ug-heading{gap:8px;padding:10px}.ug-book{display:none}.ug-tools button{gap:4px}}
 @container(max-width:13em){.ug-tools button .i{display:none}}
@@ -202,7 +202,7 @@ dialog.ug-flow{border-radius:22px}
 .rail-add .i{width:16px;height:16px}
 .rail-add:hover:enabled,.step-insert:has(:popover-open) .rail-add{background:var(--accent-subtle);border-color:color-mix(in srgb,var(--link) 24%,var(--border-default))}
 .rail-add:disabled{color:var(--text-muted);box-shadow:none}
-.add-choices{position:fixed;min-width:192px;width:max-content;max-width:min(290px,100vw - 32px);max-height:min(50dvh,320px);overflow:auto;padding:6px;background:var(--surface);border:1px solid var(--border-default);border-radius:12px;color:var(--text-primary);box-shadow:0 6px 24px #1524431f}
+.add-choices{position:fixed;min-width:192px;width:max-content;max-width:min(290px,100vw - 32px);max-height:min(50dvh,320px);overflow:auto;padding:6px;background:var(--surface);border:1px solid var(--border-default);border-radius:var(--radius-xl);color:var(--text-primary);box-shadow:0 6px 24px #1524431f}
 @supports (position-area:bottom span-left){
  .add-choices{inset:auto;position-area:bottom span-left;position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline;justify-self:end;margin:6px 0}
 }
@@ -219,11 +219,11 @@ dialog.ug-flow{border-radius:22px}
 #guide-studio #guide-desk .ug-step>:is(small,.jump-step){font-variant-numeric:tabular-nums;font-size:12px;line-height:18px;flex:none;color:var(--text-muted)}
 #guide-studio #guide-desk .ug-step .jump-step{padding-inline:3px}
 #guide-studio #guide-desk .ug-step .jump-step:hover{color:var(--text-primary)}
-#guide-studio [hidden]{display:none!important}
+#guide-studio#guide-studio [hidden]{display:none}
 body:has(#guide-studio[open]){overflow:hidden}
 #guide-studio .guide-mode{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:center;background:var(--surface);padding:14px 18px 6px}
 .guide-mode [role=group]{display:flex;background:var(--surface-subtle);border:1px solid var(--border-default);border-radius:11px;padding:3px;gap:2px}
-.guide-mode button{font-size:13px;line-height:20px;min-height:30px;color:var(--text-secondary);padding:4px 20px;border-radius:8px;font-weight:510}
+.guide-mode button{font-size:13px;line-height:20px;min-height:30px;color:var(--text-secondary);padding:4px 20px;border-radius:var(--radius-md);font-weight:510}
 .guide-mode button[aria-pressed=true]{background:var(--surface);box-shadow:0 1px 4px #1022431a,0 0 0 1px #10224308;color:var(--link);font-weight:600}
 .guide-mode button:hover{color:var(--link)}
 .guide-mode .dismiss{position:absolute;right:17px;width:32px;height:32px;border-radius:50%}
@@ -231,7 +231,7 @@ body:has(#guide-studio[open]){overflow:hidden}
 #guide-studio .ug-card{border:none;box-shadow:none;border-radius:0;background:var(--surface);padding:21px 32px 26px}
 #guide-studio .ug-x{display:none}
 #guide-studio .ug-step{margin-right:0}
-#guide-studio .ink{display:block;width:100%;field-sizing:content;min-height:1lh;resize:none;overflow:hidden;border:none;background:transparent;outline:none;margin:0;padding:0;color:inherit;font:inherit;letter-spacing:inherit;line-height:inherit;text-align:inherit;text-wrap:inherit;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:4px;transition:background .14s,box-shadow .14s}
+#guide-studio .ink{display:block;width:100%;field-sizing:content;min-height:1lh;resize:none;overflow:hidden;border:none;background:transparent;outline:none;margin:0;padding:0;color:inherit;font:inherit;letter-spacing:inherit;line-height:inherit;text-align:inherit;text-wrap:inherit;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:var(--radius-xs);transition:background .14s,box-shadow .14s}
 #guide-studio .ink::placeholder{color:var(--text-muted);font-weight:400}
 #guide-studio .ink:is(:hover,:focus){background:var(--canvas);outline:none;box-shadow:none;caret-color:var(--link)}
 #guide-studio .ink:focus{background:var(--accent-subtle)}
@@ -253,7 +253,7 @@ body:has(#guide-studio[open]){overflow:hidden}
 #guide-studio .step-more{min-width:30px}
 #guide-studio .step-more:hover{background:var(--surface-hover)}
 #guide-studio .prompt-line{display:flex;align-items:center;gap:10px;font-weight:550;font-size:13px;margin-bottom:6px}
-#guide-studio .erase{color:var(--text-muted);padding:3px;border-radius:6px}
+#guide-studio .erase{color:var(--text-muted);padding:3px;border-radius:var(--radius-sm)}
 #guide-studio .erase .i{width:14px;height:14px}
 #guide-studio .erase:hover{color:var(--status-danger);background:var(--surface-hover)}
 #guide-studio .sample-input{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--text-muted);padding:10px 12px;border:1px solid var(--border-default);border-radius:9px;min-height:43px}
@@ -323,7 +323,7 @@ body:has(#guide-studio[open]){overflow:hidden}
 #guide-studio .ug-step .step-insert{flex:none}
 #guide-studio .ug-step .rail-add{padding:4px 0 4px 5px;min-height:30px;gap:4px}
 #guide-studio .ug-step .rail-add:hover{color:var(--link)}
-#guide-studio .jump-step{display:inline-flex;white-space:nowrap;font-size:12px;gap:3px;align-items:center;color:var(--text-secondary);border-radius:6px;padding:5px 6px;min-height:30px}
+#guide-studio .jump-step{display:inline-flex;white-space:nowrap;font-size:12px;gap:3px;align-items:center;color:var(--text-secondary);border-radius:var(--radius-sm);padding:5px 6px;min-height:30px}
 #guide-studio .jump-step .i{width:13px;height:13px}
 #guide-studio .jump-step:hover,#guide-studio .ug-step:has(#step-jump:popover-open) .jump-step{background:var(--surface-hover);color:var(--text-primary)}
 #guide-studio #step-jump{width:215px}
