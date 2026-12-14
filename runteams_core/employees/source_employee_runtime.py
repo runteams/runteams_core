@@ -165,6 +165,11 @@ def prepare(ref, operation_id, *, cancel=None, revision=None, runtime_selection=
     if ref['employee_source'] not in catalog['employees']:
         raise ContractError('运行包缺少当前员工入口。')
     asset = verified_employee_asset(catalog['employees'][ref['employee_source']])
+    # A pinned source revision can still be used to prepare a new task.
+    # Already accepted tasks reuse their package without entering prepare().
+    if runtime_selection is None:
+        from runteams_core.employees import employee_models
+        runtime_selection = employee_models.selection(ref)
     options = {'selection': runtime_selection} if runtime_selection is not None else {}
     runtime = resolve_runtime(asset['employee']['runtime_requirement'], **options)
     package = {'schema': employee_work_contracts.SOURCE_PACKAGE, 'reference': ref, 'revision': revision,

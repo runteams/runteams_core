@@ -68,7 +68,6 @@ def _employee_project(files):
 
 def _source_entries(store,source_id,revision,sessions,created_at,files,pipeline_memberships,include_background=False):
     project = _employee_project(files)
-    from runteams_core.assets.skills.skill_metadata import declared_environment
     from runteams_core.employees.employee_references import source_reference
     paths=project['entrypoints']['employees'];bound=source_links.links(store,source_id)
     entries=[]
@@ -87,15 +86,18 @@ def _source_entries(store,source_id,revision,sessions,created_at,files,pipeline_
             from runteams_core.assets.workspace_background import display_fields
             record.update(display_fields(employee, files=files))
         directories=employee.get('skill_dirs')
+        from runteams_core.assets.asset_need_index import source_needs
+        try:
+            needs = source_needs(files, source_id, revision, path, employee)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            # The directory must also show incomplete authoring drafts.
+            needs = []
         if isinstance(directories,list) and any(isinstance(directory,str) and files.get(directory+'/mcp/manifest.json')
                                                 for directory in directories):
             record['local_mcp']=True
-        environment = sorted({tool for directory in directories or [] if isinstance(directory, str)
-                              for tool in declared_environment(files.get(directory + '/SKILL.md', b''))})
         entries.append({'key':source_links.source_key(source_id,path),'record':record,'asset':None,'work':None,
             'source':{'id':source_id,'path':path,'revision':revision,'version':project.get('version'),'description':employee.get('description',''),
-                      **({'environment_tools': environment} if environment else {}),
-                      'capabilities':_overview_capabilities(files,directories),'reference':source_reference(source_id,path),'chat_id':session['id'] if session else None,'target':(session or {}).get('context',{}).get('creator_source_target')},
+                      'needs':needs,'capabilities':_overview_capabilities(files,directories),'reference':source_reference(source_id,path),'chat_id':session['id'] if session else None,'target':(session or {}).get('context',{}).get('creator_source_target')},
             'reference':bound.get(path),'open':{'action':'source-work'},
             # A conversation can change the navigation target without changing roster order.
             'updated_at':created_at})
@@ -306,6 +308,11 @@ def _roster_sources(store, scope, errors):
         store.check_scope()
         _roster_snapshot = signature, deepcopy((rows, groups))
     return rows, groups
+
+
+def invalidate_needs():
+    global _roster_snapshot
+    _roster_snapshot = None
 
 
 def local_entries(*,errors=None):

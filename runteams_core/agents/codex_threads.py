@@ -5,6 +5,7 @@
 既有的隔离、工作区与进程治理语义。
 """
 import json
+import logging
 import os
 import queue
 import subprocess
@@ -418,8 +419,22 @@ def run_turn(channel, thread_id, message, developer_instructions, *, model="", e
                     "turn_id": str(params.get("turnId") or ""),
                     "call_id": call_id,
                 })
-                result = agent_tool_registry.dispatch(
-                    tool, params.get("arguments"), call_context)
+                try:
+                    result = agent_tool_registry.dispatch(
+                        tool, params.get("arguments"), call_context)
+                    response = agent_tool_registry.codex_call_result(result)
+                    submission = (result.envelope() if result.kind in
+                                  ("choice", "change_proposal", "creator_source") else None)
+                except (DeferredQuestion, Cancelled, CodexThreadError, agent_tool_registry.AgentToolError):
+                    raise
+                except Exception as exc:
+                    # A handler can fail after a write. Keep diagnostics local and
+                    # let the model check the outcome without replaying the call.
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise Cancelled("运行已停止") from exc
+                    logging.getLogger(__name__).exception("Codex tool failed: %s", tool)
+                    message = agent_tool_registry.internal_failure_message(call_context)
+                    raise agent_tool_registry.AgentToolError(message) from exc
             except DeferredQuestion:
                 return
             except agent_tool_registry.AgentToolError as exc:
@@ -444,10 +459,9 @@ def run_turn(channel, thread_id, message, developer_instructions, *, model="", e
                     "questions": result.data.get("questions") or [],
                 }
                 user_input_requests.append(request)
-            if result.kind in ("choice", "change_proposal", "creator_source"):
-                native_tool_results.append(result.envelope())
-            send({"id": message_data["id"],
-                  "result": agent_tool_registry.codex_call_result(result)})
+            if submission is not None:
+                native_tool_results.append(submission)
+            send({"id": message_data["id"], "result": response})
         elif message_data.get("id") is not None:
             # 审批等尚未接入的服务端请求必须明确拒绝，避免整轮对话挂死。
             send({"id": message_data["id"], "error": {

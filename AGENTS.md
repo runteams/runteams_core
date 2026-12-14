@@ -24,6 +24,10 @@ All runtime Python modules belong under runteams_core; use qualified package imp
 
 Core domains are documented in docs/core-domains.md and declared in tooling/core-domains.json. The package root owns only its public types. Import implementations from their actual business packages; do not add module re-exports, sys.modules aliases or root-level business files. Update worker/compilation source paths and manifests when moving code.
 
+## RunTeams 本机预览
+
+本机开发预览统一使用 `http://127.0.0.1:18793/`。`8793` 留给 `win-claude` 的 SSH 转发，不用于本机代码预览；使用 `127.0.0.1` 避免 `localhost` 解析到 IPv6 转发端口。`8791` 仅供桌面正式版使用，禁止用作代码预览端口。
+
 ## Workspace directory rules
 
 The first level of `/Users/mac/solo` is reserved for project directories. Do

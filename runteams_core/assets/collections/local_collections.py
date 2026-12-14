@@ -329,7 +329,7 @@ def employee_call(arguments, context):
     if not snapshot or not message or message.get('metadata', {}).get('employee_configuration') != snapshot:
         raise PermissionError('这项工作未取得可用的数据配置。')
     config = employee_host.configuration(session['id'])
-    snapshot = employee_host.validate_configuration_snapshot(config.definition, config.reference, config.definition_revision, snapshot)
+    snapshot = employee_host.validate_configuration_snapshot(config.source_definition, config.reference, config.definition_revision, snapshot)
     action = arguments['operation']; store = Collections()
     from runteams_core.configuration.configuration_schema import managed_fields
     if managed_fields(config.definition):

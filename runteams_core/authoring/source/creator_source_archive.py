@@ -105,7 +105,7 @@ def display_files(path, source):
     entries = source.get('files')
     if (not isinstance(entries, list) or not 1 <= len(entries) <= MAX_FILES
             or any(not isinstance(item, dict) or not isinstance(item.get('path'), str)
-                   or not isinstance(item.get('sha256'), str) for item in entries)
+                   or not isinstance(item.get('sha256'), str) or type(item.get('size')) is not int for item in entries)
             or digest(entries) != source.get('sha256')):
         raise CreatorContractError('archive_integrity')
     expected = {item['path']: item for item in entries}
@@ -120,6 +120,8 @@ def display_files(path, source):
                     raise CreatorContractError('archive_integrity')
 
                 class Files:
+                    manifest = {key: (item['sha256'], item['size']) for key, item in expected.items()}
+
                     def __contains__(self, name):
                         return name in expected
 

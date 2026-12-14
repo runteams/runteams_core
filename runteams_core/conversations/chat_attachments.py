@@ -367,9 +367,9 @@ end run"""
 def pick_configuration_location(data):
     if not isinstance(data, dict) or set(data) != {'kind', 'language'}:
         raise ValueError("位置选择请求无效。")
-    english = data['language'] == 'en'
-    prompt = ("Choose a folder" if english else "选择文件夹") if data['kind'] == 'folder' else ("Choose a file" if english else "选择文件")
-    return {'path': choose_location(data['kind'], prompt)}
+    if data['kind'] != 'folder':
+        raise ValueError('仅支持选择文件夹。')
+    return {'path': choose_location('folder', 'Choose a folder' if data['language'] == 'en' else '选择文件夹')}
 
 
 def pick_native_local_asset(language=None):

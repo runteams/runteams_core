@@ -542,7 +542,6 @@
   "marketSkillDeclaration": ["市场技能缺少v2工作声明", "市场员工技能必须有正式工作声明"],
   "marketSkillJSON": ["市场技能声明不是有效UTF-8 JSON"],
   "marketSkillEntrypoint": ["市场技能工具入口不存在"],
-  "skillEnvironmentChecks": ["技能运行环境声明包含不支持或重复的检查项"],
   "employeeConversationPackage": ["员工对话运行包无效。"],
   "employeeConversationIdentity": ["员工对话身份无效。"],
   "employeeConversationResources": ["员工对话资源无效。"],

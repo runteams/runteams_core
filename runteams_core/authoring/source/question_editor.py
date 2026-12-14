@@ -69,6 +69,41 @@ def _items(groups):
             for group in groups if i < len(group[2])]
 
 
+def inspect_questions(files, kind, entry):
+    groups = _groups(files, kind, entry)
+    items = _items(groups)
+    return {'quick_questions': [group[2][i] for group, i in items],
+            'editable': any(group[3] for group in groups),
+            'readonly_indices': [n for n, (group, _) in enumerate(items) if not group[3]]}
+
+
+def replace_questions(files, kind, entry, questions):
+    """The tool supplies both languages, in the same interleaved order as the drawer."""
+    validate_quick_questions(questions)
+    groups = _groups(files, kind, entry)
+    editable = [group for group in groups if group[3]]
+    if not editable:
+        raise ValueError('没有可单独修改快捷问题的工作技能。')
+    # Keep existing slots on their skills. Never rewrite a shared skill or a hidden one.
+    items = _items(groups)
+    while len(items) > len(questions):
+        last = next((group for group, _ in reversed(items) if group[3]), None)
+        if last is None:
+            raise ValueError('不能移除共享技能的快捷问题。')
+        last[2].pop()
+        items = _items(groups)
+    while len(items) < len(questions):
+        editable[0][2].append(None)
+        items = _items(groups)
+    for (group, index), question in zip(items, questions, strict=True):
+        if not group[3] and group[2][index] != question:
+            raise ValueError('不能修改共享技能的快捷问题。')
+        group[2][index] = question
+    for path, document, _, _ in editable:
+        if document != strict_json(files[path]):
+            files[path] = canonical(document) + b'\n'
+
+
 def _apply(files, body):
     kind, action, index, values, language = (body[k] for k in ('kind', 'action', 'index', 'values', 'language'))
     groups = _groups(files, kind, body['entry'])

@@ -31,7 +31,7 @@ def merge_needs(rows):
             result[row['ref']] = dict(row)
             continue
         if 'access' in row:
-            current['access'] = max(current['access'], row['access'], key=ACCESS.index)
+            current['access'] = max(current.get('access', 'read'), row['access'], key=ACCESS.index)
         if not row.get('optional'):
             current.pop('optional', None)
         # An access path that needs no tool makes the service reachable without it.
@@ -40,10 +40,9 @@ def merge_needs(rows):
     return list(result.values())
 
 
-def skill_needs(extension, environment=()):
+def skill_needs(extension):
     """Declared rows plus what the skill's other structured fields already say."""
     rows = list(checked_needs(extension.get('needs', [])))
-    rows += [{'ref': 'tool:' + name} for name in environment]
     for tool in extension.get('tools', []):
         rows += [{'ref': 'input:secret', 'name': name} for name in tool['credentials']]
     for asset in (extension.get('work') or {}).get('assets', []):
@@ -54,10 +53,11 @@ def skill_needs(extension, environment=()):
 
 def complete_needs(rows, providers=()):
     """Add the tools that declared access paths imply, and the model channels."""
+    rows = list(rows)
     named = [row for row in rows if 'name' in row]
     merged = merge_needs([row for row in rows if 'name' not in row])
     tools = {}
-    for row in merged:
+    for row in rows:
         if via := row.get('via'):
             tools[via] = tools.get(via, True) and bool(row.get('optional'))
     derived = [{'ref': ref, **({'optional': True} if optional else {})} for ref, optional in tools.items()]

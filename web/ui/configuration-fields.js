@@ -10,16 +10,13 @@ const fieldErrors=new Map([
  ["请填写此项。",message("fieldError.required","此项为必填项。")],
  ["此项还需配置。",message("fieldError.needsConfiguration","请完成此项配置。")],
  ["本机凭据已不可用，请重新检查。",message("fieldError.credentialLost","本机凭据已不可用。请重新选择。")],
- ["资料内容已变化，请重新检查这次工作。",message("fieldError.resourceChanged","资料已变更。请重新检查这次工作。")],
- ["资料在准备过程中发生变化。",message("fieldError.resourceChangedDuringSetup","资料在准备期间已变更。")],
  ["此项还需处理。",message("fieldError.checkSetting","请检查此项。")],
- ["运行环境暂不可用，请重新检查。",message("fieldError.runtimeUnavailable","运行环境暂不可用。请重新检查。")],
  ["配置格式无效。",message("fieldError.invalidForm","无法读取这些配置。")],
  ["包含当前员工没有声明的配置。",message("fieldError.unknownSettings","部分配置项已不可用。请重新读取配置。")],
  ["资料配置格式无效。",message("fieldError.invalidResourceForm","无法读取资料配置。")],
  ["资料项已变化，请重新选择。",message("fieldError.resourceSelectionChanged","资料选项已变更。请重新选择。")],
  ["请填写凭据。",message("fieldError.credentialRequired","请输入凭据。")],
- ["此项必须通过平台的资料选择、连接或凭据入口配置。",message("fieldError.privateSetting","请使用此项的资料、连接或凭据选项。")],
+ ["此项必须通过连接或凭据入口配置。",message("fieldError.privateSetting","请使用此项的连接或凭据选项。")],
  ["请填写文本。",message("fieldError.textRequired","请输入文字。")],
  ["文本长度不符合要求。",message("fieldError.textLength","请检查文字长度。")],
  ["请选择有效的本机位置。",message("fieldError.invalidLocation","请选择有效的本机位置。")],
@@ -67,7 +64,7 @@ window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon:
   const limitHints=[f.min_length!=null?text("minLength","最少 {count} 个字符").replace('{count}',f.min_length):'',f.max_length!=null?text("maxLength","最多 {count} 个字符").replace('{count}',f.max_length):'',f.min!=null?text("minimum","最小值 {count}").replace('{count}',f.min):'',f.max!=null?text("maximum","最大值 {count}").replace('{count}',f.max):'',f.step!=null?text("step","步长 {count}").replace('{count}',f.step):''].filter(Boolean).map(esc).join('；');
   const hint=[requiredHint,esc(f.note),limitHints,helpCopy].filter(Boolean).join(" ");
   const mark=f.labelInSection?'':requiredMark(f),labelClass=f.labelInSection?' class="sr-only"':'';
-  const descriptions=[f.type==="resource"||hint||credential?help:"",error?err:""].filter(Boolean).join(" ");
+  const descriptions=[hint||credential?help:"",error?err:""].filter(Boolean).join(" ");
   const descriptionAttr=descriptions?' aria-describedby="'+descriptions+'"':"";
   const attrs='id="'+id+'" data-key="'+esc(f.key)+'" '+disabled+descriptionAttr+' '+(f.required?'aria-required="true"':'')+' '+(error?'aria-invalid="true"':"")+' '+(f.min_length!=null?'minlength="'+f.min_length+'"':'')+' '+(f.max_length!=null?'maxlength="'+f.max_length+'"':'')+' '+(f.pattern?'pattern="'+esc(f.pattern)+'"':'');
   const fieldAction=(attribute,key,fallback,content=label(key,fallback))=>{
@@ -107,9 +104,8 @@ window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon:
   if(f.readonly) control='<div class="readonly">'+displayValue(f,v)+'<small>'+label("readOnly","只读")+'</small></div>';
   else if(f.type==='secret'&&f.file_input)control=fileFrame(fileInput()+fieldAction('data-credential-file="'+esc(f.key)+'"','chooseFile','选择文件'));
   else if(f.type==='secret')control='<div class="input-unit">'+secretInput()+reveal()+'</div>';
-  else if(f.type==='file_path'||f.type==='directory_path'){
-   const folder=f.type==='directory_path';
-   const choose=fieldAction('class="btn sm" data-location-pick="'+(folder?'folder':'file')+'"',folder?'chooseFolder':'chooseFile',folder?'选择文件夹':'选择文件',folder?label('choose','选择'):undefined);
+  else if(f.type==='directory_path'){
+   const choose=fieldAction('class="btn sm" data-location-pick="folder"','chooseFolder','选择文件夹',label('choose','选择'));
    control='<div class="inp configuration-location"'+(error?' aria-invalid="true"':'')+'><input '+attrs+' readonly value="'+esc(v)+'" title="'+esc(v)+'" placeholder="'+esc(text('noSelection','尚未选择'))+'" data-app-i18n-placeholder="configurationField.noSelection">'+choose+'</div>';
   }
   else if(["text","number","date"].includes(f.type)) control='<div class="input-unit"><input class="inp" '+attrs+' type="'+f.type+'" value="'+esc(v)+'"'+(f.type==="text"?placeholder:'')+' '+(f.min!=null?'min="'+f.min+'"':'')+' '+(f.max!=null?'max="'+f.max+'"':'')+' '+(f.step!=null?'step="'+f.step+'"':'')+'>'+(f.unit?'<span>'+esc(f.unit)+'</span>':'')+'</div>';
@@ -120,18 +116,8 @@ window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon:
   }
   else if(["multiselect","checklist"].includes(f.type))control='<div class="choices '+(f.type==="checklist"?"vertical":"")+'" role="group" aria-labelledby="'+id+'-label">'+(f.options||[]).map(o=>'<label><input type="checkbox" data-key="'+esc(f.key)+'" value="'+esc(o[0])+'" '+((v||[]).includes(o[0])?"checked":"")+' '+disabled+descriptionAttr+' '+(error?'aria-invalid="true"':"")+'>'+esc(o[1])+'</label>').join("")+'</div>';
   else if(f.type==="checkbox")control='<label class="check"><input '+attrs+' type="checkbox" '+(v?"checked":"")+'><span'+labelClass+'>'+esc(f.label)+mark+'</span></label>';
-  else if(f.type==="resource"){
-   const expired=f.state==="expired";
-   const access=f.resourceAccess==="view"?label("viewAccess","仅查看"):f.resourceAccess==="edit"?label("editAccess","查看、添加和更新"):f.resourceAccess==="copy"?label("copyAccess","仅查看副本"):esc(f.access);
-   const summary=(valueLabel(f,v)?esc(valueLabel(f,v)):label("noSelection","尚未选择"))+(f.note?' · '+esc(f.note):access?' · '+access:'');
-   const title='<label id="'+id+'-label">'+esc(f.label)+(f.required?'<span class="required-mark" aria-hidden="true">*</span><span class="sr-only">'+label("required","必填")+'</span>':'')+'</label>';
-   const action='<button type="button" '+(expired?'data-reconnect="'+esc(f.key)+'"':'data-expand="'+esc(f.key)+'"')+' '+disabled+' aria-describedby="'+help+(error?' '+err:'')+'" '+(error?'aria-invalid="true"':'')+' aria-expanded="'+Boolean(f.pickerOpen)+'">'+(expired?label("reconnect","重新连接"):v?label("change","更换"):label("choose","选择"))+'</button>';
-   const picker='<div class="picker" data-picker="'+esc(f.key)+'" '+(f.pickerOpen?'':'hidden')+'><p>'+(f.pipelinePicker?label("pipelinePicker","选择团队可使用的资料"):f.pickerTitle?esc(f.pickerTitle):label("employeePicker","选择员工可使用的资料"))+'</p><p>'+label("access","使用权限：")+access+'</p>'+(f.options||[]).map(o=>'<label><input type="radio" name="'+id+'" data-key="'+esc(f.key)+'" value="'+esc(o[0])+'" '+(o[0]===v?'checked':'')+' '+disabled+'>'+esc(o[1])+'</label>').join('')+(f.pickerActions||'')+'</div>';
-   return '<div class="field resource-field" data-field="'+esc(f.key)+'"><div class="resource-heading">'+title+action+'</div><p class="resource-summary '+(!v?'warning':'')+'" id="'+help+'" title="'+esc(valueLabel(f,v)+(f.note?' · '+f.note:f.access?' · '+f.access:''))+'">'+summary+'</p>'+(expired?'<p class="error">'+label("expiredResource","连接已失效。已有成果仍保留。")+'</p>':'')+picker+(error?'<p class="error" id="'+err+'">'+renderError(error)+'</p>':'')+'</div>';
-  }
   else if(f.type==="connection")control='<div class="binding"><div><strong class="'+(v==="expired"?"warning":"")+'">'+(f.localService&&v==="missing"?label("noServiceSelected","尚未选择服务"):f.connectionStatus?esc(f.connectionStatus):statuses[v])+'</strong><small>'+(f.localService?esc(f.account)+' · '+label("access","使用权限：")+(f.serviceScopes.length?esc(f.serviceScopes.join(', ')):label("noExtraAccess","无额外权限")):esc(v==='connected'||v==='expired'?f.account+' · '+f.access:f.access))+'</small></div><button type="button" data-connect="'+esc(f.key)+'" '+disabled+'>'+(f.localService?(v==="selected"?label("deselectService","取消选择"):label("selectService","选择服务")):f.connectionAction||(v==="connected"?label("manage","管理"):v==="expired"?label("reconnect","重新连接"):label("connect","连接")))+'</button></div>';
-  else if(f.type==="runtime")control='<div class="binding"><div><strong>'+statuses[v]+'</strong><small>'+(v==="unknown"?label("unknownRuntime","无法读取运行状态。"):v==="ready"?label("readyRuntime","运行条件已满足。"):v==="unavailable"?label("unavailableRuntime","请检查运行条件。"):label("pendingRuntime","正在读取运行条件"))+'</small></div><button type="button" data-check="'+esc(f.key)+'" '+(v==="checking"||f.disabled?"disabled":"")+'>'+label("checkAgain","重新检查")+'</button></div>';
-  const title=f.type==="checkbox"?"":'<label'+labelClass+' id="'+id+'-label" '+(["multiselect","checklist","resource","connection","runtime"].includes(f.type)?"":'for="'+id+'"')+'>'+esc(f.label)+mark+'</label>';
+  const title=f.type==="checkbox"?"":'<label'+labelClass+' id="'+id+'-label" '+(["multiselect","checklist","connection"].includes(f.type)?"":'for="'+id+'"')+'>'+esc(f.label)+mark+'</label>';
   const info=f.helpTooltip&&hint?information(help,hint,f.label+' '+text("fieldInfo","填写说明")):'';
   return '<div class="field'+(info?' configuration-help-field':'')+'" data-field="'+esc(f.key)+'">'+(info?'<div class="credential-heading">'+(f.type==='checkbox'?control:title)+info+'</div>':title)+(info&&f.type==='checkbox'?'':control)+(!info&&hint?'<p class="help" id="'+help+'">'+hint+'</p>':'')+(error?'<p class="error" role="alert" id="'+err+'">'+renderError(error)+'</p>':"")+'</div>';
 
@@ -139,10 +125,10 @@ window.RunTeamsConfigurationFields = {errorMarkup:fieldErrorMarkup,create({icon:
  function collect(fields,root,base){
   const values=structuredClone(base);
   for(const f of fields){
-   if(f.readonly||f.disabled||["connection","runtime","secret"].includes(f.type))continue;
+   if(f.readonly||f.disabled||["connection","secret"].includes(f.type))continue;
    const nodes=[...root.querySelectorAll("[data-key]")].filter(n=>n.dataset.key===f.key);
    if(!nodes.length)continue;
-   values[f.key]=["multiselect","checklist"].includes(f.type)?nodes.filter(n=>n.checked).map(n=>n.value):f.type==="checkbox"?nodes[0].checked:f.type==="resource"?(nodes.find(n=>n.checked)?.value||""):nodes[0].value;
+   values[f.key]=["multiselect","checklist"].includes(f.type)?nodes.filter(n=>n.checked).map(n=>n.value):f.type==="checkbox"?nodes[0].checked:nodes[0].value;
    if(f.type==="select")values[f.key]=nodes[0].dataset.value;
    if(f.type==="number"&&values[f.key]!==""&&Number.isFinite(Number(values[f.key])))values[f.key]=Number(values[f.key]);
   }

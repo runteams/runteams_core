@@ -1556,12 +1556,9 @@
                         "checklist",
                         "checkbox",
                         "date",
-                        "file_path",
                         "directory_path",
                         "secret",
-                        "resource",
-                        "connection",
-                        "runtime"
+                        "connection"
                       ]
                     },
                     "label": {
@@ -1650,35 +1647,14 @@
                       "properties": {
                         "provider": {
                           "enum": [
-                            "local_asset",
-                            "sdk_resource",
                             "sdk_connection",
-                            "native_credential",
-                            "runtime",
-                            "local_collection"
+                            "native_credential"
                           ]
                         },
                         "key": {
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 160
-                        },
-                        "resource_kind": {
-                          "enum": [
-                            "file",
-                            "folder",
-                            "document",
-                            "collection"
-                          ]
-                        },
-                        "access": {
-                          "enum": [
-                            "read",
-                            "read_write"
-                          ]
-                        },
-                        "record_schema": {
-                          "type": "object"
                         }
                       }
                     }

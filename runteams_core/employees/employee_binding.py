@@ -88,10 +88,7 @@ def summary(binding):
     description = binding.get('source_description')
     package = binding['package']
     asset = description['asset'] if description else package_asset(package) if package else None
-    environment = []
     if asset:
-        from runteams_core.assets.skills.skill_metadata import bundle_environment
-        environment = sorted({name for bundle in asset['skill_bundles'] for name in bundle_environment(bundle)})
         from runteams_core.authoring.creator_conversation_assets import extension
         declared={bundle['package_key']:extension(bundle).get('work') for bundle in asset['skill_bundles']}
         skills=[{**(declared.get(skill['key']) or {}),**skill} for skill in units(asset)]
@@ -104,7 +101,6 @@ def summary(binding):
         revision = item['active_release']['digest']
     return {'schema': 'runteams.bound-employee/v1', 'reference': deepcopy(binding['reference']),
             'name': item['name'], 'avatar': item['avatar'], **({'avatar_src':item['avatar_src']} if item.get('avatar_src') else {}), 'skills': skills,
-            **({'environment_tools': environment} if asset else {}),
             'storage_scope': 'device', 'source_revision': revision}
 
 

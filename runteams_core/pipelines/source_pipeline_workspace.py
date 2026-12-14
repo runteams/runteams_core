@@ -32,7 +32,10 @@ def _definition(ref):
     project = strict_json(files['project.json'])
     if ref['pipeline_source'] not in project['entrypoints'].get('pipelines', []):
         raise ContractError('智能体团队源码入口已不存在。')
-    return revision, _pipeline_definition(files, ref['pipeline_source']), files
+    from runteams_core.assets import asset_profiles
+    asset = _pipeline_definition(files, ref['pipeline_source'])
+    asset_profiles.apply_names(asset, asset_profiles.embedded_profiles(asset, files))
+    return revision, asset, files
 
 
 def _pipeline_definition(files, path):
@@ -68,6 +71,8 @@ def catalog(core):
     scope = device_data.identity()
     removed = {(item['reference']['source_id'], item['reference']['pipeline_source']) for item in source_pipeline_trash.catalog(core)}
     rows, errors = _catalog_entries(scope, removed)
+    from runteams_core.assets.asset_need_index import warm_library
+    warm_library(scope)
     ids = short_ids(asset_key(row['reference']) for row in rows)
     try:
         states = _catalog_work_states(core, rows)
@@ -252,7 +257,13 @@ def workspace(core, ref, active_ids=(), *, background_revision=None):
         session = product_store.get_chat(chat_id, include_messages=False)
         if session and session['context'].get(CONTEXT) == ref:
             board_chat = {key: session[key] for key in ('id', 'public_id', 'owner_path', 'storage_scope')}
+    # A separately authored employee keeps its pinned work package, but the
+    # board can resolve its current display identity in the local directory.
+    from runteams_core.employees.employee_references import source_reference
+    linked = {member['ref']: source_reference(pin['source_id'], pin['employee_source'])
+              for member in asset['employees'] if (pin := member.get('dependency', {})).get('kind') == 'source'}
     return {'reference': ref, **({'page_id': page_id(ref)} if background_revision is None else {}),
+            **({'linked_employees': linked} if linked else {}),
             'name': asset['pipeline']['name'], 'description': asset.get('description', ''), 'source_revision': revision,
             **({'avatar': icon['avatar']} if icon else {}), 'avatar_src': image_src(icon),
             **(display_fields(asset, files=files) if revision != background_revision else {}),
@@ -341,7 +352,7 @@ def _skill_fields(schema):
     return fields
 
 
-def skill_description(bundle):
+def skill_description(bundle, employee=None, *, source_id=None):
     from runteams_core.authoring.creator_conversation_assets import extension
 
     skill = extension(bundle)
@@ -350,11 +361,9 @@ def skill_description(bundle):
         return None
     route = contract.get('output_schema', {}).get('properties', {}).get('route', {})
     routes = route.get('enum', [route.get('const')]) if isinstance(route, dict) else []
-    from runteams_core.assets.skills.skill_metadata import bundle_environment
-    from runteams_core.assets.asset_interfaces import skill_needs
-    tools = bundle_environment(bundle)
-    needs = skill_needs(skill, tools)
-    return {**({'environment_tools': tools} if tools else {}), **({'needs': needs} if needs else {}), 'key': bundle['package_key'], 'name': skill.get('display_name') or contract['name'],
+    from runteams_core.assets.asset_need_index import bundle_needs
+    needs = bundle_needs(bundle, employee or {}, source_id=source_id)
+    return {**({'needs': needs} if needs else {}), 'key': bundle['package_key'], 'name': skill.get('display_name') or contract['name'],
             'inputs': _skill_fields(contract.get('input_schema', {})),
             'outputs': _skill_fields(contract.get('output_schema', {})),
             'routes': list(dict.fromkeys(value for value in routes if isinstance(value, str) and value.strip()))}
@@ -388,6 +397,9 @@ def _staffing_project(store, scope, source_id):
 
 
 def index_saved_project(store, scope, source_id):
+    # Populate all skills, including employees without a formal pipeline job.
+    from runteams_core.assets.asset_need_index import prepare_project
+    prepare_project(store, source_id)
     employees, _ = _staffing_project(store, scope, source_id)
     _read_source_choices(store, scope, _staffing_rows(scope, source_id, employees), [])
 
@@ -414,7 +426,7 @@ def source_staffing_entries(*, errors):
 
 def _employee_choices(employee):
     for bundle in employee['asset']['skill_bundles']:
-        skill = skill_description(bundle)
+        skill = skill_description(bundle, employee['asset']['employee'])
         if not skill: continue
         yield {'reference': employee['reference'], 'revision': employee['revision'],
             'dependency': employee['dependency'], 'version': employee['version'], 'origin': employee['origin'],

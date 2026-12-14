@@ -1,24 +1,14 @@
-"""Local, role-scoped model choices for future pipeline work."""
+"""Expose the shared employee model choice to the employee and its team positions."""
 import copy
-import json
 
-from runteams_core.authoring.creator_contracts import canonical, digest
+from runteams_core.employees import employee_models
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.storage import device_data
 
 
-def _key(ref, position_key, employee_reference):
-    return 'source-pipeline-runtime-choice:' + digest([ref, position_key, employee_reference])
-
-
-def _read(connection, key):
-    row = connection.execute('SELECT value FROM device_settings WHERE key=?', (key,)).fetchone()
-    return json.loads(row[0]) if row else None
-
-
 def selections(ref, employees):
     with device_data.connect(readonly=True) as connection:
-        return {position: _read(connection, _key(ref, position, reference))
+        return {position: employee_models.read(connection, reference)
                 for position, reference in employees.items()}
 
 
@@ -81,12 +71,9 @@ def refresh_bundle(ref, bundle):
 
 
 def configuration(core, ref, position_key, change=None):
-    from runteams_core.agents.models import model_catalog_display, model_channels
     from runteams_core.assets import rented_references
-    from runteams_core.employees.source_employee_runtime import resolve_runtime
-    from runteams_core.pipelines import source_pipeline_control as control, source_pipeline_settings as settings, source_pipeline_work as work
+    from runteams_core.pipelines import source_pipeline_settings as settings, source_pipeline_work as work
     from runteams_core.pipelines.pipeline_employee_dependencies import describe
-    from runteams_core.storage import product_store
 
     core._actor()
     ref, revisions = settings._source(ref)
@@ -97,10 +84,24 @@ def configuration(core, ref, position_key, change=None):
         asset = settings._asset(revisions._files(revision), ref)
     _, member = work._position(asset, position_key)
     description = describe(ref, member, revision)
+    return _configuration(revisions, revision, description, change)
+
+
+def employee_configuration(reference, change=None):
+    from runteams_core.employees import source_employee_runtime as employee
+    _, revisions = employee.source(reference)
+    description = employee.describe(reference)
+    return _configuration(revisions, description['revision'], description, change)
+
+
+def _configuration(revisions, revision, description, change):
+    from runteams_core.agents.models import model_catalog_display, model_channels
+    from runteams_core.employees.source_employee_runtime import resolve_runtime
+    from runteams_core.storage import product_store
+
     requirement = description['asset']['employee']['runtime_requirement']
-    key = _key(ref, position_key, description['reference'])
-    with device_data.connect(readonly=True) as connection:
-        selection = _read(connection, key)
+    reference = description['reference']
+    selection = employee_models.selection(reference)
     eligible = [channel for channel in product_store.list_channels() if channel.get('enabled')]
     catalogs = {}
     channels = []
@@ -152,34 +153,23 @@ def configuration(core, ref, position_key, change=None):
                     or type(new['channel_id']) is not int or not isinstance(new['model'], str)
                     or not new['model'] or not isinstance(new['effort'], str)):
                 raise ContractError('模型选择格式无效。')
-            resolve_runtime(requirement, selection=new, catalogs=catalogs)
+        effective = resolve_runtime(requirement, selection=new, catalogs=catalogs)
+        if new is not None:
+            new = {**new, 'effort': effective['effort']}
         with revisions.locked(), device_data.connect() as connection:
             if revisions._head() != revision:
                 raise ContractError('岗位版本已变化，请重新打开岗位详情。')
-            current = _read(connection, key)
+            current = employee_models.read(connection, reference)
             if current != new and current != change['expected_selection']:
                 raise ContractError('模型选择已变化，请重新读取后再试。')
-            if new is None:
-                connection.execute('DELETE FROM device_settings WHERE key=?', (key,))
-            else:
-                connection.execute('INSERT INTO device_settings(key,value) VALUES(?,?) '
-                                   'ON CONFLICT(key) DO UPDATE SET value=excluded.value', (key, canonical(new).decode()))
+            employee_models.save(connection, reference, new, default=effective)
         selection = new
-    bundle = control.read(core, ref)['bundle']
-    role = bundle['roles'].get(position_key) if bundle and bundle['revision'] == revision else None
-    applied = role['package']['runtime'] if role else None
-    applied_available = (
-        applied is not None
-        and applied.get('channel_id') in catalogs
-        and any(item['value'] == applied.get('model') for item in catalogs[applied['channel_id']]['models'])
-    )
-    try:
-        if selection is None and applied_available and applied.get('selection_source') != 'position_override':
-            effective = applied
-        else:
-            effective = resolve_runtime(requirement, selection=selection, catalogs=catalogs)
         error = ''
-    except (ContractError, ValueError) as exc:
-        effective, error = None, str(exc)
+    else:
+        try:
+            effective = resolve_runtime(requirement, selection=selection, catalogs=catalogs)
+            error = ''
+        except (ContractError, ValueError) as exc:
+            effective, error = None, str(exc)
     return {'source_revision': revision, 'selection': selection, 'effective': effective,
             'error': error, 'channels': channels}

@@ -33,14 +33,13 @@ const grouped=s=>!!s&&inlineGroup()?.byId.get(s.inlineId)===s;
 const displayed=s=>owned(s)&&(grouped(s)||current()===s);
 const formId=s=>grouped(s)?'employee_configuration_form_'+s.inlineId:'employee_configuration_form';
 const fieldPrefix=s=>grouped(s)?'employee_config_'+s.inlineId+'_':'employee_config_';
-const collectionId=(s,key)=>grouped(s)?'collection_name_'+s.inlineId+'_'+key:'collection_name_'+key;
 const formFor=s=>document.getElementById(formId(s));
 const configQuery=(s,selector,defaultScope='')=>document.querySelector((grouped(s)?'[data-config-session="'+s.inlineId+'"] ':defaultScope)+selector);
 const publicFields=s=>RunTeamsConfigurationFields.create({icon:ICON,singleSelect:csel,idPrefix:fieldPrefix(s),errorMarkup:fieldErrorMarkup,
  ...(s.inlineSelection?.signingSetup?{requiredLabel:()=>requiredTaskInputMark()}:{}),
 });
 const rows=s=>(s.data?.definition.groups||[]).flatMap(g=>g.fields);
-const ordinary=s=>rows(s).filter(f=>!['resource','connection','runtime','secret'].includes(f.type));
+const ordinary=s=>rows(s).filter(f=>!['connection','secret'].includes(f.type));
 const storageKey=s=>'runteams.employee.configuration.'+s.cacheKey;
 const sourceTarget=s=>s.entry.source;
 const url=s=>s.entry.chat_id?'/api/chat/'+s.entry.chat_id+'/employee-configuration':sourceTarget(s)?'/api/creator-source/drafts/'+s.entry.source.id+'/configuration':'/api/device/employees/'+Number(s.entry.work?.id||s.entry.asset?.id)+'/configuration';
@@ -56,7 +55,7 @@ function workTarget(panel=S.conversationPanel){
  if(!owner)return null;
  return {key:JSON.stringify(['work-settings',panel.id,owner.key,binding.source_revision]),chat_id:panel.id,reference:structuredClone(owner.reference),definition_revision:binding.source_revision,record:{name:binding.name,avatar:binding.avatar}};
 }
-function persist(s,strict=false){if(!owned(s))return;try{if(s.draft||s.pending||s.resourcePending)RunTeamsBusinessStorage.setItem(storageKey(s),JSON.stringify({draft:s.draft,bindings:s.bindings,pending:s.pending,resourcePending:s.resourcePending,saveAction:s.saveAction,base:s.data}));else RunTeamsBusinessStorage.removeItem(storageKey(s));}catch(error){s.error=message('draftStorage','暂时无法保留草稿。请保持此窗口打开。');if(strict)throw messageError(s.error);}}
+function persist(s,strict=false){if(!owned(s))return;try{if(s.draft||s.pending)RunTeamsBusinessStorage.setItem(storageKey(s),JSON.stringify({draft:s.draft,bindings:s.bindings,pending:s.pending,saveAction:s.saveAction,base:s.data}));else RunTeamsBusinessStorage.removeItem(storageKey(s));}catch(error){s.error=message('draftStorage','暂时无法保留草稿。请保持此窗口打开。');if(strict)throw messageError(s.error);}}
 function capture(s=current(document.activeElement)){if(painting||!s?.data||s.saving||s.pending)return;const form=formFor(s);if(!form)return;
  const values=publicFields(s).collect(ordinary(s),form,s.draft||s.data.values);
  s.draft=RunTeamsConfigurationForm.draft(ordinary(s),values,s.data.values,s.bindings,s.data.bindings||{});
@@ -141,7 +140,7 @@ function sessionFor(entry){
  const cacheKey=scope()+'|'+deviceScope()+'|'+entry.key;
  let s=sessions.get(cacheKey);
  if(!s){s={cacheKey,entry,scope:scope(),deviceScope:deviceScope(),data:null,bindings:{},draft:null,pending:null,loading:false,saving:false,error:'',errors:{},notice:'',scroll:0};sessions.set(cacheKey,s);
-  try{const saved=JSON.parse(RunTeamsBusinessStorage.getItem(storageKey(s))||'null');if(saved?.base?.schema==='runteams.employee-configuration-state/1'){accept(s,saved.base);s.draft=saved.draft;s.bindings=saved.bindings||{};s.pending=saved.pending;s.resourcePending=saved.resourcePending;s.saveAction=['save','retry'].includes(saved.saveAction)?saved.saveAction:'';}}catch(error){s.error=message('draftUnavailable','无法读取上次的修改。请先查看已保存的配置。');}}
+  try{const saved=JSON.parse(RunTeamsBusinessStorage.getItem(storageKey(s))||'null');if(saved?.base?.schema==='runteams.employee-configuration-state/1'&&!saved.base.definition?.groups?.some(g=>g.fields.some(f=>['resource','file_path','runtime'].includes(f.type)))){accept(s,saved.base);s.draft=saved.draft;s.bindings=saved.bindings||{};s.pending=saved.pending;s.saveAction=['save','retry'].includes(saved.saveAction)?saved.saveAction:'';}}catch(error){s.error=message('draftUnavailable','无法读取上次的修改。请先查看已保存的配置。');}}
  s.entry=entry;
  return s;
 }
@@ -239,55 +238,32 @@ function leave(){
 }
 function closeState(){
  if(inlineGroup())for(const s of inlineGroup().byId.values())capture(s);else capture();const scoped=[...sessions.values()].filter(s=>s.scope===scope()&&s.deviceScope===deviceScope());
- return {pending:scoped.some(s=>!!(s.saving||s.resourceBusy||s.pending||s.resourcePending||s.credentialWrites?.size)),dirty:scoped.some(s=>!!s.draft)};
+ return {pending:scoped.some(s=>!!(s.saving||s.pending||s.credentialWrites?.size)),dirty:scoped.some(s=>!!s.draft)};
 }
 function resources(){const s=current();if(!s||s.entry.pipeline_reference||s.entry.chat_id)return;capture();const back=()=>{if(owned(s)){active=s;restore();}};
  if(s.entry.source)RunTeamsCreatorAuthor.openSource(s.entry.source,{onBack:back});
  else RunTeamsCreatorAuthor.openEmployee(s.entry.asset?.id||s.entry.work?.id,{onBack:back});
 }
-function visibleValue(s,field){return field.type==='resource'?String(s.bindings[field.key]?.collection_id||s.bindings[field.key]?.grant_id||s.bindings[field.key]?.document_id||''):(s.draft||s.data.values)[field.key];}
-const resourceSelectionKey=value=>JSON.stringify([value?.grant_id,value?.identity,value?.document_id,value?.collection_id,value?.model_sha256,Object.entries(value?.owner||{}).sort(([a],[b])=>a.localeCompare(b))]);
 function fieldMarkup(s,field){
- const collection=field.type==='resource'&&field.binding.provider==='local_collection';
- const documentInput=field.type==='resource'&&field.binding.provider==='sdk_resource'&&field.binding.resource_kind==='document';
- const collectionInput=field.type==='resource'&&field.binding.provider==='sdk_resource'&&field.binding.resource_kind==='collection';
- const resourceInput=documentInput||collectionInput;
- const supported=resourceInput||field.type==='resource'&&['local_asset','local_collection'].includes(field.binding.provider);
  const credential=field.type==='secret'&&Object.hasOwn(s.data.credential_fields||{},field.key);
  if(credential){
   const key=field.key;
-  return publicFields(s).field({...field,disabled:s.saving||s.resourceBusy||!!s.pending||s.loading||!!s.credentialWrites?.has(key),
+  return publicFields(s).field({...field,disabled:s.saving||!!s.pending||s.loading||!!s.credentialWrites?.has(key),
    localCredential:{pipelineName:s.entry.pipeline_name,state:s.data.states[key],filename:s.data.credential_fields[key].filename,
     mask_length:s.data.credential_fields[key].mask_length,
     selected:!!s.data.bindings?.[key]}},'',s.credentialErrors?.[key]||s.errors[key]);
  }
  const connection=s.data.connection_fields?.[field.key];
  if(field.type==='connection'&&connection){
-  const selected=!!s.bindings[field.key],locked=s.saving||s.resourceBusy||!!s.pending||s.loading;
+  const selected=!!s.bindings[field.key],locked=s.saving||!!s.pending||s.loading;
   return publicFields(s).field({...field,disabled:locked,account:connection.origin,localService:true,serviceScopes:connection.scopes},selected?'selected':'missing',s.errors[field.key]);
  }
- const runtime=field.type==='runtime'&&s.data.runtime_fields?.includes(field.key);
- if(runtime)return publicFields(s).field({...field,disabled:s.saving||s.resourceBusy||!!s.pending||s.loading},({configured:'ready',unavailable:'unavailable'})[s.data.states[field.key]]||'unknown',s.errors[field.key]);
- if(['resource','connection','runtime','secret'].includes(field.type)&&!supported){
+ if(['connection','secret'].includes(field.type)){
   const word=s.data.states[field.key]==='configured'?messageMarkup(message('configured','已配置')):messageMarkup(message('cannotConfigure','暂时无法配置'));
   return '<div class="field configuration-dependency" '+(s.errors[field.key]?'tabindex="-1" aria-invalid="true"':'')+'><div class="resource-heading"><label>'+esc(field.label)+(field.required?'<span class="required-mark" aria-hidden="true">*</span>':'')+'</label></div><p class="resource-summary">'+word+(field.note?' · '+esc(field.note):'')+'</p><p class="help">'+(field.required?messageMarkup(message('creatorRequired','此项需要由创作者配置。')):messageMarkup(message('optionalDependency','已就绪的工作可以继续。')))+'</p>'+(s.errors[field.key]?'<p class="error">'+fieldErrorMarkup(s.errors[field.key])+'</p>':'')+'</div>';
  }
- const binding=s.bindings[field.key];
- const locked=s.saving||s.resourceBusy||!!s.pending||s.loading;
- const choices=s.resourceChoices?.[field.key]||[];
- const options=collection||resourceInput?[...choices,...(binding&&!choices.some(c=>(c.collection_id||c.document_id)===(binding.collection_id||binding.document_id))?[binding]:[])].map(c=>[String(c.collection_id||c.document_id),c.name]):binding?[[String(binding.grant_id),binding.name]]:[];
- const pending=s.resourcePending?.field===field.key;
- const selectionPending=binding&&resourceSelectionKey(binding)!==resourceSelectionKey(s.data.bindings?.[field.key]);
- const resourceError=s.resourceOpen===field.key&&s.resourceReadError;
- const retry=resourceError?RunTeamsLoadFailure.markup({variant:'section',compact:true,
-  title:typeof resourceError==='string'?resourceError:resourceError.fallback,
-  titleKey:resourceError.key?'employeeSettings.'+resourceError.key:undefined,
-  key:'configuration-resource:'+field.key,
-  retry:'RunTeamsEmployeeConfiguration.retryResource(this,'+JSON.stringify(field.key)+')'}):'';
- const pickerActions=retry||(collection?(s.resourceBusy?'<p role="status">'+messageMarkup(message('loadingCollections','正在读取数据集合'))+'</p>':(!choices.length?'<p>'+messageMarkup(message('noMatchingCollections','没有匹配的数据集合。你可以新建一个。'))+'</p>':'')+'<label for="'+esc(collectionId(s,field.key))+'">'+messageMarkup(message('newCollectionName','集合名称'))+'</label><input class="inp" id="'+esc(collectionId(s,field.key))+'" data-collection-name="'+esc(field.key)+'" maxlength="80" value="'+esc(pending?s.resourcePending.name:s.collectionNames?.[field.key]||field.label)+'" '+(pending?'disabled':'')+'><button type="button" class="btn sm" data-collection-create="'+esc(field.key)+'" '+(locked?'disabled':'')+'>'+(pending?messageMarkup(message('checkCollection','重试')):messageMarkup(message('createCollection','新建并选择')))+'</button>'):resourceInput?(s.resourceBusy?'<p role="status">'+messageMarkup(message('loadingResources','正在读取资料'))+'</p>':!choices.length?'<p>'+ (documentInput?messageMarkup(message('noDocuments','没有可选文档。请先在「文档」中保存资料。')):messageMarkup(message('noCollections','没有可选的数据集合。')))+'</p>':''):'');
- const f={...field,...(s.entry.pipeline_own?{pipelinePicker:true}:{}),disabled:locked,options:supported?options:field.options,
-  ...(supported?{resourceAccess:collection?(field.binding.access==='read'?'view':'edit'):'copy',state:selectionPending?'pending':s.data.states[field.key]==='unavailable'?'expired':'',pickerOpen:(collection||resourceInput)&&(s.resourceOpen===field.key||pending),pickerActions}:{})};
- return publicFields(s).field(f,visibleValue(s,field),s.errors[field.key]);
+ const disabled=s.saving||!!s.pending||s.loading;
+ return publicFields(s).field({...field,disabled},(s.draft||s.data.values)[field.key],s.errors[field.key]);
 }
 function conflictMarkup(s){if(!s.conflict)return '';
  const current=s.conflict,local=s.draft||s.data.values;
@@ -328,7 +304,7 @@ function embeddedSettings(){
 }
 // Device connections are shared. This list stores only the employee's selections.
 const applicationOwner=entry=>entry.chat_id?RunTeamsEmployeeDirectory.entryFor(entry.reference):entry;
-const hasApplications=s=>!!employeeApplicationReference(applicationOwner(s.entry))&&!!applicationOwner(s.entry)?.key&&!s.entry.pipeline_reference&&!s.entry.pipeline_own&&
+const hasApplications=s=>!!employeeApplicationReference(applicationOwner(s.entry))&&!!applicationOwner(s.entry)?.key&&(!s.entry.pipeline_reference||s.inlineSelection?.id==='position'&&!grouped(s))&&!s.entry.pipeline_own&&
  !RunTeamsHost.session.workspace(S)&&!RunTeamsHost.session.readOnly(S);
 const applicationId=row=>row.provider+':'+row.id;
 const employeeApplicationReference=entry=>entry?.source?.reference||entry?.reference||entry?.work?.native_asset?.employee_reference;
@@ -900,6 +876,9 @@ function configurationStatus(s){
   key:'configuration-read:'+s.entry.key,retry:'RunTeamsEmployeeConfiguration.retryRead(this)',focusFallback:'.employee-configuration-drawer .settings-section-toggle'});
  const status=(key,fallback)=>'<span class="configuration-status-label" role="status">'+messageMarkup(message(key,fallback))+'</span>';
  const action=(key,fallback,attrs)=>'<button type="button" class="btn sm configuration-status-action" '+attrs+'>'+messageMarkup(message(key,fallback))+'</button>';
+ // Position drawers also read configuration for employees with no fields.
+ // Keep the existing groups visible without adding a transient section above routing.
+ if(s.loading&&s.inlineSelection?.id==='position')return '';
  if(s.loading)return RunTeamsLoadFailure.sectionStatus({...loading,loading:true});
  if(s.saving)return s.checkingReceipt?status('checkingSaveShort','处理中'):status('savingShort','保存中');
  if(s.pending)return s.retry?action('retrySave','重试保存','data-config-receipt'):action('checkSaveShort','重试','data-config-receipt title="'+esc(copy('savePendingShort','保存待确认'))+'"');
@@ -963,8 +942,7 @@ function queueSave(s){
  if(s.draft&&!s.pending&&!s.conflict&&!s.saveAction)RunTeamsConfigurationForm.scheduleSave(s,current=>save(false,s,current));
 }
 async function save(retry=false,s=current(),scheduled=()=>true){if(s?.credentialQueue)await s.credentialQueue;
- if(!scheduled()||!owned(s)||s.saving||s.resourceBusy||s.loading||!s.data||(retry?!s.pending:s.pending||!s.draft))return;
- if(s.resourcePending){s.error=message('checkCollectionFirst','请先检查数据集合是否已创建，再保存配置。');paint(s);return;}
+ if(!scheduled()||!owned(s)||s.saving||s.loading||!s.data||(retry?!s.pending:s.pending||!s.draft))return;
  if(s.conflict){s.error=message('reviewBeforeSave','请先查看最新配置，再保存修改。');paint(s);return;}
  await configurationTransaction(s);
 }
@@ -972,7 +950,7 @@ async function configurationTransaction(s,receipt=false){
  if(s.saving)return;
  s.checkingReceipt=receipt;
  try{return await RunTeamsConfigurationForm.transact(s,{
-  prepare:()=>({expected_revision:s.data.revision,definition_sha256:s.data.definition_sha256,values:structuredClone(s.draft||s.data.values),bindings:Object.fromEntries(Object.entries(s.bindings).map(([key,value])=>[key,value.schema==='runteams.configuration-connection/1'?structuredClone(value):value.schema==='runteams.configuration-credential/1'||Object.keys(value).length===1&&value.key?{key:value.key}:value.document_id?{document_id:value.document_id,owner:structuredClone(value.owner)}:value.collection_id||Object.hasOwn(value,'identity')?structuredClone(value):{grant_id:value.grant_id}])),...(sourceTarget(s)?{employee_source:s.entry.source.path}:{})}),
+  prepare:()=>({expected_revision:s.data.revision,definition_sha256:s.data.definition_sha256,values:structuredClone(s.draft||s.data.values),bindings:Object.fromEntries(Object.entries(s.bindings).map(([key,value])=>[key,value.schema==='runteams.configuration-connection/1'?structuredClone(value):value.schema==='runteams.configuration-credential/1'||Object.keys(value).length===1&&value.key?{key:value.key}:structuredClone(value)])),...(sourceTarget(s)?{employee_source:s.entry.source.path}:{})}),
   owned:()=>owned(s),paint:()=>paint(s),form:()=>displayed(s)?formFor(s):null,persist:()=>persist(s,true),
   send:async(pending,checking)=>{
    const result=await request(s,checking?'GET':'POST',checking?null:pending,checking);
@@ -1017,21 +995,6 @@ async function receipt(s=current()){if(!s?.pending||s.saving)return;
  if(s.retry){await save(true,s);restoreFocus();return;}
  await configurationTransaction(s,true);restoreFocus();
 }
-function resourceTarget(s){return s.entry.chat_id?{chat_id:s.entry.chat_id}:s.entry.pipeline_reference?{pipeline_reference:JSON.stringify(s.entry.pipeline_reference),...(!s.entry.pipeline_own?{employee_source:s.entry.source.path}:{})}:s.entry.source?{source_id:s.entry.source.id,employee_source:s.entry.source.path}:{employee_id:Number(s.entry.work?.id||s.entry.asset?.id)};}
-async function resourceRequest(s,field,body=null){
- const target='/api/employee-configuration/resources',params={...resourceTarget(s),field};
- let value;
- try{
-  value=await RunTeamsHost.employeeConfiguration.request(target+(body?'':'?'+new URLSearchParams(params)),
-   body?'POST':'GET',body,s.deviceScope);
- }catch(error){
-  if(!owned(s))throw Error('账户或员工已改变。');
-  if(error.status)throw error;
-  throw messageError(body?message('collectionUnconfirmed','尚未确认数据集合是否创建。你可以检查创建结果。'):message('resourcesUnavailable','无法读取资料。请重试。'));
- }
- if(!owned(s))throw Error('账户或员工已改变。');
- return value;
-}
 async function editLocation(s,button){
  const input=button.closest('.field')?.querySelector('input[data-key]');
  if(s.locationPicker||!input||input.disabled||button.disabled||!formFor(s)?.contains(input))return;
@@ -1062,7 +1025,7 @@ async function editLocation(s,button){
  field.dispatchEvent(new Event('change',{bubbles:true}));
 }
 function chooseConnection(s,key){
- const field=s&&rows(s).find(f=>f.key===key),selection=s?.data?.connection_fields?.[key];if(!s||!field||!selection||s.saving||s.resourceBusy||s.pending||s.loading)return;
+ const field=s&&rows(s).find(f=>f.key===key),selection=s?.data?.connection_fields?.[key];if(!s||!field||!selection||s.saving||s.pending||s.loading)return;
  capture(s);if(s.bindings[key])delete s.bindings[key];else s.bindings[key]=structuredClone(selection);
  s.draft=structuredClone(s.draft||s.data.values);s.error='';s.errors={};s.notice='';persist(s);paint(s);queueSave(s);
 }
@@ -1086,7 +1049,7 @@ function updateCredentialField(s,key){
  window.RunTeamsLocale?.apply(next.closest('.credential-field'));
 }
 function queueCredential(s,key,value){
- if(!owned(s)||!s.data?.credential_fields?.[key]||s.saving||s.resourceBusy||s.pending||s.loading)return;
+ if(!owned(s)||!s.data?.credential_fields?.[key]||s.saving||s.pending||s.loading)return;
  const writes=s.credentialWrites??=new Map();
  if(writes.has(key)&&writes.get(key)===value)return;
  writes.set(key,value);
@@ -1136,45 +1099,6 @@ async function uploadCredentialFile(s,key,input){
   queueCredential(s,key,{filename:file.name,content_base64});
  }catch(error){if(owned(s)){(s.credentialErrors??={})[key]=message('credentialFileRead','无法读取文件，请重新选择。');updateCredentialField(s,key);}}
 }
-async function pickResource(s,key,retry=false){if(!s||s.saving||s.resourceBusy||s.pending)return;capture(s);
- const focused=document.activeElement;
- const restoreFocus=focused===document.body||focused?.closest('.resource-field')?.dataset.field===key;
- const focusPicker=()=>{
-  if(!restoreFocus||document.activeElement!==document.body||!displayed(s))return;
-  const row=[...(formFor(s)?.querySelectorAll('.resource-field')||[])].find(node=>node.dataset.field===key);
-  (row?.querySelector('[data-read-retry]')||row?.querySelector('[data-expand], [data-reconnect]'))?.focus({preventScroll:true});
- };
- if(s.resourceOpen===key&&!retry){s.resourceOpen=null;paint(s);focusPicker();return;}
- s.resourceOpen=key;s.resourceBusy=true;s.resourceReadError=null;s.error='';paint(s);
- try{const result=await resourceRequest(s,key);if(owned(s)){if(!Array.isArray(result.items))throw messageError(message('invalidResources','无法读取资料列表。请重试。'));s.resourceChoices={...s.resourceChoices,[key]:result.items};}}
- catch(error){if(owned(s))s.resourceReadError=error.uiMessage||message('resourcesUnavailable','无法读取资料。请重试。');}
- finally{if(owned(s)){
-  s.resourceBusy=false;paint(s);focusPicker();
-  if(!s.error)queueSave(s);
- }}
-}
-async function createCollection(s,key,retried=false){if(!s||s.saving||s.resourceBusy||s.pending)return;capture(s);
- if(s.resourcePending&&s.resourcePending.field!==key){s.error=message('checkOtherCollection','请先检查另一个数据集合是否已创建。');paint(s);return;}
- if(!s.resourcePending){const input=document.getElementById(collectionId(s,key)),name=input?.value?.trim();if(!name){s.error=message('collectionNameRequired','请输入集合名称。');paint(s);return;}
-  s.resourcePending={...resourceTarget(s),...(s.entry.pipeline_reference?{pipeline_reference:s.entry.pipeline_reference}:{}),field:key,name,operation_id:crypto.randomUUID(),definition_sha256:s.data.definition_sha256};persist(s);}
- s.resourceBusy=true;s.error='';paint(s);
- try{const result=await resourceRequest(s,key,s.resourcePending);if(!owned(s))return;if(!result.selection?.collection_id)throw messageError(message("invalidCollectionResponse","集合没有创建成功，请重试。"));
-  s.bindings[key]=result.selection;s.draft=structuredClone(s.draft||s.data.values);s.resourcePending=null;s.resourceOpen=null;s.notice='';persist(s);
- }catch(error){if(owned(s))s.error=error.uiMessage||error.message;}
- finally{if(owned(s)){s.resourceBusy=false;paint(s);if(!s.error)queueSave(s);}}
- // The same operation id makes one automatic resend safe.
- if(!retried&&owned(s)&&s.error&&s.resourcePending)return createCollection(s,key,true);
-}
-async function pick(s,key){const field=s&&rows(s).find(f=>f.key===key);if(!s||s.saving||s.pending||!field)return;
- if(field.binding.provider==='local_collection'||field.binding.provider==='sdk_resource'&&['document','collection'].includes(field.binding.resource_kind))return pickResource(s,key);
- capture(s);s.saving=true;s.error='';paint(s);
- try{if(!S.appInfo?.native_attachment_picker)throw messageError(message("desktopPicker","请在本机的 RunTeams 应用中选择资料。"));
-  const picked=await api('/api/local-references/pick','POST',{kind:field.binding.resource_kind});if(!owned(s))return;if(picked.error)throw Error(picked.error);
-  const references=picked.references||[];if(picked.pending?.length){const result=await api('/api/local-references/confirm','POST',{tokens:picked.pending.map(p=>p.token)});if(!owned(s))return;if(result.error)throw Error(result.error);references.push(...(result.references||[]));}
-  const reference=references.find(r=>r.local_kind===field.binding.resource_kind);if(!reference)return;s.bindings[key]={grant_id:reference.grant_id,name:reference.name,kind:reference.local_kind};s.draft=structuredClone(s.draft||s.data.values);s.notice='';persist(s);
- }catch(error){if(owned(s))s.error=error.uiMessage||error.message;}
- finally{if(owned(s)){s.saving=false;paint(s);if(!s.error)queueSave(s);}}
-}
 function merge(s){if(!s?.conflict)return;const old=s.data,local=s.draft||old.values,remote=s.conflict;
  const index=new Map(remote.definition.groups.flatMap(g=>g.fields).map(f=>[f.key,f]));
  if(ordinary(s).some(f=>JSON.stringify(local[f.key])!==JSON.stringify(old.values[f.key])&&index.get(f.key)?.type!==f.type)){s.error=message('fieldsChanged','配置项已变更');paint(s);return;}
@@ -1187,13 +1111,11 @@ function merge(s){if(!s?.conflict)return;const old=s.data,local=s.draft||old.val
 function clearNotice(s){if(s.notice){s.notice='';const notice=configQuery(s,'.configuration-notice');if(notice)notice.textContent='';}}
 document.addEventListener('input',event=>{const s=current(event.target),key=event.target.dataset?.key;if(!s||!event.target.closest('#'+formId(s)))return;
  if(s&&key&&event.target.closest('.credential-field')){if(event.target.type==='file')return;const edits=s.credentialEdits??=new Map();if(event.target.value.trim()&&!RunTeamsConfigurationFields.isUnchangedCredential(event.target))edits.set(key,event.target.value);else edits.delete(key);return;}
- if(event.target.dataset?.collectionName){s.collectionNames={...s.collectionNames,[event.target.dataset.collectionName]:event.target.value};return;}
  RunTeamsConfigurationForm.cancelSave(s);capture(s);clearNotice(s);
 });
 document.addEventListener('change',event=>{const s=current(event.target),key=event.target.dataset?.key;if(!s||!event.target.closest('#'+formId(s)))return;
  if(event.target.matches('.credential-file-field input[type=file]')){void uploadCredentialFile(s,key,event.target);return;}
- if(event.target.closest('.credential-field')||event.target.dataset?.collectionName)return;
- if(event.target.closest('[data-picker]')&&s.resourceChoices?.[key]){if(s.saving||s.resourceBusy||s.pending)return;const selected=s.resourceChoices[key].find(c=>String(c.collection_id||c.document_id)===event.target.value);if(selected){capture(s);s.bindings[key]=structuredClone(selected);s.draft=structuredClone(s.draft||s.data.values);s.resourceOpen=null;s.notice='';persist(s);paint(s);queueSave(s);return;}}
+ if(event.target.closest('.credential-field'))return;
  capture(s);clearNotice(s);queueSave(s);
 });
 document.addEventListener('scroll',event=>{if(event.target?.matches?.('.employee-configuration-drawer > .right-detail-scroll')&&current())current().scroll=event.target.scrollTop;},true);
@@ -1201,13 +1123,11 @@ document.addEventListener('click',event=>{const s=current(event.target),button=e
  if(s&&button?.matches('[data-location-pick]')){void editLocation(s,button);return;}
  if(!s||!button||!button.closest('.employee-configuration-drawer,[data-signing-configuration],[data-task-applications]'))return;
  if(button.matches('[data-employee-app-add],[data-employee-app-connect],[data-employee-app-menu]'))return applicationAction(s,button);
- if(button.dataset.expand||button.dataset.reconnect)void pick(s,button.dataset.expand||button.dataset.reconnect);
- if(button.dataset.collectionCreate)void createCollection(s,button.dataset.collectionCreate);
  if(button.dataset.connect)chooseConnection(s,button.dataset.connect);
  if(button.dataset.credentialFile)credentialInput(s,button.dataset.credentialFile)?.click();
  if(button.hasAttribute('data-config-read'))void read(s);
  if(button.hasAttribute('data-config-save')){capture(s);void save(false,s);}
- if(button.hasAttribute('data-check')&&!s.saving&&!s.pending&&!s.resourceBusy)void read(s);
+ if(button.hasAttribute('data-check')&&!s.saving&&!s.pending)void read(s);
  if(button.hasAttribute('data-config-receipt'))void receipt(s);
  if(button.hasAttribute('data-config-merge'))merge(s);
 });
@@ -1231,7 +1151,7 @@ function guideTarget(entry,applicationEntry=entry){
   read:()=>request(session),
   settings:()=>open(entry,{returnToChat:true}),
   async save(body){
-   if(session.draft||session.pending||session.saving||session.resourcePending)throw Error(copy('reviewFields','请先在设置中处理未保存的修改。'));
+   if(session.draft||session.pending||session.saving)throw Error(copy('reviewFields','请先在设置中处理未保存的修改。'));
    const saved=await request(session,'POST',{...body,action:'save-guide'});
    if(!session.draft&&!session.pending&&!session.saving)accept(session,saved);
    return saved;
@@ -1263,9 +1183,29 @@ function guideTarget(entry,applicationEntry=entry){
  };
 }
 
+async function refreshAfterTurn({configuration,applications}){
+ const updates=[];
+ for(const s of sessions.values()){
+  if(!displayed(s))continue;
+  if(configuration&&!s.saving&&!s.pending&&!s.credentialWrites?.size){
+   if(formFor(s))capture(s);
+   updates.push(read(s));
+  }
+  if(applications&&hasApplications(s)){
+   const state=bindingsState(s);
+   updates.push((async()=>{
+    try{await state.applicationRead;}catch{}
+    if(displayed(s))await loadApplicationBindings(s,state);
+   })());
+  }
+ }
+ await Promise.all(updates);
+ window.RunTeamsUsageGuide?.refresh?.();
+}
+
 window.RunTeamsEmployeeConfiguration={
+ refreshAfterTurn,
  retryRead:button=>read(current(button)),
- retryResource:(button,key)=>pickResource(current(button),key,true),
  retryApplications:button=>{const s=current(button);return s&&loadApplicationBindings(s,bindingsState(s));},
  guideTarget,workTarget,open,openConversation,mountInline,taskApplications,recheckTaskApplications,mountGroup,groupParts,toggleSection,embeddedSettings,inlineParts,holdInlineInput,restore,required,current,drawer,decorateHeader,capture,leave,close,closeState,read,save,receipt,resources};
 })();

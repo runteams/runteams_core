@@ -45,6 +45,33 @@ def copy_objects(mapping, sources, destination):
             media.copy_checked(stream, out, size, sha)
 
 
+@contextmanager
+def duplicate_owner(revisions, files, owner, target):
+    """Give the new entry its own inventory of the same immutable package objects."""
+    prior = require(revisions.root, files)
+    if owner not in prior:
+        yield None
+        return
+    files[media.INDEX] = canonical({**prior, target: prior[owner]})
+    mapping = media.index(files)
+    previous = location(revisions.root, prior)
+    with tempfile.TemporaryDirectory(prefix='.duplicate-', dir=revisions.store.root) as folder:
+        stage = Path(folder) / 'objects'
+        stage.mkdir(mode=0o700)
+        for sha, size in media.unique(mapping).items():
+            # Objects are content-addressed and never updated in place. A new
+            # inventory can keep them alive even after the old one is removed.
+            try:
+                os.link(previous / sha, stage / sha, follow_symlinks=False)
+            except (OSError, NotImplementedError):
+                with media.regular(previous / sha) as src, (stage / sha).open('xb') as dst:
+                    media.copy_checked(src, dst, size, sha)
+            else:
+                with media.regular(stage / sha) as src:
+                    media.copy_checked(src, None, size, sha)
+        yield stage
+
+
 def receive(store, archive, checker, *, edit=None):
     store.check_scope()
     with tempfile.TemporaryDirectory(prefix='.materials-import-', dir=store.root) as folder:

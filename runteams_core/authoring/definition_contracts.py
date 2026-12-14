@@ -201,7 +201,11 @@ def validate_definition(kind, value):
             if proof[0] in _bundle_proofs:
                 _bundle_proofs.move_to_end(proof[0])
                 return value
-    errors = sorted(_definition_validator(kind).iter_errors(value),
+    checked = value
+    if kind == 'marketplace_employee_asset' and isinstance(value, dict) and 'employee' in value:
+        from runteams_core.configuration.configuration_schema import current_owner
+        checked = {**value, 'employee': current_owner(value['employee'])}
+    errors = sorted(_definition_validator(kind).iter_errors(checked),
                     key=lambda error: str(list(error.absolute_path)))
     if errors:
         error = errors[0]

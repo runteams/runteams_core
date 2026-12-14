@@ -128,6 +128,22 @@ def session_for(store, identity, scope, runtime, *, employee_source=None, title=
 
     # Only creation needs model discovery. Recheck the receipt after discovery
     # because another request may have created the conversation in the meantime.
+    if employee_source:
+        from runteams_core.employees import employee_models, employee_references
+        reference = employee_references.source_reference(identity, employee_source)
+        preference = employee_models.selection(reference)
+        if preference is None:
+            # Opening a chat should not replace an employee's recommended
+            # model with the last model selected on another page.
+            from runteams_core.employees import source_employee_runtime
+            try:
+                asset = source_employee_runtime.describe(reference)['asset']
+                preference = source_employee_runtime.resolve_runtime(asset['employee']['runtime_requirement'])
+            except (OSError, ValueError):
+                # Keep authoring available when a definition or channel needs repair.
+                pass
+        if preference:
+            runtime = {**preference, 'reasoning_effort': preference['effort']}
     channel_id, model, effort = _initial_runtime(runtime, product, device_data)
     with device_data.connect() as connection:
         session = existing(connection)
@@ -270,7 +286,7 @@ def recover(session, base_revision):
 
 
 def instructions(session):
-    from runteams_core.agents.agent_guidance import ASSET_NAMING_INSTRUCTION, EMPLOYEE_STARTER_INSTRUCTION
+    from runteams_core.agents.agent_guidance import ASSET_NAMING_INSTRUCTION, EMPLOYEE_STARTER_INSTRUCTION, ASSET_NEEDS_INSTRUCTION
     revisions=source(session)
     return ('# Current on-device asset\nEmployee source directory: '
         + str(session.get('_creator_workspace') or _work_root(revisions,session['id'])/'source') + '\n'
@@ -291,7 +307,7 @@ def instructions(session):
         'write only a project copy. Save image and configuration together and report the actual result. '
         'Complete image and JSON changes in the same turn. Do not write the database, infer an avatar '
         'from a name, or change keys, identity references, historical work, or frozen versions in use. '
-        + ASSET_NAMING_INSTRUCTION + EMPLOYEE_STARTER_INSTRUCTION
+        + ASSET_NAMING_INSTRUCTION + EMPLOYEE_STARTER_INSTRUCTION + ASSET_NEEDS_INSTRUCTION
         + 'The platform saves actual files atomically as a new revision at the end of the turn. '
         'It retains the imported version. Do not access or change the original cloud project or call its '
         'creation, compilation, installation, or publication operations. All employees follow the SDK. '

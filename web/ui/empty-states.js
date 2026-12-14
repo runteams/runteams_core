@@ -53,7 +53,7 @@ window.RunTeamsEmptyStates = (() => {
   const team = '<rect x="12" y="5" width="8" height="7" rx="2"/><rect x="4" y="20" width="8" height="7" rx="2"/><rect x="20" y="20" width="8" height="7" rx="2"/><path d="M16 12v4m-8 4v-4h16v4"/>';
   const calendar = '<rect x="5" y="8" width="22" height="18" rx="3"/><path d="M5 14h22M11 5v6m10-6v6m-10 7h2m4 0h2m-8 4h2m4 0h2"/>';
   const box = '<path d="m5 11 11-5 11 5v13l-11 5-11-5zm0 0 11 5 11-5m-11 5v13m-5-20 11 5"/>';
-  const bin = '<path d="M7 10h18m-2 0-1 16H10L9 10m4 0V6h6v4m-5 4v8m4-8v8"/>';
+  const bin = '<use href="#i-trash" x="4" y="4" width="24" height="24"/>';
   const devices = `<g transform="rotate(-4 142 101)" stroke="${outline}">
     <rect x="84" y="57" width="109" height="70" rx="9" fill="${surface}" stroke-width="1.6"/>
     <rect x="93" y="66" width="91" height="48" rx="4" fill="${tint}" stroke="none"/>

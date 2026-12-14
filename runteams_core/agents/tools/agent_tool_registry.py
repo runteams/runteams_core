@@ -13,10 +13,13 @@ from runteams_core.assets import local_references
 from copy import deepcopy
 from dataclasses import dataclass
 import json
+import logging
+from runteams_core.foundation.errors import Cancelled
 from runteams_core.agents.tools import tool_services
 from runteams_core.employees.mcp import employee_applications
 from runteams_core.automation import chat_automation_tool
-from runteams_core.pipelines import chat_pipeline_control, chat_pipeline_flow
+from runteams_core.pipelines import chat_pipeline_avatars, chat_pipeline_control, chat_pipeline_flow
+from runteams_core.assets import chat_profiles
 from runteams_core.employees import chat_employee_followup
 from runteams_core.pipelines import chat_position_runtime
 from runteams_core.configuration import chat_setup
@@ -132,7 +135,7 @@ def dispatch(name, arguments=None, context=None):
     if name in ('runteams_audit_public_website','runteams_asset_memory', 'runteams_project_memory', 'runteams_get_environment', 'runteams_request_choice', 'runteams_creator_source', employee_applications.TOOL, chat_automation_tool.TOOL):
         # These use their host-bound local context, never an unrelated cloud core.
         return tool.handler(deepcopy(values), context or {})
-    if name in ('runteams_work_report', 'runteams_employee_document', 'runteams_employee_data', 'runteams_pipeline_work', 'runteams_pipeline_workspace', 'runteams_propose_pipeline_work', 'runteams_verify_pipeline_signing', chat_pipeline_flow.TOOL, chat_pipeline_control.TOOL, chat_setup.TOOL, chat_employee_followup.TOOL, chat_position_runtime.TOOL, chat_delivery_revision.TOOL, chat_delivery_export.TOOL, chat_repeat_order.TOOL):
+    if name in ('runteams_work_report', 'runteams_employee_document', 'runteams_employee_data', 'runteams_pipeline_work', 'runteams_pipeline_workspace', 'runteams_propose_pipeline_work', 'runteams_verify_pipeline_signing', chat_pipeline_flow.TOOL, chat_pipeline_control.TOOL, chat_pipeline_avatars.TOOL, chat_profiles.TOOL, chat_setup.TOOL, chat_employee_followup.TOOL, chat_position_runtime.TOOL, chat_delivery_revision.TOOL, chat_delivery_export.TOOL, chat_repeat_order.TOOL):
         return tool.handler(deepcopy(values), context or {})
     from runteams_core.documents.native_document_tools import dispatch as native_document_tool
     document_result = native_document_tool(name, values, context or {})
@@ -141,10 +144,13 @@ def dispatch(name, arguments=None, context=None):
     native_result=native_employee_tool(name,values,context or {})
     if native_result is not None:return native_result
     from runteams_core.authoring.creator_tool_names import ALL_NAMES
+    # The host owns live turn state (locks, cancellation and callbacks).
+    # Isolate the mapping and model arguments without cloning that state.
+    call_context = dict(context or {})
     if name in ALL_NAMES:
         # Current cloud identity/turn/selection owns this read. Do not initialize
         # an unrelated repository or use model-supplied actor_id as authority.
-        return tool.handler(deepcopy({} if arguments is None else arguments), deepcopy(context or {}))
+        return tool.handler(deepcopy(values), call_context)
     from runteams_core.storage import product_store
     chat_id=(context or {}).get('chat_id')
     if chat_id and product_store.device_chat(chat_id):
@@ -156,15 +162,34 @@ def dispatch(name, arguments=None, context=None):
     except tool_services.ToolServiceUnavailable as exc:
         raise AgentToolError(str(exc)) from exc
     with tool_services.using(service), service.repository.audit_context(actor_id=(context or {}).get("actor_id") or "local-user", source="agent_tool"):
-        result = tool.handler(deepcopy(values), deepcopy(context or {}))
+        result = tool.handler(deepcopy(values), call_context)
     if not isinstance(result, AgentToolResult):
         raise RuntimeError("Agent 工具 {} 返回了无效结果".format(tool.name))
     return result
 
 
+def internal_failure_message(context):
+    # A handler may already have committed a write before its result failed.
+    policy = (context or {}).get('language_policy')
+    if isinstance(policy, dict) and policy.get('communication_language') == 'en':
+        return "The tool failed internally. Check the outcome before repeating any action."
+    return "工具内部出错，操作结果未确认。请先核实已有结果，避免重复执行。"
+
+
+def _encode_result(result):
+    if (not isinstance(result, AgentToolResult) or not isinstance(result.kind, str)
+            or not isinstance(result.message, str) or not isinstance(result.data, dict)):
+        raise TypeError("Invalid agent tool result")
+    envelope = result.envelope()
+    payload = json.dumps(envelope, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    # JSON can contain lone surrogates that would fail later on the UTF-8 stream.
+    payload.encode('utf-8')
+    return envelope, payload
+
+
 def codex_call_result(result):
     """Translate a registry result to Codex App Server dynamic tool output."""
-    payload = json.dumps(result.envelope(), ensure_ascii=False, separators=(",", ":"))
+    _, payload = _encode_result(result)
     return {
         "success": True,
         "contentItems": [{"type": "inputText", "text": payload}],
@@ -174,13 +199,16 @@ def codex_call_result(result):
 def mcp_call_result(name, arguments=None, context=None):
     """Translate one registry invocation to a standard MCP tool result."""
     try:
-        result = dispatch(name, arguments, context)
+        envelope, payload = _encode_result(dispatch(name, arguments, context))
+    except Cancelled:
+        raise
     except AgentToolError as exc:
         return {"content": [{"type": "text", "text": str(exc)}], "isError": True}
-    envelope = result.envelope()
+    except Exception:
+        logging.getLogger(__name__).exception("MCP tool failed: %s", name)
+        return {"content": [{"type": "text", "text": internal_failure_message(context)}], "isError": True}
     return {
-        "content": [{"type": "text", "text": json.dumps(
-            envelope, ensure_ascii=False, separators=(",", ":"))}],
+        "content": [{"type": "text", "text": payload}],
         "structuredContent": envelope,
         "isError": False,
     }
@@ -1447,6 +1475,12 @@ register(AgentTool(name=chat_employee_followup.TOOL, description=chat_employee_f
     input_schema=chat_employee_followup.INPUT_SCHEMA, risk='write', ui_kind='tool', handler=chat_employee_followup.call))
 register(AgentTool(name=chat_position_runtime.TOOL, description=chat_position_runtime.DESCRIPTION,
     input_schema=chat_position_runtime.INPUT_SCHEMA, risk='write', ui_kind='tool', handler=chat_position_runtime.call))
+register(AgentTool(name=chat_pipeline_avatars.TOOL, description=chat_pipeline_avatars.DESCRIPTION,
+    input_schema=chat_pipeline_avatars.INPUT_SCHEMA, risk='write', ui_kind='tool', handler=chat_pipeline_avatars.call,
+    display_label='团队和员工头像'))
+register(AgentTool(name=chat_profiles.TOOL, description=chat_profiles.DESCRIPTION,
+    input_schema=chat_profiles.INPUT_SCHEMA, risk='write', ui_kind='tool', handler=chat_profiles.call,
+    display_label='团队和员工资料'))
 register(AgentTool(name=chat_pipeline_control.TOOL, description=chat_pipeline_control.DESCRIPTION,
     input_schema=chat_pipeline_control.INPUT_SCHEMA, risk='write', ui_kind='tool', handler=chat_pipeline_control.call))
 register(AgentTool(name=chat_pipeline_flow.TOOL, description=chat_pipeline_flow.DESCRIPTION,

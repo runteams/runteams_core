@@ -7,7 +7,8 @@ import os
 from jsonschema import Draft202012Validator
 from runteams_core.assets.collections import collection_schema
 
-PRIVATE=frozenset(("secret","resource","connection","runtime"))
+PRIVATE=frozenset(("secret","resource","connection"))
+RETIRED_FIELDS = ("file_path", "resource", "runtime")
 CHOICES=frozenset(("select","multiselect","checklist"))
 
 
@@ -24,8 +25,36 @@ def declaration_schema():
     return {'$schema': schema['$schema'], **schema['$defs']['employee_configuration']}
 
 
+def current_declaration(value):
+    """Ignore retired path and grant fields without rewriting signed assets or drafts."""
+    if not isinstance(value, dict) or not isinstance(value.get('groups'), list):
+        return value
+    groups = []
+    changed = False
+    for group in value['groups']:
+        if not isinstance(group, dict) or not isinstance(group.get('fields'), list):
+            return value
+        active = [item for item in group['fields'] if not isinstance(item, dict)
+                  or item.get('type') not in RETIRED_FIELDS]
+        if len(active) == len(group['fields']):
+            groups.append(group)
+        else:
+            changed = True
+            if active:
+                groups.append({**group, 'fields': active})
+    return {**value, 'groups': groups} if changed else value
+
+
+def current_owner(owner):
+    if isinstance(owner, dict) and 'configuration' in owner:
+        active = current_declaration(owner['configuration'])
+        if active is not owner['configuration']:
+            return {**owner, 'configuration': active}
+    return owner
+
+
 def fields(definition):
-    return [field for group in definition['groups'] for field in group['fields']]
+    return [field for group in current_declaration(definition)['groups'] for field in group['fields']]
 
 
 def managed_fields(definition):
@@ -40,10 +69,10 @@ def data_fields(definition):
 def _value_error(field, value):
     kind, constraints = field['type'], field.get('constraints', {})
     if kind in PRIVATE:
-        return '此项必须通过平台的资料选择、连接或凭据入口配置。'
+        return '此项必须通过连接或凭据入口配置。'
     if value is None:
         return '请填写此项。' if field.get('required') else ''
-    if kind in ('file_path', 'directory_path'):
+    if kind == 'directory_path':
         if value == '':
             return '请填写此项。' if field.get('required') else ''
         if not isinstance(value, str) or '\x00' in value or not os.path.isabs(value):
@@ -98,10 +127,10 @@ def validate_declaration(value):
         kind = field['type']
         if 'file_input' in field and kind != 'secret':
             raise ValueError('只有本机凭据可以声明密钥文件入口。')
-        if kind in ('file_path', 'directory_path') and 'default' in field:
+        if kind == 'directory_path' and 'default' in field:
             raise ValueError('本机位置由使用者选择。')
         if kind in PRIVATE and 'default' in field:
-            raise ValueError('资料、连接、凭据和运行条件不能带使用者默认值。')
+            raise ValueError('连接和凭据不能带使用者默认值。')
         if kind in CHOICES:
             options = field.get('options', [])
             if not options or len({o['value'] for o in options}) != len(options):
@@ -118,17 +147,10 @@ def validate_declaration(value):
             if 'binding' not in field:
                 raise ValueError('此配置必须声明平台接入来源。')
             provider = field['binding']['provider']
-            expected = {'resource': ('local_asset', 'sdk_resource', 'local_collection'), 'connection': ('sdk_connection',),
-                        'secret': ('native_credential',), 'runtime': ('runtime',)}[kind]
+            expected = {'resource': ('local_collection',), 'connection': ('sdk_connection',),
+                        'secret': ('native_credential',)}[kind]
             if provider not in expected:
                 raise ValueError('配置类型与平台接入来源不符。')
-            resource_kind = field['binding'].get('resource_kind')
-            if kind == 'resource':
-                supported = ('file', 'folder') if provider == 'local_asset' else ('collection',) if provider == 'local_collection' else ('document', 'collection')
-                if resource_kind not in supported:
-                    raise ValueError('资料类型与选择入口不符。')
-            elif resource_kind is not None:
-                raise ValueError('此依赖不接受资料类型。')
             if provider == 'local_collection':
                 collection_schema.validate_binding(field['binding'])
             elif set(field['binding']) & {'access', 'record_schema'}:

@@ -50,7 +50,10 @@ GUIDANCE = (
     '# Edit an authored team draft'
     '\n\n'
     'Use inspect_draft to read saved positions, states, and routes. Call save_draft only for explicit current '
-    'intent, with the inspected source_revision and changed positions, edges, or states. Each supplied list '
+    'intent, with the inspected source_revision and changed positions, edges, or states. Inspect again '
+    'before a second edit. Employee names follow their profiles. Use runteams_edit_profiles for team or '
+    'employee names and descriptions, never save_draft or browser automation. A role-specific note uses '
+    'description (up to 300 characters), never summary. Each supplied list '
     'replaces that whole list, so preserve unrelated entries and attributes. New approval positions use kind '
     'approval, with approved for pass and rejected for return. Keep existing routes unless requested. Use '
     'completed for employee completion. Connect named destinations and ask if ambiguous. Draft and position '
@@ -95,6 +98,9 @@ class _RuntimeTurn:
     requests: dict = field(default_factory=dict)
     declined: bool = False
     draft_revision: str | None = None
+    draft_operation_id: str | None = None
+    avatar_revision: str | None = None
+    avatar_operation_key: str | None = None
     compared_from: str | None = None
     restore_declined: bool = False
     staffing_choices: dict = field(default_factory=dict)
@@ -123,14 +129,14 @@ def _draft(core, runtime, arguments, *, transform=None, policy=None):
     turn = runtime.turn
     operation = arguments['operation']
     reference = turn.reference
-    operation_id = turn.operation_id(0, 'save_draft')
-    receipt_request = {'reference': reference, 'operation_id': operation_id}
-    if operation == 'draft_receipt':
-        _draft_message(turn)
-        return settings.edit_receipt(core, receipt_request)
-
     with turn.lock:
         _draft_message(turn)
+        if operation == 'draft_receipt':
+            if not runtime.draft_operation_id:
+                return {'state': 'unknown'}
+            return settings.edit_receipt(core, {'reference': reference, 'operation_id': runtime.draft_operation_id})
+        # Keep retries idempotent, but a new inspected base is a distinct edit.
+        operation_id = turn.operation_id(0, 'save_draft:' + arguments.get('source_revision', ''))
         revisions = work.source(reference)
         if operation == 'inspect_draft':
             with revisions.current_snapshot() as (revision, files):
@@ -148,6 +154,8 @@ def _draft(core, runtime, arguments, *, transform=None, policy=None):
         if operation in _HISTORY_OPERATIONS:
             if operation == 'restore_draft' and runtime.restore_declined:
                 return {'status': 'cancelled'}
+            if operation == 'restore_draft':
+                runtime.draft_operation_id = operation_id
             result = chat_pipeline_history.execute(core, reference, arguments,
                 inspected_revision=runtime.draft_revision, operation_id=operation_id, check_intent=check_intent,
                 compared_from=runtime.compared_from, confirm=turn.confirm, policy=policy)
@@ -166,6 +174,14 @@ def _draft(core, runtime, arguments, *, transform=None, policy=None):
             candidate = transform(previous)
         else:
             changes = {key: arguments[key] for key in ('positions', 'edges', 'states') if key in arguments}
+            old_positions = {item['key']: item for item in previous['pipeline']['positions']}
+            for position in changes.get('positions', []):
+                old = old_positions.get(position.get('key')) if isinstance(position.get('key'), str) else None
+                if (old and old['kind'] == 'employee' and position.get('kind') == 'employee'
+                        and position.get('employee_ref') == old['employee_ref'] and position.get('name') != old['name']):
+                    raise ContractError('岗位名称跟随员工。请用 runteams_edit_profiles 修改员工名字。')
+                if 'summary' in position:
+                    raise ContractError('岗位不支持 summary。岗位说明用 description，员工简介请用 runteams_edit_profiles。')
             candidate = {**previous, 'pipeline': {**previous['pipeline'], **changes}}
         graph = candidate['pipeline']
         if previous == candidate:
@@ -174,8 +190,9 @@ def _draft(core, runtime, arguments, *, transform=None, policy=None):
                     raise ContractError('源码已在其他位置更新，请重新查看草稿。')
             return {'status': 'unchanged', 'source_revision': base, 'pipeline': graph}
 
+        runtime.draft_operation_id = operation_id
         try:
-            result = settings.edit(core, {**receipt_request, 'base_revision': base,
+            result = settings.edit(core, {'reference': reference, 'operation_id': operation_id, 'base_revision': base,
                                           'asset': candidate}, before_commit=check_intent)
         except OSError:
             logging.getLogger(__name__).exception('Could not confirm pipeline draft save %s', operation_id)

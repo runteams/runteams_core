@@ -4,9 +4,6 @@ from runteams_core.foundation.contracts import ContractError
 def dispatch(core,action,data,active_ids=(),wake=lambda:None):
     from runteams_core.pipelines import source_pipeline_work as pipelines
     core._actor()
-    if action == 'environment-check':
-        from runteams_core.agents.environment.media_checks import check
-        return check(data), 200
     from runteams_core.pipelines import source_pipeline_trash as trash
     if action == 'trash-catalog' and not data:
         from runteams_core.conversations import asset_sources

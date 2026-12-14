@@ -142,6 +142,8 @@ def validate_sources(files):
         employee = strict_json(files[path])
         if not isinstance(employee.get('name'), str) or not employee['name'].strip() or len(employee['name']) > 160 or not isinstance(employee.get('avatar'), str) or not employee['avatar'] or len(employee['avatar']) > 180:
             raise CreatorContractError('invalid_employee_identity', '员工名字或头像无效。')
+        if 'description' in employee and (not isinstance(employee['description'], str) or len(employee['description']) > 12000):
+            raise CreatorContractError('invalid_employee_identity', '员工简介应为不超过 12000 字的文本。')
         attachment(employee['avatar'], files)
 
 
@@ -206,6 +208,9 @@ def edit(store, source_id, body):
             avatar, picture = prepare_picture(avatar); files[avatar] = picture
         elif not bundled(avatar):
             raise ValueError('请选择图片或使用包内头像。')
+    if employee['name'] != body['name']:
+        from runteams_core.assets.asset_profiles import sync_names
+        sync_names(files, {path: body['name']})
     employee = {**employee, 'name': body['name'], 'avatar': avatar}
     files[path] = canonical(employee) + b'\n'
     validate_sources(files)

@@ -288,7 +288,6 @@
   }else if(s.unavailable)content=RunTeamsEmptyStates.markup('automations',{
    title:'暂时无法设置自动化',titleKey:'scheduledAutomation.unavailable'
   })+list;
-  else if(!list&&!s.templates?.length&&!s.templateReadError)content=RunTeamsEmptyStates.markup('automations',{titleKey:'automationList.empty'});
   const recovery=pending(s)&&!s.submitting?`<div class="employee-automation-recovery" role="status">
    ${copy('scheduledAutomation.operationPending','上次操作没有完成。')}
    <button type="button" class="btn" onclick="RunTeamsEmployeeAutomation.recover()" ${s.busy?'disabled':''}>${copy('scheduledAutomation.retryOperation','重试')}</button>

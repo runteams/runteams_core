@@ -1682,10 +1682,9 @@ html[data-theme="dark"] .agent-question-docked { background:var(--surface-hover)
 
 /* The current working folder is part of the composer context, beside attachments. */
 .conversation-folder-trigger{box-sizing:border-box;height:var(--composer-picker-height);max-width:146px;min-width:0;display:inline-flex;align-items:center;padding:0 6px;border:0;border-radius:999px;background:transparent;color:var(--ink2);font:500 calc(12px * var(--interface-font-scale,1))/calc(18px * var(--interface-font-scale,1)) var(--ui);flex:0 1 auto;cursor:pointer;white-space:nowrap}
-.conversation-folder-trigger>span{min-width:0;overflow:hidden;text-overflow:ellipsis;color:light-dark(#7f2946,#e5a4b7)}
+.conversation-folder-trigger>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .conversation-folder-trigger:hover,.conversation-folder-trigger[data-menu-open="true"],.conversation-folder-trigger[aria-expanded="true"]{background:var(--hover);color:var(--ink)}
 .conversation-folder-trigger:disabled{opacity:.5;cursor:default}
-.conversation-folder-trigger.is-unavailable>span{color:var(--status-danger)}
 .conversation-folder-trigger:focus-visible{outline:2px solid var(--control-focus);outline-offset:2px}
 #popmenu.conversation-folder-menu{width:max-content;min-width:0;max-width:min(220px,calc(100vw - 16px));padding:6px;gap:0;border:.5px solid var(--line);border-radius:var(--radius-md);background:var(--panel);box-shadow:0 6px 20px -2px color-mix(in srgb,var(--ink) 8%,transparent),0 1px 3px color-mix(in srgb,var(--ink) 4%,transparent)}
 #popmenu.conversation-folder-menu a[data-i]{color:var(--ink);min-height:34px;padding:7px 10px;margin:0;border-radius:var(--radius-sm);gap:0;cursor:pointer}

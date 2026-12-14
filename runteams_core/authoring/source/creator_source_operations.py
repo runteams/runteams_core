@@ -125,6 +125,9 @@ def write(store, identity, file, body, scope, serialize):
         from runteams_core.authoring.creator_local_authoring import session_for
         value = {'session': serialize(session_for(store, identity,
             scope, body['runtime']))}
+    elif file == '/identity' and isinstance(body, dict) and 'description' in body:
+        from runteams_core.assets.asset_profiles import save_description
+        value = save_description(store, identity, body)
     elif file == '/identity':
         from runteams_core.employees.employee_avatars import edit
         value = edit(store, identity, body)

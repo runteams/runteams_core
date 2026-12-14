@@ -71,9 +71,13 @@ function paint(state){
  }
 }
 async function readView(state){
+ const request=state.request=Symbol();
  state.info=null;state.error='';paint(state);
- try{state.info=await read(state.kind,state.id,state.entry,state.token);}
- catch{state.error='loadError';}
+ try{
+  const info=await read(state.kind,state.id,state.entry,state.token);
+  if(state.request!==request)return;
+  state.info=info;
+ }catch{if(state.request!==request)return;state.error='loadError';}
  paint(state);
 }
 async function handle(state,action){
@@ -490,5 +494,8 @@ async function open(kind,id,entry,onSaved,options={}){
  modal.showModal();mode(!options.preview);
 }
 window.RunTeamsLocale?.onChange?.(()=>{if(currentView)paint(currentView);});
-window.RunTeamsGuideEditor={open,section,toggle,panel,generate,switchMarkup};
+function refreshAfterEdit(sourceId){
+ if(currentView?.id===sourceId&&!currentView.busy&&currentView.token===scope())void readView(currentView);
+}
+window.RunTeamsGuideEditor={open,section,toggle,panel,generate,switchMarkup,refreshAfterEdit};
 })();
