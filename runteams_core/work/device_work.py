@@ -177,9 +177,9 @@ class DeviceWorkStorage:
     def __init__(self, path=None):
         self.scope = device_data.identity()
         expected = database_path()
-        self.path = str(Path(os.path.abspath(path)) if path is not None else expected)
-        if Path(self.path) != expected:
+        if path is not None and storage_path(path) != storage_path(expected):
             raise PermissionError('本机工作属于其他账户或服务。')
+        self.path = str(expected)
         self.binding = _binding(self.scope)
         with _locks_guard:
             self._lock = _locks.setdefault(self.path, _WorkLock())
