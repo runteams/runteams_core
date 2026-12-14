@@ -50,6 +50,10 @@ def closure(root, seeds):
     return sorted(selected)
 
 
+# Contract files the compiler sources read outside contracts/creator-system.
+COMPILER_CONTRACTS = ('asset-interfaces.json', 'product-model-v2.json', 'marketplace-pipeline-v2.json')
+
+
 def developer_sources(root):
     from runteams_core.authoring.creator_definitions import compiler_identity
     from runteams_core.authoring.workers.creator_worker_process import WORKERS

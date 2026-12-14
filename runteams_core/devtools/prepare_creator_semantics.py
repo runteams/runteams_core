@@ -18,7 +18,7 @@ import zipfile
 ROOT = source_root()
 def platform_sources():
     """Select the actual canonical compiler dependency closure and its resources."""
-    from .python_sources import closure
+    from .python_sources import COMPILER_CONTRACTS, closure
     seeds = (
         'runteams_core/authoring/creator_contracts.py',
         'runteams_core/authoring/creator_definitions.py',
@@ -31,7 +31,7 @@ def platform_sources():
     sources['VERSION'] = (ROOT/'VERSION').read_bytes()
     for path in (ROOT/'contracts/creator-system').rglob('*.json'):
         sources[path.relative_to(ROOT).as_posix()] = path.read_bytes()
-    for name in ('product-model-v2.json','marketplace-pipeline-v2.json'):
+    for name in COMPILER_CONTRACTS:
         sources['contracts/'+name] = (ROOT/'contracts'/name).read_bytes()
     return sources
 

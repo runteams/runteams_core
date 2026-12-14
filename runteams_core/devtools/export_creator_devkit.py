@@ -17,7 +17,7 @@ from runteams_core.authoring.compilation.creator_build_tools import ESBUILD_EXEC
 from runteams_core.authoring.creator_contracts import canonical
 from runteams_creator_dev.scaffold import inventory
 
-from runteams_core.devtools.python_sources import developer_sources
+from runteams_core.devtools.python_sources import COMPILER_CONTRACTS, developer_sources
 
 
 def export_mcp(output,runtime_root,libraries,esbuild):
@@ -44,7 +44,7 @@ def export_mcp(output,runtime_root,libraries,esbuild):
         if path.suffix in ('.md','.ts','.html','.css','.txt'):copy(path,kit/'runteams_creator_dev'/path.name)
     for path in (ROOT/'contracts/creator-system').rglob('*'):
         if path.is_file():copy(path,kit/'runteams_core/_resources'/path.relative_to(ROOT))
-    for name in ('product-model-v2.json','marketplace-pipeline-v2.json'):copy(ROOT/'contracts'/name,kit/'runteams_core/_resources/contracts'/name)
+    for name in COMPILER_CONTRACTS:copy(ROOT/'contracts'/name,kit/'runteams_core/_resources/contracts'/name)
     for path in (ROOT/'sdk/ui').rglob('*'):
         if path.is_file() and 'node_modules' not in path.parts and 'tests' not in path.parts:copy(path,kit/'runteams_core/_resources'/path.relative_to(ROOT))
     for folder in ('sdk/runtime','sdk/shared','web/worker-avatars'):
