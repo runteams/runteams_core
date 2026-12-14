@@ -4,9 +4,9 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
+const html = require('./page_source.cjs').pageSource();
 const draftFunctions = html.slice(html.indexOf('function serializableConversationDraftValue('),
-  html.indexOf('/* module:conversation:conversationModeTitle */'));
+  html.indexOf('function conversationFixedContext('));
 const draftLoader = html.match(/^function loadConversationPanelDrafts[^\n]+/m)[0];
 const operationId = 'bf14b2c1-d096-4776-87e4-efe35ee40012';
 const generation = 'library-generation';

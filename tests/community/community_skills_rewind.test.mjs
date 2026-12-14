@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import {createLocalClient} from './community_transport_fixture.mjs';
 
 test('the shared chip converter preserves a native skill trigger and plugin identity',()=>{
- const source=fs.readFileSync('web/index.html','utf8').match(/^function capabilityFromPlugin\(item\).*$/m)[0],context={};
+ const source=fs.readFileSync('web/modules/conversation-composer.js','utf8').match(/^function capabilityFromPlugin\(item\).*$/m)[0],context={};
  vm.createContext(context);vm.runInContext(source,context);
  const skill=context.capabilityFromPlugin({kind:'skill',id:'skill:atlas-method',name:'Atlas Method',trigger_name:'atlas-method',channel_id:2});
  assert.equal(skill.kind,'skill');assert.equal(skill.trigger_name,'atlas-method');assert.equal(skill.id,'skill:atlas-method');

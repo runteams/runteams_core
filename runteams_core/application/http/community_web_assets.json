@@ -451,6 +451,14 @@
     "web/modules/account.js",
     "text/javascript; charset=utf-8"
   ],
+  "/modules/conversation-composer.js": [
+    "web/modules/conversation-composer.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/conversation-panel.js": [
+    "web/modules/conversation-panel.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/modules/conversation.css": [
     "web/modules/conversation.css",
     "text/css; charset=utf-8"

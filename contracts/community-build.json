@@ -717,6 +717,8 @@
     "web/ui/workspace-theme.js",
     "web/modules/account.css",
     "web/modules/account.js",
+    "web/modules/conversation-composer.js",
+    "web/modules/conversation-panel.js",
     "web/modules/conversation.css",
     "web/modules/conversation.js",
     "web/modules/document-reader.js",

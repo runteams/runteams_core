@@ -67,7 +67,7 @@ test('switching the interface language updates employee suggestions in place and
     ICON: () => '',
     esc: value => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;'),
   });
-  const shell = fs.readFileSync('web/index.html', 'utf8');
+  const shell = require('./page_source.cjs').pageSource();
   for (const name of ['workExampleItems', 'workExamplePreview']) {
     vm.runInContext(shell.match(new RegExp('function '+name+'\\([^]*?\\n}'))[0], host);
   }

@@ -4,7 +4,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const editor = fs.readFileSync('web/modules/conversation.js', 'utf8');
-const shell = fs.readFileSync('web/index.html', 'utf8');
+const shell = require('./page_source.cjs').pageSource();
 const capabilityMarkers = shell.match(/^const CAPABILITY_MARKER_OPEN=.*$/m)[0];
 
 function setup({surface = 'chat', worker = false, native, result = {folder_paths: []}} = {}) {

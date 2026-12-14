@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const shell = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
+const shell = require('./page_source.cjs').pageSource();
 const picker = shell.slice(shell.indexOf('async function openConversationAttachmentPicker('),
   shell.indexOf('function removeConversationAttachment('));
 const draft = shell.slice(shell.indexOf('function serializableConversationDraftValue('),

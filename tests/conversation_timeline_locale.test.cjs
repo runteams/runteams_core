@@ -117,7 +117,7 @@ test('task and execution drawers filter browser controls before limiting work no
 
 
 test('only the continuing product state localizes across interaction and stream updates', () => {
-  const html = readFileSync(join(__dirname, '../web/index.html'), 'utf8');
+  const html = require('./page_source.cjs').pageSource();
   const stream = html.slice(html.indexOf('function applyAgentStreamEvent('),
     html.indexOf('const _liveAgentRenderPending='));
   const host = vm.createContext({esc: String, ICON: () => '', newAgentTrace: () => ({steps: [], activity: []})});

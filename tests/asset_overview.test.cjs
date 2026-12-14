@@ -657,7 +657,7 @@ test('unconfigured device employee and pipeline chats use the verified conversat
   });
   vm.runInContext(fs.readFileSync('web/ui/model-channels.js', 'utf8'), context);
   context.RunTeamsModelChannels = context.window.RunTeamsModelChannels;
-  const shell = fs.readFileSync('web/index.html', 'utf8');
+  const shell = require('./page_source.cjs').pageSource();
   for (const name of ['chatRuntimeScopeOf', 'pageRuntime', 'defaultChatConfig', 'normalizeConversationModelConfig']) {
     vm.runInContext(shell.match(new RegExp('function '+name+'\\([^]*?\\n}'))[0], context);
   }

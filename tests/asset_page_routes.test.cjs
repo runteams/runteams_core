@@ -4,7 +4,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 test('reopening a chat reads a background delivery and keeps a live local turn attached', async () => {
-  const source = fs.readFileSync('web/index.html', 'utf8');
+  const source = require('./page_source.cjs').pageSource();
   const start = source.indexOf('function readConversationSession(');
   const end = source.indexOf('function restoreConversationWorkspace(', start);
   const stale = {id: 42, messages: []};
@@ -90,7 +90,7 @@ test('employee and pipeline links identify their objects on cold load and after 
 });
 
 test('opening an employee keeps the employee URL, selecting a conversation opens its own URL', async () => {
-  const source = fs.readFileSync('web/index.html', 'utf8');
+  const source = require('./page_source.cjs').pageSource();
   const start = source.indexOf('async function openRailConversationSession(');
   const end = source.indexOf('function openConversationSession(', start);
   const employee = '/employees/' + '4a7v9bn2';

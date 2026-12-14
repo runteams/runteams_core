@@ -60,7 +60,7 @@ test('employee page refresh keeps the welcome layout until its session is ready'
   vm.createContext(host);
   vm.runInContext(fs.readFileSync('web/ui/page-skeletons.js', 'utf8'), host);
   host.bootSkeletonKind = host.RunTeamsSkeletons.normalize;
-  const html = fs.readFileSync('web/index.html', 'utf8');
+  const html = require('./page_source.cjs').pageSource();
   const render = html.match(/^function railConversation\(options=\{\}\)\{[\s\S]*?^\}/m)[0];
   vm.runInContext(render, host);
 
