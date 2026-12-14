@@ -162,8 +162,9 @@ def write(core, *, name, document, document_id=None, base_revision=0, document_k
     if not title or len(title)>200: raise ContractError('请填写文档名称，最多200个字。')
     if type(base_revision) is not int or base_revision < 0: raise ContractError('请先读取当前文档再保存。')
     document = validate(document)
-    from runteams_core.documents.document_service import _normalize_agent_document_key, _normalize_document_data_view
-    data_view=_normalize_document_data_view(data_view)
+    from runteams_core.documents.document_service import _normalize_agent_document_key
+    from runteams_core.documents.document_views import normalize_data_view
+    data_view=normalize_data_view(data_view)
     if (task_report is not None or prepared_attachments) and (connection is None or author != 'system' or task_report is None):
         raise ContractError('任务汇报只能由任务记录生成。')
     lock = core.repository.definition_lock() if connection is None else nullcontext()

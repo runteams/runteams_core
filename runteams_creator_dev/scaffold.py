@@ -43,7 +43,6 @@ def initialize(kit, target, key, name):
 
 def open_archive(kit,archive,target):
     """Continue exact platform-exported source in a new independent workspace."""
-    from .archive import inspect_file
     from .cli import check
     from tempfile import TemporaryDirectory
     from .knowledge import inspect_package, media

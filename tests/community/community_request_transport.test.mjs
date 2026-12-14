@@ -166,21 +166,6 @@ test('the real work UI separates initial reads from retained unknown save receip
   }finally{delete globalThis.RunTeamsWorkState;}
 });
 
-test('a requested backup is protected while its original work UI prerequisite is still reading',async()=>{
-  let release,posts=0;
-  const module=await subject(async(path)=>{
-    if(path==='/api/library')return Response.json({storage_kind:'local',library_id:library,generation:'original'});
-    assert.equal(path,'/api/backups');posts++;return Response.json({state:'completed'});
-  },globalThis);
-  globalThis.RunTeamsWorkState={pending:true,pendingSave:false,flush:()=>new Promise(resolve=>release=()=>{globalThis.RunTeamsWorkState.pending=false;resolve();})};
-  try{
-    const backup=module.request('/api/backups','POST',{});while(!release)await tick();
-    assert.equal(posts,0);assert.equal(window.RunTeamsLocalDesktop.checkClose(true),'pending');
-    release();assert.deepEqual(await backup,{state:'completed'});assert.equal(posts,1);
-    assert.equal(window.RunTeamsLocalDesktop.checkClose(),'ready');
-  }finally{delete globalThis.RunTeamsWorkState;}
-});
-
 function heldFetch(){
   const calls=[],release=new Map();
   return {calls,release,fetch:(path,{signal})=>{calls.push(path);return new Promise((resolve,reject)=>{

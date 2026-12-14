@@ -1,9 +1,7 @@
 """MCP Apps adapter on the existing private native WebView transport."""
-import json
 import secrets
 import threading
 import uuid
-from urllib.parse import urlsplit
 
 from runteams_core.foundation.transport.native_view_transport import NativeViewTransport, _Server
 from runteams_core.employees.mcp.employee_mcp import MCPError

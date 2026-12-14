@@ -160,7 +160,6 @@ class SourceWorkService:
 
 
     def recover_source_workflows(self):
-        from runteams_core.employees.employee_chat_work import finish
         from runteams_core.employees.employee_work_contracts import SCHEMA
         with self.repository.connect() as connection:
             ids=[row['id'] for row in connection.execute(
@@ -191,7 +190,7 @@ class SourceWorkService:
         pending=self.__dict__.get('_pending_pipeline_recoveries',set())
         if pending:
             import time
-            from runteams_core.pipelines.source_pipeline_flow import recover, RecoveryPending
+            from runteams_core.pipelines.source_pipeline_flow import recover
             if time.monotonic()>=getattr(self,'_next_pipeline_recovery_at',0):
                 self._next_pipeline_recovery_at=time.monotonic()+5
                 ordered=sorted(pending)

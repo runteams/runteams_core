@@ -3,7 +3,6 @@ import threading
 from runteams_core.documents.local_documents import LocalDocuments
 from runteams_core.work.work_ledger import WorkLedger
 from runteams_core.work.source_work_service import SourceWorkService
-from runteams_core.foundation.contracts import ContractError
 
 from runteams_core.work.work_parameters import WorkParameters
 

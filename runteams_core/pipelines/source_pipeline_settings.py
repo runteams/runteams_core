@@ -10,11 +10,9 @@ import json
 import uuid
 from contextlib import contextmanager
 
-from runteams_core.storage import device_data
-from runteams_core.pipelines import source_pipeline_work as work, source_pipeline_control as control
+from runteams_core.pipelines import source_pipeline_work as work
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.authoring.creator_contracts import canonical, strict_json, digest
-from runteams_core.authoring.source.creator_source_revisions import Revisions
 from runteams_core.configuration.employee_configuration import ConfigurationStore, EMPTY, profile
 
 

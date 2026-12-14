@@ -7,7 +7,6 @@
 import json
 import os
 import re
-import shutil
 
 from runteams_core.agents.adapters.adapter_base import (AGENT_AUTHORITY_PROFILES, EXECUTION_PIPELINE_AGENT,
                                                        EXECUTION_USER_AGENT, WorkerAdapter,

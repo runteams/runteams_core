@@ -153,14 +153,7 @@ async function connect(){
  return connected;
 }
 async function preparePost(path){
- const backup=path.startsWith('/api/backups');
- try{
-  if(path!=='/api/language-preference')await languageSync.catch(()=>syncLanguage());
-  if(backup&&globalThis.RunTeamsWorkState?.pending)await RunTeamsWorkState.flush();
- }catch(cause){
-  if(!backup)throw cause;
-  throw Object.assign(new Error(cause.message,{cause}),{backupNotStarted:true,status:cause.status,code:cause.code});
- }
+ if(path!=='/api/language-preference')await languageSync.catch(()=>syncLanguage());
 }
 export async function request(path,method='GET',body,options={}){
  await connect();
@@ -178,13 +171,6 @@ export async function stream(path,body,onEvent,options){
  pending++;
  try{return await client.stream(path,body,onEvent,options);}
  finally{pending--;}
-}
-export async function uploadBackup(file,operationId,action,digest){
- await connect();if(closing)throw Error('窗口正在关闭。');pending++;
- try{
-  if(action==='restore')await preparePost('/api/backups/restore');
-  return await client.uploadBackup(file,operationId,action,digest);
- }finally{pending--;}
 }
 export async function readSettings(){
  if(operation)await commitSettings();

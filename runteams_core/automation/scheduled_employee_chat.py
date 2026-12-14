@@ -6,7 +6,6 @@ No alternate model client, tool executor or automatic approval is introduced.
 """
 import json
 import sqlite3
-import threading
 
 from runteams_core.storage import device_data
 from runteams_core.foundation.contracts import ContractError
@@ -78,7 +77,6 @@ def outcome(chat_id,after_message_id=None,*,response_message_id=None):
 
 
 def execute(host, backend, job, asset, cancel_event=None):
-    from runteams_core.storage import product_store as store
     device_data.check(backend.scope)
     from runteams_core.employees.employee_context import current
     if not current().scheduled_host_ready(host):

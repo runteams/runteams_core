@@ -11,7 +11,6 @@ from runteams_core.foundation.regular_files import storage_path
 from runteams_core.storage.repository_service import RepositoryService
 from runteams_core.storage.repository import utc_now
 from runteams_core.employees import employee_documents
-from runteams_core.documents.document_views import normalize_data_view as _normalize_document_data_view
 
 _PLACEHOLDER_POSITION = re.compile(r"^第\s*\d+\s*岗$")
 AGENT_DOCUMENT_KEY = re.compile(r"^[a-z0-9][a-z0-9._-]{0,119}$")

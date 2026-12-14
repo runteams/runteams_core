@@ -1,6 +1,5 @@
 """Loopback-only transport for the local application; no account or cloud routes."""
 import hmac
-from pathlib import Path
 from urllib.parse import quote
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie, CookieError

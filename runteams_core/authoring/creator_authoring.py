@@ -28,7 +28,6 @@ def reference(kind):
     value={'kind': kind, 'sha256': hashlib.sha256(body).hexdigest(),
         **({'schema': strict_json(body)} if path.endswith('.json') else {'content': body.decode('utf-8')})}
     if kind=='authoring':
-        from pathlib import Path
         root=resource_root()
         paths=['sdk/runtime/LICENSE', 'sdk/runtime/README.md', 'sdk/runtime/contract-provenance.json', 'sdk/runtime/index.d.ts', 'sdk/runtime/index.js', 'sdk/runtime/internal/guards.js', 'sdk/runtime/internal/requests.d.ts', 'sdk/runtime/internal/requests.js', 'sdk/runtime/package.json', 'sdk/shared/guards.js']
         value['native_runtime']={'host_expression':'globalThis.runteamsRuntimeHost','factory':'createRuntime',

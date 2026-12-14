@@ -76,28 +76,6 @@ class AutomationScheduler:
             self._thread.join(1)
         self._unregister()
 
-    def cancel_automation(self, automation_id, reason="自动化已暂停", wait_timeout=0, backend=None):
-        automation_id = int(automation_id)
-        targets = [backend] if backend is not None else self.backends
-        for store in targets:
-            store.cancel_queued_automation_runs(automation_id, reason)
-        with self._lock:
-            controls = [control for control in self._active.values()
-                        if int(control["automation_id"]) == automation_id and
-                        (backend is None or control["backend"] is backend)]
-        for control in controls:
-            control["cancel"].set()
-        deadline = time.time() + max(0, float(wait_timeout or 0))
-        for control in controls:
-            if control["thread"] is threading.current_thread():
-                continue
-            remaining = deadline - time.time()
-            if remaining <= 0:
-                break
-            control["thread"].join(remaining)
-        self._wake.set()
-        return not any(control["thread"].is_alive() for control in controls)
-
     def _loop(self):
         self._next_reconcile = 0.0
         while not self._stopping.is_set():

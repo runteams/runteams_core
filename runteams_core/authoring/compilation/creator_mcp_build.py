@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from runteams_core.authoring.creator_contracts import ROOT, CreatorContractError, compile_source, canonical, contract, digest
+from runteams_core.authoring.creator_contracts import ROOT, CreatorContractError, compile_source, contract, digest
 from runteams_core.authoring.workers.creator_worker_process import environment
 from runteams_core.authoring.creator_definitions import compiler_identity, definition_artifacts, definition_target
 from runteams_core.authoring.compilation.creator_mcp_source import packages, execution, PROJECT

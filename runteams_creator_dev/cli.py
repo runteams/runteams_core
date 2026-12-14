@@ -9,7 +9,6 @@ from tempfile import TemporaryDirectory
 from runteams_core.foundation.content_hashes import sha256 as sha
 from runteams_core.authoring.creator_contracts import MAX_BYTES, MAX_FILES, CreatorContractError, relative, source_files, strict_json, tree
 from . import VERSION
-from .archive import inspect_file, pack
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -90,13 +89,6 @@ def run_local_code(args, built, runtime, root):
         return preview.run_tests(strict_json(Path(args.cases).read_bytes()))
     finally:
         preview.close()
-
-
-def write_new(path, body):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open('xb') as stream:
-        stream.write(body)
 
 
 def main(argv=None, *, packaged=False):

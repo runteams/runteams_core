@@ -239,18 +239,6 @@ def _employee_summary(item):
     return tool_services.current().employee_summary(item["id"])
 
 
-def _employee_work_skill(employee, requested=""):
-    from runteams_core.authoring.definition_contracts import select_work_unit
-    from runteams_core.foundation.contracts import ContractError
-    release = employee.get("active_release")
-    if release is None:
-        raise AgentToolError("这名员工还没有发布")
-    try:
-        return select_work_unit(release["snapshot_json"], requested or None)["skill_key"]
-    except ContractError as exc:
-        raise AgentToolError(str(exc)) from exc
-
-
 def _workflow_summary(item):
     snapshot = item.get("snapshot_json") or {}
     task = snapshot.get("task") or {}

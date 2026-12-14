@@ -499,7 +499,6 @@ def verify(directory, scope):
         from runteams_core.storage.repository import Repository
         previous = None
         connection.row_factory = sqlite3.Row
-        from runteams_core.employees.employee_work_contracts import SCHEMA as SOURCE_WORK
         from runteams_core.employees.employee_work_contracts import verify_frozen
         for identifier,task_reference,raw in connection.execute('SELECT wr.id,t.employee_reference,wr.snapshot_json FROM workflow_runs wr JOIN tasks t ON t.id=wr.task_id WHERE t.employee_reference IS NOT NULL'):
             value=verify_frozen(json.loads(raw),scope)

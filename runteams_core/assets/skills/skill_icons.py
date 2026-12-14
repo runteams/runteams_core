@@ -65,10 +65,6 @@ def public_icon(value):
     return {**descriptor, "label": label, "paths": list(paths)}
 
 
-def icon_options():
-    return [{"id": icon_id, "meaning": value[0], "tone": value[1]} for icon_id, value in CATALOG.items()]
-
-
 def read_icon(files):
     if FILE_NAME not in files:
         return None

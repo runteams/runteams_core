@@ -10,13 +10,12 @@ import json
 import re
 import time
 import uuid
-from contextlib import nullcontext
 
 from runteams_core.storage import device_data
 from runteams_core.work import workflow_policy
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.pipelines.pipeline_definition import PIPELINE_FLOW_ORDER
-from runteams_core.authoring.creator_contracts import canonical, digest, relative, strict_json
+from runteams_core.authoring.creator_contracts import canonical, digest, strict_json
 from runteams_core.storage.repository import utc_now
 
 

@@ -2,7 +2,7 @@
 import os
 from runteams_core.foundation.regular_files import storage_path
 
-from runteams_core.authoring.creator_contracts import canonical, digest, strict_json, tree
+from runteams_core.authoring.creator_contracts import canonical, strict_json, tree
 from runteams_core.authoring.compilation.creator_local_build import LocalBuilds
 from runteams_core.authoring.source.source_artifacts import KEY
 from runteams_core.authoring.source.creator_local_source import HASH, LocalSources, _read

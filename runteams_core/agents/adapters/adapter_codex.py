@@ -3,7 +3,6 @@
 import json
 import os
 import re
-import shutil
 
 from runteams_core.agents.adapters.adapter_base import AGENT_AUTHORITY_PROFILES, WorkerAdapter, validate_execution_profile
 from runteams_core.foundation.errors import RateLimited, Transient

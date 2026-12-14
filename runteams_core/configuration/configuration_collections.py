@@ -7,7 +7,6 @@ import hashlib
 import re
 import tempfile
 from pathlib import Path
-from runteams_core.storage import device_data
 from runteams_core.assets.collections.local_collections import Collections
 from runteams_core.foundation.identity.work_identity import schedule_binding
 

@@ -8,7 +8,6 @@ from runteams_core.foundation.contracts import FrozenRuntimeChanged
 import contextvars
 import http.client
 import re
-from pathlib import Path
 import secrets
 import threading
 import time

@@ -6,7 +6,7 @@ resends the original task. Unconfirmed effects remain behind the existing gate.
 import json
 import uuid
 
-from runteams_core.authoring.creator_contracts import canonical, digest
+from runteams_core.authoring.creator_contracts import digest
 
 
 def inspect_terminal(core,frozen,native,connection=None):

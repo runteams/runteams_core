@@ -802,10 +802,6 @@ def _claude_models(channel, timeout=8):
             p.stdout.close()
 
 
-def _fallback_models():
-    return []
-
-
 def _catalog_key(channel, executable):
     from runteams_core.agents.environment.cli_discovery import executable_stamp
     from runteams_core.agents.models.model_catalog_display import _identity

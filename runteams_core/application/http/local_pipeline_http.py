@@ -1,5 +1,4 @@
 """Library ingress to the canonical source pipeline operations."""
-import re
 PREFIX='/api/device/work/source-pipelines/'
 
 def handles(path):

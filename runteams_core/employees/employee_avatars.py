@@ -9,9 +9,8 @@ import hashlib
 import io
 import json
 from functools import lru_cache
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 import re
-import sys
 import xml.etree.ElementTree as ET
 
 from runteams_core.authoring.creator_contracts import CreatorContractError, relative, strict_json

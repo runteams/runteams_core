@@ -16,9 +16,8 @@ from runteams_core.employees import employee_references, source_employee_trash
 from runteams_core.assets import source_links
 from runteams_core.conversations.page_paths import asset_key, short_ids, page_id
 from runteams_core.authoring.creator_contracts import canonical, strict_json
-from runteams_core.authoring.source.creator_local_source import current_store, _read
+from runteams_core.authoring.source.creator_local_source import current_store
 from runteams_core.authoring.source.creator_source_revisions import Revisions
-from runteams_core.assets.asset_references import BusinessReference
 
 SCHEMA='runteams.employee-directory/v1'
 

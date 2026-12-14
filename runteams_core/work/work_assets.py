@@ -1,5 +1,5 @@
 """Canonical asset preflight and mounts shared by both employee hosts."""
-import os,shutil
+import os
 from pathlib import Path
 from runteams_core.foundation.regular_files import remove_tree
 from runteams_core.assets import local_assets

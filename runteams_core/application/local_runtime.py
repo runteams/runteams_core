@@ -380,7 +380,6 @@ class LocalRuntime:
         if value.get('kind') != 'general' and not self.source_chat(value):
             raise KeyError('本机对话不存在。')
         if any(m.get('applied') for m in value.get('messages',[])):
-            from runteams_core.documents.local_documents import LocalDocuments
             value['device_page_ids']=self.work_core().page_ids()
         if include_live:
             value['active_turn'] = self.interaction(chat_id)
@@ -622,7 +621,6 @@ class LocalRuntime:
                 return {'channel': public, 'requires_login': bool(public.get('probe', {}).get('installed') and not public.get('probe', {}).get('authenticated'))}
             if method == 'GET' and path == '/api/device/page-ids':
                 from runteams_core.storage import device_data
-                from runteams_core.documents.local_documents import LocalDocuments
                 if 'chat' in data:
                     return device_data.page_ids(data['chat'])
                 directory=device_data.page_ids()
@@ -685,7 +683,6 @@ class LocalRuntime:
         """Accept once durably, then run independently of the observing socket."""
         from runteams_core.pipelines.pipeline_execution_activity import current_turn
         work_activity = current_turn(chat_id) if work_id is not None else None
-        from runteams_core.agents.models import model_channels
         supported = {'operation_id','message','attachments','attachment_tokens','reuse_attachment_ids',
                      'local_asset_ids','local_asset_bindings','capabilities','view_context','rewind_message_id','language_policy','folder_refs'}
         if not isinstance(data, dict) or data.keys() - supported:
@@ -809,10 +806,6 @@ class LocalRuntime:
                         return turn['cancel'].questions.ask_deferred(questions, self.on_event)
                     def request_user_input_async(self, questions, submit=None):
                         return turn['cancel'].questions.ask_async(questions, self.on_event, submit)
-                    def request_user_input_response(self, request_id):
-                        return turn['cancel'].questions.response(request_id)
-                    def request_user_input_expired(self, request_id):
-                        return turn['cancel'].questions.expire(request_id)
                     def on_event(self, event):
                         if work_activity:
                             work_activity.record(event, approval_pending)

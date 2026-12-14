@@ -3,7 +3,6 @@ from functools import lru_cache
 import json
 import os
 import stat
-from pathlib import Path
 import uuid
 
 from runteams_core.foundation.regular_files import is_link, open_readonly, storage_path

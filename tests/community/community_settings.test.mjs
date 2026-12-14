@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
 async function subject(){
- const state={library:'11111111-1111-4111-8111-111111111111',revision:0,settings:{},receipts:new Map(),drop:false,malformed:false,posts:[],backupPosts:[]};
+ const state={library:'11111111-1111-4111-8111-111111111111',revision:0,settings:{},receipts:new Map(),drop:false,malformed:false,posts:[]};
  globalThis.window=globalThis;globalThis.document={getElementById:()=>null,querySelector:()=>null};
  globalThis.fetch=async(path,options={})=>{
   if(path==='/')return new Response('<html></html>');
@@ -20,7 +20,6 @@ async function subject(){
    if(state.drop){state.drop=false;throw Error('lost response');}
    return Response.json(state.malformed?{...receipt,operation_id:'wrong'}:receipt);
   }
-  if(path.startsWith('/api/backups')){state.backupPosts.push(path);return Response.json({state:'completed'});}
   if(path==='/api/settings')return Response.json({library_id:state.library,revision:state.revision,settings:state.settings});
   throw Error('unexpected '+path);
  };
@@ -69,31 +68,6 @@ test('free cold boot restores original windows after library identity and reads 
  assert.deepEqual(events,['restore','employees','pipelines','route','settings']);assert.equal(S.localLibrary.storage_kind,'local');
 });
 
-test('backup waits for original work breadcrumb acknowledgement; rejected flush sends no backup',async()=>{
- const {module,state}=await subject();const events=[];let release;
- globalThis.RunTeamsWorkState={pending:true,pendingSave:true,flush:()=>new Promise(resolve=>release=()=>{events.push('saved');globalThis.RunTeamsWorkState.pending=false;globalThis.RunTeamsWorkState.pendingSave=false;resolve();})};
- try{
-  const saving=module.request('/api/backups','POST',{});while(!release)await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(events,[]);
-  assert.equal(window.RunTeamsLocalDesktop.prepareClose(true),'pending');release();await saving;assert.deepEqual(events,['saved']);assert.deepEqual(state.backupPosts,['/api/backups']);
-  globalThis.RunTeamsWorkState={pending:true,flush:async()=>{throw Error('save failed');}};
-  await assert.rejects(module.request('/api/backups/restore','POST',{}),/save failed/);assert.deepEqual(events,['saved']);assert.deepEqual(state.backupPosts,['/api/backups']);
- }finally{delete globalThis.RunTeamsWorkState;}
-});
-test('confirming a backup file waits for queued work state and a failed save never uploads it',async()=>{
- const {module,state}=await subject(),file=new Blob(['archive']),id=crypto.randomUUID(),hash='a'.repeat(64);
- let release;
- globalThis.RunTeamsWorkState={pending:true,flush:()=>new Promise(resolve=>{release=resolve;})};
- try{
-  await module.uploadBackup(file,id,'preview');
-  const restoring=module.uploadBackup(file,id,'restore',hash);
-  while(!release)await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(state.backupPosts,['/api/backups/preview']);
-  release();await restoring;
-  globalThis.RunTeamsWorkState.flush=async()=>{throw Error('work record unsaved');};
-  await assert.rejects(module.uploadBackup(file,id,'restore',hash),e=>e.backupNotStarted&&e.message==='work record unsaved');
-  assert.deepEqual(state.backupPosts,['/api/backups/preview','/api/backups/restore']);
- }finally{delete globalThis.RunTeamsWorkState;}
-});
 test('native close distinguishes an unresolved save from a confirmed rejected unsaved draft',async()=>{
  await subject();globalThis.RunTeamsWorkState={pending:true,pendingSave:true,saveRejected:false};
  try{

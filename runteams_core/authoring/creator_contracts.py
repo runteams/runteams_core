@@ -9,7 +9,6 @@ from runteams_core.foundation import archive_paths, regular_files
 from pathlib import Path
 import re
 import stat
-import sys
 import unicodedata
 
 from runteams_core.foundation.contracts import ContractError

@@ -468,7 +468,7 @@ def _check_image_size(image, name):
 
 
 def _save_canonical_image(image, name, item_dir, item_rel):
-    from PIL import Image, ImageOps
+    from PIL import ImageOps
     image = ImageOps.exif_transpose(image)
     has_alpha = image.mode in ("RGBA", "LA") or (image.mode == "P" and "transparency" in image.info)
     if has_alpha:

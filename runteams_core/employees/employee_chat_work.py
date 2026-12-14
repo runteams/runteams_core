@@ -7,8 +7,6 @@ permissions. Unknown/started admissions are inspected, never automatically sent
 again. Existing pipeline and compiled release execution is unchanged.
 """
 from runteams_core.employees import employee_work_contracts
-from runteams_core.employees import employee_acquisition_refs
-from runteams_core.assets import rented_references
 import json
 from pathlib import Path
 import sqlite3

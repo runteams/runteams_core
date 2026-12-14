@@ -1,5 +1,5 @@
 """Library-bound use of the existing registry and native vendor transports."""
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 import json
 from pathlib import Path
 import sys

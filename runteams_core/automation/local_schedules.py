@@ -1,6 +1,5 @@
 """Library-owned composition of the original schedule stores and unique runner."""
 import re,threading
-from pathlib import Path
 from types import SimpleNamespace
 from runteams_core.foundation.contracts import ContractError
 

@@ -3,7 +3,6 @@ import datetime
 import json
 import re
 import shutil
-from pathlib import Path
 
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.foundation.regular_files import storage_path

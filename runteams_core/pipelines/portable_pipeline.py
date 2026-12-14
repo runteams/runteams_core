@@ -8,7 +8,6 @@ import copy
 from functools import lru_cache
 import json
 import math
-from pathlib import Path
 import re
 
 from jsonschema import Draft202012Validator

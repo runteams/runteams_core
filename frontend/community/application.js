@@ -5,7 +5,7 @@
  const application=Object.freeze({
   get identity(){return global.RunTeamsLocalIdentity||null;},
   boot:host=>module().then(value=>value.boot(host)),request:(...args)=>module().then(value=>value.request(...args)),
-  stream:(...args)=>module().then(value=>value.stream(...args)),uploadBackup:(...args)=>module().then(value=>value.uploadBackup(...args)),
+  stream:(...args)=>module().then(value=>value.stream(...args)),
   readSettings:()=>module().then(value=>value.readSettings()),saveSettings:patch=>module().then(value=>value.saveSettings(patch))
  });
  global.RunTeamsApplication=application;

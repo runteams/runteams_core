@@ -1,5 +1,4 @@
 """Phone menu entries from the current device pipeline catalog."""
-from collections import defaultdict
 from functools import lru_cache
 from hashlib import sha256
 import json

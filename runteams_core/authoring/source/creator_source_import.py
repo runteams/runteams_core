@@ -3,7 +3,7 @@
 A successful inspection is preflight only. Saving an explicitly selected local
 source draft is a separate account-bound operation, not a publish/install receipt.
 """
-from runteams_core.authoring.creator_contracts import CreatorContractError, compile_source
+from runteams_core.authoring.creator_contracts import compile_source
 from runteams_core.authoring.creator_definitions import definition_artifacts
 from runteams_core.authoring.compilation.creator_dependencies import validate_dependency_sources
 from runteams_core.authoring.source.creator_source_archive import FORMAT, inspect

@@ -5,7 +5,6 @@ Collection IDs are not model authority. Employee calls use a declared field of
 the platform-frozen configuration; source text cannot choose another dataset.
 """
 import copy
-import json
 import re
 import uuid
 from datetime import datetime, timezone
@@ -315,7 +314,6 @@ def employee_call(arguments, context):
     from jsonschema import Draft202012Validator
     from runteams_core.employees.employee_context import current as employee_context
     employee_host = employee_context()
-    from runteams_core.configuration.configuration_schema import data_fields
     scope = device_data.identity()
     if context.get('actor_id') != principal(scope) or not device_data.personal():
         raise PermissionError('员工数据不属于当前账户。')

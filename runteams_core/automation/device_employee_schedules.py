@@ -7,7 +7,6 @@ from contextlib import closing, contextmanager
 import hashlib
 import json
 from pathlib import Path
-import re
 import sqlite3
 import threading
 import uuid
@@ -650,11 +649,6 @@ class EmployeeSchedules:
         with self.connection(write=True) as c:
             c.execute("UPDATE occurrences SET status=?,reason=? WHERE id=? AND status NOT IN ('cancelled','canceled')",
                 (status, str(reason)[:1000], identifier))
-
-    def cancel_queued_automation_runs(self, identifier, reason='计划已暂停'):
-        with self.connection(write=True) as c:
-            c.execute("UPDATE occurrences SET status='cancelled',reason=? WHERE schedule_id=? AND status='queued'", (reason, identifier))
-
 
 def handle(handler, method, backend, data=None, *, on_mutation=None):
     from urllib.parse import urlparse, parse_qs

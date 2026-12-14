@@ -258,21 +258,3 @@ def _snapshot_payload(binding,destination,check):
     manifest={'schema':SCHEMA,'library_id':binding.library_id,'storage_namespace':scope['storage_namespace'],'created_at':datetime.now(timezone.utc).isoformat(),'files':disk.files(destination),'directories':disk.directories(destination)}
     disk.write_json(destination/'manifest.json',manifest);verify(destination)
     return manifest
-
-
-def offline_snapshot(profile,destination):
-    """Same snapshot engine, held by the closed free host's exclusive lease."""
-    from runteams_core.application.local_host_lock import acquire
-    from runteams_core.storage.local_library import LocalLibrary, _read
-    from runteams_core.storage.storage_context import StorageBinding
-    profile=Path(profile);destination=Path(destination)
-    if profile.is_symlink():raise ValueError('免费版资料目录无效。')
-    lease=acquire(profile)
-    try:
-        provider=LocalLibrary();base=profile/'device-data'
-        library_id=_read(base/'.local-library.json');scope=scope_for(library_id)
-        source=base/'libraries'/scope['storage_namespace']
-        if not source.is_dir() or source.is_symlink():raise ValueError('免费版资料目录无效。')
-        binding=StorageBinding(source,library_id,scope)
-        return _snapshot_payload(binding,destination,lambda:provider.check(base,binding))
-    finally:lease.rollback();lease.close()

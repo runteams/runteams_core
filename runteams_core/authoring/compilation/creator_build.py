@@ -1,6 +1,5 @@
 """Trusted, offline source builder and signed immutable artifact verification."""
 import base64
-import hashlib
 from runteams_core.foundation import content_hashes
 import threading
 

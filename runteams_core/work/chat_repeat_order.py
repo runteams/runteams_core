@@ -12,7 +12,7 @@ from runteams_core.configuration import chat_setup
 from runteams_core.employees.employee_work_contracts import owns_direct_work
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.foundation.identity.work_identity import principal
-from runteams_core.storage import device_data, product_store
+from runteams_core.storage import product_store
 from runteams_core.work import task_inputs
 
 TOOL = 'runteams_repeat_manual_order'

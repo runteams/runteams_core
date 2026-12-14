@@ -3,7 +3,6 @@ from runteams_core.foundation.resources import root as resource_root
 import json
 from pathlib import Path
 import re
-import sys
 import uuid
 
 ROOT=resource_root()

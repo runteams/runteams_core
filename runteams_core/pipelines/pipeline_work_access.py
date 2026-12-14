@@ -3,7 +3,6 @@
 Never exposes employee snapshots/directories or a writable workflow cursor.
 Conversation and Apps share this adapter; professional handoffs stay in R05.
 """
-from runteams_core.assets import local_references
 import copy
 import hashlib
 import json

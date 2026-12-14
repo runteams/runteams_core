@@ -9,14 +9,12 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-import shutil
 import sys
 
 ROOT = source_root()
 sys.path.insert(0, str(ROOT))
 from runteams_core.authoring.compilation.creator_build_tools import ESBUILD_EXECUTABLE
 from runteams_core.authoring.creator_contracts import canonical
-from runteams_core.authoring.creator_definitions import author_schema
 from runteams_creator_dev.scaffold import inventory
 
 from runteams_core.devtools.python_sources import developer_sources

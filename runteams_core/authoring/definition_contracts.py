@@ -13,7 +13,7 @@ from collections import OrderedDict
 from functools import lru_cache
 from threading import Lock
 import json
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
@@ -301,16 +301,6 @@ def validate_definition(kind, value):
         if result["status"] == "confirmed" and result["error"]:
             raise ContractError("已确认操作不能带失败回执")
     return result
-
-
-def validate_embedded_employee_payload(value):
-    """Check a full embedded release, with its optional exact selected work."""
-    release=validate_definition('employee_release',{k:v for k,v in value.items() if k!='selected_work'})
-    if release['schema']!='runteams.employee-release/v4':
-        raise ContractError('员工资产必须来自完整冻结员工')
-    if 'selected_work' in value and value['selected_work'] not in release['work_units']:
-        raise ContractError('派工工作必须来自完整冻结员工')
-    return release
 
 
 def validate_employee_bundles(release):

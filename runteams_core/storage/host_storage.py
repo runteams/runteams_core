@@ -3,7 +3,6 @@ from runteams_core.foundation.resources import root as resource_root
 from contextlib import closing, contextmanager
 import re
 import sqlite3
-from pathlib import Path
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.storage.storage_context import current_provider
 

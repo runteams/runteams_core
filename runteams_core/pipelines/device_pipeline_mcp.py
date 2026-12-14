@@ -3,7 +3,6 @@
 The owner is the pipeline's own immutable workspace conversation. No employee
 identity, employee private directory, execution engine or work ledger is made.
 """
-from runteams_core.pipelines import pipeline_references
 from runteams_core.assets import rented_references
 from runteams_core.pipelines import pipeline_chat_binding
 import base64

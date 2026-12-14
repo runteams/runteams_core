@@ -5,12 +5,11 @@ import os
 from pathlib import Path
 import re
 import stat
-import tempfile
 import struct
 from zipfile import ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
 from runteams_core.authoring.creator_contracts import (
-    MAX_BYTES, CreatorContractError, canonical, digest, relative, strict_json,
+    MAX_BYTES, CreatorContractError, canonical, relative, strict_json,
 )
 from runteams_core.authoring.source import creator_source_archive as source_archive
 from runteams_core.foundation import regular_files
