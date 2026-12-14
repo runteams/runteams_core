@@ -947,19 +947,6 @@ class Documents(RepositoryService):
                 break
         return items
 
-    def employee_document_summaries(self, employee_id):
-        """Long-lived documents this employee maintains, newest revision first.
-
-        Used only by the employee detail page — the catalog list must not pay
-        for this per employee, so it is a separate call, not part of
-        ``employee()``/``employee_catalog()``.
-        """
-        with self.repository.read_snapshot() as connection:
-            owned = employee_documents.owned_documents(connection, int(employee_id))
-        items = [employee_documents.summary(row, length) for row, length in owned.values()]
-        items.sort(key=lambda item: item["updated_at"], reverse=True)
-        return items
-
     def _document_matches(self, ref, item, query):
         """Match a document by its labels first, then by its text content."""
         for field in ("name", "path", "document_key", "task_title", "pipeline_name",

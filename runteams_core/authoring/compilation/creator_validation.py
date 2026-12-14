@@ -71,9 +71,3 @@ def validate_data(schema, value):
 
 def validate_values(schema, values):
     _worker({'schemas': [schema], 'values': values})
-
-
-def validate_instances(instances):
-    """One bounded worker for mixed frozen schemas, never one process per row."""
-    _worker({'schemas': [schema for schema, _ in instances],
-             'instances': [value for _, value in instances]})

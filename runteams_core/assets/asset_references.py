@@ -63,8 +63,3 @@ class BusinessReference:
             raise StaleBusinessReference()
         try:return cls(deployment_id,profile['workspace_id'],profile['data_epoch'],resource,resource_id)
         except (KeyError,ValueError,TypeError):raise StaleBusinessReference() from None
-
-    def require_current(self,deployment_id,profile,*,resource):
-        current=self.from_profile(deployment_id,profile,resource,self.id)
-        if current!=self:raise StaleBusinessReference()
-        return self.id

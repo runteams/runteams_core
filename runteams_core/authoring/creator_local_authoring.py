@@ -269,12 +269,6 @@ def recover(session, base_revision):
     finally:os.close(fd)
 
 
-def recovery_available(session):
-    revisions=source(session)
-    root=_work_root(revisions,session['id'])
-    return (root/'pending.json').exists()
-
-
 def instructions(session):
     from runteams_core.agents.agent_guidance import ASSET_NAMING_INSTRUCTION, EMPLOYEE_STARTER_INSTRUCTION
     revisions=source(session)

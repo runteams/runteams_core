@@ -818,26 +818,6 @@ def plugin_resource_file(token, relative_path):
     return {"path": requested, "size": size, "kind": "text", "content": content}
 
 
-def warm_plugin_icons(channels):
-    """启动阶段只读取插件目录，让快照里的图标首屏即可命中。"""
-    def inspect(channel):
-        try:
-            executable = model_channels.resolve_channel_executable(channel)
-            env = model_channels._probe_env(channel)
-            data, _ = _read_plugin_json(channel, executable, env, 6)
-            _plugins(data)
-        except Exception:
-            return
-
-    channels = list(channels or [])
-    if not channels:
-        return 0
-    with ThreadPoolExecutor(max_workers=min(4, len(channels))) as pool:
-        list(pool.map(inspect, channels))
-    with _PLUGIN_ICONS_LOCK:
-        return len(_PLUGIN_ICONS)
-
-
 def _plugin_metadata(item):
     source_path = _plugin_source_path(item)
     if not source_path:

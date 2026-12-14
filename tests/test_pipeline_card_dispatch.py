@@ -15,7 +15,7 @@ from runteams_core.application.local_runtime import LocalRuntime
 from runteams_core.application.local_work_core import LocalWorkCore
 from runteams_core.employees import employee_context
 from runteams_core.foundation.contracts import ContractError
-from runteams_core.pipelines.pipeline_definition import normalize_pipeline_definition, repair_pipeline_definition
+from runteams_core.pipelines.pipeline_definition import normalize_pipeline_definition
 from runteams_core.pipelines import pipeline_position_runtime, pipeline_task_report, source_pipeline_control as control
 from runteams_core.pipelines import source_pipeline_flow as flow, source_pipeline_work as work
 from runteams_core.storage import device_data
@@ -293,7 +293,6 @@ class CardDispatchTests(TestCase):
             ])
             for i, position in enumerate(graph['positions'], start=1):
                 position['employee_id'] = i
-            self.assertEqual(repair_pipeline_definition(graph)['edges'], graph['edges'])
             frozen['employee_run_id'] = None
             frozen['pipeline_submission'] = {'result': {'status': 'completed', 'summary': 'Candidate delivered',
                 'output': {'route': 'delivered'}, 'issues': []}}

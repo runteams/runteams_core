@@ -74,20 +74,3 @@ def read_icon(files):
         return normalize_icon(json.loads(files[FILE_NAME].decode("utf-8")))
     except (ValueError, UnicodeDecodeError) as exc:
         raise ContractError("技能图标不是有效的UTF-8 JSON") from exc
-
-
-def ensure_draft_icon(directory, manifest, previous=None):
-    """Materialize before snapshot/check. Existing valid choices are never regenerated."""
-    target = directory / FILE_NAME
-    if target.exists() or target.is_symlink():
-        if target.is_symlink():
-            raise ContractError("技能图标不支持符号链接")
-        return read_icon({FILE_NAME: target.read_bytes()})
-    icon = normalize_icon(previous) if previous else choose_icon(manifest)
-    # Exclusive creation avoids overwriting an Agent or another writer's choice.
-    try:
-        with target.open("x", encoding="utf-8") as handle:
-            handle.write(json.dumps(icon, ensure_ascii=False, indent=2) + "\n")
-    except FileExistsError:
-        return read_icon({FILE_NAME: target.read_bytes()})
-    return icon

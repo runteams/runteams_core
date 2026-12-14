@@ -90,21 +90,6 @@ PLATFORM_TOOLS = ("list_documents", "get_document", "write_document",
                   "list_work_items", "get_work_item", "write_work_item")
 
 
-def normalize_platform_tools(value):
-    if value in (None, ""):
-        return []
-    if not isinstance(value, list):
-        raise ContractError("platform_tools 必须是平台工具名称数组")
-    names = []
-    for raw in value:
-        name = str(raw or "").strip()
-        if name not in PLATFORM_TOOLS:
-            raise ContractError("未知的平台工具：{}".format(name or "(空)"))
-        if name not in names:
-            names.append(name)
-    return names
-
-
 def resolve_deliverable_text(value, day):
     """Fill ``{date}`` or ``{{date}}`` in a deliverable path or name.
 

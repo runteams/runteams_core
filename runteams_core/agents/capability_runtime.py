@@ -6,7 +6,6 @@ contract before a card consumes an attempt, so an unavailable interpreter or
 package is a platform/capability problem rather than a vague request for the
 user to intervene.
 """
-import importlib.util
 import os
 import re
 import shutil
@@ -267,83 +266,6 @@ def _local_python_modules(bundle_files):
         if first and first != "__init__":
             modules.add(first)
     return modules
-
-
-def preflight_entry(entry, bundle_files=None, prepareable=False, shared_root=None):
-    """Return structured checks for one frozen capability entry."""
-    entry = entry if isinstance(entry, dict) else {}
-    runtime = normalize(entry.get("runtime"), entry.get("entry_path"), bundle_files)
-    slug = str(entry.get("slug") or "能力")
-    checks = []
-    runner = runtime["runner"]
-    if runner == "python":
-        ready = bool(sys.executable)
-        detail = "RunTeams Python 运行器已就绪" if ready else "RunTeams Python 运行器不可用"
-    elif runner == "node":
-        ready = bool(shutil.which("node"))
-        detail = "Node 运行器已就绪" if ready else "此电脑尚未安装可用的 Node 运行器"
-    elif runner == "local-process":
-        ready = bool(shutil.which(runtime["executable"]))
-        detail = ("本地运行器已就绪" if ready else
-                      "找不到本地运行器 {}".format(runtime["executable"]))
-    else:
-        source = (runtime.get("package") or {}).get("platforms", {}).get(platform_key())
-        ready = bool(source)
-        detail = ("运行包支持当前电脑" if ready else
-                  "运行包没有适用于 {} 的构建".format(platform_key()))
-    checks.append({"kind": "capability_runtime", "name": slug, "status": "ready" if ready else "blocked",
-                   "owner": "system", "detail": detail,
-                   "remediation": "由 RunTeams 准备运行环境后重试。" if not ready else ""})
-
-    local_modules = _local_python_modules(bundle_files)
-    for dep in runtime["dependencies"]:
-        ecosystem = dep["ecosystem"]
-        if ecosystem == "python":
-            import_name = dep["import"].split(".", 1)[0]
-            available = import_name in local_modules or importlib.util.find_spec(import_name) is not None
-            detail = ("Python 依赖 {} 已就绪" if available else "缺少 Python 依赖 {}").format(dep["name"])
-        else:
-            package_path = "node_modules/{}/package.json".format(dep["name"])
-            available = package_path in (bundle_files or {})
-            detail = ("Node 依赖 {} 已随能力冻结" if available else
-                      "Node 依赖 {} 尚未随能力冻结").format(dep["name"])
-        status = "ready" if available else ("warning" if prepareable else "blocked")
-        checks.append({"kind": "capability_dependency", "name": dep["name"],
-                       "capability": slug, "ecosystem": ecosystem,
-                       "status": status, "owner": "system" if prepareable else "capability",
-                       "detail": detail,
-                       "remediation": (("RunTeams 将在首次开工前准备此依赖。" if prepareable else
-                                        "让岗位 Agent 补齐并重新发布此能力。") if not available else "")})
-    if shared_root:
-        root = os.path.realpath(os.path.expanduser(str(shared_root)))
-        for item in runtime["shared_data"]:
-            path = os.path.realpath(os.path.join(root, item["path"]))
-            contained = path.startswith(root + os.sep)
-            if item["kind"] == "directory":
-                exists = contained and os.path.isdir(path)
-            else:
-                exists = contained and os.path.isfile(path)
-            readable = exists and os.access(path, os.R_OK)
-            writable = readable and (item["access"] != "read_write" or os.access(path, os.W_OK))
-            ready = bool(readable and writable)
-            if not exists:
-                detail = "共享数据不存在：{}".format(item["path"])
-            elif not readable:
-                detail = "共享数据不可读：{}".format(item["path"])
-            elif item["access"] == "read_write" and not writable:
-                detail = "共享数据不可写：{}".format(item["path"])
-            else:
-                detail = "共享数据已就绪：{}".format(item["path"])
-            checks.append({"kind": "capability_environment", "name": item["label"],
-                           "capability": slug, "path": item["path"],
-                           "status": "ready" if ready else "blocked", "owner": "system",
-                           "detail": detail,
-                           "remediation": ("恢复 RunTeams 共享数据资产或其访问权限后重试。"
-                                           if not ready else "")})
-    return {"ready": all(item["status"] != "blocked" for item in checks),
-            "runtime": runtime, "checks": checks}
-
-
 
 
 def command(entry, entry_path, arguments, env, frozen_launcher=None):
