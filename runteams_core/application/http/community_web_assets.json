@@ -443,6 +443,14 @@
     "web/ui/workspace-theme.js",
     "text/javascript; charset=utf-8"
   ],
+  "/modules/account-mcp-tests.js": [
+    "web/modules/account-mcp-tests.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/account-tools.js": [
+    "web/modules/account-tools.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/modules/account.css": [
     "web/modules/account.css",
     "text/css; charset=utf-8"
@@ -513,6 +521,14 @@
   ],
   "/modules/document-reader.js": [
     "web/modules/document-reader.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/document-revisions.js": [
+    "web/modules/document-revisions.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/document-table.js": [
+    "web/modules/document-table.js",
     "text/javascript; charset=utf-8"
   ],
   "/modules/documents.js": [
