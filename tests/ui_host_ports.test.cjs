@@ -7,7 +7,7 @@ function context(platform){
   S:{localLibrary:{library_id:'library',generation:1},account:{theme:'light'},settingsTab:'general',settingsPreferencesState:'ready',settingsPreferences:{}},
   ICON:()=>'',esc:String,workspaceAccountCacheToken(){return c.RunTeamsHost.session.cacheToken(c.S);}};
  c.window=c;c.globalThis=c;vm.createContext(c);
- for(const name of ['web/ui/host.js','web/ui/shell.js','web/modules/account.js'])vm.runInContext(fs.readFileSync(path.join(root,name),'utf8'),c,{filename:name});
+ for(const name of ['web/ui/host.js','web/ui/shell.js','web/modules/account.js','web/modules/account-tools.js','web/modules/account-mcp-tests.js'])vm.runInContext(fs.readFileSync(path.join(root,name),'utf8'),c,{filename:name});
  c.accountSettingsPaint=()=>{};c.accountSettingsStartRuntimeMonitor=()=>{};c.accountSettingsSyncInteraction=()=>{};
  return c;
 }

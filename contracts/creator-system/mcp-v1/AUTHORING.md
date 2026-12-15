@@ -58,7 +58,7 @@ A team can declare a complete MCP program without creating an employee or additi
 
 Place programs at the top level of runteams.pipeline-source/3 beside pipeline and employees. Use the MCP layout under programs/dashboard/mcp/, including manifest.json, server.cjs, optional UI and assets, and locked dependencies. key and source are unique within a team. Existing path, syntax, and complete dependency checks apply. A team program is not injected into employees and does not start during check, import, build, or work admission.
 
-The local runtime directory stores attachments in pipeline_programs by source entry. Portable program_bundles freezes the same MCPB bytes, size, digest, key, and source. Standalone artifacts remain in the signed manifest and must match source even if separately resigned. Shared programs retain each team’s ownership and are subject to the combined 32 MiB artifact budget. Use the existing workspace, authorized data, and admission mechanisms.
+The local runtime directory stores attachments in pipeline_programs by source entry. Portable program_bundles freezes the same MCPB bytes, size, digest, key, and source. Standalone artifacts remain in the signed manifest and must match source even if separately resigned. Shared programs retain each team’s ownership. Use the existing workspace, authorized data, and admission mechanisms.
 
 ### Team configuration and authorized data
 

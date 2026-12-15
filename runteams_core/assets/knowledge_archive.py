@@ -9,15 +9,13 @@ import struct
 from zipfile import ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
 from runteams_core.authoring.creator_contracts import (
-    MAX_BYTES, CreatorContractError, canonical, relative, strict_json,
+    CreatorContractError, canonical, relative, strict_json,
 )
 from runteams_core.authoring.source import creator_source_archive as source_archive
 from runteams_core.foundation import regular_files
 
 INDEX = 'asset-materials.json'
 SOURCE = 'runteams-source.zip'
-MAX_ARCHIVE = 2 * 1024**3 - 1
-MAX_DATA = MAX_ARCHIVE - MAX_BYTES - 4 * 1024**2
 MAX_FILES = 8000
 CHUNK = 1024**2
 TYPES = frozenset('.markdown .png .jpg .jpeg .webp .gif .mp4 .mov .wav .mp3 .m4a .ogg .flac .txt .md .csv .json .srt .vtt .pdf .doc .docx .xls .xlsx'.split())
@@ -47,7 +45,7 @@ def index(files):
     value = strict_json(files[INDEX])
     if not isinstance(value, dict) or not value or not value.keys() <= owners(files):
         raise invalid('素材须归属本工程中的员工或智能体团队。')
-    count = total = 0
+    count = 0
     for records in value.values():
         if not isinstance(records, list) or not records:
             raise invalid('缺少资产素材。')
@@ -60,11 +58,10 @@ def index(files):
                 raise invalid('素材路径、大小或校验值无效。')
             names.add(name)
             count += 1
-            total += record['size']
         if any(str(p) in names for n in names for p in Path(n).parents):
             raise invalid('素材目录与文件重名。')
-    if count > MAX_FILES or total > MAX_DATA:
-        raise invalid('素材数量或大小超过上限。')
+    if count > MAX_FILES:
+        raise invalid('素材数量超过上限。')
     return value
 
 
@@ -93,7 +90,7 @@ def copy_checked(source, output, size, expected=None):
 def inventory(files, folders):
     """Each folder is explicitly chosen by the author for one entry point."""
     result, blobs = {}, {}
-    count = total = 0
+    count = 0
     for owner, raw in folders.items():
         root = Path(raw)
         if owner not in owners(files) or root.is_symlink() or not root.is_dir():
@@ -110,9 +107,8 @@ def inventory(files, folders):
             with regular(path) as stream:
                 size = os.fstat(stream.fileno()).st_size
                 count += 1
-                total += size
-                if total > MAX_DATA or count > MAX_FILES:
-                    raise invalid('素材超过数量或大小上限。')
+                if count > MAX_FILES:
+                    raise invalid('素材数量超过上限。')
                 sha = copy_checked(stream, None, size)
             blobs[sha] = path
             records.append({'path': name, 'sha256': sha, 'size': size})
@@ -136,20 +132,30 @@ def write_archive(target, files, blob_path):
     with ZipFile(target, 'w', compression=ZIP_STORED) as archive:
         archive.writestr(ZipInfo(SOURCE), source_archive.pack(files))
         for sha, size in sorted(unique(index(files)).items()):
-            with regular(blob_path(sha)) as src, archive.open('knowledge/' + sha, 'w') as dst:
+            with regular(blob_path(sha)) as src, archive.open('knowledge/' + sha, 'w', force_zip64=size >= 2**31 - 1) as dst:
                 copy_checked(src, dst, size, sha)
 
 
 def open_archive(stream):
-    # Product archives are single-disk, comment-free ZIPs below the ZIP64 threshold.
+    # Single-disk, comment-free ZIP and ZIP64 archives.
     size = stream.seek(0, 2)
-    if not 22 <= size <= MAX_ARCHIVE:
+    if size < 22:
         raise invalid('资产包大小无效。')
     stream.seek(-22, 2)
     signature, disk, directory_disk, on_disk, count, length, offset, comment = struct.unpack(
         '<4s4H2IH', stream.read(22))
+    end = size - 22
+    if end >= 76 and offset + length != end:
+        stream.seek(end - 76)
+        header, record_size, _, _, disk64, directory64, entries, total, length64, offset64 = struct.unpack(
+            '<4sQ2H2I4Q', stream.read(56))
+        locator, disk_number, position, disks = struct.unpack('<4sIQI', stream.read(20))
+        if (header != b'PK\x06\x06' or record_size != 44 or disk64 or directory64 or entries != total
+                or total != count or locator != b'PK\x06\x07' or disk_number or disks != 1 or position != end - 76):
+            raise invalid('资产包目录无效。')
+        length, offset, end = length64, offset64, position
     if (signature != b'PK\x05\x06' or disk or directory_disk or comment or on_disk != count
-            or count > MAX_FILES + 1 or length > 4 * 1024**2 or offset + length != size - 22):
+            or count > MAX_FILES + 1 or length > 4 * 1024**2 or offset + length != end):
         raise invalid('资产包目录无效。')
     stream.seek(0)
     return ZipFile(stream)
@@ -159,21 +165,17 @@ def unpack(archive_path, staging):
     """Verify every byte into a caller-owned empty staging folder before adoption."""
     try:
         with regular(archive_path) as stream, open_archive(stream) as archive:
-            if os.fstat(stream.fileno()).st_size > MAX_ARCHIVE:
-                raise invalid('资产包超过大小上限。')
             if SOURCE not in archive.namelist():
-                if os.fstat(stream.fileno()).st_size > MAX_BYTES + 1024**2:
-                    raise invalid('资产包缺少工程。')
                 stream.seek(0)
-                raw = stream.read(MAX_BYTES + 1024**2 + 1)
+                raw = stream.read()
                 files = source_archive.inspect(raw)
                 if index(files):
                     raise invalid('资产包缺少素材。')
                 return raw, files
             info = archive.getinfo(SOURCE)
             entries = archive.infolist()
-            if len(entries) > MAX_FILES + 1 or info.file_size > MAX_BYTES + 1024**2:
-                raise invalid('资产包超过大小上限。')
+            if len(entries) > MAX_FILES + 1:
+                raise invalid('资产包文件数量超过上限。')
             if any(i.compress_type != ZIP_STORED or i.flag_bits & 1 or i.filename != i.orig_filename or
                    stat.S_IFMT(i.external_attr >> 16) not in (0, stat.S_IFREG) for i in entries):
                 raise invalid('资产包格式无效。')

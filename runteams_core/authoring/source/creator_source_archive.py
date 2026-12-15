@@ -9,7 +9,7 @@ import stat
 import zipfile
 import zlib
 
-from runteams_core.authoring.creator_contracts import MAX_BYTES, MAX_FILES, CreatorContractError, canonical, digest, relative, source_files, strict_json, tree, _source_tree
+from runteams_core.authoring.creator_contracts import MAX_FILES, CreatorContractError, canonical, digest, relative, source_files, strict_json, tree, _source_tree
 
 MANIFEST = 'runteams-source.json'
 FORMAT = 'runteams.source-archive/1-dev'
@@ -34,7 +34,7 @@ def inspect(raw):
 
 def inspect_with_tree(raw):
     """Return the verified source and its index without re-scanning all bytes."""
-    if not isinstance(raw, bytes) or len(raw) > MAX_BYTES + 1024 * 1024:
+    if not isinstance(raw, bytes):
         raise CreatorContractError('archive_limit')
     return _inspect_stream(io.BytesIO(raw))
 
@@ -42,9 +42,6 @@ def inspect_with_tree(raw):
 def inspect_file_with_tree(path, *, hash_bytes=None):
     """Same checks over an owned seekable input, avoiding a full archive copy."""
     with Path(path).open('rb') as stream:
-        if stream.seek(0, 2) > MAX_BYTES + 1024 * 1024:
-            raise CreatorContractError('archive_limit')
-        stream.seek(0)
         return _inspect_stream(stream, hash_bytes=hash_bytes)
 
 
@@ -54,7 +51,7 @@ def _inspect_stream(stream, *, hash_bytes=None):
             entries = archive.infolist()
             if not 2 <= len(entries) <= MAX_FILES + 1:
                 raise CreatorContractError('archive_limit')
-            files, manifest, seen, total = {}, None, set(), 0
+            files, manifest, seen = {}, None, set()
             for info in entries:
                 if info.orig_filename != info.filename:
                     raise CreatorContractError('invalid_archive_entry')
@@ -67,9 +64,6 @@ def _inspect_stream(stream, *, hash_bytes=None):
                         stat.S_IFMT(mode) not in (0, stat.S_IFREG) or
                         info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)):
                     raise CreatorContractError('invalid_archive_entry')
-                total += info.file_size
-                if total > MAX_BYTES + 256 * 1024 or info.file_size > MAX_BYTES:
-                    raise CreatorContractError('archive_limit')
                 with archive.open(info) as stream:
                     body = stream.read(info.file_size + 1)
                 if len(body) != info.file_size:
@@ -95,8 +89,7 @@ def _inspect_stream(stream, *, hash_bytes=None):
 
 
 def inspect_file(path):
-    with Path(path).open('rb') as stream:
-        return inspect(stream.read(MAX_BYTES + 1024 * 1024 + 1))
+    return inspect_file_with_tree(path)[0]
 
 
 @contextmanager
@@ -112,7 +105,7 @@ def display_files(path, source):
     try:
         with os.fdopen(regular_files.open_readonly(path), 'rb') as stream:
             info = os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > MAX_BYTES + 1024 * 1024:
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                 raise CreatorContractError('invalid_archive')
             with zipfile.ZipFile(stream) as archive:
                 names = archive.namelist()
@@ -134,7 +127,7 @@ def display_files(path, source):
                         if (member.orig_filename != member.filename or member.flag_bits & 1
                                 or stat.S_IFMT(member.external_attr >> 16) not in (0, stat.S_IFREG)
                                 or member.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
-                                or member.file_size != entry.get('size') or member.file_size > MAX_BYTES):
+                                or member.file_size != entry.get('size')):
                             raise CreatorContractError('invalid_archive_entry')
                         body = archive.read(member)
                         if hashlib.sha256(body).hexdigest() != entry['sha256']:

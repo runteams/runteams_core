@@ -401,9 +401,9 @@ def _execute(core, identifier, frozen, runtime=None):
         current_frozen.pop('pipeline_setup_required', None)
         frozen = current_frozen
         if frozen.get('pipeline_work'):
-            from runteams_core.pipelines.source_pipeline_flow import add_approval_history, stage_assignment, stage_prompt
+            from runteams_core.pipelines.source_pipeline_flow import add_approval_history, refresh_stage_assignment, stage_prompt
             stage = payload['context']['pipeline_stage']
-            stage.update(stage_assignment(frozen))
+            refresh_stage_assignment(stage, frozen)
             add_approval_history(connection, identifier, frozen['pipeline_work'], stage)
         frozen['send_admitted']=True
         order={'schema':'runteams.employee-chat-order/v1','employee_reference':frozen['employee_reference'],
@@ -446,6 +446,10 @@ def _execute(core, identifier, frozen, runtime=None):
                     'or use a configured handoff when its inputs are ready and the next action fits that scope. '
                     'Continue everything the dependency does not prevent. Respect the user’s existing decisions, including read-only scope. '
                     'Keep acceptance checks open until verified and preserve the existing reports. '
+                    'Distinguish inconclusive automated checks from verified defects. When a transcription differs, '
+                    'verify the actual recording with an available listening method or independent evidence. '
+                    'If direct verification is unavailable, state what remains unverified. '
+                    'Do not repeat a failed method without new evidence. '
                     'If available routes require work outside that scope, or the remaining dependency belongs to the project or team, '
                     'submit blocked with the evidence and no question. '
                     'Submit needs_human only for the specific action only the user can take. '
@@ -476,7 +480,7 @@ def finish(core, identifier, status, reason='', *, summary='', visit=None):
     frozen=snapshot(core,identifier)
     if frozen and frozen.get('pipeline_work'):
         from runteams_core.pipelines.source_pipeline_flow import finish_turn
-        return finish_turn(core,identifier,status,reason,expected_visit=visit)
+        return finish_turn(core,identifier,status,reason,expected_visit=visit,reply=summary)
     states = {'completed': 'completed', 'failed': 'failed', 'blocked': 'needs_human',
               'cancelled': 'canceled', 'canceled': 'canceled', 'interrupted': 'interrupted'}
     state = states.get(status, 'interrupted')

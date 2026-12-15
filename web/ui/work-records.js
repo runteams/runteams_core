@@ -337,9 +337,31 @@
   const fallback=window.RunTeamsLocale?.t('pipelineWork.deliveryUntitled',{},'未命名交付物')||'未命名交付物';
   return files.map(file=>({...file,name:file.name||file.filename||fallback}));
  }
+ function reviewFiles(work){
+  if(!['blocked','needs_human','needs_approval'].includes(work.state))return [];
+  const fallback=window.RunTeamsLocale?.t('workRecordDetail.untitledFile',{},'未命名文件')||'未命名文件';
+  return (work.review_materials||[]).map(file=>({...file,name:file.name||file.filename||fallback}));
+ }
+ function reviewMaterialsMarkup(work){
+  const files=reviewFiles(work);
+  if(!files.length)return '';
+  const row=file=>{
+   const doc=isTaskDocument(file),kind=resultEvidencePreviewKind(file);
+   const type=doc?'pipelineWork.deliveryReport':'fileBrowser.kind.'+(kind==='unsupported'?'binary':kind);
+   const label=window.RunTeamsLocale?.t(type,{},doc?'任务报告':'文件')||(doc?'任务报告':'文件');
+   return deliveryFileRowMarkup({name:file.name,key:'review-'+file.id,icon:resultEvidenceIcon(file),style:doc?'document':'media',
+    attributes:`data-review-file="${esc(file.id)}" aria-haspopup="dialog"`,action:'RunTeamsWorkRecords.openTaskFile(this)',
+    metadata:`<small data-app-i18n="${type}">${esc(label)}</small>`});
+  };
+  const more=files.length>4?`<details><summary data-app-i18n="pipelineWork.moreMaterials" data-app-i18n-vars="${esc(JSON.stringify({count:files.length-3}))}">其余 ${files.length-3} 项材料</summary><div class="work-deliverable-list" role="list">${files.slice(3).map(row).join('')}</div></details>`:'';
+  return `<section class="work-review-materials" aria-labelledby="review_materials_title">
+   <strong id="review_materials_title" data-app-i18n="pipelineWork.reviewMaterials">相关材料</strong>
+   <div class="work-deliverable-list" role="list">${(more?files.slice(0,3):files).map(row).join('')}</div>${more}</section>`;
+ }
  function taskDeliveriesMarkup(selection,expanded){
   const missing=selection.workflow.task_delivery?.missing_external||[];
-  const rows=taskDeliveryItems(selection).map(file=>isTaskDocument(file)?taskDocumentRowMarkup(file):taskFileRowMarkup(file)).join('')+
+  const reviewIds=new Set(reviewFiles(selection.workflow).map(file=>file.id));
+  const rows=taskDeliveryItems(selection).filter(file=>!reviewIds.has(file.id)).map(file=>isTaskDocument(file)?taskDocumentRowMarkup(file):taskFileRowMarkup(file)).join('')+
    missing.filter(file=>!file.linked).map(file=>deliveryFileRowMarkup({name:file.title,key:'delivery-missing-'+file.key,icon:'file',
     attributes:`data-external-key="${esc(file.key)}"`,action:"RunTeamsWorkRecords.externalTaskAction(this,'locate')",
     metadata:'<small data-app-i18n="pipelineWork.deliveryAttach">登记正式文件</small>'})).join('');
@@ -522,8 +544,9 @@
   const selection=S.sel,work=selection?.workflow;
   const isCurrent=()=>S.sel===selection&&(selection.employeeTask&&independentTaskCurrent(selection)||selection.type==='source-pipeline'&&selection.id==='work');
   if(!work||!button.isConnected||!isCurrent())return null;
-  const files=taskDeliveryItems(selection);
-  const file=files.find(item=>String(item.id)===button.dataset.deliveryFile);
+  const review=button.dataset.reviewFile;
+  const files=review?reviewFiles(work):taskDeliveryItems(selection);
+  const file=files.find(item=>String(item.id)===(review||button.dataset.deliveryFile));
   return file?{isCurrent,files,file}:null;
  }
  function openTaskFile(button){
@@ -1505,7 +1528,7 @@
  },true);
  window.setInterval?.(()=>refreshVisibleTask(),2000);
  window.addEventListener('focus',()=>refreshVisibleTask(true));
- window.RunTeamsWorkRecords=Object.freeze({controlTask,taskPhase,taskDetailState,taskNotice,taskStatus,taskNeedsRecovery,taskRepairNeeded,taskExecutionDescription,taskExecutionOutcome,taskHistory,taskButton,taskConfirmButton,taskRecoveryActions,openTaskRepair,sectionCopy,taskSection,toggleTaskSection,toggleObjective,taskControlMarkup,taskDetail,taskActivityMarkup,refreshEmployeeTask,continueEmployeeTask,employeeTaskRecord,openEmployeeTask,readResults,listTime,timeMarkup,stateMarkup,prose,failureReasonMarkup,systemFailureText,rowMarkup,deliveryFileRowMarkup,deliveryMoreMarkup,taskFileMetadata,taskFileMetadataMarkup,overviewDeliveryRowMarkup,deliveryMenu,revealDelivery,canPreviewExternalDelivery,externalDeliveryPreview,externalTaskAction,trashDelivery,refreshTaskDeliveries,taskRowMarkup,taskResults,activityPreviews,taskDeliveries,taskDeliveriesMarkup,openTaskFile,taskFileMenu,attemptsMarkup,executionPosition,overviewExecutionRole,executionSummary,currentExecutionOutsideHistory,hasFailureReason,missingFailureReason,executionSectionMarkup,toggleExecutionSection,toggleEarlierExecutions,runtimeMarkup,focusAttemptControl,openAttempt,openAttemptFromDescription,retryAttempt,refreshOpenAttempt,attemptSection,attemptFilesMarkup,openAttemptFile,toggleAttemptSection,returnFromAttempt,returnToTasks,openCurrentTask,scopeForPanel,activeForPanel,workbenchReturn,openFromWorkbench,returnToWorkbench,toggle,refreshForPanel,capture,position,restore,loadReport,reportSectionStatus,reportMarkup,reportActionMarkup,openReport,openOrigin,originTaskPending,returnFromOrigin,liveActivityMarkup});
+ window.RunTeamsWorkRecords=Object.freeze({controlTask,taskPhase,taskDetailState,taskNotice,taskStatus,taskNeedsRecovery,taskRepairNeeded,taskExecutionDescription,taskExecutionOutcome,taskHistory,taskButton,taskConfirmButton,taskRecoveryActions,openTaskRepair,sectionCopy,taskSection,toggleTaskSection,toggleObjective,taskControlMarkup,taskDetail,taskActivityMarkup,refreshEmployeeTask,continueEmployeeTask,employeeTaskRecord,openEmployeeTask,readResults,listTime,timeMarkup,stateMarkup,prose,failureReasonMarkup,systemFailureText,rowMarkup,deliveryFileRowMarkup,deliveryMoreMarkup,taskFileMetadata,taskFileMetadataMarkup,overviewDeliveryRowMarkup,deliveryMenu,revealDelivery,canPreviewExternalDelivery,externalDeliveryPreview,externalTaskAction,trashDelivery,refreshTaskDeliveries,taskRowMarkup,taskResults,activityPreviews,taskDeliveries,taskDeliveriesMarkup,reviewMaterialsMarkup,openTaskFile,taskFileMenu,attemptsMarkup,executionPosition,overviewExecutionRole,executionSummary,currentExecutionOutsideHistory,hasFailureReason,missingFailureReason,executionSectionMarkup,toggleExecutionSection,toggleEarlierExecutions,runtimeMarkup,focusAttemptControl,openAttempt,openAttemptFromDescription,retryAttempt,refreshOpenAttempt,attemptSection,attemptFilesMarkup,openAttemptFile,toggleAttemptSection,returnFromAttempt,returnToTasks,openCurrentTask,scopeForPanel,activeForPanel,workbenchReturn,openFromWorkbench,returnToWorkbench,toggle,refreshForPanel,capture,position,restore,loadReport,reportSectionStatus,reportMarkup,reportActionMarkup,openReport,openOrigin,originTaskPending,returnFromOrigin,liveActivityMarkup});
  window.addEventListener('runteams:business-scope-will-change',()=>saved.clear());
  window.addEventListener('runteams:languagechange',()=>{
   for(const time of document.querySelectorAll('time[data-work-record-time]')){

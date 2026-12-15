@@ -15,7 +15,6 @@ from runteams_core.foundation.contracts import ContractError
 
 ROOT = resource_root() / 'contracts/creator-system'
 MAX_FILES = 500
-MAX_BYTES = 32 * 1024 * 1024
 KEY = re.compile(r'^[a-z][a-z0-9_.-]{0,79}$')
 
 
@@ -80,7 +79,7 @@ def source_files(value):
     """Check complete byte inventory, including hidden files and binary assets."""
     if not isinstance(value, dict) or not value or len(value) > MAX_FILES:
         raise CreatorContractError('asset_limit')
-    result, seen, total = {}, set(), 0
+    result, seen = {}, set()
     for path, body in sorted(value.items()):
         relative(path)
         if path.casefold() in seen:
@@ -91,9 +90,6 @@ def source_files(value):
             raise CreatorContractError('forbidden_asset')
         if not isinstance(body, bytes):
             raise CreatorContractError('invalid_asset')
-        total += len(body)
-        if total > MAX_BYTES:
-            raise CreatorContractError('asset_limit')
         # This rejects recognized secrets, not a claim of exhaustive detection.
         # Both alternatives require one of these literal prefixes. The native
         # byte search avoids running the regex engine over large binary assets
@@ -109,7 +105,7 @@ def read_folder(folder):
     root = Path(folder)
     if not root.is_dir() or regular_files.is_link(root.lstat()):
         raise CreatorContractError('invalid_root')
-    files,total = {},0
+    files = {}
     for path in sorted(root.rglob('*')):
         info = path.lstat()
         mode = info.st_mode
@@ -119,16 +115,16 @@ def read_folder(folder):
             continue
         if not stat.S_ISREG(mode) or path.stat().st_nlink != 1:
             raise CreatorContractError('invalid_path')
-        if len(files) >= MAX_FILES or path.stat().st_size > MAX_BYTES-total:
+        if len(files) >= MAX_FILES:
             raise CreatorContractError('asset_limit')
         fd=regular_files.open_readonly(path)
         with os.fdopen(fd,'rb') as stream:
             info=os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1:
                 raise CreatorContractError('invalid_path')
-            body=stream.read(MAX_BYTES-total+1)
-        total+=len(body)
-        if total>MAX_BYTES:raise CreatorContractError('asset_limit')
+            body=stream.read(info.st_size + 1)
+            if len(body) != info.st_size:
+                raise CreatorContractError('source_changed_during_read')
         files[path.relative_to(root).as_posix()] = body
     return source_files(files)
 
@@ -250,6 +246,12 @@ def _compile_checked_source(files, *, schema_validator=None, source_index=None):
         except ContractError as error:
             raise CreatorContractError('invalid_pipeline_definition', str(error)) from error
         pipelines[path] = pipeline
+    from runteams_core.assets.native_tools import validate_bundle
+    for definition in (*employees.values(), *pipelines.values()):
+        try:
+            validate_bundle(definition, files)
+        except ValueError as error:
+            raise CreatorContractError('invalid_native_tools', str(error)) from error
     lock = contract('dependencies.schema.json', read(project['dependency_lock']))
     if lock['root'] != project['key']:
         raise CreatorContractError('dependency_root_mismatch')

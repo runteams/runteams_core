@@ -13,6 +13,22 @@ from runteams_core.storage import local_database, product_store
 
 
 class ModelChannelCompatibilityTests(unittest.TestCase):
+    def test_codex_launch_does_not_reuse_the_parent_turn_browser_bridge(self):
+        from runteams_core.agents.adapters.adapter_codex import CodexAdapter
+        bridge = {'CODEX_APP_TOOLS_PIPE_PATH': '/parent', 'BROWSER_USE_ACCESS_PIPE_PATH': '/parent',
+                  'BROWSER_USE_ACCESS_EXECUTOR_ID': 'executor', 'BROWSER_USE_ACCESS_VERIFYING_IDENTITY': 'identity'}
+        parent = {**bridge, 'CODEX_THREAD_ID': 'outer', 'CODEX_HOME': '/profile'}
+        with patch.dict(os.environ, parent):
+            server = model_channels._probe_env({'provider': 'codex'})
+        for env in (server, CodexAdapter().env(parent)):
+            self.assertTrue(bridge.keys().isdisjoint(env))
+            self.assertEqual(env['CODEX_HOME'], '/profile')
+        self.assertEqual(parent['BROWSER_USE_ACCESS_PIPE_PATH'], '/parent')
+        independent = {**parent, 'BROWSER_USE_ACCESS_PIPE_PATH': '/independent'}
+        for provider, original in [('claude-code', parent), ('codex', independent), ('codex', bridge)]:
+            env = cli_discovery.execution_env(provider, None, original)
+            self.assertEqual({k: env[k] for k in bridge}, {k: original[k] for k in bridge})
+
     def test_unknown_channel_is_preserved_without_hiding_supported_channels(self):
         with TemporaryDirectory() as folder, patch.object(local_database, 'DB_PATH', str(Path(folder) / 'host.db')):
             product_store.init_host_db()

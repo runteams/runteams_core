@@ -50,7 +50,7 @@ class MCPSourceBuilder:
             artifacts=conversation_artifacts(files,compiled)
         mode=execution(files,compiled)
         for row in mode['packages']:artifacts[row['artifact']]=values[row['source']]
-        if len(artifacts)>500 or sum(map(len,artifacts.values()))>32*1024*1024:raise CreatorContractError('artifact_limit')
+        if len(artifacts)>500:raise CreatorContractError('artifact_limit')
         sha=lambda b:hashlib.sha256(b).hexdigest()
         project=compiled['project']
         definition_kind=(definition_target(compiled) if require_work else

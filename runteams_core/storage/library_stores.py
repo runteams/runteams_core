@@ -24,7 +24,6 @@ def verify(directory, library_id, names=('library-assets.sqlite3','interaction-s
             elif name=='library-assets.sqlite3':
                 schema_verify(connection,asset_schema)
                 if connection.execute('PRAGMA user_version').fetchone()[0]!=1 or connection.execute('SELECT library_id FROM library_meta').fetchall()!=[(scope['library_id'],)]:raise ValueError('资产与资料库身份不一致。')
-                if connection.execute('SELECT 1 FROM revisions WHERE length(CAST(source_json AS BLOB))>33554432 LIMIT 1').fetchone():raise ValueError('本机资产源码过大。')
                 for identifier,kind,head in connection.execute('SELECT * FROM assets'):
                     if str(uuid.UUID(identifier))!=identifier or kind not in KINDS:raise ValueError('本机资产身份无效。')
                     count,first,last=connection.execute('SELECT count(*),min(revision),max(revision) FROM revisions WHERE asset_id=?',(identifier,)).fetchone()

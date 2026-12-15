@@ -187,6 +187,12 @@ def execution_env(base_env, cwd, snapshot=None):
         env.pop('RUNTEAMS_PYTHON', None)
         if (snapshot or {}).get('binding'):
             env.pop('VIRTUAL_ENV', None)
+    tools = (snapshot or {}).get('native_tools', {})
+    if tools:
+        directories = [str(Path(path).parent) for path in tools.values()]
+        env['PATH'] = os.pathsep.join(dict.fromkeys(directories + env.get('PATH', '').split(os.pathsep)))
+        for name, path in tools.items():
+            env[name.upper() + '_PATH'] = path
     return env
 
 
@@ -221,6 +227,8 @@ def tool(arguments, context):
             result['binding']['read_only_state'] = True
     else:
         result = describe(snapshot['cwd'])
+    if snapshot.get('native_tools'):
+        result['native_tools'] = dict(snapshot['native_tools'])
     if identity is not None:
         device_data.check(identity)
     return registry.AgentToolResult('environment', '已读取本轮工作目录和 Python 环境。', result)

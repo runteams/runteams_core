@@ -137,7 +137,7 @@ class Revisions:
 
     def _revision(self, revision):
         directory, meta = self._revision_metadata(revision)
-        raw = _read(directory / 'source.zip', 33 * 1024 * 1024)
+        raw = _read(directory / 'source.zip')
         if hashlib.sha256(raw).hexdigest() != meta.get('archive_sha256'):
             raise ValueError('源码修订校验失败，原版本已保留。')
         files = inspect(raw)
@@ -301,7 +301,7 @@ class Revisions:
                 target = Path(destination) / 'revisions' / revision
                 target.mkdir(mode=0o700, parents=True)
                 for name in ('revision.json', 'source.zip'):
-                    raw = _read(self.root / 'revisions' / revision / name, 33 * 1024 * 1024)
+                    raw = _read(self.root / 'revisions' / revision / name, None if name == 'source.zip' else 1024**2)
                     with (target / name).open('xb') as stream:
                         os.chmod(stream.name, 0o600)
                         stream.write(raw); stream.flush(); os.fsync(stream.fileno())

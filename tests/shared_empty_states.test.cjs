@@ -14,7 +14,8 @@ const context = {
 context.window = context;
 vm.createContext(context);
 for (const file of ['ui/host.js', 'ui/empty-states.js', 'ui/load-failure.js',
-                    'ui/page-skeletons.js', 'ui/static-pages.js', 'modules/account.js']) {
+                    'ui/page-skeletons.js', 'ui/static-pages.js', 'modules/account.js',
+                    'modules/account-tools.js', 'modules/account-mcp-tests.js']) {
   vm.runInContext(fs.readFileSync(path.join(web, file), 'utf8'), context, {filename: file});
 }
 const html = fs.readFileSync(path.join(web, 'modules/documents.js'), 'utf8');

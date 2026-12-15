@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
+const {conversationSource} = require('./page_source.cjs');
 
 function bindDrawerSections(context) {
   context.render ??= () => {};
@@ -57,7 +58,7 @@ test('pipeline quick questions replace the live draft even when it already conta
     setConversationInputValue:(box,value) => {box.textContent = value;},
     render() {},restoreConversationSelection() {},
   });
-  vm.runInContext(fs.readFileSync('web/modules/conversation.js', 'utf8'), context);
+  vm.runInContext(conversationSource(), context);
   const pipelines = fs.readFileSync('web/ui/source-pipelines.js', 'utf8');
   vm.runInContext(pipelines.slice(pipelines.indexOf(' function dockPanel('), pipelines.indexOf(' function dockSessionKey(')), context);
   const click = item => context.insertQuickQuestion({dataset:{workExample:JSON.stringify(item)}});
@@ -89,7 +90,7 @@ test('employee overview answers one request, including all its questions, in one
     S: {conversationPanel: panel}, ICON: () => '', esc: String, renderMarkdown: String,
     api: async (url, method, body) => {sent.push({url, method, body});return {accepted: true};},
   });
-  vm.runInContext(fs.readFileSync('web/modules/conversation.js', 'utf8'), context);
+  vm.runInContext(conversationSource(), context);
   context.conversationQuestionRefresh = () => {};
   const show = () => context.conversationQuestionDock('panel','overview');
   assert.match(show(), /会议室/);
@@ -119,7 +120,7 @@ function choiceCard({overview=false,multiSelect=false}={}) {
     ICON:()=>'',esc:String,renderMarkdown:String,
     api:(url,method,body)=>new Promise(resolve=>sent.push({url,method,body,resolve})),
   });
-  vm.runInContext(fs.readFileSync('web/modules/conversation.js','utf8'),context);
+  vm.runInContext(conversationSource(),context);
   context.conversationQuestionRefresh=()=>{};
   return {context,request,message,sent,surface:overview?'panel':'chat'};
 }
@@ -183,7 +184,7 @@ test('reopening a question from an employee chat moves it from the overview into
     window:{RunTeamsAssetOverview:{employee:()=>true}},document:{activeElement:null},
     S:{conversationPanel:panel},ICON:()=>'',esc:String,renderMarkdown:String,requestAnimationFrame:()=>{},
   });
-  vm.runInContext(fs.readFileSync('web/modules/conversation.js','utf8'),context);
+  vm.runInContext(conversationSource(),context);
   context.conversationQuestionRefresh=()=>{};
   const dock=placement=>context.conversationQuestionDock('panel',placement);
   assert.match(dock('overview'),/data-question-id="choice"/);
@@ -662,7 +663,7 @@ test('a pending model leaves the bound employee identity and examples visible', 
     workerAvatarMarkup: () => '<img>', esc: String, ICON: name => '<svg data-icon="'+name+'"></svg>',
     document: {getElementById: id => id === 'i-search' ? {localName:'symbol'} : null},
   });
-  vm.runInContext(fs.readFileSync('web/modules/conversation.js', 'utf8'), context);
+  vm.runInContext(conversationSource(), context);
   context.conversationEmployeeExamples = () => [{title: '检查页面', prompt: '请检查这个页面。', icon: 'search'}];
   context.conversationRuntimeControl = (_surface, _disabled, pending) => pending;
   context.conversationQuestionDock = () => '';

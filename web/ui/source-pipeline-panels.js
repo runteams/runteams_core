@@ -1587,16 +1587,13 @@ function pendingSubmission(draft,visit,action){
  const command=draft.pending;
  return action&&command?.action===action&&command.expected_visit===visit?command:null;
 }
-const OWN_ANSWER='__own_answer__';
 function feedbackOptions(selection){
- const options=selection?.humanRequest?.options||[];
- return options.length?[...options,{label:workText('ownAnswer','其他（自己说明）'),value:OWN_ANSWER,
-  input_mode:'text',response_prompt:workText('ownAnswerPrompt','请说明你的想法')}]:[];
+ return selection?.humanRequest?.options||[];
 }
 const optionValue=option=>option.value??option.label;
 function feedbackChoice(draft,visit){
  const pending=pendingSubmission(draft,visit,'respond');
- return pending?pending.choice??OWN_ANSWER:draft.feedbackVisit===visit?draft.choice:undefined;
+ return pending?pending.choice:draft.feedbackVisit===visit?draft.choice:undefined;
 }
 function feedbackOption(selection){
  const w=selection?.workflow,s=current();
@@ -1658,7 +1655,8 @@ async function flow(action,decision=''){const s=current(),selection=S.sel,w=sele
   }
   if(form)taskConfigurationDraft(form);
   const invalidConfiguration=form&&validateTaskConfiguration(configuration,form);
-  const responseKey=options.length&&!option?'pipelineWork.chooseFeedback':
+  const replyRequired=action==='retry'&&w.next_step?.kind==='recheck'&&w.turn_feedback?.questions?.length;
+  const responseKey=replyRequired&&!response.trim()?'workflowDetail.responseTextRequired':options.length&&!option?'pipelineWork.chooseFeedback':
    !response.trim()&&(feedbackRequiresText(option)||!options.length&&action==='respond'&&(!materialWait||responseField))?
     'workflowDetail.responseTextRequired':'';
   if(invalidConfiguration||responseKey){
@@ -1690,7 +1688,7 @@ async function flow(action,decision=''){const s=current(),selection=S.sel,w=sele
   const needsDirectory=action==='recover'&&preparationReasonFor(s,w)==='workspace_required';
   const directory=needsDirectory&&document.getElementById('source_pipeline_workspace_directory');
   if(needsDirectory&&!directory?.value.trim()){directory?.focus();return;}
-  f.pending={operation_id:crypto.randomUUID(),reference:s.reference,workflow_id:w.id,expected_visit:w.snapshot_json.pipeline_visit,action,...(needsDirectory?{workspace_directory:directory.value.trim()}:action==='input'?{parameters:readCoreTaskParameters(document.getElementById('source_pipeline_input_repair'))}:action==='decide'?{decision,note:response}:action==='respond'?{response,...(choice&&choice!==OWN_ANSWER?{choice}:{})}:action==='retry'?{verified:decision===true,...(instruction?{response:instruction}:{})}:{})};
+  f.pending={operation_id:crypto.randomUUID(),reference:s.reference,workflow_id:w.id,expected_visit:w.snapshot_json.pipeline_visit,action,...(needsDirectory?{workspace_directory:directory.value.trim()}:action==='input'?{parameters:readCoreTaskParameters(document.getElementById('source_pipeline_input_repair'))}:action==='decide'?{decision,note:response}:action==='respond'?{response,...(choice?{choice}:{})}:action==='retry'?{verified:decision===true,...(instruction?{response:instruction}:{})}:{})};
  }}catch(error){if(action==='input')inputDraft(document.getElementById('source_pipeline_input_repair'));f.error={key:'flowInputInvalid',state:w.state,visit:w.snapshot_json.pipeline_visit,detail:error.message,detailKey:error.detailKey,detailVars:error.detailVars};render();return;}
  try{RunTeamsWorkState.setItem(flowKey(s,w.id),JSON.stringify(f));}catch(error){f.pending=previous;f.error={key:'controlNotSent',detail:error.message};render();return;}
  const command=f.pending,checking=!!f.unknown;
@@ -1827,6 +1825,10 @@ function answer(value,choice){const s=current(),w=S.sel?.workflow;if(!s||!w)retu
  }
  f.response=value;f.feedbackVisit=w.snapshot_json.pipeline_visit;
  const changedChoice=choice!==undefined&&previous!==choice;
+ if(f.responseError&&value.trim()&&w.next_step?.kind==='recheck'){
+  delete f.responseError;
+  document.getElementById('source_recheck_error')?.remove();
+ }
  const detailKey=f.error?.key==='flowInputInvalid'?f.error.detailKey:'';
  const cleared=detailKey==='pipelineWork.chooseFeedback'&&changedChoice||
   detailKey==='pipelineWork.fillFeedback'&&(changedChoice||!!value.trim());
@@ -2368,18 +2370,28 @@ function pipelineTaskSections(selection,w,definition,names,interaction,currentEx
   ['ready','running','paused'].includes(w.state);
  const context=reason||attention||(signingVerified?workText('signingVerified','iPhone 真机签名、安装和启动已验证。'):'');
  const completedRun=RunTeamsWorkRecords.taskExecutionOutcome(w);
- const primary=currentExecution?context||RunTeamsWorkRecords.executionSummary(currentExecution):
+ const turnFeedback=w.turn_feedback;
+ const feedbackRun=turnFeedback&&runs.find(run=>run.id===turnFeedback.run_id&&run.position_key===w.cursor_key);
+ const employeeReply=feedbackRun&&(turnFeedback.reply?.trim()||turnFeedback.summary?.trim());
+ const primary=employeeReply|| (currentExecution?context||RunTeamsWorkRecords.executionSummary(currentExecution):
   completedRun?RunTeamsWorkRecords.executionSummary(completedRun):
-  reason||parkedReason||wait.configuration_before||normalize(context)!==latestSummary||interaction?context:'';
+  reason||parkedReason||wait.configuration_before||normalize(context)!==latestSummary||interaction?context:'');
  const systemHint=(key,fallback)=>`<p class="source-work-muted">${workLabel('systemNotice','系统提示')} · ${workLabel(key,fallback)}</p>`;
  const sourceLabel=configuredApproval?workLabel('configuredApproval','流程审批'):
   primary&&signingVerified&&!attention?workLabel('systemNotice','系统提示'):'';
  const currentId=Number(currentExecution?.id);
- const outcomeRun=primary===reason&&reason?stoppedRun:primary===parkedReason&&parkedReason?parkedRun:completedRun;
+ const outcomeRun=employeeReply?feedbackRun:primary===reason&&reason?stoppedRun:primary===parkedReason&&parkedReason?parkedRun:completedRun;
  const descriptionRun=outcomeRun||currentExecution;
  const description=RunTeamsWorkRecords.taskExecutionDescription(w,primary,descriptionRun);
  let currentBody=(sourceLabel?`<p class="source-work-muted">${sourceLabel}</p>`:'')+
   (labelChoicesWithSummary?`<div id="source_pipeline_question">${description}</div>`:description);
+ if(feedbackRun){
+  const issues=[...new Set((turnFeedback.issues||[]).filter(issue=>issue?.trim()&&!normalize(primary).includes(normalize(issue))))];
+  if(issues.length)currentBody+='<div class="doc-reader-prose work-record-report"><p><strong>'+
+   workLabel('openIssues','待解决的问题')+'</strong></p><ul>'+issues.map(issue=>'<li>'+esc(issue)+'</li>').join('')+'</ul></div>';
+  if(employeeReply&&attention&&wait.kind&&!normalize(primary).includes(normalize(attention)))
+   currentBody+='<div class="doc-reader-prose work-record-report">'+renderMarkdown(attention)+'</div>';
+ }
  if(!primary&&!handoff.to&&!wait.kind)currentBody+=stopDescription(stop);
  const diagnostic=detail=>detail?`<p class="source-work-muted">${esc(globalThis.RunTeamsLocale?.errorText?.(detail)??detail)}</p>`:'';
  if(configuredApproval){
@@ -2432,6 +2444,7 @@ function pipelineTaskSections(selection,w,definition,names,interaction,currentEx
  const configuration=canEdit&&!inlineConfiguration?taskConfigurationMarkup(selection,position,configurationNeeded,submissionLocked):'';
  const signing=canEdit&&selection.signingSetup?signingConfigurationMarkup(selection,submissionLocked):'';
  const requiredSetup=signing+(configurationNeeded?configuration:'');
+ if(w.review_materials?.length)currentBody+=RunTeamsWorkRecords.reviewMaterialsMarkup(w);
  if(requiredSetup)currentBody+=`<div class="source-work-inline-setup settings-section-stack">${requiredSetup}</div>`;
  if(interaction)currentBody+=`<div class="doc-reader-prose work-record-report source-work-response">${interaction}</div>`;
  if(currentExecution?.state==='running'&&currentId>0)
@@ -2510,7 +2523,8 @@ function answerForm({s,selection,w,f,frozen,wait,position,pending,locked,confirm
  }
  const options=feedbackOptions(selection),choice=feedbackChoice(f,frozen.pipeline_visit);
  const selected=feedbackOption(selection),requiresText=feedbackRequiresText(selected);
- const labelled=!!(options.length&&feedbackBlocker(wait));
+ const blocker=feedbackBlocker(wait);
+ const labelled=!!(options.length&&blocker&&(!request?.question||request.question.trim()===blocker));
  const questionId=labelled||request?.question?'source_pipeline_question':'';
  let body='';
  if(request?.question&&!labelled)body+=`<div id="source_pipeline_question">${renderMarkdown(request.question)}</div>`;
@@ -2561,9 +2575,37 @@ function repairInputForm({s,selection,f,pending,locked,confirm}){
  return {body:`<p>${workLabel('systemNotice','系统提示')} · ${workLabel('repairHint','修改任务信息后，系统会重新检查。')}</p><form id="source_pipeline_input_repair" oninput="RunTeamsSourcePipelinePanels.inputDraft(this)">${locked?`<fieldset disabled>${fields}</fieldset>`:fields}</form>`,
   action:confirm("RunTeamsSourcePipelinePanels.flow('input')")};
 }
-function recheckForm({f,frozen,pending,locked,confirm}){
- return {body:`<label class="lbl" for="source_pipeline_response">${workLabel('blockerInstruction','给员工的指示（选填）')}</label><textarea class="input source-work-custom-answer" id="source_pipeline_response" maxlength="4000"${locked?' disabled':''} data-app-i18n-placeholder="pipelineWork.blockerInstructionPlaceholder" placeholder="${esc(workText('blockerInstructionPlaceholder','例如：跳过当前阻塞项，继续完成其余工作。'))}" oninput="RunTeamsSourcePipelinePanels.answer(this.value)">${esc(pending?pending.response??'':feedbackDraftText(f,frozen.pipeline_visit))}</textarea>`,
-  action:confirm("RunTeamsSourcePipelinePanels.flow('retry',false)",false,'data-stage-recovery')};
+function recheckForm({w,f,frozen,pending,locked,confirm}){
+ const questions=w.turn_feedback?.questions||[],asking=questions.length>0;
+ const value=pending?pending.response??'':feedbackDraftText(f,frozen.pipeline_visit);
+ let body='';
+ if(asking){
+  body=questions.map((q,i)=>{
+   const options=q.options||[],id='source_recheck_question_'+i;
+   const choices=questions.length===1&&!q.multiSelect?
+    workflowHumanChoicesMarkup(options,'source_recheck_choice',value,
+     'RunTeamsSourcePipelinePanels.chooseReply(this.value)',id,locked):
+    options.length?'<ul>'+options.map(o=>'<li>'+esc(o.label)+(o.description?' · '+esc(o.description):'')+'</li>').join('')+'</ul>':'';
+   return '<p id="'+id+'"><strong>'+esc(q.question)+'</strong></p>'+choices;
+  }).join('');
+ }
+ const label=asking?workLabel('response','回复'):workLabel('blockerInstruction','给员工的指示（选填）');
+ const placeholder=asking?'':` data-app-i18n-placeholder="pipelineWork.blockerInstructionPlaceholder" placeholder="${esc(workText('blockerInstructionPlaceholder','例如：已补齐素材，请重新检查。'))}"`;
+ body+=`<label class="lbl" for="source_pipeline_response">${label}</label><textarea class="input source-work-custom-answer" id="source_pipeline_response" maxlength="4000"${locked?' disabled':''}${placeholder} oninput="RunTeamsSourcePipelinePanels.editReply(this.value)">${esc(value)}</textarea>`;
+ if(asking&&f.responseError&&!value.trim())body+=`<p id="source_recheck_error" class="configuration-error" role="alert">${workLabel('replyRequired','请先选择一项或填写回复。')}</p>`;
+ const copy=asking?['pipelineWork.replyContinue','回复并继续']:['pipelineWork.recheck','重新检查'];
+ return {body,action:confirm("RunTeamsSourcePipelinePanels.flow('retry',false)",false,'data-stage-recovery',copy)};
+}
+function chooseReply(value){
+ const field=document.getElementById('source_pipeline_response');
+ if(!field||field.disabled)return;
+ field.value=value;
+ answer(value);
+}
+function editReply(value){
+ const selected=document.querySelector('input[name="source_recheck_choice"]:checked');
+ if(selected&&selected.value!==value)selected.checked=false;
+ answer(value);
 }
 function taskView(selection){const s=current(),w=selection.workflow,readOnly=!!(s.recovering||s.errorKey);let sections,inputId='source_pipeline_response';
  const runtime=s.data?.runtime,retiredPause=retiredTeamPause(w,runtime),teamStopped=stoppedWithTeam(w,retiredPause);
@@ -2590,6 +2632,7 @@ function taskView(selection){const s=current(),w=selection.workflow,readOnly=!!(
   const pending=pendingSubmission(f,frozen.pipeline_visit,form?.action);
   const submissionLocked=!!(pending||staleOption||form?.action==='respond'&&f.preparing);
   const submissionBusy=submissionLocked&&!!(f.busy||f.preparing);
+  const unconfirmed=!!pending&&!submissionBusy&&!staleOption;
   const controlsLocked=card.locked||s.controlPending||s.controlBusy||f.error?.key==='flowReadFailed';
   const actionsLocked=f.pending||f.preparing||controlsLocked;
   const confirm=(command,disabled=false,attributes='',copy)=>{
@@ -2597,8 +2640,8 @@ function taskView(selection){const s=current(),w=selection.workflow,readOnly=!!(
    return RunTeamsWorkRecords.taskConfirmButton(command,{
     disabled:submissionBusy||(!pending&&disabled),
     // A reply that never arrived is a failure the user can retry. The same operation is never applied twice.
-    copy:pending&&!submissionBusy?['workflowDetail.retry','重试']:copy,
-    attributes:[attributes,submissionLocked?'aria-describedby="source_form_submission_status"':''].filter(Boolean).join(' '),
+    copy:unconfirmed?['workflowDetail.retry','重试']:copy,
+    attributes:[attributes,submissionBusy?'aria-busy="true"':unconfirmed?'aria-describedby="source_form_submission_status"':''].filter(Boolean).join(' '),
    });
   };
   if(teamStopped&&s.controlError&&!s.controlBusy)interaction+=host().operationError(s.controlError,{inline:true});
@@ -2630,9 +2673,8 @@ function taskView(selection){const s=current(),w=selection.workflow,readOnly=!!(
   });
   const canProceed=!!footerAction;
   const needsRecovery=RunTeamsWorkRecords.taskRepairNeeded(w,readOnly||pausedTaskProblem(selection));
-  if(submissionLocked&&!staleOption&&footerAction){
-   const notice=submissionBusy?['submittingFeedback','正在提交']:['feedbackUnconfirmed','没有收到提交结果，请重试。'];
-   interaction+=`<p class="source-work-muted" id="source_form_submission_status" role="status">${workLabel(...notice)}</p>`;
+  if(unconfirmed&&footerAction){
+   interaction+=`<p class="source-work-muted" id="source_form_submission_status" role="status">${workLabel('feedbackUnconfirmed','没有收到提交结果，请重试。')}</p>`;
   }
   if(needsRecovery&&!resumeTeam&&!phase&&(submissionLocked&&canProceed||!f.busy&&!f.preparing)){
    footerAction=RunTeamsWorkRecords.taskRecoveryActions(footerAction,{disabled:submissionBusy});
@@ -2669,5 +2711,5 @@ function refreshModels(){
  if(p.data)p.data.position_runtime_choices={};
  if(S.sel?.type==='source-pipeline'&&S.sel.id==='position')void readPositionRuntime(s,S.sel.positionKey);
 }
-window.RunTeamsSourcePipelinePanels={refreshModels,memberConfigurationEntry,ownConfigurationEntry,loadSettingsData,editStandard,toggleStandard,overviewVersion,taskReportDelivery,mountSigningConfiguration,resumeSigning,taskConfigurationDraft,confirmTaskConfiguration,leaveTaskConfiguration,saveTaskConfiguration,addStageMenu,columns,columnClick,columnAvatar,columnMenu,position,roleModels,retryPositionRuntime,setRoute,routeMenu,togglePositionSection,toggleRouteConditions,programContext,workspaceDirectory,retryTaskApplications,configureOwn,configureChat,settings,updateStandard,finishStandard,rename,read,drawer,changed,save,receipt,retryCommittedRefresh,cancel,configurationRequest,holdDrawer,taskView,taskControlPhase,resumePausedTeam,pausedTaskProblem,flow,flowPhase,recoverPendingTaskActions,refreshTaskFeedback,answer,inputDraft};
+window.RunTeamsSourcePipelinePanels={refreshModels,memberConfigurationEntry,ownConfigurationEntry,loadSettingsData,editStandard,toggleStandard,overviewVersion,taskReportDelivery,mountSigningConfiguration,resumeSigning,taskConfigurationDraft,confirmTaskConfiguration,leaveTaskConfiguration,saveTaskConfiguration,addStageMenu,columns,columnClick,columnAvatar,columnMenu,position,roleModels,retryPositionRuntime,setRoute,routeMenu,togglePositionSection,toggleRouteConditions,programContext,workspaceDirectory,retryTaskApplications,configureOwn,configureChat,settings,updateStandard,finishStandard,rename,read,drawer,changed,save,receipt,retryCommittedRefresh,cancel,configurationRequest,holdDrawer,taskView,taskControlPhase,resumePausedTeam,pausedTaskProblem,flow,flowPhase,recoverPendingTaskActions,refreshTaskFeedback,answer,chooseReply,editReply,inputDraft};
 })();

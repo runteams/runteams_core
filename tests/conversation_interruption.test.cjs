@@ -1,11 +1,10 @@
 const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
-const {join} = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
 const shell = require('./page_source.cjs').pageSource();
-const moduleSource = readFileSync(join(__dirname, '../web/modules/conversation.js'), 'utf8');
+const {conversationSource} = require('./page_source.cjs');
+const moduleSource = conversationSource();
 function conversation() {
   const host = vm.createContext({
     esc:String, ICON:()=>'', renderMarkdown:String, docParseTime:()=>null,

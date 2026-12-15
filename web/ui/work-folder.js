@@ -36,8 +36,8 @@
   if(surface==='panel'&&sourceEmployee(p))return !p.employee_error;
   return p.kind!=='employee_design'&&(surface!=='panel'||p.kind==='general')&&!['pipeline-create','employee-design'].includes(S.chatMode)&&!p.context?.creator_authoring;
  }
- function state(surface){const p=owner(surface);if(!p||!supported(surface))return null;let s=states.get(p);if(!s||s.scope!==scope()){s={scope:scope(),folder:null,pending:null,picking:false,error:'',version:0};states.set(p,s);}return s;}
- function current(surface,s,p){return scope()===s.scope&&owner(surface)===p&&states.get(p)===s;}
+ function state(surface){const p=owner(surface);if(!p||!supported(surface))return null;let s=states.get(p);if(!s||s.scope!==scope()||s.chatId!==chatId(surface)){s={scope:scope(),chatId:chatId(surface),folder:null,pending:null,picking:false,error:''};states.set(p,s);}return s;}
+ function current(surface,s,p){return scope()===s.scope&&s.chatId===chatId(surface)&&owner(surface)===p&&states.get(p)===s;}
  function validate(folder){if(!folder||typeof folder.id!=='string'||typeof folder.path!=='string'||typeof folder.display_path!=='string'||typeof folder.available!=='boolean')throw Error('工作文件夹未能读取，请重试。');return folder;}
  function paint(surface){
   document.querySelectorAll(`[data-work-folder="${surface}"]`).forEach(node=>{
@@ -55,7 +55,31 @@
    }
   });
  }
- async function ensure(surface,force=false){const s=state(surface),p=owner(surface);if(!s)return null;if(s.pending)return s.pending;if(s.folder&&!force)return s.folder;const version=++s.version,id=chatId(surface);s.pending=(async()=>{try{const result=await api('/api/work-folders'+(id&&id!=='new'?'?chat_id='+encodeURIComponent(id):''),undefined,undefined,{readCurrent:true});if(!current(surface,s,p)||version!==s.version)return null;if(result.error)throw Error(result.error);s.folder=validate(result.folder);s.error='';return s.folder;}catch{if(current(surface,s,p))s.error=true;return null;}finally{if(current(surface,s,p)&&version===s.version){s.pending=null;paint(surface);}}})();return s.pending;}
+ async function ensure(surface,force=false){
+  const s=state(surface),p=owner(surface);
+  if(!s)return null;
+  if(s.pending)return s.pending;
+  if(s.folder&&!force)return s.folder;
+  const id=s.chatId;
+  async function read(){
+   try{
+    const result=await api('/api/work-folders'+(id&&id!=='new'?'?chat_id='+encodeURIComponent(id):''),undefined,undefined,{readCurrent:true});
+    if(!current(surface,s,p))return null;
+    if(result.error)throw Error(result.error);
+    s.folder=validate(result.folder);s.error='';
+    return s.folder;
+   }catch{
+    if(current(surface,s,p))s.error=true;
+    return null;
+   }
+  }
+  s.pending=read().finally(()=>{
+   // A saved panel may become active again after this request settles.
+   s.pending=null;
+   if(current(surface,s,p))paint(surface);
+  });
+  return s.pending;
+ }
  function markup(surface,busy=false){
   const s=state(surface);if(!s)return '';
   if(!s.folder&&!s.pending&&!s.error)queueMicrotask(()=>void ensure(surface));
@@ -103,29 +127,14 @@
  }
  async function open(surface,s,p){if(!current(surface,s,p))return;try{const result=await api('/api/work-folders/open','POST',{chat_id:chatId(surface),selection_id:s.folder.id});if(result.error)throw Error(result.error);}catch{if(current(surface,s,p)){await ensure(surface,true);if(current(surface,s,p))toast('无法打开工作文件夹。','err','workFolder.openFailed');}}}
  async function clear(event,surface){event.preventDefault();event.stopPropagation();const s=state(surface),p=owner(surface);if(!s||!s.folder?.custom||(surface==='panel'?p.busy:S.chatBusy))return;closePop();await pick(surface,s,p,true);}
- async function pick(surface,s,p,clearing=false){if(!current(surface,s,p)||s.picking)return;if(surface==='panel'?p.editRewind:S.chatRewind){toast('请先完成或取消消息编辑，再更换文件夹。','info','workFolder.finishEditing');return;}const draft=conversationDraftValue(surface),attachments=conversationAttachments(surface),capabilities=conversationCapabilities(surface);s.picking=true;paint(surface);try{const result=await api('/api/work-folders/'+(clearing?'clear':'pick'),'POST',{chat_id:chatId(surface),...(clearing?{selection_id:s.folder.id}:{})});if(!current(surface,s,p)||result.cancelled)return;if(result.error)throw Object.assign(Error(result.error),{code:result.code});const folder=validate(result.folder);
- if(result.new_conversation){
-  let next;
-  if(surface==='panel'&&p.context?.source_pipeline_workspace){
-   if(RunTeamsSourcePipelines.dockPanel()!==p)return;
-   next=await RunTeamsSourcePipelines.newDiscussion();
-   if(!next||owner('panel')!==next)return;
-  }else if(surface==='panel'&&RunTeamsEmployeeDirectory.employeePanel(p)){
-   const entry=RunTeamsEmployeeDirectory.forPanel(p);
-   if(!entry){toast('请先恢复员工资产，再开始新对话。','err','workFolder.employeeUnavailable');return;}
-   await RunTeamsEmployeeDirectory.newSession(entry.key);
-  }else await newRailChat({draft});
-  if(scope()!==s.scope)return;
-  next??=owner('panel');
-  if(!next||next===p){toast('无法打开新对话。请重试。','err','workFolder.conversationFailed');return;}
-  next.input=draft;next.attachments=attachments;next.capabilities=capabilities;
-  const nextState=state('panel');
-  if(nextState){nextState.folder=clearing?null:folder;nextState.error='';}
-  render();
-  if(clearing)await ensure('panel',true);
-  return;
- }
- s.folder=folder;s.error='';
+ async function pick(surface,s,p,clearing=false){if(!current(surface,s,p)||s.picking)return;if(surface==='panel'?p.editRewind:S.chatRewind){toast('请先完成或取消消息编辑，再更换文件夹。','info','workFolder.finishEditing');return;}
+  s.picking=true;paint(surface);
+  try{
+   const result=await api('/api/work-folders/'+(clearing?'clear':'pick'),'POST',
+    {chat_id:s.chatId,...(clearing?{selection_id:s.folder.id}:{})});
+   if(result.cancelled)return;
+   if(result.error)throw Object.assign(Error(result.error),{code:result.code});
+   s.folder=validate(result.folder);s.error='';
  }catch(error){
   if(current(surface,s,p)){
    if(error.code==='mutation_outcome_unknown'){

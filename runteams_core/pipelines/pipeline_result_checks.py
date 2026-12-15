@@ -2,6 +2,55 @@
 from runteams_core.foundation.contracts import ContractError
 
 
+def group_targets(rule, inputs):
+    fields = {'targets', 'groups', 'items', 'group', 'identity'}
+    if (not isinstance(rule, dict) or set(rule) != fields
+            or not all(isinstance(v, str) and v for v in rule.values())):
+        raise ContractError('分组数量校验声明无效。')
+    targets = inputs.get(rule['targets'])
+    groups = inputs.get(rule['groups'])
+    if (not isinstance(targets, dict) or not targets
+            or any(not isinstance(k, str) or not k.strip() or type(n) is not int or n < 1
+                   for k, n in targets.items())
+            or not isinstance(groups, list) or not all(isinstance(k, str) for k in groups)
+            or len(groups) != len(targets) or set(groups) != targets.keys()):
+        raise ContractError('请逐组指定正整数目标，分组和目标必须与工单一致。')
+    return targets
+
+
+def group_progress(rule, inputs, output, *, prior=None):
+    """Count distinct evidence per requested group. Never trust reported totals."""
+    targets = group_targets(rule, inputs)
+
+    def index(data):
+        rows = data.get(rule['items'])
+        if not isinstance(rows, list):
+            raise ContractError('请提交累计清单，尚无有效条目时填空数组。')
+        seen = {k: set() for k in targets}
+        for row in rows:
+            group = row.get(rule['group']) if isinstance(row, dict) else None
+            if not isinstance(group, str) or group not in seen:
+                raise ContractError('清单含未指定的分组，请按工单分组提交。')
+            value = row.get(rule['identity'])
+            if not isinstance(value, str) or not value.strip():
+                raise ContractError('清单中有条目缺少有效标识。')
+            value = value.strip()
+            if value in seen[group]:
+                raise ContractError(f'{group} 组有重复条目，请去重后再提交。')
+            seen[group].add(value)
+        return seen
+
+    current = index(output)
+    if prior is not None:
+        for group, saved in index(prior).items():
+            if not saved <= current[group]:
+                raise ContractError(f'{group} 组遗漏已保存条目，请合并原清单后再提交。')
+            if len(current[group]) > max(len(saved), targets[group]):
+                raise ContractError(f'{group} 组新增条目超过缺口，请只补齐缺少的数量。')
+    return {key: target - len(current[key]) for key, target in targets.items()
+            if len(current[key]) < target}
+
+
 def _coverage(rule, inputs, output):
     if (not isinstance(rule, dict) or set(rule) - {'scope', 'result', 'when', 'all_tested'}
             or any(not isinstance(rule.get(k), str) for k in ('scope', 'result'))
@@ -50,9 +99,15 @@ def _recheck(rule, inputs, output, previous):
         raise ContractError(f'补测编号 {identifiers} 已按同一清单和证据状态退回过。请交付实际覆盖和限制，只退回仍可推进的编号。')
 
 
-def check(rules, inputs, output, *, previous=()):
-    if not isinstance(rules, dict) or set(rules) - {'route', 'coverage', 'counts', 'recheck'}:
+def check(rules, inputs, output, *, previous=(), prior=None):
+    if not isinstance(rules, dict) or set(rules) - {'route', 'coverage', 'counts', 'recheck', 'group_quota'}:
         raise ContractError('岗位交接校验声明无效。')
+
+    if 'group_quota' in rules:
+        missing = group_progress(rules['group_quota'], inputs, output, prior=prior)
+        if missing:
+            gaps = '、'.join(f'{k} 缺 {v} 条' for k, v in missing.items())
+            raise ContractError(f'未达到分组目标（{gaps}）。请保留累计清单并提交 blocked，补齐后再完成。')
 
     route = rules.get('route')
     if route is not None:

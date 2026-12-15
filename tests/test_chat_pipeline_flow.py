@@ -61,6 +61,51 @@ class ChatPipelineFlowTests(TestCase):
         return {'operation': operation, 'workflow_id': self.identifier, 'revision': self.inspect()['revision'],
                 'intent': self.message['text'], **fields}
 
+    def test_changed_user_input_requires_native_confirmation_and_exact_diff(self):
+        self.snapshot['pipeline_work']['asset']['pipeline']['parameters'] = [
+            {'key':'copies','label':'份数','source':'user','type':'number'},
+            {'key':'secret','source':'user','type':'secret'}]
+        self.snapshot['pipeline_input']['parameters'] = {'copies':5}
+        self.state()
+        self.message['text'] = '只需要三份。'
+        self.assertEqual(self.inspect()['editable_task']['parameters'], {'copies':5})
+        args = self.args('respond', response=self.message['text'], change={'parameters':{'copies':3}})
+        with self.assertRaisesRegex(ContractError, 'review'):
+            chat._execute(self.core, self.turn, args)
+        args['review'] = {'question':'接下来只做三份吗？',
+                          'apply':{'label':'改为三份','description':'少做两份，其他要求不变。'},
+                          'cancel':{'label':'暂不调整','description':'保留五份的要求。'}}
+        with self.assertRaises(ContractError):
+            chat._execute(self.core, self.turn, dict(args, change={'parameters':{'secret':'bad'}}))
+        self.confirm.assert_not_called()
+        self.confirm.side_effect = lambda _: {}
+        self.assertEqual(chat._execute(self.core, self.turn, args)['status'], 'cancelled')
+        shown = self.confirm.call_args.args[0][0]
+        self.assertIn('份数  5 → 3', shown['question'])
+        self.assertIn(args['review']['question'], shown['question'])
+        self.assertEqual(shown['options'], [args['review']['apply'], args['review']['cancel']])
+        self.assertEqual(self.read()['state'], 'blocked')
+        self.wake.assert_not_called()
+
+    def test_confirmed_revision_on_current_message_applies_once(self):
+        self.snapshot['pipeline_work']['asset']['pipeline']['parameters'] = [
+            {'key':'languages','label':'语言','source':'user','type':'multiselect','options':['中文','英文']}]
+        self.snapshot['pipeline_input']['parameters'] = {'languages':['中文','英文']}
+        self.snapshot['pipeline_applied_result'] = True
+        self.snapshot['pipeline_submission'] = {'result': self.snapshot['pipeline_waiting']['result']}
+        self.state()
+        self.message['text'] = '只交中文，取消英文版。'
+        args = self.args('respond', change={'parameters':{'languages':['中文']}},
+                         review={'question':'取消英文版吗？',
+                                 'apply':{'label':'只交中文','description':'继续完成中文版。'},
+                                 'cancel':{'label':'保留双语','description':'暂不继续。'}})
+        reply = chat._execute(self.core, self.turn, args)
+        self.assertEqual(reply['status'], 'committed')
+        self.assertEqual(self.read()['snapshot']['pipeline_input']['parameters'], {'languages':['中文']})
+        self.assertEqual(reply['receipt']['change']['diff'][0]['before'], ['中文','英文'])
+        self.assertEqual(reply, chat._execute(self.core, self.turn, args))
+        self.confirm.assert_called_once()
+
     def approval(self):
         self.snapshot['pipeline_waiting'] = {
             'kind': 'approval', 'position_key': 'approval', 'source_run_id': 5,

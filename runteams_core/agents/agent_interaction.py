@@ -109,7 +109,7 @@ class TurnQuestions:
             return any(self._selected_option(request, question, label)
                        for question in request['prompt']['questions'])
 
-    def expire(self, request_id):
+    def expire(self, request_id, *, turn_ended=False):
         with self.lock:
             request = self.requests.get(request_id)
             if request and request['prompt']['status'] == 'pending':
@@ -117,7 +117,7 @@ class TurnQuestions:
                 request['ready'].set()
                 if not any(r['prompt']['status'] == 'pending' and r['prompt']['isBlocking'] for r in self.requests.values()):
                     self.waiting.clear()
-                request['emit']({'kind': 'user_input_expired', 'id': request_id})
+                request['emit']({'kind': 'user_input_expired', 'id': request_id, 'turn_ended': turn_ended})
 
     def ask(self, value, emit):
         request = self._register(value, emit, True)
@@ -228,7 +228,7 @@ class TurnQuestions:
     def close(self):
         with self.lock:
             for key in self.requests:
-                self.expire(key)
+                self.expire(key, turn_ended=True)
             self.closed = True
             self.waiting.clear()
             for request in self.requests.values():

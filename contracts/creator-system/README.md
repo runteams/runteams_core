@@ -234,7 +234,7 @@ Assets mount at a dedicated author origin's `/views/` root, with no platform API
 or account cookies there. No frozen UI/context methods are advertised by this
 byte-only provider.
 
-Current limits: 500 artifacts/32 MiB; 512 KiB per HTML, 128 HTML documents, 64-link
+Current limits: 500 artifacts; 512 KiB per HTML, 128 HTML documents, 64-link
 depth, 100000 parse events and the existing build deadline. Remote resources,
 import maps, inline event attributes, inline style resource URLs, workers/nested
 frames, query cache-busting and arbitrary Node/native build plugins are unsupported
@@ -267,7 +267,7 @@ Snapshots return message_persisted=false and do not create a product Chat messag
 现行员工设计会话可持有平台生成的 creator_project_id 与独立创建意图。可信设计工具及文件编辑器使用同一作者源树；这些是平台源控制入口，不是作品页面的新 SDK 能力。冻结 v1、UI v2 和已协商的六方法不变。
 
 - GET projects/{id} 返回当前修订/文件摘要和仅针对相同 source digest 的源码快照检查投影。
-- POST projects/{id}/edits 的 base_revision、operation_key、changes 原子修改/删除文件；每项只能给 content_base64（null 删除）或当前作者/项目下已完成的 blob_ref。源树仍按 500 文件/32 MiB 总预算检查。允许不合法中间草稿；快照必须重新 compile_source。
+- POST projects/{id}/edits 的 base_revision、operation_key、changes 原子修改/删除文件；每项只能给 content_base64（null 删除）或当前作者/项目下已完成的 blob_ref。源树仍按 最多 500 个文件检查。允许不合法中间草稿；快照必须重新 compile_source。
 - GET projects/{id}/edits?operation_key=... 只核对原回执，不提交编辑。无回执仍 unknown。
 - 原 source.beginUpload/uploadChunk/finishUpload 承担较大资源；source.edit 在同一写事务复验 blob 归属、完成与期限。
 
@@ -294,3 +294,33 @@ POST `projects/{id}/product-installations` accepts only release_id, original ope
 ## 当前新创作合同：独立业务与完整随包员工（2026-10-21）
 
 用户最新决定覆盖前文 /2 新创作入口和独立技能安装映射要求。当前 employee-source/3、pipeline-source/3、package-extension/v3、skill-revision/v3、work-unit/3、employee-release/v4；源码与技能随包规则见[员工工程说明](AUTHORING.md)。新编译 target 为 employee-bundle/v1。员工版本自带完整技能资源，安装不创建全局技能记录，运行/恢复/导出不回查外部产品技能。旧 schema 与已冻结合同只保留历史校验，不自动改写历史发布。SDK v1/FROZEN 与历史实验文件不改，官方 Runtime 扩展基线不变。
+
+### Offline native tools
+
+Employee and pipeline source v3 entries may declare `native_tools` as a list
+of pinned tool IDs. A pipeline supplies its tools to each position. To keep
+a tool when exporting an employee alone, also declare it on that employee.
+An export includes each selected pin once under `native-tools/<pin>/`.
+No tools are inferred from skill prose. No executable runs during import.
+
+Use the SDK helper with local release files from
+[ffmpeg-static b6.1.1](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1).
+For macOS arm64 put `ffmpeg-darwin-arm64.gz`, `ffprobe-darwin-arm64.gz`,
+`darwin-arm64.LICENSE` and `darwin-arm64.README` in the input directory.
+
+```sh
+python -m runteams_creator_dev.native_tools source.zip offline.zip \
+  --directory ./release --entry pipelines/demo.json --entry employees/produce.json \
+  --tool ffmpeg@b6.1.1 --tool ffprobe@b6.1.1 --platform darwin-arm64
+```
+
+Repeat `--platform` for darwin-x86_64, win32-x86_64, linux-arm64 or
+linux-x86_64. Upstream filenames use x64 for x86_64. The release tag pins
+the distribution. Binary versions can differ between builds. Include the
+upstream notices and review redistribution requirements for each build.
+
+The runtime checks the compressed digest and the executable digest against
+its trusted catalog. It exposes only the required executables via the child
+PATH, FFMPEG_PATH and FFPROBE_PATH. Shells that reset PATH should use the
+absolute paths in `workspace_environment.native_tools`. Adding a new pin
+requires a catalog entry and an update to the native_tools schema.

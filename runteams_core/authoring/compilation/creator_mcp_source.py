@@ -86,7 +86,7 @@ def program_sources(pipeline):
 
 def pipeline_programs(files,compiled):
     """Freeze complete MCPB bytes, with exactly the source-declared ownership."""
-    result={};raw_by_source={};encoded={};size=0
+    result={};raw_by_source={};encoded={}
     for path,pipeline in compiled['pipelines'].items():
         values=[]
         for program in program_sources(pipeline):
@@ -95,8 +95,6 @@ def pipeline_programs(files,compiled):
             raw=raw_by_source[directory]
             if raw is None:raise CreatorContractError('missing_pipeline_program')
             MCPBundle.inspect(raw).verify_credential_configuration(pipeline.get('configuration',{'groups':[]}))
-            size+=4*((len(raw)+2)//3)
-            if size>32*1024*1024:raise CreatorContractError('artifact_limit')
             if directory not in encoded:encoded[directory]=base64.b64encode(raw).decode('ascii')
             values.append({**program,'sha256':sha256(raw),'size':len(raw),
                 'content_base64':encoded[directory]})

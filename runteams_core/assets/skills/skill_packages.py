@@ -11,7 +11,6 @@ from runteams_core.assets.skills.skill_icons import FILE_NAME as ICON_FILE, read
 
 IGNORED={".DS_Store","__pycache__",".git"}
 MAX_FILES=500
-MAX_BYTES=32*1024*1024
 
 
 def safe_relative(value):
@@ -58,7 +57,7 @@ def prepare(source):
     skill_path = source / "SKILL.md"
     if not skill_path.is_file():
         raise ContractError("Agent Skill 能力包必须包含 SKILL.md")
-    files, total = {}, 0
+    files = {}
     for path in sorted(source.rglob("*")):
         relative = path.relative_to(source).as_posix()
         if any(part in IGNORED for part in path.relative_to(source).parts):
@@ -70,9 +69,6 @@ def prepare(source):
         if len(files) >= MAX_FILES:
             raise ContractError("能力包文件数量超过限制")
         body = path.read_bytes()
-        total += len(body)
-        if total > MAX_BYTES:
-            raise ContractError("能力包大小超过 32 MB")
         files[safe_relative(relative)] = body
     return prepare_files(source.name, files)
 
@@ -89,8 +85,6 @@ def prepare_files(name, source_files):
         raise ContractError("Agent Skill 能力包必须包含 SKILL.md")
     if len(files) > MAX_FILES:
         raise ContractError("能力包文件数量超过限制")
-    if sum(map(len, files.values())) > MAX_BYTES:
-        raise ContractError("能力包大小超过 32 MB")
     try:
         skill_text = files["SKILL.md"].decode("utf-8")
     except UnicodeDecodeError as exc:

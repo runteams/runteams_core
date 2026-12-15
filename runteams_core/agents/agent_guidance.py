@@ -22,8 +22,18 @@ def runtime_facts(channel, model, effort, cwd, *, work=None, readonly=False):
 
 def runtime_guidance(facts):
     import json
+    native = (
+        'Use the verified absolute executable paths in workspace_environment.native_tools. '
+        'Pass their directories first on PATH to scripts. Do not search for or install system alternatives.\n'
+    ) if facts.get('workspace_environment', {}).get('native_tools') else ''
+    browser = (
+        'When using cua_repl for browser work, discover available surfaces with cua.getState() first. '
+        'Use only a listed browser. If its bridge is unavailable, do not retry the broken connection. '
+        'Where permitted, use cua.getApp with the listed browser application for the authorized target. '
+        'Respect explicit browser choices and access denials. Never replay an uncertain action.\n'
+    ) if facts.get('provider') == 'codex' else ''
     return (
-        '# Execution environment for this turn\n'
+        native + '# Execution environment for this turn\n'
         'These are facts verified by the application. Use the model and effort selected for this turn, '
         'even if the CLI has different defaults. Inspect files in the working directory directly. '
         'The work environment binding is retained across CLIs, retries, and resumes. '
@@ -52,7 +62,7 @@ def runtime_guidance(facts):
         'and launcher_argv returned by prepare. On failure, do not run the original script or retry the task automatically. '
         'Read-only verification cannot install dependencies. Do not install into the managed base, the system, '
         'or the user-wide environment.\n'
-        + json.dumps(facts, ensure_ascii=False)
+        + browser + json.dumps(facts, ensure_ascii=False)
     )
 
 

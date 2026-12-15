@@ -383,6 +383,49 @@ class PipelineTaskReportTests(unittest.TestCase):
                 self.assertTrue(all(item['document_id'] == stage['id'] for item in rows))
                 self.assertEqual(pipeline_task_delivery.files_for_task(
                     core, connection, workflow, frozen, 'needs_human', 'another-stage'), [])
+                work = {'id': workflow, 'state': 'needs_human', 'cursor_key': 'edit',
+                        'employee_runs': [{'id': run, 'position_key': 'edit'}],
+                        'artifacts': [{'id': 71, 'employee_run_id': run, 'purpose': 'evidence'},
+                                      {'id': 72, 'employee_run_id': run+1},
+                                      {'id': 73, 'employee_run_id': run, 'trashed_at': timestamp}]}
+                def materials(snapshot, **changes):
+                    return pipeline_task_delivery.review_materials(core, connection, {**work, **changes}, snapshot)
+                items = materials(frozen)
+                self.assertEqual(items[:2], rows)
+                self.assertEqual([item['id'] for item in items[2:]], [71, saved['id']])
+                self.assertEqual(items[-1]['review_revision'], saved['revision'])
+                self.assertEqual(materials(frozen, cursor_key='another-stage'), [])
+                pool = {**frozen, 'pipeline_work': {'position_key': 'edit', 'asset': {
+                    'pipeline': {'states': [{'key': 'pending', 'kind': 'pool'}]}}}}
+                self.assertEqual(materials(pool, cursor_key='pending'), items)
+                self.assertEqual(materials(frozen, state='running'), [])
+                approval = {'pipeline_waiting': {'kind': 'approval', 'position_key': 'review', 'source_run_id': run}}
+                self.assertEqual(materials(approval, state='needs_approval', cursor_key='review'), items)
+                feedback = {'run_id': run}
+                self.assertEqual(materials({}, state='blocked', turn_feedback=feedback), items)
+                self.assertEqual(materials({}, state='blocked'), [])
+                self.assertEqual(materials({}, state='blocked', turn_feedback=feedback, id=workflow+1), [])
+                with patch('runteams_core.work.delivery_trash.hidden_attachments', return_value={rows[0]['id']}):
+                    self.assertEqual(materials({}, state='blocked', turn_feedback=feedback), items[1:])
+                with patch.object(core, '_read_document_body', return_value='changed'):
+                    self.assertEqual(materials(frozen), [work['artifacts'][0]])
+                # A pending change may refer back to this exact checkpoint without resaving the files.
+                pin = {'report_id': report['id'], **{k:report[k] for k in ('artifact_id','revision','sha256')}}
+                proposal_run = connection.execute(
+                    "INSERT INTO employee_runs(workflow_run_id,position_key,attempt,state,input_json,"
+                    "output_json,created_at,updated_at) VALUES(?,'edit',2,'blocked','{}',?,?,?)",
+                    (workflow, json.dumps({'output':{'draft':pin}}), timestamp, timestamp)).lastrowid
+                proposal = {'pipeline_submission':{'proposed_change':{'label':'调整顺序'}},
+                            'pipeline_waiting':{'kind':'result','position_key':'edit','source_run_id':proposal_run},
+                            'pipeline_history':[{'snapshot':{'pipeline_work':{'position_key':'edit'},
+                                'employee_run_id':run,'pipeline_applied_result':True}}]}
+                def proposed_materials():
+                    return materials(proposal, state='blocked', artifacts=[],
+                                     employee_runs=[{'id':proposal_run,'position_key':'edit'}])
+                self.assertEqual(proposed_materials(), [*rows, items[-1]])
+                connection.execute("UPDATE employee_runs SET output_json=json_set(output_json,'$.output.draft.revision',999) "
+                                   "WHERE id=?", (proposal_run,))
+                self.assertEqual(proposed_materials(), [])
             self.assertEqual(pending['document_id'], initial['document_id'])
             self.assertEqual(pipeline_task_report.open_report(core, reference, workflow), pending)
             review = core.document_detail(pending['document_id'])

@@ -35,7 +35,7 @@ function fixture(){
 }
 
 test('only the chat header embeds approved artwork; lists, picker and uploads stay images',()=>{
- const html=fs.readFileSync('web/index.html','utf8'),body=html.match(/^function workerAvatarMarkup\([^\n]+/m)[0];
+ const html=require('./page_source.cjs').pageSource(),body=html.match(/^function workerAvatarMarkup\([^\n]+/m)[0];
  const context={RunTeamsEmployeeAvatars:registry,DEFAULT_EMPLOYEE_AVATAR:registry.defaultAvatar,workerAvatarSrc:registry.src,esc:String,ICON:()=>''};
  vm.runInNewContext(body,context);
  const worker={avatar:registry.defaultAvatar};

@@ -14,7 +14,7 @@ def safe_relative(value):
     return value
 
 
-def tree_bytes(directory, max_bytes=32*1024*1024):
+def tree_bytes(directory, max_bytes=None):
     directory = Path(directory)
     if directory.is_symlink() or not directory.is_dir():
         raise ContractError('文件包不存在或路径无效。')
@@ -26,7 +26,7 @@ def tree_bytes(directory, max_bytes=32*1024*1024):
             continue
         name = safe_relative(path.relative_to(directory).as_posix())
         body = path.read_bytes();size += len(body)
-        if size > max_bytes or len(files) >= 500:
+        if (max_bytes is not None and size > max_bytes) or len(files) >= 500:
             raise ContractError('文件包超过大小或数量限制。')
         files[name] = base64.b64encode(body).decode('ascii')
     return json.dumps({'schema':'runteams.cloud-tree/v1','files':files},sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()
@@ -37,13 +37,10 @@ def decode_tree(body):
         value = json.loads(body)
         if value.get('schema') != 'runteams.cloud-tree/v1' or not isinstance(value.get('files'),dict) or len(value['files']) > 500:
             raise ValueError()
-        result, size = {}, 0
+        result = {}
         for name, encoded in value['files'].items():
             safe_relative(name)
             data = base64.b64decode(encoded,validate=True)
-            size += len(data)
-            if size > 32*1024*1024:
-                raise ValueError()
             result[name] = data
         return result
     except (ValueError, TypeError, KeyError) as exc:

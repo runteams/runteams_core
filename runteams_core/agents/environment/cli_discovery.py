@@ -202,6 +202,14 @@ def _login_shell(deadline, *, interactive=True):
 def execution_env(provider, executable, base_env):
     """Keep native configuration; expose the selected CLI's companion toolchain."""
     env = dict(base_env)
+    # When preview was started from a desktop Codex turn, its browser bridge
+    # belongs to that turn. A new app-server/exec must negotiate its own access.
+    if (provider == 'codex' and (env.get('CODEX_THREAD_ID') or env.get('CODEX_SESSION_ID'))
+            and env.get('CODEX_APP_TOOLS_PIPE_PATH')
+            and env['CODEX_APP_TOOLS_PIPE_PATH'] == env.get('BROWSER_USE_ACCESS_PIPE_PATH')):
+        for name in ('CODEX_APP_TOOLS_PIPE_PATH', 'BROWSER_USE_ACCESS_PIPE_PATH',
+                     'BROWSER_USE_ACCESS_EXECUTOR_ID', 'BROWSER_USE_ACCESS_VERIFYING_IDENTITY'):
+            env.pop(name, None)
     key = _cache_key(provider)
     cached = _CACHE.get(key) or {}
     selected = _absolute(executable) or cached.get('path', '')

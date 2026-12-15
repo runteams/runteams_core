@@ -231,7 +231,9 @@ class PipelineFeedbackTests(TestCase):
         stack.enter_context(patch.object(flow, '_move', side_effect=self.move))
 
     @staticmethod
-    def move(core, connection, row, frozen, position, result, run_id):
+    def move(core, connection, row, frozen, position, result, run_id, *, task_update=None):
+        if task_update:
+            frozen.update(task_update)
         frozen['pipeline_visit'] += 1
         flow._save(core, connection, row, frozen, 'ready', position)
 
@@ -372,7 +374,10 @@ class PipelineFeedbackTests(TestCase):
     def test_rechecking_with_new_instructions_keeps_the_updated_scope_after_handoff(self):
         self.check_blocker_recheck('跳过真机扫码，继续用模拟器完成其余工作。')
 
-    def check_blocker_recheck(self, instruction=''):
+    def test_confirm_without_instructions_resumes_only_the_saved_shortfall(self):
+        self.check_blocker_recheck(quota=True)
+
+    def check_blocker_recheck(self, instruction='', *, quota=False):
         from runteams_core.employees import employee_work_contracts
         from runteams_core.storage import product_store
         from runteams_core.work import mobile_task_control
@@ -383,6 +388,9 @@ class PipelineFeedbackTests(TestCase):
         frozen = {k: v for k, v in self.snapshot.items() if k != 'pipeline_waiting'}
         frozen.update(schema=employee_work_contracts.SCHEMA, work_chat_id=17, employee_run_id=12, send_admitted=True, pipeline_applied_result=True,
                       pipeline_submission=submission, pipeline_blocker_review={'summary': '上一次核对结果'})
+        if quota:
+            frozen['pipeline_quota_remaining'] = {'b':2}
+            blocker['output'] = {'items':[{'channel':'a','url':'https://example.org/one'}]}
         roles = {'test': {}}
         self.assertEqual(flow.retry_mode('blocked', 'test', frozen, roles), 'recheck')
         self.assertIsNone(flow.retry_mode('blocked', 'test', frozen, roles, active=True))
@@ -434,7 +442,13 @@ class PipelineFeedbackTests(TestCase):
         self.assertNotIn('employee_run_id', saved)
         self.assertEqual(saved['pipeline_history'][-1]['snapshot']['pipeline_submission'], submission)
         self.assertEqual(flow._own_report_runs(saved), {12})
-        self.assertEqual(saved['pipeline_blocker_review']['summary'], blocker['summary'])
+        if quota:
+            self.assertNotIn('pipeline_blocker_review', saved)
+            self.assertEqual(saved['pipeline_quota_remaining'], {'b':2})
+            self.assertEqual(flow._quota_checkpoint(saved), blocker['output'])
+            self.assertEqual(saved['employee_followup']['response'], '')
+        else:
+            self.assertEqual(saved['pipeline_blocker_review']['summary'], blocker['summary'])
         if instruction:
             self.assertEqual(saved['employee_followup']['response'], instruction)
             self.assertEqual(saved['pipeline_user_instruction'], instruction)
@@ -446,7 +460,7 @@ class PipelineFeedbackTests(TestCase):
                           'pipeline_history': flow.archive(saved), 'pipeline_input': {'objective': '原委托'}}
             downstream.pop('pipeline_user_instruction')
             self.assertIn(instruction, flow.stage_prompt(flow.stage_assignment(downstream)))
-        else:
+        elif not quota:
             self.assertIn('Verify whether the prerequisite', saved['employee_followup']['response'])
         self.assertEqual(saved['employee_followup']['operation_id'], request['operation_id'])
         self.assertEqual([e['type'] for e in self.repo.events('workflow_run:' + str(self.identifier))],
@@ -776,6 +790,88 @@ class PipelineFeedbackTests(TestCase):
         with self.assertRaisesRegex(ContractError, '已有员工接续路线'):
             flow._check_human_dependency(context, {**result, 'human_request': DECISIONS})
         flow._check_human_dependency(context, result)
+
+    def test_unanswered_prompt_and_all_issues_survive_the_end_of_a_blocked_turn(self):
+        import threading
+        from runteams_core.agents.agent_interaction import TurnQuestions
+        from runteams_core.employees import employee_context, employee_chat_work
+        from runteams_core.pipelines import pipeline_execution_activity as activity, pipeline_turn_feedback
+        from runteams_core.pipelines.pipeline_next_step import task_indicator_state
+        self.core._matching_edge = lambda *_: None
+        frozen = {k: v for k, v in self.snapshot.items() if k != 'pipeline_waiting'}
+        result = {'status':'blocked', 'summary':'素材待复核', 'output':{},
+                  'issues':['转写不一致', '配乐授权未确认', '补充报告写入失败']}
+        frozen.update(schema=employee_chat_work.employee_work_contracts.SCHEMA,
+                      package={}, work_chat_id=17, send_admitted=True, employee_run_id=12,
+                      pipeline_submission={'result':result, 'receipt':{
+                          'visit':4,'employee_run_id':12,'operation_id':str(uuid.uuid4())}})
+        frozen['pipeline_work']['asset'] = {'pipeline': {'parameters':[]}}
+        with self.repo.connect() as connection:
+            connection.execute("UPDATE workflow_runs SET state='running',snapshot_json=? WHERE id=?",
+                               (json.dumps(frozen),self.identifier))
+            connection.execute("INSERT INTO employee_runs(id,workflow_run_id,position_key,attempt,state,input_json,"
+                               "output_json,created_at,updated_at) VALUES(12,?,'test',1,'running','{}','{}',?,?)",
+                               (self.identifier,utc_now(),utc_now()))
+        runtime = {'status':'running', 'bundle':{'roles':{'test':{}}}}
+        employee = SimpleNamespace(package_asset=lambda _: {'skill_bundles': []})
+        reply = '原话第一段。\n\n实际发音尚未核实。' + '完整内容' * 500
+        with (activity.capture(self.core,self.identifier,frozen),
+              patch.object(employee_context,'current',return_value=employee),
+              patch.object(flow.control,'read',return_value=runtime)):
+            emit = activity.current_turn(17).record
+            questions = TurnQuestions(threading.Event(),'owner')
+            questions.ask_async([{'question':'是否授权？','options':['允许','自行提供']}],emit)
+            questions.ask_async([{'question':'保密','isSecret':True}],emit)
+            removed = questions.ask_async([{'question':'已撤回'}],emit)
+            questions.expire(removed)
+            answered = questions.ask_async([{'question':'已答','id':'a'}],emit)
+            questions.answer(answered,{'a':{'answers':['ok']}},'owner')
+            questions.close()
+            self.assertEqual(employee_chat_work.finish(self.core,self.identifier,'completed',summary=reply,visit=4),'blocked')
+            frozen = self.read()['snapshot']
+            with self.repo.read_snapshot() as connection:
+                row = flow._row(connection,self.identifier)
+                self.assertEqual(task_indicator_state(connection,row,frozen,check_restore_barrier=False),'attention')
+                saved = json.loads(connection.execute('SELECT output_json FROM employee_runs WHERE id=12').fetchone()[0])
+        view = pipeline_turn_feedback.project({'state':'blocked','cursor_key':'test','employee_runs':[
+            {'id':12,'position_key':'test','state':'blocked','output_json':saved}]}, frozen)
+        self.assertEqual(view['reply'],reply)
+        self.assertEqual(view['issues'],result['issues'])
+        self.assertEqual([q['question'] for q in view['questions']],['是否授权？'])
+        self.assertEqual([o['label'] for o in view['questions'][0]['options']],['允许','自行提供'])
+        self.assertNotIn('pipeline_waiting',frozen)
+        with patch.object(flow.control, 'read', return_value=runtime), self.assertRaisesRegex(ContractError, '先回复员工'):
+            flow.command(self.core, self.request('retry', verified=False))
+        flow.prepare_continuation(frozen,'resume',response='自行提供')
+        self.assertNotIn('pipeline_unanswered',frozen)
+
+    def test_saved_turn_matches_only_the_original_stage_and_visit(self):
+        from runteams_core.pipelines.pipeline_turn_feedback import project
+        from runteams_core.storage import product_store
+        frozen = dict(self.snapshot, work_chat_id=17, employee_run_id=12, pipeline_applied_result=True)
+        run = {'state':'blocked', 'id':12, 'position_key':'test',
+               'input_json':{'chat_id':17,'pipeline_visit':4},
+               'output_json':{'transport_status':'completed','issues':['A','B','C']},
+               'created_at':'2026-12-15T06:38:41+00:00', 'updated_at':'2026-12-15T06:47:45+00:00'}
+        work = {'state':'blocked','cursor_key':'test','id':self.identifier,'employee_runs':[run]}
+        trace = {'complete':True,'truncated':True,'events':[
+            {'event':{'kind':'user_input','request':{'id':'q','isBlocking':False,
+                'questions':[{'question':'要使用哪个文件？','options':[]}]}}},
+            {'event':{'kind':'user_input_expired','id':'q'}}]}
+        message = {'role':'bot','ts':run['updated_at'],'text':'第一段。\n\n最后一段。','metadata':{'trace':trace}}
+        context = {'employee_work':{'workflow_id':self.identifier},'pipeline_work':frozen['pipeline_work']}
+        with patch.object(product_store,'get_chat',return_value={'context':context,'messages':[message]}):
+            view = project(work,frozen)
+            self.assertEqual(view['reply'],message['text'])
+            self.assertEqual(view['issues'],['A','B','C'])
+            self.assertEqual(view['questions'][0]['question'],'要使用哪个文件？')
+            trace['events'].append({'event':{'kind':'user_input_resolved','id':'q'}})
+            self.assertFalse(project(work,frozen)['questions'])
+            message['ts']='2026-12-15T06:37:06+00:00'
+            self.assertFalse(project(work,frozen)['reply'])
+            message['ts']=run['updated_at']
+            context['employee_work']['workflow_id']+=1
+            self.assertFalse(project(work,frozen)['reply'])
 
     def test_ad_hoc_blocker_is_reviewed_once_in_the_original_chat(self):
         self.core._matching_edge = lambda *_: None

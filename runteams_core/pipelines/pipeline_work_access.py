@@ -12,31 +12,40 @@ import uuid
 from runteams_core.storage import device_data
 from runteams_core.pipelines import source_pipeline_work as work, source_pipeline_control as control
 from runteams_core.authoring.creator_contracts import canonical, digest
+from runteams_core.authoring.definition_contracts import definition_schema
 from runteams_core.foundation.contracts import ContractError, PipelineIntakeContractChanged
 
 READ_TOOL = 'runteams_pipeline_workspace'
 PROPOSE_TOOL = 'runteams_propose_pipeline_work'
-PROJECT_GUIDANCE_REVISION = 4
+PROJECT_GUIDANCE_REVISION = 5
 PROJECT_GUIDANCE = (
     f'For work involving a project, read contract using {READ_TOOL} first. '
     'Use intake_guidance when present to determine scope. When the team offers a read-only audit order, a request to review the project authorizes submitting that order. '
     'Deliver verified findings for read-only reviews. Implementation requires an explicit assignment. '
+    'When assigning work, pass supplied URLs and authorization limits to the team. Open a URL before assignment '
+    'only if the user or intake contract requires it or essential input is missing. '
     f'Use {PROPOSE_TOOL} for assignment. RunTeams applies a change_proposal after your reply ends. '
     'Once proposed, end the turn with a brief statement that the work is pending. '
     'Do not poll for its receipt or submit it again in the same turn. '
     'Report task creation or progress only from a confirmed receipt or workspace record.'
 )
 READ_SCHEMA = {'type':'object','properties':{
-    'operation':{'type':'string','enum':['list','read','read_report','contract','receipt']},
-    'workflow_id':{'type':'integer','minimum':1}, 'report_id':{'type':'integer','minimum':1},
-    'revision':{'type':'integer','minimum':1}, 'limit':{'type':'integer','minimum':1,'maximum':100},
+    'operation':{'type':'string','enum':['list','read','read_report','contract','receipt'],
+        'description':'list accepts limit and cursor. read requires workflow_id. read_report requires report_id and revision from read. contract accepts start_column_key. receipt requires operation_id.'},
+    'workflow_id':{'type':'integer','minimum':1,'description':'Required for read. Optional for read_report and must match the original work if supplied.'},
+    'report_id':{'type':'integer','minimum':1,'description':'Use reports[].id from read.'},
+    'revision':{'type':'integer','minimum':1,'description':'Use the fixed revision from the same report entry.'},
+    'limit':{'type':'integer','minimum':1,'maximum':100},
     'cursor':{'type':'string'},'operation_id':{'type':'string'},'start_column_key':{'type':'string'}},
     'required':['operation'],'additionalProperties':False}
+_TASK_INPUT = definition_schema('task_payload')['$defs']['task_payload']
+_CHAT_DEFAULTS = {'schema': _TASK_INPUT['properties']['schema']['const'], 'parameters': {},
+                  'context': {}, 'inputs': [], 'module_bindings': {}, 'asset_bindings': {}}
 PROPOSE_SCHEMA = {'type':'object','properties':{
     'operation_id':{'type':'string','pattern':'^[0-9a-f-]{36}$'},
     'title':{'type':'string','minLength':1,'maxLength':200,
              'description':'Short, distinctive task title (aim <= 20 chars). Lead directly with the concrete scope, batch, or variation of this run; never prepend the team name, generic team verbs, or a repeated "<topic> | " prefix shared with existing cards.'},
-    'payload':{'type':'object',
+    'payload':{**_TASK_INPUT,
                'description':'Task payload. Keep payload.objective to a concise 1-2 sentence scope for this run (aim <= 80 chars) stating only task-specific targets, counts, and special constraints; never copy numbered stage workflows, field checklists, deduplication rules, or reporting rules already in team skills.'},
     'start_column_key':{'type':'string'}},
     'required':['operation_id','title','payload'],'additionalProperties':False}
@@ -57,7 +66,19 @@ INTAKE_SCHEMA = {'type': 'object', 'properties': {
                 'type': 'string', 'maxLength': 400, 'pattern': r'^\S(?:[^\r\n]*\S)?::\S(?:[^\r\n]*\S)?$'}},
         }, 'required': ['title', 'objective', 'parameters', 'write_keys'], 'additionalProperties': False}},
 }, 'required': ['operation_id', 'cards'], 'additionalProperties': False}
-CONVERSATION_PROPOSE_SCHEMA = {'type': 'object', 'oneOf': [PROPOSE_SCHEMA, INTAKE_SCHEMA]}
+
+
+def _conversation_schema():
+    single = copy.deepcopy(PROPOSE_SCHEMA)
+    payload = single['properties']['payload']
+    payload['required'] = [key for key in payload['required'] if key not in _CHAT_DEFAULTS]
+    for key, default in _CHAT_DEFAULTS.items():
+        payload['properties'][key]['default'] = copy.deepcopy(default)
+    payload['properties']['parameters']['description'] = 'User inputs declared by the selected position in the workspace contract.'
+    return {'type': 'object', 'oneOf': [single, INTAKE_SCHEMA]}
+
+
+CONVERSATION_PROPOSE_SCHEMA = _conversation_schema()
 
 
 def bound(chat_id, actor_id=None):
@@ -99,6 +120,20 @@ def _row(connection, ref, identifier):
     return row,frozen
 
 
+def _report_workflow_id(connection, report_id):
+    """Resolve the report root as a lookup hint. _row and the submitted revision still authorize access."""
+    from runteams_core.work.work_reports import SCHEMA
+    if type(report_id) is not int or not 0 < report_id < 2**53:
+        raise ContractError('汇报引用无效。')
+    row = connection.execute(
+        "SELECT json_extract(meta_json,'$.work_report.workflow_id') FROM artifacts "
+        "WHERE id=? AND trashed_at IS NULL AND json_extract(meta_json,'$.revision_of')=id "
+        "AND json_extract(meta_json,'$.work_report.schema')=?", (report_id, SCHEMA)).fetchone()
+    if not row or type(row[0]) is not int:
+        raise PermissionError('无法确认汇报所属工作，请从当前智能体团队的工作记录读取正式汇报。')
+    return row[0]
+
+
 def _report_references(connection, identifier, frozen):
     references=[]
     for run in connection.execute('SELECT id,output_json FROM employee_runs WHERE workflow_run_id=? ORDER BY id', (identifier,)):
@@ -120,6 +155,8 @@ def _report_references(connection, identifier, frozen):
 
 
 def _summary(row, frozen):
+    from runteams_core.pipelines.source_pipeline_flow import with_review_request
+    frozen = with_review_request(row, frozen)
     definition=frozen['pipeline_work']['asset']['pipeline']
     position=next((p for p in definition['positions'] if p['key']==row['cursor_key']),None)
     if position is None:
@@ -141,11 +178,15 @@ def _summary(row, frozen):
 def read(core, chat_id, arguments, *, actor_id=None):
     scope=device_data.identity();ref=bound(chat_id,actor_id);core._actor();_validate(READ_SCHEMA,arguments)
     operation=arguments['operation']
-    fields={'list':{'limit','cursor'},'read':{'workflow_id'},
-        'read_report':{'workflow_id','report_id','revision'},'contract':{'start_column_key'},'receipt':{'operation_id'}}[operation]
-    required=fields if operation in ('read','read_report','receipt') else set()
+    required = {'read': {'workflow_id'}, 'read_report': {'report_id', 'revision'},
+                'receipt': {'operation_id'}}.get(operation, set())
+    optional = {'list': {'limit', 'cursor'}, 'read_report': {'workflow_id'},
+                'contract': {'start_column_key'}}.get(operation, set())
+    fields = required | optional
     if set(arguments)-{'operation'}-fields or not required<=set(arguments):
-        expected=('需要 ' if required else '仅可带 ')+('、'.join(sorted(fields)) or '无')
+        expected = '需要 ' + '、'.join(sorted(required)) if required else ''
+        if optional:
+            expected += ('，可选 ' if required else '仅可带 ') + '、'.join(sorted(optional))
         raise ContractError(f'工作读取参数不完整或包含多余字段：{operation} 除 operation 外{expected}。')
     if operation=='contract':
         saved,asset,revision=_asset(core,ref)
@@ -199,7 +240,10 @@ def read(core, chat_id, arguments, *, actor_id=None):
                     'source_revision':revision,'generation':(saved['bundle'] or {}).get('generation',0),'pause_error':saved.get('pause_error','')},
                     'items':items,'recent_operations':[{'operation_id':r['operation_id'],'workflow_id':r['workflow_id']} for r in operations],'next_cursor':str(rows[len(items)-1]['id']) if len(rows)>len(items) else None}
             else:
-                row,frozen=_row(connection,ref,arguments['workflow_id'])
+                identifier = arguments.get('workflow_id')
+                if operation == 'read_report' and identifier is None:
+                    identifier = _report_workflow_id(connection, arguments['report_id'])
+                row,frozen=_row(connection,ref,identifier)
                 reports=_report_references(connection,row['id'],frozen)
                 if operation=='read':
                     attempts=[];seen=set()
@@ -221,7 +265,7 @@ def read(core, chat_id, arguments, *, actor_id=None):
                     document=core.historical_document_detail(selected['artifact_id'])
                     if not document or document['revision']!=selected['revision'] or hashlib.sha256(document['content'].encode()).hexdigest()!=selected['sha256']:
                         raise ContractError('原正式汇报的固定内容无法读取。')
-                    result={'reference':selected,'document':_agent_document(document)}
+                    result={'workflow_id':row['id'],'reference':selected,'document':_agent_document(document)}
     device_data.check(scope)
     return {**result,'read_only':True,'storage_scope':'device'}
 
@@ -326,10 +370,9 @@ def _intake_requests(arguments, pipeline_name=''):
             if key in owners:
                 raise ContractError(f'资源键「{key}」只能由一张卡负责，已分给「{owners[key]}」。')
             owners[key] = title
-        payload = {'schema': 'runteams.task-input/v2', 'objective': card['objective'],
+        payload = {**copy.deepcopy(_CHAT_DEFAULTS), 'objective': card['objective'],
             'parameters': copy.deepcopy(card['parameters']), 'context': {'intake_write_keys': card['write_keys'].copy()},
-            'inputs': copy.deepcopy(card.get('inputs', [])), 'module_bindings': {},
-            'asset_bindings': copy.deepcopy(card.get('asset_bindings', {}))}
+            **{key: copy.deepcopy(card[key]) for key in ('inputs', 'asset_bindings') if key in card}}
         if 'project_name' in card:
             payload['context']['project_name'] = card['project_name']
         requests.append({'operation_id': str(uuid.uuid5(batch_id, str(index))), 'title': title, 'payload': payload,
@@ -345,7 +388,10 @@ def conversation_proposal(core, chat_id, arguments, *, actor_id=None):
     if not guidance and 'cards' not in arguments:
         if 'intake_write_keys' in (arguments['payload'].get('context') or {}):
             raise ContractError('请通过任务卡的 write_keys 提供资源键写入归属。')
-        return proposal(core, chat_id, arguments, actor_id=actor_id)
+        # Complete only omitted envelope fields at the conversation boundary.
+        # Explicit values still pass through the same contract and grant checks.
+        payload = {**copy.deepcopy(_CHAT_DEFAULTS), **arguments['payload']}
+        return proposal(core, chat_id, {**arguments, 'payload': payload}, actor_id=actor_id)
     if not guidance or 'cards' not in arguments:
         raise ContractError('请先读取团队接单合同，按合同一次提交同一委托的全部任务卡。')
     requests = _intake_requests(arguments, asset['pipeline']['name'])

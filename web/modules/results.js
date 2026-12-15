@@ -23,10 +23,6 @@ async function openContextResults(scope,options={}){
   setAppUrl(route.pathname+route.search+route.hash,true);
   render();await refreshContextResults();
 }
-function toggleContextResults(employeeId){
-  if(S.sel?.type==='core-results')return closeContextResults();
-  return openContextResults({employee_id:Number(employeeId)});
-}
 
 function closeContextResults(){
   if(S.sel?.type!=='core-results')return;
@@ -71,11 +67,6 @@ async function refreshContextResults(preserveExisting=false){
 function revealContextResultReference(){
   document.querySelector('#rgDrawer .result-reference-summary[aria-expanded="true"]')?.scrollIntoView({block:'start'});
 }
-function contextResultNoteMarkup(value,error=false){
-  const text=String(value||'');if(!text)return '';
-  if(error)return `<p class="field-error rt-error-detail">${esc(text)}</p>`;
-  return `<p>${esc(text.length>180?text.slice(0,180)+'…':text)}</p>${text.length>180?`<details><summary data-app-i18n="workRecordDetail.fullConclusion">完整结论</summary><p>${esc(text)}</p></details>`:''}`;
-}
 function resultValueMarkup(value,schema={},depth=0){
   if(value===null||value===undefined)return '<span class="context-result-meta" data-app-i18n="workRecordDetail.notProvided">未提供</span>';
   if(typeof value==='boolean')return value?'<span data-app-i18n="workRecordDetail.yes">是</span>':'<span data-app-i18n="workRecordDetail.no">否</span>';
@@ -90,18 +81,6 @@ function resultValueMarkup(value,schema={},depth=0){
 }
 function resultFieldsMarkup(fields){
   return `<dl class="result-fields">${(fields||[]).map(field=>`<div><dt>${esc(field.label||field.key)}</dt><dd>${resultValueMarkup(field.value,field.schema||{})}</dd></div>`).join('')}</dl>`;
-}
-function resultLead(text,state){
-  const value=String(text||'').trim();
-  if(!['blocked','failed'].includes(state))return value;
-  const first=value.match(/^.+?[。！？\n]/)?.[0]?.trim()||'';
-  if(first&&first.length<=160)return first;
-  return value.length<=160?value:`${value.slice(0,160).trimEnd()}…`;
-}
-function resultSummaryLead(value){
-  const summary=String(value||'').trim();
-  const first=summary.match(/^.+?[。！？\n]/)?.[0]?.trim()||'';
-  return first&&first.length<=140?first:summary.length<=160?summary:`${summary.slice(0,160).trimEnd()}…`;
 }
 function resultActionMarkup(action){
   const execution=action.execution,feedback=S.sel?.actionFeedback?.[`${action.source_run_id}:${action.id}`]||{};
@@ -510,6 +489,11 @@ async function showResultEvidenceDocument(content,item,current){
   const doc=await api(path);
   if(!current())return;
   if(doc?.error||typeof doc?.content!=='string')throw Error('Document unavailable');
+  if(item.review_revision!=null&&(doc.id!==id||doc.revision!==item.review_revision)){
+    content.className='result-evidence-preview-content is-empty';
+    content.replaceChildren(resultEvidenceCopyNode('p','reviewChanged','报告已更新，无法预览提交时的版本。'));
+    return;
+  }
   content.className='result-evidence-preview-content is-document';
   if(RunTeamsRichDocuments.supported(doc)){
     // A single file's dialog is already titled with its name.
@@ -628,7 +612,7 @@ async function selectResultEvidenceFile(id){
   try{
     url=item.asset_id?(await readResultEvidenceAttachment(item)).data:deviceWorkPath(`/api/core/artifacts/${Number(id)}/content`);
   }catch(error){
-    if(error.status===404&&['image','table','pdf'].includes(kind))showMissingFile();
+    if(error.status===404)showMissingFile();
     else showError(error.status===413?'tooLarge':undefined);
     return;
   }
@@ -942,14 +926,6 @@ async function toggleWorkItem(key){
   if(!S.workItemSelected)return;
   const selected=S.workItemSelected;
   try{await fetchWorkItemDetail(selected);if(S.workItemSelected===selected)workItemRenderList();}catch(error){S.workItemsError=error.message;workItemRenderList();}
-}
-async function workItemRestoreSelection(){
-  const key=new URLSearchParams(location.search).get('item')||S.workItemSelected;
-  if(!key)return;
-  S.workItemSelected=key;
-  const data=S.docReader?.doc?.data?.work_items||S.workItems;
-  if(data?.some(i=>i.key===key&&['resolved','false_positive','wontfix'].includes(i.state)))S.workItemsShowClosed=true;
-  try{await fetchWorkItemDetail(key);workItemRenderList();}catch(error){S.workItemsError=error.message;workItemRenderList();}
 }
 async function workItemRefresh(button){
   if(button)button.disabled=true;

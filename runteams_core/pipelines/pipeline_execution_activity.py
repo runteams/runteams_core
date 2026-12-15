@@ -28,6 +28,8 @@ class _Activity:
         self.notes = OrderedDict()
         self.steps = OrderedDict()
         self.questions = OrderedDict()
+        self.pending_prompts = {}
+        self.unanswered = []
         self.check_approval = None
         self._has_work_delta = False
         self._reply_segment = 0
@@ -70,8 +72,13 @@ class _Activity:
                 question = next((q['question'][:_TEXT_LIMIT] for q in request['questions']
                                  if not q.get('isSecret')), '')
                 _remember(self.questions, request['id'], question)
+                from runteams_core.pipelines.pipeline_turn_feedback import public_questions
+                self.pending_prompts[request['id']] = public_questions(request)
             elif kind in ('user_input_resolved', 'user_input_expired'):
                 self.questions.pop(event.get('id'), None)
+                prompts = self.pending_prompts.pop(event.get('id'), [])
+                if kind == 'user_input_expired' and event.get('turn_ended'):
+                    self.unanswered.extend(prompts)
             elif kind == 'employee_mcp_approval':
                 self.check_approval = check_approval
             else:

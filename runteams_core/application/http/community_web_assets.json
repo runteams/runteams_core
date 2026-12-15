@@ -443,12 +443,28 @@
     "web/ui/workspace-theme.js",
     "text/javascript; charset=utf-8"
   ],
+  "/modules/account-mcp-tests.js": [
+    "web/modules/account-mcp-tests.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/account-tools.js": [
+    "web/modules/account-tools.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/modules/account.css": [
     "web/modules/account.css",
     "text/css; charset=utf-8"
   ],
   "/modules/account.js": [
     "web/modules/account.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/automation-schedule.js": [
+    "web/modules/automation-schedule.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/board-scroll.js": [
+    "web/modules/board-scroll.js",
     "text/javascript; charset=utf-8"
   ],
   "/modules/channels.js": [
@@ -459,8 +475,32 @@
     "web/modules/conversation-composer.js",
     "text/javascript; charset=utf-8"
   ],
+  "/modules/conversation-drafts.js": [
+    "web/modules/conversation-drafts.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/conversation-input.js": [
+    "web/modules/conversation-input.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/conversation-messages.js": [
+    "web/modules/conversation-messages.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/modules/conversation-panel.js": [
     "web/modules/conversation-panel.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/conversation-questions.js": [
+    "web/modules/conversation-questions.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/conversation-queue.js": [
+    "web/modules/conversation-queue.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/conversation-trace.js": [
+    "web/modules/conversation-trace.js",
     "text/javascript; charset=utf-8"
   ],
   "/modules/conversation.css": [
@@ -471,12 +511,32 @@
     "web/modules/conversation.js",
     "text/javascript; charset=utf-8"
   ],
+  "/modules/detail-drawer.js": [
+    "web/modules/detail-drawer.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/device-preferences.js": [
+    "web/modules/device-preferences.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/modules/document-reader.js": [
     "web/modules/document-reader.js",
     "text/javascript; charset=utf-8"
   ],
+  "/modules/document-revisions.js": [
+    "web/modules/document-revisions.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/document-table.js": [
+    "web/modules/document-table.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/modules/documents.js": [
     "web/modules/documents.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/employee-desk.js": [
+    "web/modules/employee-desk.js",
     "text/javascript; charset=utf-8"
   ],
   "/modules/employee.css": [
@@ -485,6 +545,22 @@
   ],
   "/modules/employee.js": [
     "web/modules/employee.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/local-asset-grants.js": [
+    "web/modules/local-asset-grants.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/markdown.js": [
+    "web/modules/markdown.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/page-navigation.js": [
+    "web/modules/page-navigation.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/page-render.js": [
+    "web/modules/page-render.js",
     "text/javascript; charset=utf-8"
   ],
   "/modules/results.js": [
@@ -589,6 +665,14 @@
   ],
   "/modules/trash.js": [
     "web/modules/trash.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/worker-avatars.js": [
+    "web/modules/worker-avatars.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/workspace-refresh.js": [
+    "web/modules/workspace-refresh.js",
     "text/javascript; charset=utf-8"
   ],
   "/modules/workspace-windows.js": [

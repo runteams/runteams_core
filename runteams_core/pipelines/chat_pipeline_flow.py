@@ -10,6 +10,7 @@ from runteams_core.pipelines.pipeline_definition import effective_edges
 from runteams_core.authoring.creator_contracts import digest
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.foundation.identity.work_identity import principal
+from runteams_core.pipelines import pipeline_task_changes as changes
 from runteams_core.pipelines import pipeline_card_actions as cards, pipeline_delivery_continuation as continuation
 from runteams_core.pipelines import pipeline_work_access as access, source_pipeline_control as control
 from runteams_core.pipelines import source_pipeline_flow as flow
@@ -21,7 +22,8 @@ DESCRIPTION = (
     'identify the task, then inspect it here for exact routes, input names, and revision. Mutate only for an '
     'explicit request in the current user message; quote the instruction verbatim as intent. A decide action '
     'opens a native confirmation with the actual route. Respond supplies the original reply and exact option '
-    'label if required; input supplies declared user fields. Select attachment_ids only from the current '
+    'label if required. Include review for change or when accepting a pending change. '
+    'Input supplies declared user fields. Select attachment_ids only from the current '
     'message when asked to send those materials to the work. Use recover to check an uncertain original result, '
     'never to replay it. Retry only when allowed. Use continue_completed for a completed task with a new '
     'delivery goal, using the goal and the permitted starting positions from inspect. Use receipt after any unknown result. Never infer consent '
@@ -47,6 +49,16 @@ GUIDANCE = (
     '\n\n'
     'A request to keep working on an existing task, extend its delivery, or do its remaining stages belongs '
     'on the original work card, even after completion. Find and inspect that card before considering new work. '
+    'For an existing task waiting for a reply or recheck, inspect editable_task. If the user changes '
+    'the brief, quantities, coverage, or a delivery option, pass change on respond or retry. Set only '
+    'requested parameters and keep unaffected goals. For target_map, send changed totals only, using zero '
+    'to stop work on a key while retaining verified items. Resolve aliases against the listed keys. '
+    'Never reduce requirements based on an employee suggestion. A login exception does not authorize access. '
+    'Clarify ambiguous exclusions before resuming. An ordinary answer needs no change. '
+    'For change or accepting a proposed_change, author review.question and both apply and cancel options, '
+    'including labels and descriptions specific to this change. Cancel leaves the task unchanged. '
+    'The host presents the actual difference for confirmation. This cannot waive mandatory approvals or '
+    'grant access. Use the original task even if the requested change cannot be applied. '
     'On a completed card, choose the exact configured delivery_goal from continuation.goals and call '
     'continue_completed if the user wants that goal and a start is listed or can_reuse_delivery is true. The original accepted reports stay '
     'on the card. A single start is automatic. If multiple starts are listed, ask which named position to use '
@@ -71,6 +83,8 @@ INPUT_SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['o
     'intent': {'type': 'string', 'minLength': 2, 'maxLength': 4000},
     'decision': {'type': 'string', 'minLength': 1, 'maxLength': 160},
     'response': {'type': 'string', 'maxLength': 4000},
+    'change': changes.SCHEMA,
+    'review': changes.review_schema(chat=True),
     'choice': {'type': 'string', 'minLength': 1, 'maxLength': 100},
     'parameters': {'type': 'object'},
     'objective': {'type': 'string', 'minLength': 1, 'maxLength': 8000},
@@ -161,6 +175,7 @@ def _routes(row, frozen):
 def _view(core, connection, row, frozen, active):
     result = access._summary(row, frozen)
     result['revision'] = _revision(row, frozen)
+    frozen = flow.with_review_request(row, frozen)
     result['actions'] = []
     waiting = frozen.get('pipeline_waiting') or {}
     issue = frozen.get('pipeline_handoff') or {}
@@ -215,6 +230,10 @@ def _view(core, connection, row, frozen, active):
     if retry:
         result['actions'].append('retry')
         result['retry_mode'] = retry
+    if ('respond' in result['actions'] or retry == 'recheck') and frozen.get('pipeline_input'):
+        result['editable_task'] = changes.editable(frozen)
+        if proposed := (frozen.get('pipeline_submission') or {}).get('proposed_change'):
+            result['proposed_change'] = proposed['diff']
     if 'respond' in result['actions']:
         from runteams_core.pipelines.pipeline_task_configuration import configuration_fields
         fields = set(waiting.get('configuration_fields') or [])
@@ -225,11 +244,15 @@ def _view(core, connection, row, frozen, active):
     return result
 
 
-def _confirm(turn, copy, question, label, detail):
+def _confirm_options(turn, copy, question, apply, cancel):
     answer = turn.confirm([{'id': 'pipeline-action', 'header': copy('pipeline_action_header'), 'question': question,
-                            'options': [{'label': label, 'description': detail},
-                                        {'label': copy('pipeline_cancel'), 'description': copy('pipeline_cancel_detail')}]}])
-    return (answer or {}).get('answers', {}).get('pipeline-action', {}).get('answers') == [label]
+                            'options': [apply, cancel]}])
+    return (answer or {}).get('answers', {}).get('pipeline-action', {}).get('answers') == [apply['label']]
+
+
+def _confirm(turn, copy, question, label, detail):
+    return _confirm_options(turn, copy, question, {'label': label, 'description': detail},
+                            {'label': copy('pipeline_cancel'), 'description': copy('pipeline_cancel_detail')})
 
 
 def note_original_work(context, identifier, title=''):
@@ -374,9 +397,9 @@ def _execute(core, turn, arguments, policy=None):
 
     copy = partial(system_text, policy=policy)
     op = arguments['operation']
-    fields = {'inspect': set(), 'receipt': {'action'}, 'respond': {'response', 'choice', 'attachment_ids', 'parameters'},
+    fields = {'inspect': set(), 'receipt': {'action'}, 'respond': {'response', 'choice', 'attachment_ids', 'parameters', 'change', 'review'},
               'input': {'parameters', 'attachment_ids', 'asset_bindings'}, 'decide': {'decision'},
-              'retry': set(), 'recover': set(), 'resume': set(), 'resume_setup': set(),
+              'retry': {'change', 'review'}, 'recover': set(), 'resume': set(), 'resume_setup': set(),
               'pause': set(), 'edit_queued': {'objective', 'parameters', 'replace_attachments'},
               'continue_completed': {'start_position'}}
     base = {'operation', 'workflow_id'}
@@ -444,6 +467,8 @@ def _execute(core, turn, arguments, policy=None):
                 turn.declined.add(identifier)
                 return {'status': 'cancelled'}
             request['verified'] = verified
+            if view['retry_mode'] == 'recheck' and view.get('editable_task'):
+                request['response'] = arguments['intent']
         elif op == 'edit_queued':
             if 'objective' in arguments and arguments['objective'] not in message['text']:
                 raise ContractError('请直接引用本轮用户给出的新目标。')
@@ -462,6 +487,26 @@ def _execute(core, turn, arguments, policy=None):
             request['response'] = response
             if 'choice' in arguments:
                 request['choice'] = arguments['choice']
+
+        pending = (frozen.get('pipeline_submission') or {}).get('proposed_change')
+        accepting = op == 'respond' and pending and arguments.get('choice', '').strip() == pending['label']
+        if 'change' in arguments or accepting:
+            if not view.get('editable_task') or accepting and 'change' in arguments:
+                raise ContractError('请先核对原任务和当前可调整的要求。')
+            if accepting:
+                update = {'pipeline_change': pending}
+            else:
+                prior = (flow._quota_checkpoint(frozen) if flow._pending_quota_repair(frozen) else
+                         (frozen.get('pipeline_submission') or {}).get('result', {}).get('output'))
+                update = changes.plan(frozen, arguments['change'], prior)
+                request['change'] = arguments['change']
+            prompt, apply, cancel = changes.review_copy(arguments.get('review'), chat=True)
+            question = view['title'] + '\n' + prompt + '\n' + changes.describe(update, policy)
+            if not _confirm_options(turn, copy, question, apply, cancel):
+                turn.declined.add(identifier)
+                return {'status': 'cancelled'}
+        elif 'review' in arguments:
+            raise ContractError('仅在变更任务要求时提供 review。')
 
         def guard(row, frozen):
             if _current_message(turn) != message:

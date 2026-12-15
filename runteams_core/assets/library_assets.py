@@ -16,7 +16,6 @@ from runteams_core.foundation.regular_files import sqlite_file_uri
 from runteams_core.storage.local_library import private_directory
 
 KINDS = frozenset({'employee', 'pipeline', 'skill', 'project'})
-MAX_SOURCE_BYTES = 32 * 1024 * 1024
 SCHEMA = '''
 CREATE TABLE library_meta(library_id TEXT PRIMARY KEY);
 CREATE TABLE assets(id TEXT PRIMARY KEY, kind TEXT NOT NULL, head INTEGER NOT NULL);
@@ -129,8 +128,6 @@ class LocalAssets:
                 or any(ord(char) < 32 for char in name) or not isinstance(source, dict)):
             raise ValueError('资产名称或源码无效。')
         source_json = _encoded(source)
-        if len(source_json.encode()) > MAX_SOURCE_BYTES:
-            raise ValueError('资产源码超过本机存储限制。')
         request = _encoded({'reference': reference, 'name': name, 'source': source,
                             'expected_revision': expected_revision})
         digest = _hash(_encoded({'name': name, 'source': source}))

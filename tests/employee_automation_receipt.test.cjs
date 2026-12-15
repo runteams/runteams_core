@@ -67,7 +67,7 @@ test('submitting a calendar draft keeps the timezone displayed in its editor',()
 });
 
 test('calendar schedules retain their zone and repeated local hours identify distinct runs',()=>{
- const source=fs.readFileSync('web/index.html','utf8'),start=source.indexOf('function automationClockLabel(');
+ const source=fs.readFileSync('web/modules/automation-schedule.js','utf8'),start=source.indexOf('function automationClockLabel(');
  class NewYorkDate extends Date{
   toLocaleString(locale,options){return super.toLocaleString(locale,{...options,timeZone:'America/New_York'});}
  }

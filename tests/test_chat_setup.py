@@ -272,7 +272,7 @@ class ChatSetupTest(TestCase):
         material = base64.b64encode(b'0' + b'x'*36).decode()
         pem = f'-----BEGIN PRIVATE KEY-----\n{material}\n-----END PRIVATE KEY-----'
         file = self.directory / 'fixture.p8'
-        file.write_text(pem)
+        file.write_text(pem, newline='\n')
         self.message['attachments'] = [{'id': 'selected', 'name': file.name, 'stored_name': 'fixture.p8'}]
         with patch('runteams_core.conversations.chat_attachments.path_for', return_value=str(file)) as read:
             with self.assertRaises(ValueError):

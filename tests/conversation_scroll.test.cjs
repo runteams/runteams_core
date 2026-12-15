@@ -1,11 +1,11 @@
 const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
-const {join} = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const moduleSource = readFileSync(join(__dirname, '../web/modules/conversation.js'), 'utf8');
-const shell = require('./page_source.cjs').pageSource();
+const {pageSource, conversationSource} = require('./page_source.cjs');
+
+const moduleSource = conversationSource();
+const shell = pageSource();
 
 function setup() {
   const frames = [], jump = {hidden:true};

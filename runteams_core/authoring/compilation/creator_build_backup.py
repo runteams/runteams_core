@@ -50,7 +50,7 @@ def snapshot(source,destination,_scope,check):
                     metadata,artifacts=builds.artifacts(job.name)
                     write(target/job.name/'result/build.json',canonical(metadata))
                     for name,body in artifacts.items():write(target/job.name/'result'/name,body)
-                write(target/job.name/'source.zip',_read(job/'source.zip',33*1024*1024))
+                write(target/job.name/'source.zip',_read(job/'source.zip'))
                 write(target/job.name/'status.json',canonical(captured))
                 if raw!=_read(job/'status.json',128*1024):raise ValueError('备份期间构建已变化，请重新备份。')
                 check()
@@ -73,7 +73,7 @@ def verify(directory,_manifest):
                 state=strict_json(_read(job/'status.json',128*1024))
                 if state.get('schema')!='runteams.local-build-state/1' or state.get('builder_profile')!='mcp' or state.get('operation_key')!=job.name or state.get('state') not in ('succeeded','failed','cancelled','interrupted'):
                     raise ValueError('备份构建状态无效。')
-                files=inspect(_read(job/'source.zip',33*1024*1024))
+                files=inspect(_read(job/'source.zip'))
                 if tree(files)['sha256']!=state['source_sha256'] or builds.revisions._files(state['revision'])!=files:
                     raise ValueError('备份构建与源码修订不一致。')
                 if state['state']=='succeeded':

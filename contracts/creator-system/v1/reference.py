@@ -73,7 +73,7 @@ def portable_names(names):
 def freeze(folder):
  root=Path(folder)
  if root.is_symlink():raise ContractError('invalid_root')
- files={};casefold=set();total=0
+ files={};casefold=set()
  for p in sorted(root.rglob('*')):
   mode=p.lstat().st_mode
   if stat.S_ISLNK(mode):raise ContractError('invalid_path')
@@ -83,8 +83,8 @@ def freeze(folder):
   if name.casefold() in casefold:raise ContractError('path_collision')
   casefold.add(name.casefold())
   if any(part in ('.env','auth.json','token.json','node_modules','.git') for part in name.split('/')):raise ContractError('forbidden_asset')
-  data=p.read_bytes();total+=len(data)
-  if len(files)>=500 or total>32*1024*1024:raise ContractError('asset_limit')
+  data=p.read_bytes()
+  if len(files)>=500:raise ContractError('asset_limit')
   files[name]=data
  try:project=validate('project.schema.json',strict_json(files['project.json']))
  except KeyError:raise ContractError('missing_asset')

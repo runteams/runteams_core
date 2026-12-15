@@ -48,16 +48,35 @@ test('source employee conversations show a workspace without requiring a selecti
  assert.match(s.feature.markup('panel'),/>Project</);
 });
 
-test('returning after clear keeps the original frozen project controls usable',async()=>{
- const s=subject(),original=s.S.conversationPanel;const ready=s.feature.prepare('panel');s.resolve();await ready;
+test('clearing a started conversation stays on its history and preserves the draft',async()=>{
+ const s=subject(),original=s.S.conversationPanel;
+ original.id=18;original.messages=[{text:'history'}];
+ const ready=s.feature.prepare('panel');s.resolve();await ready;
  const managed={...s.folder,id:'managed',custom:false};
- s.context.RunTeamsEmployeeDirectory={employeePanel:()=>false};
- s.context.newRailChat=async()=>{s.S.conversationPanel={kind:'general',id:null,input:'',attachments:[],capabilities:[]};};
- s.context.api=async(path,method)=>method?{folder:managed,new_conversation:true}:{folder:managed};
+ s.context.api=async(path,method,body)=>{
+   assert.equal(path,'/api/work-folders/clear');assert.equal(body.chat_id,18);
+   return {folder:managed,new_conversation:false};
+ };
  await s.feature.clear({preventDefault(){},stopPropagation(){}},'panel');
- assert.notEqual(s.S.conversationPanel,original);assert.equal(s.S.conversationPanel.input,'keep draft');
- s.S.conversationPanel=original;const restored=s.feature.markup('panel');
- assert.match(restored,/>Project</);assert.doesNotMatch(restored,/disabled/);
+ assert.equal(s.S.conversationPanel,original);assert.equal(original.input,'keep draft');
+ assert.equal(original.messages[0].text,'history');
+ assert.doesNotMatch(s.feature.markup('panel'),/conversation-folder-clear|disabled/);
+ assert.equal((await s.feature.prepare('panel')).selection_id,'managed');
+});
+
+test('returning to a panel after an abandoned read loads its folder again',async()=>{
+ const s=subject(),original=s.S.conversationPanel;
+ original.id=42;
+ const pending=s.feature.prepare('panel');
+ s.S.conversationPanel={kind:'general',id:43};s.resolve();
+ assert.equal(await pending,false);
+ s.S.conversationPanel=original;
+ const retry=s.feature.prepare('panel');s.resolve();
+ assert.equal((await retry).selection_id,s.folder.id);
+ assert.equal(s.calls.length,2);
+ original.id=44;
+ const switched=s.feature.prepare('panel');s.resolve();await switched;
+ assert.equal(s.calls.at(-1).path,'/api/work-folders?chat_id=44');
 });
 
 test('folder labels preserve the path root and shorten long names within the available space', () => {
@@ -136,7 +155,7 @@ test('an unselected folder opens one picker and cancellation preserves the conve
   assert.match(feature.markup('panel'), /conversation-folder-clear/);
 });
 
-test('changing a frozen employee folder carries the draft into the new employee session', async () => {
+test('changing a started employee folder keeps the original session, draft and attachments', async () => {
   const {feature, folder, S, context} = subject();
   const original = S.conversationPanel;
   original.id = 31;
@@ -154,11 +173,11 @@ test('changing a frozen employee folder carries the draft into the new employee 
   context.api = async (path, method) => {
     if (!method) return {folder:{...folder, custom:false}};
     assert.equal(path, '/api/work-folders/pick');
-    return {folder:next, new_conversation:true};
+    return {folder:next, new_conversation:false};
   };
   await feature.prepare('panel');
   await feature.menu({currentTarget:{}}, 'panel');
-  assert.equal(S.conversationPanel.id, 32);
+  assert.equal(S.conversationPanel, original);
   assert.equal(S.conversationPanel.input, original.input);
   assert.deepEqual(S.conversationPanel.attachments, original.attachments);
   assert.deepEqual(S.conversationPanel.capabilities, original.capabilities);

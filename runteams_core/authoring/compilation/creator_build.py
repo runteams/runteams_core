@@ -44,13 +44,10 @@ def verify_release(signed, artifacts, trusted_keys):
     expected = {row['path']: row for row in manifest['artifacts']}
     if len(expected) != len(manifest['artifacts']) or set(expected) != set(artifacts):
         raise CreatorContractError('artifact_integrity')
-    total = 0
     for path, body in artifacts.items():
-        relative(path); total += len(body)
+        relative(path)
         if len(body) != expected[path]['size'] or content_hashes.sha256(body) != expected[path]['sha256']:
             raise CreatorContractError('artifact_integrity')
-    if total > 32 * 1024 * 1024:
-        raise CreatorContractError('artifact_limit')
     return manifest
 
 

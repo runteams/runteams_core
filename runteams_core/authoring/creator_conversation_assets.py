@@ -70,7 +70,7 @@ def extension(bundle):
 def validate_asset(asset):
     required = {'schema', 'employee', 'skill_bundles'}
     if (not isinstance(asset, dict) or not required <= asset.keys()
-            or asset.keys() - required - {'avatar_file', 'workspace_background'} or asset['schema'] != SCHEMA):
+            or asset.keys() - required - {'avatar_file', 'workspace_background', 'native_tools'} or asset['schema'] != SCHEMA):
         raise ContractError('员工对话运行包无效。')
     workspace_background.image_src(asset)
     employee=asset['employee']
@@ -81,6 +81,7 @@ def validate_asset(asset):
     # Reuse the canonical author metadata schema without manufacturing skills,
     # work declarations, employee IDs or a product publication receipt.
     _checked_employee_metadata({'schema':'runteams.employee-source/3','key':'runtime',
+        **({'native_tools':asset['native_tools']} if 'native_tools' in asset else {}),
         'name':employee['name'],'avatar':employee['avatar'],'soul_file':'soul.md','skill_dirs':[],
         'runtime_requirement':employee['runtime_requirement'],
         **({'configuration':employee['configuration']} if 'configuration' in employee else {})})
@@ -124,6 +125,7 @@ def compile_catalog(files,compiled):
         from runteams_core.employees.employee_avatars import attachment
         picture = attachment(source['avatar'], files)
         employees[path]=validate_asset({'schema':SCHEMA,**({'avatar_file':picture} if picture else {}),
+            **({'native_tools':source['native_tools']} if 'native_tools' in source else {}),
             **workspace_background.source_fields(source, files),'employee':{
             **{key:copy.deepcopy(source[key]) for key in ('name','avatar')},'soul':soul,
             'runtime_requirement':copy.deepcopy(source.get('runtime_requirement', {})),

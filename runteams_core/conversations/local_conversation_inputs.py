@@ -80,7 +80,7 @@ def prepare(runtime, chat, data, operation, digest, *, capabilities=None, rewind
         items=local_references.with_input_bindings(reused+uploaded+picked+local_references.references(data.get('local_asset_ids') or []),data.get('local_asset_bindings'))
         if len(items) > attachments.MAX_FILES:
             raise ValueError('每次最多添加 10 个附件。')
-        if sum(int(item.get('size') or 0) for item in items) > attachments.MAX_TOTAL_BYTES:
+        if sum(int(item.get('size') or 0) for item in items if not item.get('sdk_source')) > attachments.MAX_TOTAL_BYTES:
             raise ValueError('附件总大小不能超过 25 MB。')
         # Resolve all original/derived files before accepting a model turn.
         attachments.prompt_context(chat['id'], items)
@@ -129,7 +129,9 @@ def prepare(runtime, chat, data, operation, digest, *, capabilities=None, rewind
         uploaded = attachments.save(chat['id'], uploads)
         if tokens:
             # The finalizer commits the message before one-use tokens disappear.
-            budget = attachments.MAX_TOTAL_BYTES - sum(int(item['size']) for item in uploaded + reused)
+            budget = attachments.native_selection_budget(tokens)
+            if budget is not None:
+                budget -= sum(int(item['size']) for item in uploaded + reused)
             items = attachments.consume_native_to(attachments._chat_dir(chat['id']), tokens,
                                                    max_total_bytes=budget, finalize=admit,
                                                    claim={'chat_id': chat['id'], 'operation_id': operation},
