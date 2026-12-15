@@ -361,14 +361,14 @@ window.RunTeamsBoot=(()=>{
     }catch(error){return [];}
   }
   function windowDisplay(key){const supplied=RunTeamsHost.shell.windowDisplay(key);if(supplied)return supplied;
-    if(key.startsWith('worker:'))return {title:'员工对话',icon:'user'};
+    if(key.startsWith('worker:'))return {title:'员工对话',titleKey:'shell.tabEmployeeChat',icon:'user'};
 
-    if(key.startsWith('pipeline:'))return key==='pipeline:draft'?{title:'新建团队',icon:'flow'}:{title:'团队',titleKey:'pipelineBoard.pipeline',icon:'flow'};
+    if(key.startsWith('pipeline:'))return key==='pipeline:draft'?{title:'新建团队',titleKey:'shell.tabNewTeam',icon:'flow'}:{title:'团队',titleKey:'pipelineBoard.pipeline',icon:'flow'};
     if(key.startsWith('document:'))return {title:'文档',titleKey:'documentReader.tabFallback',icon:'doc'};
     if(key==='docs:list')return {title:'文档',titleKey:'documentList.title',icon:'doc'};
     if(key==='chat:new:create-employee')return {title:'创建员工',titleKey:'shell.createEmployee',icon:'square-pen'};
-    if(key.startsWith('chat:'))return {title:key.startsWith('chat:new')?'新对话':'对话',icon:'square-pen'};
-    return ({trash:{title:'垃圾箱',icon:'trash'},'design-system':{title:'设计系统',icon:'spark'}})[key]||{title:'工作区',icon:'square-pen'};
+    if(key.startsWith('chat:'))return {title:key.startsWith('chat:new')?'新对话':'对话',titleKey:key.startsWith('chat:new')?'shell.tabNewChat':'shell.tabChat',icon:'square-pen'};
+    return ({trash:{title:'垃圾箱',titleKey:'trash.title',icon:'trash'},'design-system':{title:'设计系统',titleKey:'shell.designSystem',icon:'spark'}})[key]||{title:'工作区',titleKey:'shell.mode.team',icon:'square-pen'};
   }
   function pendingTabsMarkup(options={}){
     navigationWindows=[];
@@ -523,11 +523,12 @@ async function openSidebarWork(id,options={}){
   const sequence=++_sidebarWorkOpenSequence,scope=workspaceAccountCacheToken(),generation=_workspaceBusinessGeneration,source=location.href;
   const current=()=>sequence===_sidebarWorkOpenSequence&&scope===workspaceAccountCacheToken()&&generation===_workspaceBusinessGeneration&&RunTeamsHost.session.ready(S);
   try{
-    if(options.storage_scope==='device'&&RunTeamsHost.session.workspace(S))throw Error('请在个人工作区查看这项本机工作。');
+    const workError=(code,fallback)=>Object.assign(Error(globalThis.RunTeamsLocale?.t?.('sidebarWork.'+code,{},fallback)||fallback),{detailKey:'sidebarWork.'+code});
+    if(options.storage_scope==='device'&&RunTeamsHost.session.workspace(S))throw workError('personalWorkspaceOnly','请切换到个人工作区查看这项本地工作。');
     const workflow=await api(`/api/${options.storage_scope==='device'?'device/work':'core'}/workflows/${Number(id)}`);
     if(!current()||location.href!==source)return;
-    if(workflow.error||Number(workflow.id)!==Number(id)||workflow.task?.trashed_at)throw Error(workflow.error||'任务已不可用');
-    if(options.storage_scope==='device'&&workflow.storage_scope!=='device')throw Error('本机工作暂时无法读取。');
+    if(workflow.error||Number(workflow.id)!==Number(id)||workflow.task?.trashed_at)throw workflow.error?Error(workflow.error):workError('unavailable','任务已不可用');
+    if(options.storage_scope==='device'&&workflow.storage_scope!=='device')throw workError('localReadFailed','本地工作暂时无法加载。');
     const reference=workflow.snapshot_json?.pipeline_work?.reference;
     if(reference){
       await RunTeamsSourcePipelines.openReference(reference);
@@ -539,10 +540,10 @@ async function openSidebarWork(id,options={}){
       const chatId=Number(workflow.snapshot_json?.source?.chat_id)||0;
       if(chatId)await openRailConversationSession(chatId,{forceWorkspace:true});
       if(!current())return;
-    }else throw Error('任务所属的员工或团队暂不可用');
+    }else throw workError('ownerUnavailable','任务所属的员工或团队暂不可用');
     const url=appRouteLocation();url.searchParams.set('workflow',String(id));setAppUrl(url.pathname+url.search+url.hash,true);
     replaceCoreWorkflowLocal(workflow);await openCoreWorkflow(Number(id));
-  }catch(error){if(current())toast(error.message||'任务暂时无法打开，请稍后重试','err',error.detailKey);}
+  }catch(error){if(current())toast(error.message||(globalThis.RunTeamsLocale?.t?.('sidebarWork.openFailed',{},'任务暂时无法打开，请稍后重试')||'任务暂时无法打开，请稍后重试'),'err',error.detailKey||'sidebarWork.openFailed');}
 }
 
 RunTeamsSidebar.connect({

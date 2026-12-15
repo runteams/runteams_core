@@ -27,7 +27,7 @@ function sectionStatus({loading,loadingLabel,loadingKey,title,titleKey,note,note
  if(loading)return `<span class="rail-section-status" role="status" aria-label="${esc(translate(loadingKey,loadingLabel))}" data-app-i18n-aria-label="${esc(loadingKey)}">${skeleton}</span>`;
  if(!title)return '';
  const label=translate('shell.reload','重新加载');
- const tooltip=[label,translate(titleKey,title),translate(noteKey,note)].filter(Boolean).join(' · ');
+ const tooltip=[label,translate(titleKey,title),translate(noteKey,note)].filter(Boolean).join(': ');
  const control=button({key,retry,focusFallback,variant:'local',label,title:tooltip,ariaLabel:tooltip,busyLabelKey:loadingKey});
  return `<span class="rail-section-status">${control}${skeleton}</span>`;
 }

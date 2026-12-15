@@ -3,8 +3,9 @@ async function restoreDeviceChatRoute(){
   if(RunTeamsHost.session.workspace(S)||!/^[0-9][a-z][a-z0-9]{6}$/.test(new URL(location.href).searchParams.get('chat')||''))return;
   const scope=workspaceAccountCacheToken(),generation=_workspaceBusinessGeneration;
   const value=await api('/api/device/page-ids');
-  if(scope!==workspaceAccountCacheToken()||generation!==_workspaceBusinessGeneration||RunTeamsHost.session.workspace(S))throw Object.assign(new Error('账户已改变，请重新打开链接。'),{code:'workspace_account_changed'});
-  if(value.error||!RunTeamsHost.session.acceptsReceipt(S,value))throw new Error(value.error||'本机资料库身份不匹配。');
+  const navText=(key,fallback)=>globalThis.RunTeamsLocale?.t?.('pageNavigation.'+key,{},fallback)||fallback;
+  if(scope!==workspaceAccountCacheToken()||generation!==_workspaceBusinessGeneration||RunTeamsHost.session.workspace(S))throw Object.assign(new Error(navText('accountChanged','账户已切换，请重新打开链接。')),{code:'workspace_account_changed'});
+  if(value.error||!RunTeamsHost.session.acceptsReceipt(S,value))throw new Error(value.error||navText('localIdentityMismatch','本地数据身份不匹配，请重新加载。'));
   RunTeamsRoutes.installDevice(value.items,scope);deviceChatRemember(value);
 }
 function appRouteLocation(){return RunTeamsRoutes.toInternal(location.href);}
@@ -182,9 +183,10 @@ async function applyAppRoute(options={}){
   if(route.kind==="chat"){
     const session=options.deviceSession?.id===route.id?options.deviceSession:await readConversationSession(route.id);
     if(!routeCurrent())return;
-    if(!session?.id||session.error)throw Error(session?.error||'这段对话已不存在');
+    const navText=(key,fallback)=>globalThis.RunTeamsLocale?.t?.('pageNavigation.'+key,{},fallback)||fallback;
+    if(!session?.id||session.error)throw Error(session?.error||navText('chatMissing','这段对话已不存在'));
     const owner=session.owner_path||'';
-    if(route.ownerPath!==owner)throw Error('这段对话不属于链接中的员工或流水线。');
+    if(route.ownerPath!==owner)throw Error(navText('chatOwnerMismatch','这段对话不属于链接中的员工或团队。'));
     RunTeamsStaticPages.rememberPipelineChatView(session);
     if(owner&&session.context?.source_pipeline_workspace&&!session.context.source_pipeline_discussion){
       await RunTeamsSourcePipelines.openRoute({pageId:owner.split('/').pop(),session});return;

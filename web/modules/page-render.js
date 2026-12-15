@@ -1,8 +1,8 @@
 /* Draws the page: navigation, main view, drawer and transitions between them. */
-function beginPageTransition(label,options={}){const token=++_pageTransitionSequence;S.pageTransition={token,label:label||"正在打开页面",error:""};render();return token;}
+function beginPageTransition(label,options={}){const token=++_pageTransitionSequence;S.pageTransition={token,label:label||(globalThis.RunTeamsLocale?.t?.('shell.openingPage',{},'正在打开页面')||'正在打开页面'),error:""};render();return token;}
 function pageTransitionCurrent(token){return !!(S.pageTransition&&S.pageTransition.token===token);}
 function cancelPageTransition(){_pageTransitionSequence+=1;S.pageTransition=null;}
-function failPageTransition(token,error){if(!pageTransitionCurrent(token))return false;S.pageTransition.error=(error&&error.message)||String(error||"暂时打不开这个页面");render();return true;}
+function failPageTransition(token,error){if(!pageTransitionCurrent(token))return false;S.pageTransition.error=(error&&error.message)||String(error||(globalThis.RunTeamsLocale?.t?.('shell.openPageFailed',{},'暂时无法打开此页面')||'暂时无法打开此页面'));render();return true;}
 function conversationViewIdentity(){const panel=S.conversationPanel;if(!panel)return "";return `${panel.kind||"general"}:${String(panel.id??panel.newDraftKey??"new")}:${S.conversationDebugType||""}`;}
 function playSwitchAnimation(element,kind){
   if(!element||matchMedia("(prefers-reduced-motion: reduce)").matches)return;

@@ -404,7 +404,7 @@
  function refreshAfterMutation(){sequence++;return refresh();}
  function trashEmployee(entry,expected,paired){
   const {key,record,source}=entry;
-  confirmModal(`将「${record.name}」移到垃圾箱？`,'员工会从列表移除。已有对话、任务和流水线岗位会保留，可以从垃圾箱恢复员工。',async()=>{
+  confirmModal(`将「${record.name}」移到垃圾箱？`,'员工会从列表移除。已有对话、任务和团队岗位会保留，可随时从垃圾箱恢复。',async()=>{
    if(token()!==expected||!localEmployee(entryFor(key)))return;
    try{
     const result=await api('/api/device/work/source-employees/trash','POST',{reference:source.reference});

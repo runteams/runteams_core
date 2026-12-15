@@ -209,7 +209,7 @@
  function validate(kind,value){
   if(value?.error)return value;
   const records=(rows,key)=>Array.isArray(rows)&&rows.every(row=>row&&typeof row==='object'&&row[key]!=null);
-  if(!value||typeof value!=='object')throw Error('模型渠道返回的数据无效。');
+  if(!value||typeof value!=='object')throw Error('AI 模型返回的数据无效。');
   if(kind==='capabilities'){
    if(value.channel_id==null||!records(value.items,'channel_id')||value.items.some(row=>!same(row.channel_id,value.channel_id)||typeof row._installed!=='boolean'||!String(row.id||row.name||'').trim())||value.next_cursor!==null&&typeof value.next_cursor!=='string')throw Error('技能分页数据无效。');
    return value;
@@ -260,7 +260,7 @@
       if(!result.error){stamp(result);if(kind==='models'||kind.startsWith('models:'))stamp(result.channels);if(kind.startsWith('probe:'))stamp(result.channel.probe);}
       return result;
      }
-     throw Error('渠道状态正在变化，请重新读取。');
+     throw Error('AI 模型状态正在变化，请重新加载。');
     }catch(error){status.status='error';status.error=error.message||'读取失败';throw error;}
    })().finally(()=>{if(flights.get(key)===pending)flights.delete(key);});
    flights.set(key,pending);return pending;
@@ -335,7 +335,7 @@
      const status=await read('status','/api/environment');
      if(context!==contextSignature(state,getScope()))return null;
      if(!status)continue;if(status.error)return status;syncEnvironment(state,status);
-     if((state.channels||[]).some(channel=>channel.enabled&&!connection(state,channel).known))throw Error('渠道状态尚未确认，请重新检测。');
+     if((state.channels||[]).some(channel=>channel.enabled&&!connection(state,channel).known))throw Error('AI 模型状态尚未确认，请重新检测。');
     }
     const select=settings?extensionCandidates:connectedIds;
     const params=new URLSearchParams({channel_ids:select(state).join(',')});
@@ -346,7 +346,7 @@
     if(context!==contextSignature(state,getScope()))return null;
     if(settings&&value&&!value.error){
      syncEnvironment(state,value,true);
-     if((state.channels||[]).some(channel=>!connection(state,channel).known))throw Error('渠道状态尚未确认，请重新检测。');
+     if((state.channels||[]).some(channel=>!connection(state,channel).known))throw Error('AI 模型状态尚未确认，请重新检测。');
     }
     if(value||context!==contextSignature(state,getScope()))return value;
     // A concurrent read may have established connection facts while this safe
@@ -357,9 +357,9 @@
   async function capabilityPage(id,{after='',query:search='',limit=40,chatId=null}={}){
     const context=contextSignature(state,getScope());
     const channel=(state.channels||[]).find(row=>same(row.id,id));
-    if(!channel)throw Error('请先选择模型渠道。');
+    if(!channel)throw Error('请先选择 AI 模型。');
     if(!connection(state,channel).known){const status=await read('status','/api/environment');if(!status||context!==contextSignature(state,getScope()))return null;if(status.error)return status;syncEnvironment(state,status);}
-    if(!connectedIds(state).includes(String(id)))throw Error('模型渠道尚未连接。');
+    if(!connectedIds(state).includes(String(id)))throw Error('AI 模型尚未连接。');
     const params=new URLSearchParams({channel_id:String(id),limit:String(limit),q:search});if(after)params.set('after',after);if(state.localLibrary&&chatId&&chatId!=='new')params.set('chat_id',String(chatId));
     // The local host resolves a conversation's current folder on every request.
     const cacheable=!state.localLibrary&&!after&&!search;
@@ -367,7 +367,7 @@
     if(cacheable&&firstCapabilityPage?.key===key&&Date.now()<firstCapabilityPage.expires)return firstCapabilityPage.value;
     const value=await read('capabilities',query('/api/environment/capabilities',params));
     if(value?.error)firstCapabilityPage=null;
-    if(value&&!value.error&&!same(value.channel_id,id))throw Error('技能分页渠道不一致。');
+    if(value&&!value.error&&!same(value.channel_id,id))throw Error('技能列表与所选 AI 模型不一致。');
     if(cacheable&&value&&!value.error)firstCapabilityPage={key,value,expires:Date.now()+30000};
     return value;
   }
@@ -394,7 +394,7 @@
      return value;
     });
    },
-   resources:(id,plugin)=>connectedIds(state).includes(String(id))?read('resources','/api/environment/plugin-resources?channel_id='+Number(id)+'&plugin_id='+encodeURIComponent(plugin)):Promise.reject(Error('模型渠道尚未连接。')),
+   resources:(id,plugin)=>connectedIds(state).includes(String(id))?read('resources','/api/environment/plugin-resources?channel_id='+Number(id)+'&plugin_id='+encodeURIComponent(plugin)):Promise.reject(Error('AI 模型尚未连接。')),
    resourceFile:(token,path)=>read('resource','/api/environment/plugin-resource/'+encodeURIComponent(token)+'?path='+encodeURIComponent(path)),
    capabilityPage,
    warmCapabilityPage(id,owner){

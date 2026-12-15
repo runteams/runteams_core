@@ -10,16 +10,30 @@
   ready:['clock','clock'],
   paused:['pause'],
  };
- const taskStatuses=Object.fromEntries([
-  ['attention','待处理','{count} 项待处理'],
-  ['blocked','暂时无法继续','{count} 项暂时无法继续'],
-  ['running','进行中','{count} 项进行中'],
-  ['ready','等待开始','{count} 项等待开始'],
- ].map(([state,label,countLabel],priority)=>[state,{state,label,countLabel,priority}]));
+ const taskStatusDefs=[
+  ['attention','待处理','{count} 项待处理','Needs attention','{count} need attention'],
+  ['blocked','需要协助','{count} 项需要协助','Needs help','{count} need help'],
+  ['running','进行中','{count} 项进行中','In progress','{count} in progress'],
+  ['ready','等待中','{count} 项等待中','Waiting','{count} waiting'],
+ ];
+ globalThis.RunTeamsLocale?.register('zh-CN',Object.fromEntries(taskStatusDefs.flatMap(([state,zh,zhCount])=>[
+  [`workStatus.${state}`,zh],[`workStatus.${state}Count`,zhCount]
+ ])));
+ globalThis.RunTeamsLocale?.register('en',Object.fromEntries(taskStatusDefs.flatMap(([state,,,en,enCount])=>[
+  [`workStatus.${state}`,en],[`workStatus.${state}Count`,enCount]
+ ])));
+ const taskStatuses=Object.fromEntries(taskStatusDefs.map(([state,label,countLabel],priority)=>[state,{state,label,countLabel,priority}]));
  const taskAliases={needs_approval:'blocked',needs_human:'blocked',failed:'blocked',interrupted:'blocked'};
  function taskStatus(state){
   if(Object.hasOwn(taskAliases,state))state=taskAliases[state];
-  return Object.hasOwn(taskStatuses,state)?taskStatuses[state]:null;
+  if(!Object.hasOwn(taskStatuses,state))return null;
+  const base=taskStatuses[state],t=globalThis.RunTeamsLocale?.t;
+  return {
+   state:base.state,
+   label:t?t(`workStatus.${base.state}`,{},base.label):base.label,
+   countLabel:t?t(`workStatus.${base.state}Count`,{},base.countLabel):base.countLabel,
+   priority:base.priority,
+  };
  }
  function selectTasks(tasks){
   let priority=Infinity,selected=[];

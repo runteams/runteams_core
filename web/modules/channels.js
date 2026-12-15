@@ -108,7 +108,7 @@ async function accountRefreshChannels(button){
   if(mutation===(S.channelMutationVersion||0)&&!(S.channels||[]).length)S.channels=result.channels;
   for(const channel of S.channels||[]){const latest=result.channels.find(row=>String(row.id)===String(channel.id));if(latest&&mutation===(S.channelMutationVersion||0)&&!channel.connecting&&!channel.removing)RunTeamsModelChannels.applyChannel(S,channel,latest);}
   await Promise.allSettled([refreshChannelUsage(true),refreshModelCatalog(true),refreshOpenChannelStatuses()]);
- }catch(error){S.channelSettingsError='渠道信息暂时无法更新';}
+ }catch(error){S.channelSettingsError='AI 模型信息暂时无法更新';}
  finally{
   S.channelSettingsRefreshing=false;accountSettingsPaint();renderChannels(false);
   if(focused&&container?.isConnected&&(document.activeElement===container||document.activeElement===document.body)){
@@ -160,7 +160,7 @@ function channelUsageSummary(channel,state,idPrefix){
   return (usage?.windows||[]).map(window=>{
    const name=window.label||(english?'Usage':'额度'),percent=channelRemainingLabel(window.remaining_percent),when=channelUsageDateTime(window.resets_at,locale);
    return [name,percent?(english?`${percent} remaining`:`剩余 ${percent}`):'',when?(english?`Resets ${when}`:`重置于 ${when}`):''].filter(Boolean).join(' ');
-  }).join(english?' · ':'；');
+  }).join(english?', ':'；');
  }
  const details={zh:detail('zh-CN'),en:detail('en')},titleKey=details.zh?'localized':remaining?'quotaRemaining':'quotaUnavailable',titleVars=details.zh?details:remaining?{remaining}:null;
  return `<div class="channel-usage-inline" title="${esc(details.zh||(remaining?'剩余 '+remaining:'暂时无法读取额度'))}"${modelChannelAttrs(titleKey,titleVars,'-title')}><span class="channel-balance">${modelChannelText('remaining','剩余')}<span>${esc(remaining||'—')}</span></span><span class="channel-reset" title="${esc(resetTitle.zh?'重置于 '+resetTitle.zh:'暂时无法读取额度重置时间')}"${modelChannelAttrs(resetTitle.zh?'resetDate':'resetUnavailable',resetTitle.zh?resetTitle:null,'-title')}>${resetDate.zh?modelChannelText('localized',resetDate.zh,resetDate):'<span>—</span>'}${modelChannelText('reset','重置')}</span></div>`;
@@ -207,7 +207,7 @@ async function connectChannel(id){
    c.connecting=false;render();if(document.getElementById('channel_list')||document.getElementById('model_channel_guide_list'))renderChannels(false);toast('渠道已连接','ok','modelChannel.connected',{name:agentChannelLabel(c)});continueAfterAgentSetup(c);return;
   }
   if(r.requires_login&&c.probe?.status==='login_required'){c.loginPending=true;c.connecting=false;if(document.getElementById('channel_list')||document.getElementById('model_channel_guide_list'))renderChannels(false);toast('请在终端登录，返回后会自动检测。','info','modelChannel.signInNeeded',{name:agentChannelLabel(c)});pollChannelLogin(id);if(typeof accountChannelLoginHelp==='function')accountChannelLoginHelp(id);return;}
-  throw Error(c.probe?.detail||'暂时无法连接渠道。');
+  throw Error(c.probe?.detail||'暂时无法连接 AI 模型。');
  }catch(error){if(current()){c.connecting=false;const unknown=error.code==='mutation_outcome_unknown'||/尚未确认/.test(error.message||'');if(unknown)c.statusReadError=true;c.operationError=unknown?'连接结果待确认，请先重新检测当前渠道状态。':error.message||'暂时无法连接 Agent，请检查 Agent 是否已安装并登录，再重新检测。';renderChannels(false);
    const key=unknown?'connectionUnknown':c.probe?.status==='missing'?'runtimeMissing':c.probe?.status==='incompatible'?'runtimeIncompatible':'connectionFailed';
    toast(c.operationError,'err','modelChannel.'+key,{name:agentChannelLabel(c)});}}

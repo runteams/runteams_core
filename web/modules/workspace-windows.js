@@ -67,10 +67,10 @@ function workspaceUpsertWindow(descriptor){
  const next=index<0?[...rows,descriptor]:rows.map((row,i)=>i===index?descriptor:row);
  S.workspaceWindows=RunTeamsEmployeeWindows.coalesce(next,descriptor.key,row=>workspaceEmployeeWindowIdentity(row.key));
 }
-function workspaceFallbackWindowTitle(key,existing){const contributed=RunTeamsHost.shell.windowDisplay(key);if(contributed)return {title:contributed.title};
+function workspaceFallbackWindowTitle(key,existing){const contributed=RunTeamsHost.shell.windowDisplay(key);if(contributed)return {title:contributed.title,titleKey:contributed.titleKey||''};
   const text=String(key||""),title=value=>typeof value==='string'&&value.trim()?value:'',saved=title(existing?.title);
   if(text==="chat:new:create-employee")return {title:"创建员工",titleKey:"shell.createEmployee"};
-  if(text.startsWith("chat:new")){const panel=S.conversationPanel;return {title:panel?.id==null&&!panel?.loading&&!panel?.error?title(panel?.title)||saved||"新对话":saved||"新对话"};}
+  if(text.startsWith("chat:new")){const panel=S.conversationPanel;const resolved=panel?.id==null&&!panel?.loading&&!panel?.error?title(panel?.title)||saved||"新对话":saved||"新对话";return {title:resolved,titleKey:resolved==="新对话"?"shell.tabNewChat":""};}
   if(/^chat:\d+$/.test(text)){
     const employee=workspaceEmployeeWindowIdentity(text);if(employee)return {title:employee.name||'员工',titleKey:''};
     const id=text.slice(5),row=(S.chats||[]).find(item=>String(item.id)===id),current=String(S.conversationPanel?.id)===id?S.conversationPanel:null;
@@ -80,10 +80,10 @@ function workspaceFallbackWindowTitle(key,existing){const contributed=RunTeamsHo
     // Do not persist them over the last confirmed title during a switch.
     const windowTitle=current&&(current.loading||current.error)?saved||confirmed||"对话":confirmed||saved||"对话";
     const placeholder=row?isDefaultChatTitle(row):!confirmed&&existing?.titleKey==="shell.newChat";
-    return {title:windowTitle,titleKey:placeholder&&windowTitle==="新对话"?"shell.newChat":""};
+    return {title:windowTitle,titleKey:placeholder&&windowTitle==="新对话"?"shell.newChat":windowTitle==="对话"?"shell.tabChat":""};
   }
 
-  return {title:({"docs:list":"文档","trash":"垃圾箱","design-system":"设计系统",}[text]||"工作区")};
+  return ({"docs:list":{title:"文档",titleKey:"documentList.title"},"trash":{title:"垃圾箱",titleKey:"trash.title"},"design-system":{title:"设计系统",titleKey:"shell.designSystem"}}[text]||{title:"工作区",titleKey:"shell.mode.team"});
 }
 function workspaceWindowTitle(key,existing){
   if(/^pipeline:(?!draft$)/.test(key)){

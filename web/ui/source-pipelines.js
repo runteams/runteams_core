@@ -285,7 +285,7 @@
   const ordered=[...groups.values()].sort((a,b)=>a.priority-b.priority);
   const locale=window.RunTeamsLocale;
   const label=ordered.map(({state,count,countLabel})=>
-   locale.t('pipelineBoard.sidebarStatus.'+state,{count:locale.formatNumber(count)},countLabel)).join(' · ');
+   locale.t('pipelineBoard.sidebarStatus.'+state,{count:locale.formatNumber(count)},countLabel)).join(', ');
   return `<span class="rail-pipeline-status" id="${esc(id)}"${ordered.length?` data-rail-status-owner="${esc(id)}" title="${esc(label)}"`:' hidden'}>${
    ordered.length?sidebarSlides(id,ordered.map(({state})=>({id:state,state})))+`<span class="sr-only">${esc(label)}</span>`:''}</span>`;
  }

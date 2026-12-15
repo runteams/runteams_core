@@ -97,13 +97,13 @@ window.RunTeamsEmptyStates = (() => {
   };
 
   const titles = {
-    missingAsset: "未找到此资产",
+    missingAsset: "未找到此内容",
     employeeChoices: "暂无可添加的员工",
     railEmployees: "还没有员工",
     trash: "垃圾箱是空的",
     archive: "文件包里没有文件",
-    documentsSearch: "\u6ca1\u6709\u5339\u914d\u7684\u6587\u6863",
-    skillsSearch: "\u6ca1\u6709\u5339\u914d\u7684\u6280\u80fd",
+    documentsSearch: "没有匹配的文档",
+    skillsSearch: "没有匹配的技能",
     globalSearch: "未找到相关结果",
     skillAuthor: "你想创建什么技能？",
     employeeVersions: "尚无已发布版本",
@@ -111,16 +111,55 @@ window.RunTeamsEmptyStates = (() => {
     documents: '还没有文档',
     skills: '还没有自己的技能',
     records: '还没有工作记录',
-    channels: '还未连接模型渠道',
+    channels: '还未连接 AI 模型',
     responsibilities: '尚未选用工作技能'
   };
+  const titleKeys = Object.fromEntries(Object.keys(titles).map(kind => [kind, `emptyState.${kind}`]));
   function markup(kind, {hidden = false, title: titleOverride, titleKey} = {}) {
     if (!Object.hasOwn(titles,kind)) return '';
     const escape=value=>String(value).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-    const title=titleOverride===undefined?titles[kind]:escape(titleOverride);
-    return `<div class="rt-empty-state rt-empty-state--${kind}" data-empty-state="${kind}"${kind === 'skills' ? ' data-skills-empty' : ''}${hidden ? ' hidden' : ''} role="status"><div class="rt-empty-state-art">${artwork(kind)}</div><div class="rt-empty-state-copy"><b${titleKey?` data-app-i18n="${escape(titleKey)}"`:""}>${title}</b></div></div>`;
+    const resolvedKey=titleKey||(titleOverride===undefined?titleKeys[kind]:'');
+    const rawTitle=titleOverride===undefined?(globalThis.RunTeamsLocale?.t?.(resolvedKey,{},titles[kind])||titles[kind]):titleOverride;
+    const title=escape(rawTitle);
+    return `<div class="rt-empty-state rt-empty-state--${kind}" data-empty-state="${kind}"${kind === 'skills' ? ' data-skills-empty' : ''}${hidden ? ' hidden' : ''} role="status"><div class="rt-empty-state-art">${artwork(kind)}</div><div class="rt-empty-state-copy"><b${resolvedKey?` data-app-i18n="${escape(resolvedKey)}"`:""}>${title}</b></div></div>`;
   }
   function artwork(kind){return Object.hasOwn(art,kind)?art[kind]:'';}
-  function register(entries){for(const [kind,value] of Object.entries(entries)){if(Object.hasOwn(titles,kind)||typeof value.title!=='string'||typeof value.art!=='string')throw Error('Invalid empty-state contribution: '+kind);titles[kind]=value.title;art[kind]=value.art;}}
+  function register(entries){for(const [kind,value] of Object.entries(entries)){if(Object.hasOwn(titles,kind)||typeof value.title!=='string'||typeof value.art!=='string')throw Error('Invalid empty-state contribution: '+kind);titles[kind]=value.title;art[kind]=value.art;if(typeof value.titleKey==='string'&&value.titleKey)titleKeys[kind]=value.titleKey;}}
+  globalThis.RunTeamsLocale?.register('zh-CN',{
+    'emptyState.missingAsset':'未找到此内容',
+    'emptyState.employeeChoices':'暂无可添加的员工',
+    'emptyState.railEmployees':'还没有员工',
+    'emptyState.trash':'垃圾箱是空的',
+    'emptyState.archive':'文件包里没有文件',
+    'emptyState.documentsSearch':'没有匹配的文档',
+    'emptyState.skillsSearch':'没有匹配的技能',
+    'emptyState.globalSearch':'未找到相关结果',
+    'emptyState.skillAuthor':'你想创建什么技能？',
+    'emptyState.employeeVersions':'尚无已发布版本',
+    'emptyState.automations':'还没有自动化',
+    'emptyState.documents':'还没有文档',
+    'emptyState.skills':'还没有自己的技能',
+    'emptyState.records':'还没有工作记录',
+    'emptyState.channels':'还未连接 AI 模型',
+    'emptyState.responsibilities':'尚未选用工作技能',
+  });
+  globalThis.RunTeamsLocale?.register('en',{
+    'emptyState.missingAsset':'Item not found',
+    'emptyState.employeeChoices':'No employees available to add',
+    'emptyState.railEmployees':'No employees yet',
+    'emptyState.trash':'Trash is empty',
+    'emptyState.archive':'No files in this archive',
+    'emptyState.documentsSearch':'No matching documents',
+    'emptyState.skillsSearch':'No matching skills',
+    'emptyState.globalSearch':'No matching results',
+    'emptyState.skillAuthor':'What skill would you like to create?',
+    'emptyState.employeeVersions':'No published versions yet',
+    'emptyState.automations':'No automations yet',
+    'emptyState.documents':'No documents yet',
+    'emptyState.skills':'No custom skills yet',
+    'emptyState.records':'No work history yet',
+    'emptyState.channels':'No AI models connected',
+    'emptyState.responsibilities':'No skills selected yet',
+  });
   return Object.freeze({markup,artwork,register,illustration,card,marks});
 })();

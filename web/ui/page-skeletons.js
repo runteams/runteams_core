@@ -31,34 +31,34 @@ const library=()=>`${heading()}<div class="route-sk-tabs">${repeat(2,line('tab')
 const detail=()=>`${heading(true)}<div class="route-sk-identity route-sk-detail-identity">${line('large-avatar')}${copy()}${line('action')}</div>${tabs()}<div class="route-sk-detail-columns"><div>${repeat(3,paragraph())}</div><div class="route-sk-card">${copy()}${line('field')}${line('field')}</div></div>`;
 const frame=(kind,body,classes='')=>`<div class="route-sk-page route-sk-page-${kind} ${classes}"><div class="route-sk-content">${body}</div></div>`;
 const pageStatus={
- 'employee-settings':['employeeSettings.loading','正在读取员工设置'],
- 'run-detail':['skeleton.workRecord','正在读取工作记录'],
+ 'employee-settings':['employeeSettings.loading','正在加载员工设置'],
+ 'run-detail':['skeleton.workRecord','正在加载工作记录'],
  'conversation-new':['skeleton.newConversation','正在打开新对话'],
- conversation:['conversationDetail.loading','正在读取对话'],
- 'employee-examples':['conversationDetail.loading','正在读取员工对话'],
- pipeline:['pipelineBoard.loading','正在读取团队'],
+ conversation:['conversationDetail.loading','正在加载对话'],
+ 'employee-examples':['conversationDetail.loading','正在加载员工对话'],
+ pipeline:['pipelineBoard.loading','正在加载团队'],
  'pipeline-new':['skeleton.newPipeline','正在打开新建团队'],
- docs:['documentList.loading','正在读取文档'],
+ docs:['documentList.loading','正在加载文档'],
  'document-reader':['documentReader.opening','正在打开文档'],
- trash:['trash.loading','正在读取垃圾箱'],
- 'design-system':['skeleton.designSystem','正在读取设计系统'],
+ trash:['trash.loading','正在加载垃圾箱'],
+ 'design-system':['skeleton.designSystem','正在加载设计系统'],
  workspace:['skeleton.workspace','正在打开工作区']
 };
 const regionStatus={
  'overview-deliveries':pageStatus.docs,
- 'overview-knowledge':['assetKnowledge.loading','正在读取资料'],
- 'overview-activity':['workRecords.loading','正在读取工作记录'],
- 'overview-automation':['automationList.loading','正在读取自动化'],
- reviews:['skeleton.reviews','正在读取评价'],
- versions:['employeeHistory.loading','正在读取历史版本'],
+ 'overview-knowledge':['assetKnowledge.loading','正在加载资料'],
+ 'overview-activity':['workRecords.loading','正在加载工作记录'],
+ 'overview-automation':['automationList.loading','正在加载自动化'],
+ reviews:['skeleton.reviews','正在加载评价'],
+ versions:['employeeHistory.loading','正在加载历史版本'],
  documents:pageStatus.docs,trash:pageStatus.trash,
- 'skill-summary':['skeleton.skillSummary','正在读取工作说明'],
- 'skill-file':['employeeResource.loadingFile','正在读取文件'],
+ 'skill-summary':['skeleton.skillSummary','正在加载工作说明'],
+ 'skill-file':['employeeResource.loadingFile','正在加载文件'],
  'conversation-messages':pageStatus.conversation,
  parameters:['taskEdit.loadingInputs','正在加载任务输入'],
- history:['employeeHistory.loading','正在读取历史版本'],
- 'source-list':['skeleton.list','正在读取列表'],
- skills:['skeleton.skills','正在读取技能']
+ history:['employeeHistory.loading','正在加载历史版本'],
+ 'source-list':['skeleton.list','正在加载列表'],
+ skills:['skeleton.skills','正在加载技能']
 };
 const escapeAttr=value=>String(value).replace(/[&<>"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[char]));
 function statusAttrs(key='skeleton.loading',fallback='正在加载'){
@@ -155,10 +155,10 @@ function pipelineColumns(){
  return `<div class="cols" aria-hidden="true" inert>${columns}</div>`;
 }
 function pipelineBoard(){
- return `<main class="home-workspace source-pipeline-workspace pipeline-board-loading" role="status" aria-label="正在读取团队" data-app-i18n-aria-label="pipelineBoard.loading" aria-busy="true"><div class="board core-pipeline-board skeleton-board">${pipelineColumns()}</div></main>`;
+ return `<main class="home-workspace source-pipeline-workspace pipeline-board-loading" role="status" aria-label="正在加载团队" data-app-i18n-aria-label="pipelineBoard.loading" aria-busy="true"><div class="board core-pipeline-board skeleton-board">${pipelineColumns()}</div></main>`;
 }
 function workspaceHeader({pipeline=false}={}){
- const label=pipeline?'正在读取团队信息':'正在读取对话信息';
+ const label=pipeline?'正在加载团队信息':'正在加载对话信息';
  const title=`<span class="conversation-header-skeleton" aria-hidden="true"><span class="skeleton-block conversation-header-skeleton-title"></span></span>`;
  return `<header class="conversation-panel-header workspace-header-loading${pipeline?' employee-desk':''}" role="status" aria-label="${label}" data-app-i18n-aria-label="${pipeline?'pipelineBoard.loading':'conversationDetail.headerLoading'}" aria-busy="true">${title}</header>`;
 }
