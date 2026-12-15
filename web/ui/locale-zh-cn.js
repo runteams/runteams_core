@@ -2127,7 +2127,7 @@ globalThis.RUNTEAMS_LOCALES = {
   "pipelineRuntime.author": "作者推荐",
   "pipelineRuntime.positionOverride": "员工设置",
   "pipelineRuntime.override": "买家选择",
-  "pipelineRuntime.fallback": "买家默认",
+  "pipelineRuntime.fallback": "本机默认",
   "pipelineRuntime.retry": "重试读取",
   "pipelineRuntime.unavailable": "连接可用的模型渠道后即可选择。",
   "pipelineRuntime.saving": "正在更新模型设置",

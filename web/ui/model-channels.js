@@ -9,7 +9,8 @@
  const denied=value=>value?.code==='authentication_failed';
  const blocked=new Set(['disabled','missing','incompatible','login_required','not_connected','disconnected']);
  function verifiedUsage(value){const remaining=value?.remaining_percent;return value?.status==='ready'&&remaining!==null&&remaining!==undefined&&typeof remaining!=='boolean'&&String(remaining).trim()!==''&&Number.isFinite(Number(remaining))&&Number(remaining)>=0&&Number(remaining)<=100;}
- function effectiveVerification(channel,observation,usage){return channel?.provider!=='claude-code'||observation?.connection_verified===true||observation?.connection_verified!==false&&verifiedUsage(usage);}
+ // Only an explicit rejection disconnects a channel; a slow or missing verification read does not.
+ function effectiveVerification(channel,observation){return observation?.connection_verified!==false;}
  function currentObservation(state,value,allowUnmarked=true){const read=value&&snapshots.get(value);return read?read.state===state&&read.context===contextSignature(state,read.scope()):allowUnmarked;}
  function nativeReady(channel,usage=null){const probe=channel?.probe;return !!channel?.enabled&&probe?.status==='ready'&&probe.installed!==false&&probe.authenticated!==false&&probe.compatible!==false&&probe.connection_verified!==false&&effectiveVerification(channel,probe,usage);}
  function connection(state,channel){
@@ -189,7 +190,7 @@
   let changed=false;
   for(const usage of state.channelUsage?.channels||[]){
    const channel=(state.channels||[]).find(row=>same(row.id,usage.channel_id));if(!channel)continue;
-   const previous=channel.probe||{},failure=denied(usage),recovery=verifiedUsage(usage)&&(denied(previous)||previous.code==='connection_unverified');
+   const previous=channel.probe||{},failure=denied(usage),recovery=verifiedUsage(usage)&&denied(previous);
    if(!failure&&!recovery)continue;
    if(recovery&&(!channel.enabled||previous.installed===false||previous.compatible===false||['missing','incompatible','disabled'].includes(previous.status)))continue;
    const next={...previous,status:failure?'login_required':'ready',authenticated:!failure,

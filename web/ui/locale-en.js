@@ -2097,7 +2097,7 @@ globalThis.RUNTEAMS_LOCALES.en = {
   "pipelineRuntime.author": "Author recommendation",
   "pipelineRuntime.positionOverride": "Employee setting",
   "pipelineRuntime.override": "Buyer choice",
-  "pipelineRuntime.fallback": "Buyer default",
+  "pipelineRuntime.fallback": "Device default",
   "pipelineRuntime.retry": "Retry loading",
   "pipelineRuntime.unavailable": "Connect an available model channel to choose a model.",
   "pipelineRuntime.saving": "Updating model settings",

@@ -82,9 +82,7 @@ def is_connected(channel, status):
     return bool(channel.get("enabled", 1) and status.get("status") == "ready"
                 and status.get("installed") and status.get("authenticated")
                 and status.get("compatible", True)
-                and (status.get("connection_verified") is True
-                     if channel.get("provider") == "claude-code"
-                     else status.get("connection_verified") is not False))
+                and status.get("connection_verified") is not False)
 
 
 def _expanded(path):
@@ -842,9 +840,13 @@ def _load_channel_catalog(channel, observation=None):
         result = {"provider": channel.get("provider"),
                   "source": "cli", "status": "ready", "models": models,
                   "automatic_model": automatic_model(channel, models), "error": ""}
+        ttl = _MODEL_CACHE_TTL
         if channel.get("provider") == "claude-code":
-            result["connection_verified"] = status.get("connection_verified") is True
-        return result, _MODEL_CACHE_TTL
+            result["connection_verified"] = status.get("connection_verified")
+            if result["connection_verified"] is None:
+                # Recheck an unconfirmed connection soon instead of pinning it for the full TTL.
+                ttl = _MODEL_ERROR_CACHE_TTL
+        return result, ttl
     except Exception:
         return ({"provider": channel.get("provider"),
                  "source": "unavailable", "status": "error", "models": [],
@@ -1102,18 +1104,22 @@ def _probe_claude_auth(exe, env):
         # auth status reports the presence of local credentials, including
         # revoked OAuth tokens. Verify through the official read-only control
         # protocol; share the quota cache rather than sending a model turn.
-        usage = _claude_channel_usage({}, exe, env, result, 5)
+        try:
+            usage = _claude_channel_usage({}, exe, env, result, 5)
+        except subprocess.TimeoutExpired:
+            usage = {"status": "error", "code": "timeout"}
         if usage.get("code") == "authentication_failed":
             result.update(authenticated=False, status="login_required", code="authentication_failed",
                           http_status=usage.get("http_status"), detail=usage.get("detail") or "Claude Code 登录验证失败，请重新登录。")
-        elif usage.get("status") == "ready":
+        elif usage.get("status") == "ready" or usage.get("code") in ("plan_unavailable", "usage_not_returned"):
+            # The official control protocol answered, so the credentials work
+            # even when the account carries no subscription quota windows.
             result["connection_verified"] = True
         else:
-            # Local credentials and the static model list do not establish an
-            # effective connection. Keep authentication evidence separate: an
-            # unavailable verification is not an invented OAuth rejection.
-            result.update(status="not_connected", code="connection_unverified",
-                          detail="Claude Code 连接验证未通过，请在官方 CLI 中检查登录状态后重试。")
+            # A slow or failed quota read is not a rejection. Only explicit
+            # authentication failure blocks the channel; the turn itself still
+            # reports a revoked login if one exists.
+            result["connection_verified"] = None
     return result
 
 

@@ -190,6 +190,7 @@ def resolve_runtime(requirement, *, selection=None, catalogs=None, strict_provid
     configured = None
     channel = None
     catalog = None
+    fallback = False
     if selection is not None:
         channel = next((row for row in enabled if row['id'] == selection['channel_id']), None)
         if channel is None:
@@ -201,31 +202,44 @@ def resolve_runtime(requirement, *, selection=None, catalogs=None, strict_provid
         except ValueError as error:
             raise ContractError(str(error)) from error
     else:
-        candidates = [c for c in enabled if not provider or c['provider'] == provider]
-        if not candidates:
-            raise ContractError('员工需要的模型渠道尚未连接。')
         preferred_provider = requirement.get('provider') or ''
-        candidates.sort(key=lambda c: (
-            str(c['id']) != choice[0],
-            bool(preferred_provider) and c['provider'] != preferred_provider,
-            not c.get('is_default'),
-        ))
+        rank = lambda c: (str(c['id']) != choice[0],
+                          bool(preferred_provider) and c['provider'] != preferred_provider,
+                          not c.get('is_default'))
+        candidates = sorted((c for c in enabled if not provider or c['provider'] == provider), key=rank)
         last_error = None
-        for candidate in candidates:
-            try:
-                loaded = model_channels.require_catalog(candidate) if catalogs is None else catalogs.get(candidate['id'])
-                if loaded is None or not loaded.get('models'):
-                    raise ValueError('所选模型渠道不可用，请重新选择。')
-                channel, catalog = candidate, loaded
-                configured = candidate if str(candidate['id']) == choice[0] else None
-                break
-            except ValueError as error:
-                last_error = error
+
+        def first_usable(rows):
+            nonlocal last_error
+            for candidate in rows:
+                try:
+                    loaded = model_channels.require_catalog(candidate) if catalogs is None else catalogs.get(candidate['id'])
+                    if loaded is None or not loaded.get('models'):
+                        raise ValueError('所选模型渠道不可用，请重新选择。')
+                    if requested and provider and candidate['provider'] == provider and not any(
+                            item['value'] == requested for item in loaded['models']):
+                        raise ValueError('员工指定的模型已不可用。')
+                    return candidate, loaded
+                except ValueError as error:
+                    last_error = error
+            return None, None
+
+        channel, catalog = first_usable(candidates)
+        if channel is None and provider and not strict_provider:
+            # The author's model is not usable on this device: run on a
+            # connected channel instead of refusing the whole team.
+            channel, catalog = first_usable(sorted((c for c in enabled if c not in candidates), key=rank))
+            if channel is not None:
+                fallback = True
         if channel is None or catalog is None:
+            if provider and not any(c['provider'] == provider for c in enabled):
+                raise ContractError('员工需要 {} 模型渠道，本机尚未连接，也没有其他可用的模型渠道。'.format(provider))
             raise ContractError(str(last_error or '所选模型渠道不可用，请重新选择。'))
+        configured = channel if str(channel['id']) == choice[0] else None
     models = catalog['models']
     preferred = choice[1] if configured and len(choice) == 2 and any(item['value'] == choice[1] for item in models) else ''
-    model = selection['model'] if selection is not None else requested or preferred or model_channels.automatic_model(channel, models)
+    wanted = '' if fallback else requested
+    model = selection['model'] if selection is not None else wanted or preferred or model_channels.automatic_model(channel, models)
     if not any(item['value'] == model for item in models):
         raise ContractError('员工指定的模型已不可用，请在原员工设置中检查。')
     effort = selection['effort'] if selection is not None else requirement.get('effort') or settings.get('default_effort') or ''
@@ -237,11 +251,13 @@ def resolve_runtime(requirement, *, selection=None, catalogs=None, strict_provid
         if selection['effort'] and selection['effort'] != effort:
             raise ContractError('选用的模型不支持此推理档位，请重新选择。')
         runtime['selection_source'] = 'position_override'
+    elif fallback:
+        runtime['selection_source'] = 'buyer_default'
     return runtime
 
 
 def runtime_matches_requirement(runtime, requirement):
-    if runtime.get('selection_source') == 'position_override':
+    if runtime.get('selection_source') in ('position_override', 'buyer_default'):
         return True
     ignore = set() if requirement.get('model') else {'provider'}
     return all(key in ignore or not value or runtime.get(key) == value
