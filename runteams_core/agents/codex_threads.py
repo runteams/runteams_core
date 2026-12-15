@@ -86,6 +86,12 @@ class TurnControl:
                     command['done'].set()
 
 
+UNANSWERABLE_QUESTION = (
+    'Nobody can answer questions during this run. Decide yourself using the brief, your instructions and the most '
+    'reasonable option within the authorized scope, record the assumption, and continue. If only the user can provide '
+    'it, report that in your final result instead of asking here.')
+
+
 def _agent_text_from_turn(turn):
     """Return the final assistant text embedded in a completed turn.
 
@@ -384,10 +390,9 @@ def run_turn(channel, thread_id, message, developer_instructions, *, model="", e
                 "kind": "step", "id": step_id, "step_kind": "tool",
                 "label": "request_user_input", "status": "running",
                 "detail": question_text, "output": "", "meta": {}})
-            # RunTeams renders the captured request as its own choice card. Resolve the
-            # app-server request with an empty answer so this transport turn can finish;
-            # the user's selected label is sent as the next official conversation turn.
-            answers = {str(item.get("id")): {"answers": []}
+            # Nobody can answer live in this turn (background or team work). Resolve the
+            # request with an instruction so the agent decides instead of waiting.
+            answers = {str(item.get("id")): {"answers": [UNANSWERABLE_QUESTION]}
                        for item in request["questions"]
                        if isinstance(item, dict) and item.get("id")}
             send({"id": message_data["id"], "result": {"answers": answers}})

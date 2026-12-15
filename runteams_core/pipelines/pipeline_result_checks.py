@@ -99,15 +99,25 @@ def _recheck(rule, inputs, output, previous):
         raise ContractError(f'补测编号 {identifiers} 已按同一清单和证据状态退回过。请交付实际覆盖和限制，只退回仍可推进的编号。')
 
 
-def check(rules, inputs, output, *, previous=(), prior=None):
+def check(rules, inputs, output, *, previous=(), prior=None, accept_shortfall=False):
+    """Validate a completed handoff. Return the quota gaps accepted as a declared shortfall."""
     if not isinstance(rules, dict) or set(rules) - {'route', 'coverage', 'counts', 'recheck', 'group_quota'}:
         raise ContractError('岗位交接校验声明无效。')
 
+    shortfall = {}
     if 'group_quota' in rules:
         missing = group_progress(rules['group_quota'], inputs, output, prior=prior)
         if missing:
             gaps = '、'.join(f'{k} 缺 {v} 条' for k, v in missing.items())
-            raise ContractError(f'未达到分组目标（{gaps}）。请保留累计清单并提交 blocked，补齐后再完成。')
+            targets = group_targets(rules['group_quota'], inputs)
+            delivered = sum(targets.values()) - sum(missing.values())
+            if not accept_shortfall:
+                raise ContractError(
+                    f'未达到分组目标（{gaps}）。还有可用来源或方法时继续补齐；已用尽授权范围内的来源时，'
+                    '提交 completed 并在 result.shortfall_reason 说明尝试过什么、为何无法补齐，已核实条目会带缺口交付。')
+            if delivered < 1:
+                raise ContractError(f'未达到分组目标（{gaps}），且没有已核实条目可交付。请提交 blocked 并附上检查证据。')
+            shortfall = missing
 
     route = rules.get('route')
     if route is not None:
@@ -143,3 +153,4 @@ def check(rules, inputs, output, *, previous=(), prior=None):
                         or tally.get('passed') != tally['total']
                         or 'screenshots' in tally and tally['screenshots'] != tally['total']):
                     raise ContractError('验收总数、通过数及适用的实拍截图数必须一致。')
+    return shortfall

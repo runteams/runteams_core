@@ -196,7 +196,7 @@ class LocalRuntime:
                 if not frozen or frozen.get('work_chat_id')!=chat_id:raise PermissionError('原岗位工作未能确认。')
                 repair=frozen.get('pipeline_result_correction') or {}
                 if repair.get('admitted'):
-                    operation=str(uuid.uuid5(uuid.UUID(operation),'correction:'+str(repair['submission_id'])+':'+str(repair['message_id'])))
+                    operation=str(uuid.uuid5(uuid.UUID(operation),'correction:'+str(repair.get('submission_id') or 'missing')+':'+str(repair['message_id'])))
                 elif followup := frozen.get('employee_followup'):
                     operation = str(uuid.uuid5(uuid.NAMESPACE_URL,
                         f'employee-work:{identifier}:followup:{followup["operation_id"]}'))
@@ -844,6 +844,9 @@ class LocalRuntime:
                         from runteams_core.conversations.local_conversation_tools import run
                         from runteams_core.automation.chat_automation_tool import host_call
                         activity = Activity()
+                        if chat_context.get('pipeline_work'):
+                            from runteams_core.agents.agent_interaction import without_live_questions
+                            without_live_questions(activity)
                         from runteams_core.authoring.creator_local_authoring import workspace as source_workspace
                         with (source_workspace(chat) if authoring else nullcontext()) as source_directory:
                             text, incomplete, system_notice = run(channel, chat, message, attachments, workspace or source_directory, activity,

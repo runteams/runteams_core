@@ -233,3 +233,13 @@ class TurnQuestions:
             self.waiting.clear()
             for request in self.requests.values():
                 request['ready'].set()
+
+
+LIVE_QUESTION_METHODS = ('request_user_input', 'request_user_input_async', 'request_user_input_deferred')
+
+
+def without_live_questions(activity):
+    """Team positions run unattended: their questions travel in the submitted result."""
+    for name in LIVE_QUESTION_METHODS:
+        setattr(activity, name, None)
+    return activity

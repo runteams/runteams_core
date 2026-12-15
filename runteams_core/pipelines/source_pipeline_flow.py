@@ -95,6 +95,10 @@ INPUT_SCHEMA = {'type': 'object', 'properties': {
                            'description': 'Use apple_device_signing only when blocked on iPhone development signing, after identifying the missing team or signing materials.'},
         'human_request': SUBMITTED_HUMAN_REQUEST_SCHEMA,
         'approval_request': APPROVAL_REQUEST_SCHEMA,
+        'shortfall_reason': {'type': 'string', 'minLength': 1, 'maxLength': 600,
+            'description': 'Only with completed, when a declared quantity target is not fully met after trying every '
+                           'authorized source and method. State what you tried and why the rest is unavailable. '
+                           'The verified items are delivered and the host records the gap.'},
         'summary': {'type': 'string'}, 'output': {'type': 'object'},
         'issues': {'type': 'array', 'items': {'type': 'string'}},
         'schema': {'type':'string','enum':['runteams.work-result/v1']},
@@ -328,29 +332,18 @@ def stage_assignment(frozen, context=None):
 
 
 def _submission_guidance(stage):
-    guidance = ('Use runteams_pipeline_work read, then submit a typed result before finishing. '
+    guidance = ('Use runteams_pipeline_work read, then submit a typed result before finishing. A chat reply is not a handoff. '
         'Include a concise result.title (aim <= 22 chars) leading with the verified outcome, key metric, or concrete blocker in the same language as the summary—never prepend the team name, stage name, or parent task title. '
-        'When blocked on a user reply or choice, or a completed business outcome routes to wait-for-input, '
-        'include result.human_request with a question and concrete options. '
-        'An unanswered live question is not consent. Include any still-required user decision in the final human_request. '
-        'If the user needs to inspect or compare work before answering or approving, save the relevant shareable '
-        'drafts as native attachments or include the exact excerpt in this visit’s work report before submission. '
-        'Label variants clearly and say what to check. Exclude secrets and unrelated files. '
-        'Resolve technical problems within scope before stopping. If automated evidence is inconclusive, try a different '
-        'authorized check, distinguish unverified results from actual defects and keep required checks open. '
-        'When an actual observation is required and neither this position nor the assigned reviewer can make it, '
-        'request the missing observation once with the exact candidate and specific checks. Use an information '
-        'blocker with a text response. Do not send unchanged work back for another identical check. '
+        'Choose the status by STAGE_AUTONOMY: completed for a usable result, including a partial one with its gaps in result.issues '
+        '(and result.shortfall_reason when a declared quantity target is not met); blocked without human_request for problems owned by '
+        'the team, tools, environment or configuration; needs_human with human_request only for what only the user can provide. '
+        'A human_request names the exact user action in blocker, what you checked, one clear question, and 2-3 options with one '
+        'recommended. Each option specifies input_mode: none for a decision alone; fields with configuration_fields for existing keys '
+        'in stage.feedback_configuration_fields; text with a specific response_prompt; or fields_and_text. '
+        'If the user must inspect work before answering, attach the relevant drafts or quote them in this visit’s report. '
         'When handing off to an approval in stage.downstream_approvals, include result.approval_request '
         'with a contextual question and user-facing labels for that approval’s configured decisions. '
-        'Each human_request option must specify input_mode. Use none for a decision alone; fields with configuration_fields '
-        'for existing keys in stage.feedback_configuration_fields; text with a specific response_prompt for a one-off '
-        'required answer; or fields_and_text when both are needed. Describe the choice separately from what to fill in. '
-        'Complete all authorized work that can still proceed. Use result_routes to hand off employee-owned work. '
-        'Do not ask whether an employee should continue work already within scope. For a human_request, fill blocker with '
-        'the exact human action and what you checked to establish it is needed. Each option must help resolve that dependency. '
-        'Use the declared setup path for signing configuration. '
-        'A chat reply is not a handoff.')
+        'Use result_routes to hand off employee-owned work. Use the declared setup path for signing configuration.')
     if stage.get('change_request'):
         guidance += (' Only for a requested change to the brief, use propose_change with a '
             'task-specific question and both apply and revise options. It replaces submit for this visit.')
@@ -366,6 +359,28 @@ def refresh_stage_assignment(stage, frozen):
         stage.pop(key, None)
     stage.update(stage_assignment(frozen))
     stage['result_submission'] = _submission_guidance(stage)
+
+
+STAGE_AUTONOMY = (
+    'STAGE_AUTONOMY — how this position works without stopping:\n'
+    '- You own this stage. Decide routine matters yourself from the brief, your skill and reasonable defaults, '
+    'and record each assumption in the report. Nobody answers questions during this run.\n'
+    '- When the project differs from the plan or a method fails, inspect the actual state and try other authorized '
+    'methods, sources and equivalent verification before stopping. Do not repeat a failed method without new evidence.\n'
+    '- When the full target cannot be reached after real attempts, deliver the verified part: submit completed and state '
+    'each gap, what you tried and its effect in result.issues. A useful partial result is better than a stop.\n'
+    '- Use a configured employee handoff when its inputs are ready and its work fits the user’s authorized scope. '
+    'List checks that remain open downstream in result.issues and verify them together before final delivery.\n'
+    '- Problems with tools, installation, environment, quotas, service limits or team configuration belong to the team, '
+    'not the user: if no workaround remains, submit blocked with the evidence and no human_request.\n'
+    '- Ask the user (needs_human with human_request) only for what only they can provide: their own information or '
+    'materials, an account or permission, or a choice between materially different outcomes (scope, cost, publication, '
+    'irreversible effects) with no reasonable default. Ask once and recommend an option.\n'
+    '- Never ask the user to confirm work already within scope, to pick a method, or to approve a reversible draft. '
+    'Use recorded answers once; ask again only when the facts changed, and say what changed.\n'
+    '- Keep enforced requirements, permission checks and approval gates. Do not route to work the user excluded '
+    'or ask the user to expand their scope to fit a route.'
+)
 
 
 def stage_prompt(stage):
@@ -386,20 +401,7 @@ def stage_prompt(stage):
         prompt += ('\n\nApply the team’s operating rules when following the position’s skill. '
                    'Follow the user’s authorized scope and satisfy the required acceptance checks.\n'
                    + standard)
-    prompt += (
-        '\n\nWhen this project differs from the plan, inspect its actual state and adapt within the task’s existing access. '
-        'Try available project instructions, safe isolated test data, and equivalent verification. '
-        'Preserve real acceptance requirements and record any unverified coverage. '
-        'Use a configured employee handoff when its inputs are ready and its work fits the user’s authorized scope. '
-        'Do not route to work the user excluded or ask the user to expand their scope to fit a route. '
-        'Separate reversible draft work from final acceptance. When the current handoff requirements are met, '
-        'continue to the assigned employee with the candidate and list outstanding downstream checks in result.issues. '
-        'For example, a subjective comparison best made on the assembled draft can wait for that draft. '
-        'Keep the exact version and evidence in the report. Verify open items together before final delivery. '
-        'Never defer a required precondition, a confirmed defect blocking handoff, or a permission check. '
-        'Use recorded answers once. Ask only about a new dependency or changed facts and explain what changed. '
-        'If no configured route can honor the current scope, preserve the verified work and submit blocked without a question. '
-        'Ask the user only for information, permission, or a decision that only they can provide.')
+    prompt += '\n\n' + STAGE_AUTONOMY
     prompt += ('\n\nIf you need disposable render, conversion, or upload intermediates, request a temporary_directory '
                'from runteams_pipeline_work. Use persistent locations for deliverables and files used by editable projects or later stages.')
     if stage.get('handoff_checks'):
@@ -638,7 +640,7 @@ def human_request(waiting):
 
 
 def _result(package, context, result):
-    if not isinstance(result,dict) or set(result)-{'schema','status','title','setup_required','human_request','approval_request','summary','output','artifacts','issues','work_done','actions'}:
+    if not isinstance(result,dict) or set(result)-{'schema','status','title','setup_required','human_request','approval_request','shortfall_reason','summary','output','artifacts','issues','work_done','actions'}:
         raise ContractError('岗位结果包含未声明字段。result 必须包含 status、summary、output；技能 output_schema 的字段全部放在 result.output 内，不能直接放在 result。')
     value = normalize_work_result(result)
     if 'title' in result:
@@ -654,6 +656,11 @@ def _result(package, context, result):
             if pos.get('key') == pos_key and pos.get('name')
         ]
         value['title'] = clean_agent_title(title, pipeline_def.get('name', ''), *pos_names, max_length=80) or title.strip()
+    if 'shortfall_reason' in result:
+        reason = result['shortfall_reason']
+        if value['status'] != 'completed' or not isinstance(reason, str) or not reason.strip() or len(reason) > 600:
+            raise ContractError('shortfall_reason 只用于带缺口交付的 completed 结果，须为 600 字以内的说明。')
+        value['shortfall_reason'] = reason.strip()
     if 'setup_required' in result:
         if result['setup_required'] != APPLE_DEVICE_SIGNING or value['status'] not in ('blocked', 'needs_human'):
             raise ContractError('只有等待真机签名配置的岗位结果可声明此缺项。')
@@ -737,8 +744,12 @@ def _rejected_completed_submission(core,connection,frozen):
     if (not trace.get('complete') or any(trace.get(k) for k in ('failed','cancelled','truncated'))
             or metadata.get('pending') or metadata.get('incomplete')):
         return None
+    attempted=False
     for item in reversed(trace.get('events') or []):
         event=item.get('event') or {};meta=event.get('meta') or {};args=meta.get('arguments') or {}
+        if (event.get('kind')=='step' and str(meta.get('tool') or '').endswith('runteams_pipeline_work')
+                and args.get('operation') in ('submit','propose_change')):
+            attempted=True
         if (event.get('kind')!='step' or event.get('status')!='failed'
                 or meta.get('tool')!='runteams_pipeline_work' or args.get('operation')!='submit'):
             continue
@@ -758,6 +769,9 @@ def _rejected_completed_submission(core,connection,frozen):
             return {'message_id':message['id'],'trace_sha256':digest(trace),
                     'submission_id':operation,'error':text, **correction_context(error)}
         return None
+    if not attempted:
+        # A clean turn that never submitted: ask once for the submission its own work supports.
+        return {'message_id':message['id'],'trace_sha256':digest(trace),'missing_submission':True}
     return None
 
 
@@ -803,14 +817,21 @@ def correct_rejected_result(core,identifier,executor):
             'Submit needs_human only for user-only information, permission, or decisions. Specify what is missing, why it matters, and the user’s action. '
             'Do not guess values that available evidence does not establish.\nHandoff check:'
             + json.dumps(repair['handoff'], ensure_ascii=False))
+    elif repair.get('missing_submission'):
+        purpose = ('The previous turn ended without submitting a result through runteams_pipeline_work, so the stage cannot hand off. '
+            'Read your report and the work already done in this conversation, then submit the result that work supports now, '
+            'choosing the status by STAGE_AUTONOMY: completed for a usable result (partial results with gaps in result.issues), '
+            'blocked without human_request for team-owned problems, needs_human only for what only the user can provide. '
+            'Do not redo collection, repeat uploads, publications or other external effects. Generate a fresh lowercase UUID operation_id.')
     else:
         purpose = ('The original turn stopped without a formal handoff receipt. '
             'This turn corrects the submission format only. Read the original report, receipt, and result_schema first. '
             'Resubmit your existing professional judgment. Do not collect again, perform business operations, revise drafts, dispatch work, or make a user decision. '
             'If you cannot confirm the previous judgment, stop and explain why. Do not invent a conclusion.')
+    retry = ('' if proof.get('missing_submission') else
+             'Reuse the rejected operation_id='+proof['submission_id']+'. Validation: '+proof['error'])
     prompt = (purpose + '\nresult.status and result.summary are outer fields. Put all skill outputs in result.output. '
-        'Reuse the rejected operation_id='+proof['submission_id']+'. Validation: '+proof['error']+
-        '\nSubmission schema: '+json.dumps(result_schema(frozen['package'],frozen['pipeline_work']),ensure_ascii=False))
+        + retry + '\nSubmission schema: '+json.dumps(result_schema(frozen['package'],frozen['pipeline_work']),ensure_ascii=False))
     from runteams_core.pipelines.pipeline_execution_activity import capture
     with capture(core, identifier, frozen):
         status,reason=executor(frozen['work_chat_id'],prompt,core._cancel_event(identifier),
@@ -946,8 +967,15 @@ def _check_downstream(core, connection, frozen, result):
                 if result['status'] != 'completed':
                     remaining = group_progress(checks['group_quota'], inputs, result['output'], prior=prior)
                 else:
-                    check(checks, inputs, result['output'], previous=_prior_position_results(connection, frozen),
-                          prior=prior)
+                    shortfall = check(checks, inputs, result['output'], previous=_prior_position_results(connection, frozen),
+                                      prior=prior, accept_shortfall=bool(result.get('shortfall_reason')))
+                    if shortfall:
+                        gaps = '、'.join(f'{group} 缺 {count} 条' for group, count in shortfall.items())
+                        note = f'未达到数量目标（{gaps}）：{result["shortfall_reason"]}'
+                        if note not in result['issues']:
+                            result['issues'].append(note)
+                    else:
+                        result.pop('shortfall_reason', None)
     edge = None if result['output'].get('quality_feedback') else core._matching_edge(definition, key, result)
     if (edge and definition.get('routing_policy') in STATUS_ROUTING_POLICIES and not result.get('approval_request')
             and any(p['key'] == edge['to'] and p['kind'] == 'approval' for p in definition['positions'])):
@@ -992,6 +1020,42 @@ def _check_human_dependency(context, result):
         raise ContractError('只有确实需要人工时才等待用户。请提交带 blocker 的 human_request，或继续工作并按已配置的路线提交。')
 
 
+AUTO_CONTINUE_LIMIT = 2
+
+
+def _queue_auto_continue(core, connection, row, frozen, reason):
+    """Resume a turn the runtime cut off, in the same work chat, before involving the user.
+
+    The continuation reconciles unknown outcomes first and never repeats an unconfirmed
+    external action. User pauses, changed materials and repeated failures still stop.
+    """
+    key = frozen['pipeline_work']['position_key']
+    previous = frozen.get('pipeline_auto_continue') or {}
+    count = previous.get('count', 0) if previous.get('position_key') == key else 0
+    if (count >= AUTO_CONTINUE_LIMIT or row['state'] != 'running'
+            or not frozen.get('send_admitted') or type(frozen.get('work_chat_id')) is not int
+            or type(frozen.get('employee_run_id')) is not int
+            or any(frozen.get(name) for name in ('task_pause', 'pipeline_pause', 'pipeline_result_invalidated',
+                                                 'pipeline_result_correction', 'pipeline_recovery_pending',
+                                                 'pipeline_waiting', 'pipeline_setup_required'))):
+        return False
+    if control.read(core, frozen['pipeline_work']['reference'], connection)['status'] != 'running':
+        return False
+    try:
+        _verify_continuation_session(row, frozen)
+    except Exception:
+        return False
+    run_id, visit = frozen['employee_run_id'], frozen['pipeline_visit']
+    operation = str(uuid.uuid5(uuid.NAMESPACE_URL, f'runteams-auto-continue:{row["id"]}:{visit}'))
+    prepare_continuation(frozen, operation)
+    frozen['pipeline_auto_continue'] = {'position_key': key, 'count': count + 1}
+    _save(core, connection, row, frozen, 'ready')
+    core.repository.event('workflow_run:' + str(row['id']), 'workflow.auto_continued',
+        {'position_key': key, 'previous_visit': visit, 'employee_run_id': run_id,
+         'attempt': count + 1, 'reason': str(reason or '')[:400]}, connection=connection)
+    return True
+
+
 def _review_operation(operation_id):
     return str(uuid.uuid5(uuid.NAMESPACE_URL, 'runteams-blocker-review:' + operation_id))
 
@@ -1005,9 +1069,9 @@ def _queue_blocker_review(core, connection, row, frozen, result, submitted, edge
         return False
     request = result.get('human_request') or {}
     dependency = request.get('blocker') or {}
-    # The employee already identified what the user must inspect or supply.
-    # An automatic follow-up cannot supply their answer.
-    if dependency.get('kind') == 'information' or (request and submitted.get('reports')):
+    # Information only the user holds cannot come from a follow-up. A decision or
+    # authorization request gets one review that may settle it within scope.
+    if dependency.get('kind') == 'information':
         return False
     if not dependency and (request or result['status'] != 'blocked'):
         return False
@@ -1511,6 +1575,9 @@ def finish_turn(core, identifier, status, reason='', *, expected_visit=None, res
                     output['turn_feedback'] = {'reply': reply, 'questions': unanswered}
             connection.execute('UPDATE employee_runs SET state=?,output_json=?,updated_at=? WHERE id=?',
                 (state, canonical(output).decode(), utc_now(), frozen['employee_run_id']))
+        if (not submitted and status in ('interrupted', 'failed') and not paused_execution
+                and _queue_auto_continue(core, connection, row, frozen, reason)):
+            return _row(connection, identifier)['state']
         definition = frozen['pipeline_work']['asset']['pipeline']; key = frozen['pipeline_work']['position_key']
         proposed = (submitted or {}).get('proposed_change')
         edge = core._matching_edge(definition, key, result) if submitted and not proposed and not result['output'].get('quality_feedback') else None
@@ -1821,10 +1888,14 @@ def prepare_continuation(frozen, operation, *, response=''):
 
 def _prepare_blocker_review(frozen, operation, result, *, response=''):
     prepare_continuation(frozen, operation, response=response)
+    request = result.get('human_request') or {}
     frozen['pipeline_blocker_review'] = {
         'summary': result.get('summary', ''),
         'issues': result.get('issues', [])[:8],
-        'dependency': (result.get('human_request') or {}).get('blocker') or {},
+        'dependency': request.get('blocker') or {},
+        **({'question': request['question'], 'options': [
+            {'label': option['label'], **({'recommended': True} if option.get('recommended') else {})}
+            for option in request.get('options', [])]} if request.get('question') else {}),
     }
     frozen.pop('pipeline_submission', None)
     frozen.pop('pipeline_applied_result', None)

@@ -186,7 +186,7 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
     if authoring or worker and not pipeline_worker and not getattr(cancel,'background_employee_work',False):
         instructions += '\n'+agent_guidance.EMPLOYEE_CHAT_WORK
     if pipeline_worker:
-        instructions+='\nUse only runteams_pipeline_work to read the frozen handoff, check result_schema, and submit the position result. Do not dispatch separate work or make a human decision. A completed conversation does not complete the handoff.'
+        instructions+='\nUse only runteams_pipeline_work to read the frozen handoff, check result_schema, and submit the position result. Do not dispatch separate work or decide approvals reserved for a person. A completed conversation does not complete the handoff; always end with a submit.'
     if pipeline_workspace:
         from runteams_core.pipelines.pipeline_work_access import PROJECT_GUIDANCE
         instructions += '\n' + PROJECT_GUIDANCE

@@ -39,11 +39,12 @@ When work creates a standalone document for reading, citation, revision, or shar
 
 ## Feedback and specialized entry points
 
-When a team position needs human input or is blocked through `runteams_pipeline_work`, first read the current result contract, existing values, and available task configuration. Do authorized preparation and verification yourself. Use `stage.result_routes` for work that another configured employee should continue. Whenever submitting `status: "blocked"` or `status: "needs_human"`, **always include `human_request`** so the user sees a clear explanation and actionable choices instead of a bare error string and an empty input box:
-- Explain in plain user language **(1) what happened and what is affected**, and **(2) what the user can choose to do next**—avoid raw internal handoff jargon.
-- Put the concrete missing dependency, completed checks or attempts, and why current authority or handoff cannot solve it in `human_request.blocker`.
-- Ask one concrete `question` and offer 2–3 distinct feasible `options` (for example, proceeding with available partial results vs. re-running an earlier step vs. supplying missing input), marking at most one `recommended: true`.
-- Complete independent work first. Keep a decision separate from requested information. Use `input_mode: none` for a decision, `fields` for existing configuration using only keys returned for the position, `text` for a one-time required explanation with a specific `response_prompt`, and `fields_and_text` when both are required. Use existing authorization or configuration entry points for credentials. On contract validation errors, correct the original request and resubmit.
+A team position works autonomously through `runteams_pipeline_work`; nobody answers questions during the run. Read the current result contract, existing values, and available task configuration, do authorized preparation and verification yourself, and follow the stage's STAGE_AUTONOMY rules when choosing a status:
+- `completed` for a usable result, including a partial one. State each gap, what you tried, and its effect in `result.issues`; set `result.shortfall_reason` when a declared quantity target is not met.
+- `blocked` without `human_request` for problems the team owns: tools, installation, environment, service limits, or team configuration. Give the evidence in the summary and issues.
+- `needs_human` with `human_request` only for what only the user can provide: their own information or materials, an account or permission, or a choice between materially different outcomes with no reasonable default.
+
+A `human_request` is written in plain user language. Put the exact user action and what you already checked in `human_request.blocker`, ask one concrete `question`, and offer 2–3 distinct feasible `options` with one `recommended: true`. Use `input_mode: none` for a decision, `fields` for existing configuration using only keys returned for the position, `text` for a one-time required answer with a specific `response_prompt`, and `fields_and_text` when both are required. Use existing authorization or configuration entry points for credentials. On contract validation errors, correct the original request and resubmit.
 
 Use feedback to correct this work first. When a reusable project instruction is needed and authorized, save it in that project. Use the original authoring flow for permanent changes to an employee’s role, soul, or specialist method and preserve prior working versions. Claim persistence or an employee update only from a successful receipt.
 
