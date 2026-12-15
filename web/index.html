@@ -31,11 +31,7 @@
 <link rel="stylesheet" href="/modules/skills.css?v=retired-pages-20261022.scale-20261212.min10.tokens.merge.imp2.dedupe.fs2.verified4" />
 <link rel="stylesheet" href="/modules/account.css?v=model-channel-copy-20261104.mcp-tests.composio-sessions.scale-20261212.min10.tokens.merge.imp2.dedupe.fs2.verified4.composer" />
 
-
 <link rel="stylesheet" href="/ui/shell.css?v=drawer-cleanup-20261120.team-members.shared-task-indicators.local-badge.scale-20261212.min10.tokens.merge.imp2.dedupe.fs2.verified4.rail13.composer.mv.theme-pipeline-icon.session-hover.2" />
-
-
-
 
 <link rel="stylesheet" href="/ui/page-skeletons.css?v=drawer-cleanup-20261120.scale-20261212.min10.tokens.merge.imp2.dedupe.fs2.verified4.drawer-inset.composer" />
 <script src="/ui/page-routes-contract.js?v=sdk-only-panels-20261024.object-urls.owned-chats.canonical.short8"></script>
@@ -44,12 +40,7 @@
 <link rel="stylesheet" href="/ui/load-failure.css?v=sidebar-read-recovery-20261026.search-trash-recovery-20261105.shared-art-theme-20261113.standard-read-failure.scale-20261212.min10.tokens.merge.imp2.dedupe.fs2.verified4" />
 <script src="/ui/load-failure.js?v=conversation-actions-copy-20261104.title-only-20261113.locale-review.missing-art-2.standard-read-failure"></script>
 
-
-
-
   <script src="/ui/work-module-icons.js"></script>
-
-
 
 <script src="/ui/static-pages.js?v=employee-conversation-loading-20261105.employee-switch-first-paint-20261105.document-reader-copy-20261105.2.employee-conversation-summary.retired-pages-20261113.pipeline-conversation-loading.fixed-list-headers-20261116.docs-page-more.auto-doc-pages.overview-skeleton.chat-hydration.pipeline-chat-dock.owned-chats.canonical.short8.optional-route-host.steady-pending.new-chat-header.creation.pipeline-chat-dispatch-20261130"></script>
 <script src="/ui/requests.js?v=edition-request-policy-20261103-2.trash-read-20261113.render-file-previews.drawer-reads"></script>
@@ -57,9 +48,6 @@
 <script src="/ui/shell.js?v=workspace-chrome-20261104.shared-header-20261104-2.pipeline-asset-icon.shared-header-spacing.header-rename.retired-pages-20261113.stable-chat-lists"></script>
 <script src="/ui/sidebar-account.js?v=sidebar-attention-copy-20261104.employee-identity.rail-visual-consistency.sidebar-attention-empty-20261113.consolidated"></script>
 <script src="/ui/chat-activity.js?v=sidebar-chat-feedback-20261104"></script>
-
-
-
 
 <script src="/ui/panel-motion.js?v=panel-motion-1.remember-overview"></script>
 <script src="/ui/controls.js?v=right-click-card-restart-20261110.saved-runtime-copy-20261104.board-groups-copy-20261104.position-runtime-skeleton-20261104.local-position-runtime-20261104.runtime-model-dismiss-20261105.confirmation-copy-20261105.sidebar-scroll-dismiss.history-native-title.history-menu-rest-state.runtime-model-choice.workspace-menu-palette.workspace-dialog-palette.section-ready.skill-menu-20261120.locale-review"></script>
@@ -125,7 +113,6 @@
 <script src="/modules/board-scroll.js?v=1"></script>
 <script src="/modules/skills.js?v=employee-resource-controls-20261104.retired-pages-20261113.unused-removed"></script>
 <script src="/modules/account.js?v=default-model-copy-20261104.wallet-copy-20261104.language-device-copy-20261105.mcp-tests.composio-sessions.model-catalog-notice.quota-coalescing.workspace-read.locale-review.standard-read-failure.unused-removed"></script>
-
 
 <link rel="stylesheet" href="/ui/source-pipelines.css?v=pipeline-chat-fade-20261121.role-empty.placement.pipeline-chat-dispatch-20261130.empty-role-art.empty-role-caption.empty-role-status.compact-caption.pipeline-task-project-footer.task-pause-footer.configuration-inset.shared-asset-overview.no-card-project.inline-card-status.vcenter.scale-20261212.min10.tokens.merge.imp2.dedupe.fs2.verified4.board.composer.h.mv.qa.model-menu.model-save">
 <link rel="stylesheet" href="/ui/composer.css?v=2" />
@@ -341,7 +328,6 @@ window.RunTeamsBoot=(()=>{
     return '<aside class="rail boot-rail" id="rgRail" data-mode="navigation">'+RunTeamsShell.topActions(icon,'',{pending:true})+'<div class="rail-fixed"><div class="railtop rail-mode-top boot-mode-top">'+RunTeamsShell.modeTabs(navTab,icon,'RunTeamsBoot.selectRailTab')+'</div></div><div class="rail-content-viewport"><div class="rail-content-track"><div class="rail-mode-pane rail-navigation-pane">'+body+RunTeamsShell.footer({account:RunTeamsShell.accountEntry({loading:true,icon})})+'</div></div></div></aside>';
   }
 
-
   function selectRailTab(value){
     const tab=value==='bots'?'bots':'team';
     try{const layout=JSON.parse(localStorage.getItem('runteams_sidebar_layout_v1')||'{}')||{};localStorage.setItem('runteams_sidebar_layout_v1',JSON.stringify({...layout,navTab:tab}));}catch(error){}
@@ -422,7 +408,6 @@ window.RunTeamsBoot=(()=>{
   return {normalizeKind,kindFromLocation,pageSkeleton,pagePending,pageSkeletonMarkup,railSkeleton,selectRailTab,render,guidanceSkeleton,tabsSkeleton,pendingTabsMarkup,savedWorkspaceWindows,railNavTab};
 })();
 
-
 function designSystemMain(){
   const theme=document.documentElement.dataset.theme||"system";
   return `<main class="design-system-page">
@@ -437,7 +422,6 @@ RunTeamsLocale.onChange(()=>{
     input.defaultValue=RunTeamsLocale.t(input.dataset.designExample);
   }
 });
-
 
 RunTeamsHost.lifecycle.bootReady?.(RunTeamsBoot);
 const RIGHT_DETAIL_LAYOUT_KEY="runteams_right_detail_layout_v2";
@@ -605,20 +589,7 @@ RunTeamsLocale.onChange(()=>{if(S.railSearchOpen)railSearchRenderResults(false);
 document.addEventListener("keydown",event=>{if(RunTeamsHost.lifecycle.blocked(S))return;if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();S.railSearchOpen?document.getElementById("rail_search_input")?.focus():openRailSearch();}else if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="n"&&S.railSearchOpen){event.preventDefault();railSearchNewChat();}});
 
 // ---------- 自定义弹窗 & toast(替代原生 alert/prompt/confirm) ----------
-/* module:controls:toast */
-/* module:controls:openModal */
-/* module:controls:dialogMarkup */
-/* module:controls:openDialog */
-/* module:controls:replaceDialog */
 
-/* module:controls:childDialogMarkup */
-/* module:controls:openChildDialog */
-/* module:controls:replaceChildDialog */
-/* module:controls:closeChildDialog */
-/* module:controls:closeModal */
-
-/* module:controls:confirmModal */
-/* module:controls:inputModal */
 function displayAppVersion(value){const version=String(value||"").trim();return /^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)?version.replace(/^v/,""):"";}
 
 let _navigationRefreshPromise=null;
@@ -688,14 +659,6 @@ window.addEventListener('runteams:languagechange',()=>{
   for(const time of document.querySelectorAll('time[data-automation-run-time]'))time.textContent=automationRunTime(time.dataset.automationRunTime);
 });
 let _coreBoardRefreshPromise=null;
-/* module:skills:environmentChannelAvailabilityKey */
-/* module:skills:warmEnvironment */
-
-/* module:skills:environmentProvider */
-/* module:skills:extensionResourceFileResult */
-
-/* module:skills:installedPluginResourcePayload */
-/* module:skills:openInstalledPluginResources */
 
 window.addEventListener('runteams:business-scope-changed',()=>closeWorkerAvatarPicker());
 const COLUMN_COLOR_OPTIONS=[{value:"",label:"默认"},{value:"gray",label:"灰色"},{value:"brown",label:"棕色"},{value:"orange",label:"橙色"},{value:"yellow",label:"黄色"},{value:"green",label:"绿色"},{value:"blue",label:"蓝色"},{value:"purple",label:"紫色"},{value:"pink",label:"粉色"},{value:"red",label:"红色"}];
@@ -705,160 +668,12 @@ function refreshBotList(){
   render();
 }
 
-/* module:employee:coreEmployeeRowMenu */
-
-/* module:employee:coreEmployeeRuntimeChannel */
-
-/* module:employee:loadCoreEmployeeDetail */
-
-/* module:conversation:conversationPanelWorkExample */
-/* module:conversation:conversationExampleMaterialRows */
-/* module:conversation:conversationMaterialHint */
-/* module:conversation:conversationExampleMaterialMenuItems */
-/* module:conversation:conversationExampleBindings */
-
-/* module:conversation:conversationEmployeeGuidance */
-/* module:conversation:conversationEmployeeEmpty */
-/* module:conversation:conversationDisplayMessages */
-
 // This projection controls display only; keep native preferences in editor/save state.
-
-/* module:employee:coreEmployeeEditorDrawer */
-
-/* module:employee:toggleCoreEmployeeEditor */
-
-/* module:employee:openCoreEmployeeEditor */
 
 // 分歧就复制:得到一个独立员工(同样的说明/理解/参数、不绑定任何工位),改它不影响原员工。
 
 // ---- Chat 模块:侧栏会话列表 + 主区对话。助手=产品最高层的对话式编排(跨所有团队) ----
 
-/* module:conversation:newLiveAgentMessage */
-/* module:conversation:storedConversationMessage */
-
-/* module:conversation:agentWorkStepIcon */
-/* module:conversation:agentWorkStepLabel */
-/* module:conversation:agentWorkStepVisible */
-/* module:conversation:agentTraceActivity */
-/* module:conversation:agentTraceActivityMarkup */
-/* module:conversation:agentTraceDuration */
-/* module:conversation:agentTraceMarkup */
-/* module:conversation:agentTraceHasDetails */
-/* module:conversation:botConversationBody */
-/* module:conversation:copyConversationMessage */
-/* module:conversation:editConversationMessage */
-/* module:conversation:conversationMessageActions */
-/* module:conversation:conversationFailureCopy */
-/* module:conversation:retryFailedConversationMessage */
-/* module:conversation:conversationLocalTurnMarkup */
-/* module:conversation:checkConversationLocalTurn */
-/* module:conversation:conversationMessages */
-/* module:conversation:refreshSentConversationMessage */
-/* module:conversation:conversationThinkingElapsed */
-/* module:conversation:conversationThinking */
-/* module:conversation:liveAgentMessageRenderKey */
-/* module:conversation:refreshLiveAgentMessage */
-/* module:conversation:finalizeStoppedAgentMessage */
-/* module:conversation:stopLiveAgentMessageImmediately */
-/* module:conversation:restoreOptimisticallyStoppedMessage */
-/* module:conversation:_sendConversationText */
-/* module:conversation:_conversationMsg */
-
-/* module:conversation:chatModelItems */
-/* module:conversation:chatRouteValue */
-
-/* module:conversation:chatAttachmentUrl */
-/* module:conversation:chatMessageAttachments */
-/* module:conversation:chatMessageCapabilities */
-/* module:conversation:chatMessageText */
-/* module:conversation:acceptedChatFile */
-/* module:conversation:conversationAttachments */
-/* module:conversation:conversationCapabilities */
-/* module:conversation:conversationDraftValue */
-/* module:conversation:conversationChatId */
-/* module:conversation:conversationChannelId */
-/* module:conversation:conversationCapabilityKey */
-/* module:conversation:conversationCapabilityIcon */
-/* module:conversation:conversationMentionId */
-/* module:conversation:conversationCapabilityMarker */
-
-/* module:conversation:conversationCanonicalFromNode */
-/* module:conversation:conversationInputValue */
-/* module:conversation:conversationCapabilityMentionHtml */
-/* module:conversation:conversationEditorHtml */
-/* module:conversation:conversationSelectionOffsets */
-/* module:conversation:conversationDomPoint */
-/* module:conversation:conversationMessageFromDraft */
-/* module:conversation:conversationDraftFromMessage */
-/* module:conversation:conversationCapabilitiesForSend */
-/* module:conversation:conversationDraftAttachment */
-/* module:conversation:conversationDraftItemsHtml */
-/* module:conversation:conversationComposer */
-/* module:conversation:conversationComposerKeydown */
-/* module:conversation:chatKeydown */
-/* module:conversation:conversationPanelKeydown */
-/* module:conversation:conversationBeforeInput */
-/* module:conversation:conversationInputChanged */
-/* module:conversation:conversationFilesPicked */
-/* module:conversation:conversationDragOver */
-/* module:conversation:conversationSupportsLocalReferences */
-/* module:conversation:conversationDrop */
-/* module:conversation:conversationNativeLocalDrop */
-/* module:conversation:conversationPaste */
-/* module:conversation:readChatFile */
-/* module:conversation:autoSizeChatInput */
-
-/* module:conversation:scrollChat */
-/* module:conversation:rerenderChatKeepingDraft */
-/* module:conversation:persistChatConfig */
-
-/* module:conversation:ensureChatEnvironment */
-/* module:conversation:conversationCapabilityMenuItems */
-/* module:conversation:conversationInputElement */
-/* module:conversation:installConversationCapability */
-/* module:conversation:showConversationCapabilityMenu */
-/* module:conversation:conversationAddMenu */
-
-/* module:conversation:stopChat */
-
-/* module:conversation:chatMenu */
-/* module:conversation:sendChat */
-
-/* module:conversation:conversationContext */
-/* module:conversation:conversationContextType */
-/* module:conversation:conversationIntent */
-/* module:conversation:conversationIs */
-/* module:conversation:conversationMessageGallery */
-/* module:conversation:conversationMessageGalleryGroups */
-/* module:conversation:conversationMessageGalleryMarkup */
-/* module:conversation:conversationDebugDescriptor */
-/* module:conversation:conversationDebugPanel */
-/* module:conversation:conversationPanelFromSession */
-/* module:conversation:conversationPanelWorkspaceKey */
-/* module:conversation:conversationPanelIsVisibleHere */
-/* module:conversation:conversationPanelDraftKey */
-/* module:conversation:conversationModeTitle */
-/* module:conversation:conversationPanelTitle */
-/* module:conversation:conversationHeaderTitle */
-
-/* module:conversation:conversationSessionTitle */
-
-/* module:conversation:conversationSessionMenu */
-/* module:conversation:conversationCreateAlternatives */
-/* module:conversation:conversationPanelStarterItems */
-/* module:conversation:conversationPanelStarter */
-/* module:conversation:conversationPanelEmptyPresentation */
-/* module:conversation:conversationPanelEmpty */
-/* module:conversation:conversationPanelPlaceholder */
-
-/* module:conversation:conversationPanelConfig */
-/* module:conversation:conversationPanelModelItems */
-/* module:conversation:conversationPanelRouteValue */
-/* module:conversation:conversationPanelLoadingState */
-/* module:conversation:conversationPanelRouteChanged */
-/* module:conversation:conversationPanelEffortChanged */
-/* module:conversation:conversationWorkspaceMain */
-/* module:conversation:conversationScrollNearBottom */
 window.addEventListener('runteams:business-scope-changed',()=>_botListExpandedGroups.clear());
 document.addEventListener("wheel",boardWheelCapture,{capture:true,passive:false});
 
@@ -953,48 +768,11 @@ const MENU_VARIANTS=Object.freeze({
   docBlockSubmenu:"doc-block-submenu",
   docBlockColor:"doc-style-panel",
 });
-/* module:controls:menuVariantClasses */
-/* module:controls:createMenuSurface */
-/* module:controls:menuItemsMarkup */
-/* module:controls:filterSkillPickerMenu */
-/* module:controls:openSkillPickerMenu */
-/* module:controls:openNestedMenu */
-/* module:controls:openMenu */
-/* module:controls:setMenuTriggerActive */
-/* module:controls:popMenu */
-/* module:controls:popMenuOwnsTarget */
-/* module:controls:popMenuOutsidePointer */
-/* module:controls:closePop */
-/* module:controls:closeTransientMenus */
 // 自定义下拉(替代原生 <select>,不用系统菜单样式)。items=[{value,label}]
 let _csel={};
-/* module:controls:csel */
-/* module:controls:modelControlLoading */
-/* module:controls:modelCsel */
-/* module:controls:effortCsel */
-/* module:controls:cselOpen */
-/* module:controls:updateCsel */
 
-/* module:account:refreshChannelUsage */
-
-/* module:account:refreshAccountPanel */
-
-/* module:account:settingsNavButton */
-/* module:account:settingsPageHead */
-/* module:account:settingsSectionHead */
-
-/* module:account:settingsError */
-/* module:account:formatSettingsTime */
-/* module:account:appearanceOption */
-/* module:account:generalSettingsPanel */
 // ———— 全局工具/检查/资料仓(包+入口):注册管理,取代原「工具与资料」tab ————
 
-/* module:account:normalizeSettingsTab */
-/* module:account:settingsPanel */
-/* module:account:openSettingsPage */
-/* module:account:switchSettingsTab */
-
-/* module:account:setAccountTheme */
 let _detailOpenSequence=0;
 
 function draftRuntimeConfig(){
