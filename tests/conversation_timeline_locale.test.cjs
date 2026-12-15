@@ -3,8 +3,9 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const {test} = require('node:test');
 const vm = require('node:vm');
+const {conversationSource} = require('./page_source.cjs');
 
-const source = readFileSync(join(__dirname, '../web/modules/conversation.js'), 'utf8');
+const source = conversationSource();
 const formats = source.slice(source.indexOf('const conversationMessageTimeFormats='),
   source.indexOf('function conversationMessageActions('));
 const divider = source.slice(source.indexOf('function conversationMessageDate('),

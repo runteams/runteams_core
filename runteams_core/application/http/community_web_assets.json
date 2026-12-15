@@ -467,8 +467,32 @@
     "web/modules/conversation-composer.js",
     "text/javascript; charset=utf-8"
   ],
+  "/modules/conversation-drafts.js": [
+    "web/modules/conversation-drafts.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/conversation-input.js": [
+    "web/modules/conversation-input.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/conversation-messages.js": [
+    "web/modules/conversation-messages.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/modules/conversation-panel.js": [
     "web/modules/conversation-panel.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/conversation-questions.js": [
+    "web/modules/conversation-questions.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/conversation-queue.js": [
+    "web/modules/conversation-queue.js",
+    "text/javascript; charset=utf-8"
+  ],
+  "/modules/conversation-trace.js": [
+    "web/modules/conversation-trace.js",
     "text/javascript; charset=utf-8"
   ],
   "/modules/conversation.css": [

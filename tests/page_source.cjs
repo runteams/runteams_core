@@ -9,4 +9,8 @@ const scripts = ['results', 'documents', 'document-reader', 'tasks', 'task-runs'
 const pageSource = (index = path.join(web, 'index.html')) =>
   [index, ...scripts.map(name => path.join(web, 'modules', name + '.js'))]
     .map(file => fs.readFileSync(file, 'utf8')).join('\n');
-module.exports = {pageSource};
+const conversationScripts = ['conversation', 'conversation-trace', 'conversation-questions', 'conversation-messages',
+  'conversation-drafts', 'conversation-input', 'conversation-queue'];
+const conversationSource = () => conversationScripts
+  .map(name => fs.readFileSync(path.join(web, 'modules', name + '.js'), 'utf8')).join('\n');
+module.exports = {pageSource, conversationSource};

@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
+const {conversationSource} = require('./page_source.cjs');
 
 test('employee suggestions keep their asset icons when reordered and older examples can omit one', () => {
   const model = JSON.parse(fs.readFileSync('contracts/product-model-v2.json', 'utf8'));
@@ -17,7 +18,7 @@ test('employee suggestions keep their asset icons when reordered and older examp
     workExampleItems: works => works.flatMap(work => work.examples),
     workExamplePreview: text => text,
   };
-  vm.runInNewContext(fs.readFileSync('web/modules/conversation.js', 'utf8'), host);
+  vm.runInNewContext(conversationSource(), host);
   host.conversationNewAction = (title, action, icon) => title + '/' + icon;
   host.conversationNewEmpty = ({actions}) => actions;
   function render(examples) {
@@ -72,7 +73,7 @@ test('switching the interface language updates employee suggestions in place and
     vm.runInContext(shell.match(new RegExp('function '+name+'\\([^]*?\\n}'))[0], host);
   }
   vm.runInContext(shell.match(/^function setConversationDraftValue\(.*$/m)[0], host);
-  vm.runInContext(fs.readFileSync('web/modules/conversation.js', 'utf8'), host);
+  vm.runInContext(conversationSource(), host);
   const guidance = {employee: {skills: [{key: 'reports', examples: [example], assets: [{name: 'brief'}]}]}};
   const rendered = host.conversationEmployeeEmpty(panel, guidance, '');
   assert.match(rendered, /检索报告.*请检索这份报告。/);

@@ -1,10 +1,11 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const editor = fs.readFileSync('web/modules/conversation.js', 'utf8');
-const shell = require('./page_source.cjs').pageSource();
+const {pageSource, conversationSource} = require('./page_source.cjs');
+
+const editor = conversationSource();
+const shell = pageSource();
 const capabilityMarkers = shell.match(/^const CAPABILITY_MARKER_OPEN=.*$/m)[0];
 
 function setup({surface = 'chat', worker = false, native, result = {folder_paths: []}} = {}) {

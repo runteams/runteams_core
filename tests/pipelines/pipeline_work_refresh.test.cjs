@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
+const {conversationSource} = require('../page_source.cjs');
 
 const workspace = fs.readFileSync('web/ui/source-pipelines.js', 'utf8');
 const panels = fs.readFileSync('web/ui/source-pipeline-panels.js', 'utf8');
@@ -305,7 +306,7 @@ test('the pipeline conversation menu shares titles and creation with the active 
 test('changing the model in a team discussion sends only runtime settings', () => {
   const host = vm.createContext({S: {channels: []}, catalogModel: () => null,
     normalizedConversationContext: panel => ({...panel.context, context_type: 'general', intent: 'general'})});
-  vm.runInContext(fs.readFileSync('web/modules/conversation.js', 'utf8'), host);
+  vm.runInContext(conversationSource(), host);
   const panel = {kind: 'general', id: 27, channel_id: 4, model: 'fixture', reasoning_effort: 'low',
     context: {source_pipeline_workspace: {source_id: 'team'}, source_pipeline_discussion: 'planning'}};
   assert.deepEqual({...host.conversationPanelConfig(panel)},
