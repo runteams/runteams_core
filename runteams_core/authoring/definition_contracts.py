@@ -35,8 +35,9 @@ def skill_fields(value):
     return ('display_name', 'work', 'tools', 'execution')
 
 
-def contract_catalog():
-    value = copy.deepcopy(_bundle())
+def contract_catalog(*, from_disk=False):
+    # Builder identities must describe the files a fresh isolated worker will load.
+    value = json.loads(SCHEMA_PATH.read_text(encoding="utf-8")) if from_disk else copy.deepcopy(_bundle())
     extensions = {"marketplace_pipeline": json.loads(
         (SCHEMA_PATH.parent / "marketplace-pipeline-v2.json").read_text(encoding="utf-8"))}
     return {"schema": "runteams.contract-catalog/v1", "digest": digest({"definitions":value,"extensions":extensions}),
@@ -252,19 +253,14 @@ def validate_definition(kind, value):
     elif kind == "portable_skill_bundle":
         _unique(result["files"], "path", "打包资源")
         files = {}
-        size = 0
         for file in result["files"]:
             _relative(file["path"])
-            # Bound encoded input before allocating the decoded payload.
-            if len(file["content_base64"]) > 45 * 1024 * 1024:
-                raise ContractError("技能包超过32MB")
+            if len(file["content_base64"]) != 4 * ((file["size"] + 2) // 3):
+                raise ContractError("技能资源大小不匹配")
             try:
                 content = base64.b64decode(file["content_base64"], validate=True)
             except ValueError as error:
                 raise ContractError("技能资源base64无效") from error
-            size += len(content)
-            if size > 32 * 1024 * 1024:
-                raise ContractError("技能包超过32MB")
             if len(content) != file["size"] or hashlib.sha256(content).hexdigest() != file["sha256"]:
                 raise ContractError("技能资源大小或摘要不匹配")
             files[file["path"]] = content

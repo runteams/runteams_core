@@ -1,4 +1,5 @@
 """Library-host composition of the shared working-folder authorization flow."""
+from contextlib import contextmanager
 import os
 
 
@@ -16,7 +17,7 @@ def dispatch(runtime, method, path, data):
         if not str(chat_id).isdigit():
             raise ValueError('对话编号无效。')
         chat_id = int(chat_id)
-        runtime.chat(chat_id, include_live=False)
+        runtime.chat(chat_id, {'messages_limit': 1}, include_live=False)
     if method == 'GET' and path == '/api/work-folders':
         if 'selection_id' in data:
             raise ValueError('工作文件夹读取参数无效。')
@@ -33,8 +34,16 @@ def dispatch(runtime, method, path, data):
                 raise RuntimeBusy('请先结束当前回复或文件夹选择。')
             if not runtime.picker_lock.acquire(blocking=False):
                 raise RuntimeBusy('已有资料选择窗口。')
+
+        @contextmanager
+        def guard():
+            with runtime.lock:
+                if runtime.closing or chat_id in runtime.active:
+                    raise RuntimeBusy('请先结束当前回复。')
+                yield
+
         try:
-            return folders.pick(chat_id, expected=scope, cancel_event=runtime.picker_cancel)
+            return folders.pick(chat_id, expected=scope, cancel_event=runtime.picker_cancel, change_guard=guard)
         finally:
             runtime.picker_lock.release()
     with runtime.lock:

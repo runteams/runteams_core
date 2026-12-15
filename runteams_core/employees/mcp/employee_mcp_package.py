@@ -101,7 +101,7 @@ class MCPBundle:
                     if item.is_dir():
                         continue
                     total += item.file_size
-                    if total > MAX_PACKAGE or item.file_size > 32 * 1024 * 1024:
+                    if total > MAX_PACKAGE:
                         raise MCPPackageError('package_budget')
                     body = archive.read(item)
                     if len(body) != item.file_size:

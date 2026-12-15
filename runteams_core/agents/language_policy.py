@@ -77,6 +77,7 @@ _SYSTEM_TEXT = {
     'pipeline_outcome_approved': ('通过', 'Approved'),
     'pipeline_outcome_rejected': ('拒绝', 'Rejected'),
     'pipeline_outcome_returned': ('退回', 'Returned'),
+    'pipeline_change_objective': ('任务要求', 'Task brief'),
     'pipeline_retry_question': ('「{title}」上一次执行中断，部分操作可能已经完成。要重新执行吗？', 'Have you checked the last outcome of “{title}” and want to retry the same stage?'),
     'pipeline_retry_confirm': ('重新执行', 'Confirm retry'),
     'pipeline_retry_detail': ('上一次已经执行的操作可能会再执行一次。', 'Actions from the previous attempt may run again.'),

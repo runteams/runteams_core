@@ -13,13 +13,13 @@ import sys
 import threading
 from urllib.parse import parse_qs, urlsplit
 
-from runteams_core.assets.library_assets import AssetConflict, MAX_SOURCE_BYTES
+from runteams_core.assets.library_assets import AssetConflict
 from runteams_core.application.http.local_web import ASSETS, CSP, read_asset
 from runteams_core.foundation.local_json import strict_json
 from runteams_core.application.local_runtime import LocalInputError, RuntimeBusy
 from runteams_core.foundation.contracts import ContractError
 
-MAX_REQUEST_BYTES = max(MAX_SOURCE_BYTES + 65536, 4 * ((25 * 1024 * 1024 + 2) // 3) + 131072)
+MAX_REQUEST_BYTES = 4 * ((25 * 1024 * 1024 + 2) // 3) + 131072
 CAPABILITIES = ('library.read', 'assets.list', 'assets.create', 'assets.read', 'assets.save',
                 'assets.import', 'assets.rename', 'assets.export', 'business.ui', 'settings.read', 'settings.save', 'models.read', 'chat.local', 'chat.attachments',
                 'chat.tools.environment', 'chat.tools.questions', 'chat.tools.project-memory', 'chat.work-folders', 'chat.skills', 'chat.rewind', 'documents.read', 'documents.write', 'documents.assets', 'documents.tools', 'library.backup', 'library.restore', 'library.backup.automatic', 'sdk.source', 'sdk.authoring', 'sdk.build','employee.work','employee.reports','employee.mcp','employee.schedules','pipeline.work','pipeline.mcp','pipeline.schedules')
@@ -247,7 +247,8 @@ class LocalHandler(BaseHTTPRequestHandler):
                 if len(sizes) != 1 or not sizes[0].isascii() or not sizes[0].isdecimal():
                     raise ValueError('请求长度无效。')
                 length = int(sizes[0])
-                if not 1 <= length <= MAX_REQUEST_BYTES:
+                asset_body = parsed.path in ('/api/assets', '/api/assets/import', '/api/assets/save')
+                if length < 1 or (not asset_body and length > MAX_REQUEST_BYTES):
                     return self._json(413, {'error': 'request_too_large'})
                 types = self.headers.get_all('Content-Type', [])
                 if len(types) != 1 or types[0].lower() not in (

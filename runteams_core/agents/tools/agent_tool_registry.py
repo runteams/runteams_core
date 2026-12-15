@@ -1388,6 +1388,11 @@ from runteams_core.pipelines.source_pipeline_flow import INPUT_SCHEMA as PIPELIN
 register(AgentTool(name='runteams_pipeline_work',
     description=(
         'Read the current pipeline stage inputs, acceptance schema and authorized upstream report references. '
+        'Continue within scope on an ordinary reply. Only when read returns editable_task and the user requests '
+        'a material change to the brief, use propose_change with operation_id, change from '
+        'editable_task and review before acting. Author the question, both apply and revise choices, '
+        'their descriptions and the revision prompt. State all proposed changes in this copy. '
+        'This replaces submit for this visit. Stop after its receipt. '
         'Use export_report with an authorized report_id to materialize the exact rich-document revision and its attachments in the current job folder. '
         'Use temporary_directory for disposable render, conversion, or upload intermediates. '
         'RunTeams reclaims this directory after confirmed delivery. Keep final files, project sources, and material needed for a later handoff outside it. '
@@ -1425,7 +1430,7 @@ def _pipeline_workspace(arguments, context):
     try:data=read(device_work_service(),context.get('chat_id'),arguments,actor_id=context.get('actor_id'))
     except (ValueError,PermissionError) as error:raise AgentToolError(str(error)) from error
     if arguments['operation'] in ('read', 'read_report'):
-        chat_pipeline_flow.note_original_work(context, arguments['workflow_id'], data.get('title', ''))
+        chat_pipeline_flow.note_original_work(context, data['workflow_id'], data.get('title', ''))
     return AgentToolResult('pipeline_workspace','智能体团队工作记录',data)
 
 
@@ -1456,7 +1461,9 @@ register(AgentTool(name='runteams_propose_pipeline_work',description=(
     'With intake_guidance, inspect the supplied project read-only, then submit {operation_id, start_column_key?, cards:[{title, objective, parameters, write_keys}]} in one call, even for a single card. '
     'Keep each card title short and distinctive (aim <= 24 chars, omit redundant team verbs, add a date/scope tag if similar tasks exist) and each objective to 1-2 concise sentences of run-specific scope only (never restate standard pipeline stages or skill rules). '
     'Put the declared user inputs (e.g. brief) in parameters and never send payload with cards. write_keys identifies exclusive resources as relative/path::key. '
-    'Recover the whole proposal with its operation_id. Without intake_guidance, send the single title and payload. '
+    'Recover the whole proposal with its operation_id. Without intake_guidance, send '
+    '{operation_id, title, start_column_key?, payload:{objective, parameters}}. Use only declared user inputs '
+    'in parameters. RunTeams supplies the schema and empty context, inputs and bindings when omitted. '
     'Do not fill outputs, authorize gates, or dispatch on a question about existing work.'),
     input_schema=PIPELINE_PROPOSE_SCHEMA,risk='write',ui_kind='proposal',handler=_propose_pipeline_work))
 

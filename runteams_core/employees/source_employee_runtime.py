@@ -305,11 +305,34 @@ def employee(package, *, include_background=False):
     return {'id': source_key(ref['source_id'], ref['employee_source']),
             **identity(asset['employee'], avatar_file=asset.get('avatar_file')),
             **(display_fields(asset) if include_background else {}),
+            **({'native_tools':asset['native_tools']} if asset.get('native_tools') else {}),
             'local_package': package,
             'active_release': {'id':None, 'digest':digest(package), 'snapshot_json':{
                 'schema':employee_work_contracts.SOURCE_PACKAGE,
                 'runtime':package['runtime'], 'soul':asset['employee']['soul'],
                 'skill_bundles':asset['skill_bundles']}}}
+
+
+def bind_native_tools(facts, item, context):
+    from runteams_core.agents.environment.native_tools import resolve
+    from runteams_core.pipelines import source_pipeline_work
+
+    package = item['local_package']
+    pipeline = context.get('pipeline_work') or {}
+
+    def employee_files():
+        if package['schema'] == employee_work_contracts.ACQUIRED_PACKAGE:
+            return _external('acquired', 'native_files', package)
+        return source(package['reference'])[1].files_at(package['revision'])
+
+    def pipeline_files():
+        revision = pipeline.get('source_revision') or package['revision']
+        return source_pipeline_work.source(pipeline['reference']).files_at(revision)
+
+    tools = resolve([(item.get('native_tools', []), employee_files),
+                     (pipeline.get('asset', {}).get('native_tools', []), pipeline_files)])
+    if tools:
+        facts['workspace_environment']['native_tools'] = tools
 
 
 def for_chat(chat_id, *, include_background=False):

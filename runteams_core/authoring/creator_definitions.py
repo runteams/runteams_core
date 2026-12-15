@@ -25,10 +25,10 @@ def definition_target(compiled):
 
 def compiler_identity():
     root = Path(__file__).resolve().parents[1]
-    return {'contracts': contract_catalog()['digest'], 'implementation': {
+    return {'contracts': contract_catalog(from_disk=True)['digest'], 'implementation': {
         name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in
         ('authoring/creator_definitions.py', 'authoring/creator_contracts.py', 'authoring/creator_schema_validation.py', 'authoring/definition_contracts.py', 'authoring/creator_conversation_assets.py',
-         'assets/skills/skill_packages.py', 'assets/skills/skill_provenance.py', 'assets/skills/skill_icons.py', 'assets/workspace_background.py', 'automation/automation_template_contract.py', 'agents/capability_runtime.py', 'configuration/configuration_schema.py', 'configuration/asset_onboarding.py', 'employees/portable_employee.py', 'assets/skills/skill_metadata.py', 'assets/skills/skill_bundles.py', 'assets/collections/collection_schema.py', 'pipelines/portable_pipeline.py', 'pipelines/pipeline_definition.py', 'pipelines/pipeline_avatars.py', 'authoring/compilation/creator_mcp_source.py', 'employees/mcp/employee_mcp_package.py', 'employees/employee_avatars.py', 'pipelines/pipeline_dependency_contracts.py', 'pipelines/pipeline_closure_contracts.py', 'foundation/identity/resource_ids.py')}}
+         'assets/skills/skill_packages.py', 'assets/skills/skill_provenance.py', 'assets/skills/skill_icons.py', 'assets/workspace_background.py', 'assets/native_tools.py', 'automation/automation_template_contract.py', 'agents/capability_runtime.py', 'configuration/configuration_schema.py', 'configuration/asset_onboarding.py', 'employees/portable_employee.py', 'assets/skills/skill_metadata.py', 'assets/skills/skill_bundles.py', 'assets/collections/collection_schema.py', 'pipelines/portable_pipeline.py', 'pipelines/pipeline_definition.py', 'pipelines/pipeline_avatars.py', 'authoring/compilation/creator_mcp_source.py', 'employees/mcp/employee_mcp_package.py', 'employees/employee_avatars.py', 'pipelines/pipeline_dependency_contracts.py', 'pipelines/pipeline_closure_contracts.py', 'foundation/identity/resource_ids.py')}}
 
 
 def author_schema(kind, *, version='3'):
@@ -49,6 +49,7 @@ def author_schema(kind, *, version='3'):
                 'skill_dirs': {'type': 'array', 'items': {'type': 'string', 'minLength': 1, 'maxLength': 240},
                     'maxItems': 64, 'uniqueItems': True},
                 'runtime_requirement': definitions['portable_runtime'],
+                'native_tools': definitions['native_tools'],
                 'workspace_background': workspace_background.SOURCE_SCHEMA,
                 'configuration': definitions['employee_configuration']}}
     if kind == 'pipeline':
@@ -66,6 +67,7 @@ def author_schema(kind, *, version='3'):
                 **({'key': {'type':'string','pattern':'^[a-z][a-z0-9-]{0,79}$'},
                     'description': {'type':'string','maxLength':12000},
                     'avatar': definitions['portable_employee']['properties']['avatar'],
+                    'native_tools': definitions['native_tools'],
                     'workspace_background': workspace_background.SOURCE_SCHEMA,
                     'configuration': definitions['employee_configuration'],
                     'programs': {'type':'array','maxItems':64,
@@ -170,6 +172,7 @@ def compile_definitions(files, compiled, *, require=False):
         picture = attachment(employee['avatar'], files)
         asset = verified_employee_asset({'schema': 'runteams.marketplace-employee/v2',
             **({'avatar_file':picture} if picture else {}),
+            **({'native_tools': employee['native_tools']} if 'native_tools' in employee else {}),
             **workspace_background.source_fields(employee, files),
             **({FIELD: templates[source_path]} if source_path in templates else {}),
             'employee': {k: copy.deepcopy(employee[k]) for k in ('name', 'avatar')} |
@@ -193,6 +196,7 @@ def compile_definitions(files, compiled, *, require=False):
                 {'ref': row['ref'], 'asset': {key: value for key, value in employees[row['source']].items()
                     if key != FIELD}} for row in pipeline['employees']],
             **source_fields(pipeline, files),
+            **({'native_tools': pipeline['native_tools']} if 'native_tools' in pipeline else {}),
             **workspace_background.source_fields(pipeline, files),
             **({FIELD: templates[path]} if path in templates else {}),
             **({'configuration':copy.deepcopy(pipeline['configuration'])} if 'configuration' in pipeline else {}),

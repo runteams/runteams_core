@@ -79,6 +79,10 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
     content, new_images = chat_attachments.prompt_context(chat['id'], attachments, include_image_originals=authoring, employee_inputs=authoring or worker)
     images = list(dict.fromkeys(old_images + new_images))
     facts = agent_guidance.runtime_facts(channel, chat['model'], chat['reasoning_effort'], workspace)
+    if worker:
+        from runteams_core.employees.source_employee_runtime import bind_native_tools, for_chat, materialize
+        item = for_chat(chat['id'])
+        bind_native_tools(facts, item, chat['context'])
     context = {'chat_id': chat['id'], 'library_id': library_id, 'actor_id':library_id, 'runtime': facts,
                'request_user_input': activity.request_user_input,
                'record_knowledge_read': getattr(activity, 'record_knowledge_read', None)}
@@ -171,8 +175,6 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
         instructions += '\n\n' + prompt_context(chat['id'], workspace)
     if configuration is not None:context['employee_configuration_snapshot']=configuration
     if worker:
-        from runteams_core.employees.source_employee_runtime import for_chat, materialize
-        item=for_chat(chat['id'])
         _,employee_instructions=materialize(item,chat['id'],configuration_snapshot=configuration)
         from runteams_core.agents import agent_skills
         instructions=agent_skills.instructions(('runteams-work-execution','runteams-work-report','runteams-reply-content'))+'\n'+employee_instructions+'\n'+instructions

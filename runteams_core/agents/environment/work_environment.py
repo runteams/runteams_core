@@ -35,8 +35,14 @@ def chat_work(chat_id):
     from runteams_core.storage import product_store as store
     from runteams_core.storage import device_data
     if store.device_chat(chat_id):
-        return {'root': str(device_data.root() / 'work-environments'),
-                'key': digest(['conversation', device_data.epoch(chat_id)])}
+        from runteams_core.conversations.conversation_folders import records
+        epoch = device_data.epoch(chat_id)
+        identity = ['conversation', epoch]
+        with records() as data:
+            environment = data['chats'].get(epoch, {}).get('environment_id')
+            if environment:
+                identity.append(environment)
+        return {'root': str(device_data.root() / 'work-environments'), 'key': digest(identity)}
     if int(chat_id) >= device_data.LOCAL_CHAT_ID_MIN:
         raise PermissionError('当前账户没有这段本机对话。')
     session = store.get_chat(chat_id, include_messages=False)

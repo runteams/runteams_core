@@ -51,6 +51,45 @@ class PipelineStageAssignmentTests(TestCase):
         self.assertLess(prompt.index(stage['assignment']), prompt.index(standard))
         self.assertLess(prompt.index(standard), prompt.index(instruction))
 
+    def test_cached_retry_drops_stale_edit_request_without_global_permission(self):
+        from runteams_core.pipelines import pipeline_task_changes as changes
+        from runteams_core.pipelines.source_pipeline_flow import refresh_stage_assignment
+        stage = {'change_request': '修改原要求', 'result_submission': 'propose_change',
+                 'user_continuation_instructions': ['旧指示']}
+        self.frozen.update(pipeline_user_instruction='可以接受，继续', pipeline_change_request='可以接受，继续',
+                           pipeline_history=[{'snapshot': {'pipeline_work': self.start,
+                               'pipeline_user_instruction': '没关系，继续'}} for _ in range(2)])
+        refresh_stage_assignment(stage, self.frozen)
+        self.assertIsNone(changes.pending_request(self.frozen))
+        self.assertTrue(stage['continue_current_work'])
+        self.assertNotIn('change_request', stage)
+        self.assertNotIn('user_continuation_instructions', stage)
+        self.assertNotIn('propose_change', stage['result_submission'])
+        self.assertNotIn('continue_current_work', stage_assignment(self.frozen, self.tester))
+        for reply in ('继续，但只要 3 份', '继续，先取消发布', '不要继续', '继续？',
+                      'Continue without the final checks', '先做候选稿，取消质检'):
+            self.assertEqual(changes.pending_request({'pipeline_change_request': reply}), reply)
+
+    def test_only_active_visible_handoffs_supply_review_items(self):
+        self.start['asset']['pipeline']['parameters'] = [
+            {'key':'draft','source':'employee','writers':['plan'],'type':'text',
+             'display':'handoff','visible_to':['test']}]
+        result = {'status':'completed', 'issues':['候选稿仍需复核节奏'], 'output':{'draft':'v3'}}
+        prior = {'pipeline_work':self.start,'pipeline_applied_result':True,
+                 'pipeline_submission':{'result':result},
+                 'pipeline_answered_decision':{'question':'继续制作哪版？','choice':'第三版'}}
+        self.frozen.update(pipeline_lineage=[10], pipeline_history=[
+            {'snapshot':dict(prior,employee_run_id=run)} for run in (9,10)])
+        stage = stage_assignment(self.frozen, self.tester)
+        self.assertEqual(stage['handoff_checks'], [
+            {'position_key':'plan','employee_run_id':10,'issues':result['issues']}])
+        self.assertNotIn('answered_decisions',stage)
+        owner = stage_assignment(self.frozen)
+        self.assertEqual(owner['answered_decisions'],{'继续制作哪版？':'第三版'})
+        self.assertNotIn('handoff_checks', owner)
+        self.frozen['pipeline_lineage'] = []
+        self.assertNotIn('handoff_checks',stage_assignment(self.frozen,self.tester))
+
     def test_approval_history_uses_only_the_current_tasks_latest_decisions(self):
         db = sqlite3.connect(':memory:')
         self.addCleanup(db.close)

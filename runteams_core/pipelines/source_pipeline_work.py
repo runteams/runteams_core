@@ -323,10 +323,13 @@ def work(core, ref, identifier):
         from runteams_core.pipelines.pipeline_input_contracts import task_input_contract
         from runteams_core.pipelines.pipeline_task_configuration import project
         from runteams_core.pipelines.source_pipeline_flow import (
-            can_continue_execution, feedback_request, launch_failure, signing_setup,
+            can_continue_execution, feedback_request, launch_failure, signing_setup, with_review_request,
         )
         from runteams_core.pipelines.pipeline_next_step import next_step
         from runteams_core.pipelines.source_pipeline_control import read
+        frozen = with_review_request(result, frozen)
+        if (frozen.get('pipeline_waiting') or {}).get('review_run_id'):
+            result['snapshot_json']['pipeline_waiting'] = frozen['pipeline_waiting']
         bundle = read(core,ref,connection)['bundle']
         error = launch_failure(connection, result, frozen)
         step = next_step(connection, result, frozen)
@@ -340,8 +343,13 @@ def work(core, ref, identifier):
         from runteams_core.pipelines.pipeline_stop_details import project as project_stop
         if stop_detail := project_stop(result, continuable=continuable):
             result['stop_detail'] = stop_detail
+        from runteams_core.pipelines import pipeline_turn_feedback
+        if feedback := pipeline_turn_feedback.project(result, frozen):
+            result['turn_feedback'] = feedback
         needs_feedback = result['state'] in ('blocked', 'needs_human')
-        from runteams_core.pipelines.pipeline_task_delivery import task_deliveries
+        from runteams_core.pipelines.pipeline_task_delivery import review_materials, task_deliveries
+        if materials := review_materials(core, connection, result, frozen):
+            result['review_materials'] = materials
         result['task_delivery'] = task_deliveries(core, connection, identifier, frozen, result['state'],
                                                   result['cursor_key'], result.get('artifacts', []))
         signing = signing_setup(frozen) if needs_feedback else None
@@ -433,6 +441,13 @@ def stage_payload(package, context, payload, *, updating=False):
             fields=([str(next(iter(error.absolute_path)))] if error.absolute_path else
                 [k for k in error.validator_value if k not in error.instance] if error.validator=='required' and isinstance(error.instance,dict) else [])
             raise StageInputError('工作输入不符合岗位技能声明：' + error.message,fields)
+        checks = declared_work.get('output_schema', {}).get('x-runteams-handoff-checks')
+        if isinstance(checks, dict) and 'group_quota' in checks:
+            from runteams_core.pipelines.pipeline_result_checks import group_targets
+            try:
+                group_targets(checks['group_quota'], payload.get('parameters', {}))
+            except ContractError as error:
+                raise StageInputError(str(error), []) from error
         missing=[slot['name'] for slot in declared_work.get('assets',[]) if slot.get('required') and
             not payload.get('asset_bindings',{}).get(slot['name'])]
         if missing:raise StageInputError('工作缺少岗位必需资料：'+'、'.join(missing),assets=missing)

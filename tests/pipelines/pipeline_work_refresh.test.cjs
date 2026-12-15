@@ -214,13 +214,14 @@ test('a team discussion retries its original creation and selects the new row in
   assert.equal(team.discussionId, undefined);
 });
 
-test('changing a started team conversation’s workspace keeps the new discussion in the board', async () => {
+test('changing a started team conversation’s workspace preserves the current discussion', async () => {
   const reference = {source_id: 'team'};
   const initial = {id: 10, kind: 'general', context: {source_pipeline_workspace: reference}};
   const discussion = {...initial, id: 11};
-  const draft = 'Draft for the new discussion';
+  const draft = 'Draft for this discussion';
   const attachments = [{name: 'notes.md'}];
   const capabilities = [{name: 'review'}];
+  Object.assign(initial, {input:draft, attachments, capabilities, messages:[{text:'history'}]});
   const managed = {id: 'managed', path: '/managed', display_path: '/managed', available: true, custom: false};
   const selected = {id: 'chosen', path: '/project', display_path: '/project', name: 'project', available: true, custom: true};
   const S = {surface: 'source-pipeline', conversationPanel: initial, localLibrary: {library_id: 'library'}};
@@ -242,7 +243,7 @@ test('changing a started team conversation’s workspace keeps the new discussio
     api: async (path, method, payload) => {
       if (path === '/api/work-folders/pick') {
         picks.push(payload.chat_id);
-        return {folder: selected, new_conversation: true};
+        return {folder: selected, new_conversation: false};
       }
       assert.equal(path, '/api/work-folders?chat_id=10');
       assert.equal(method, undefined);
@@ -253,13 +254,14 @@ test('changing a started team conversation’s workspace keeps the new discussio
   await folders.prepare('panel');
   await folders.menu({currentTarget: {}}, 'panel');
   assert.deepEqual(picks, [initial.id]);
-  assert.equal(newDiscussions, 1);
+  assert.equal(newDiscussions, 0);
   assert.equal(generalChats, 0);
   assert.equal(S.surface, 'source-pipeline');
-  assert.equal(S.conversationPanel, discussion);
-  assert.equal(discussion.input, draft);
-  assert.equal(discussion.attachments, attachments);
-  assert.equal(discussion.capabilities, capabilities);
+  assert.equal(S.conversationPanel, initial);
+  assert.equal(initial.input, draft);
+  assert.equal(initial.attachments, attachments);
+  assert.equal(initial.capabilities, capabilities);
+  assert.equal(initial.messages[0].text, 'history');
   assert.equal((await folders.prepare('panel')).selection_id, selected.id);
 });
 
@@ -1131,4 +1133,39 @@ test('both task drawers remove a report attachment through the same request and 
     await records.refreshTaskDeliveries(selection);
     assert.match(records.taskDeliveriesMarkup(selection, true), /proof\.pdf/);
   }
+});
+
+test('the original answer form passes natural language changes without a special scope picker', async () => {
+  const {context, work, requests} = fixture();
+  work.snapshot_json.pipeline_quota_remaining = {one: 3, two: 1};
+  context.document.querySelector = () => null;
+  context.document.getElementById = id => id === 'source_pipeline_response' ? {value:'Skip one'} : null;
+  let command;
+  context.reply = (action, data) => {
+    command = data;
+    return {status:'committed',result:{workflow:{...work,state:'ready',snapshot_json:{pipeline_visit:6}}}};
+  };
+  await context.flow('respond');
+  assert.deepEqual(requests, ['flow']);
+  assert.equal(command.response, 'Skip one');
+  assert.equal(command.change, undefined);
+});
+
+test('a model-written revision option uses the original text response without accepting the proposal', async () => {
+  const {context, owner, work, requests} = fixture();
+  owner.humanRequest = {question:'Continue?', options:[
+    {label:'Use the smaller scope',input_mode:'none'},
+    {label:'Revise the format',input_mode:'text',response_prompt:'Which formats should we keep?'}]};
+  context.document.querySelector = () => ({value:'Revise the format'});
+  context.document.getElementById = id => id === 'source_pipeline_response' ? {value:'Keep both formats'} : null;
+  let command;
+  context.reply = (_action,data) => {
+    command = data;
+    return {status:'committed',result:{workflow:{...work,state:'ready',snapshot_json:{pipeline_visit:6}}}};
+  };
+  await context.flow('respond');
+  assert.deepEqual(requests, ['flow']);
+  assert.equal(command.response, 'Keep both formats');
+  assert.equal(command.choice, 'Revise the format');
+  assert.equal(command.change, undefined);
 });

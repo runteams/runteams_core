@@ -427,7 +427,7 @@
   "toolImportOtherChannel": ["此导入已提交到其他渠道，请重新选择文件夹。"],
   "toolImportFolder": ["请选择插件或技能的文件夹。"],
   "toolImportLinks": ["文件夹包含符号链接，请使用完整的本地副本。"],
-  "toolImportFolderLimit": ["文件夹超过 32 MB 或 2000 个文件，请缩小后再导入。"],
+  "toolImportFolderLimit": ["文件夹超过 2000 个文件，请缩小后再导入。"],
   "toolImportManifest": ["没有找到插件说明或 SKILL.md，请选择单个插件或技能的根文件夹。"],
   "toolImportConnect": ["请先连接与此文件夹匹配的模型渠道。"],
   "documentIdentifierFormat": ["文档标识只能包含小写字母、数字、点、下划线和连字符"],

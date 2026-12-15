@@ -26,6 +26,27 @@ test('a report keeps one skeleton, in the reader shell that replaces it',()=>{
   assert.match(content.innerHTML,/rich-frame-shell.*rich-frame-loading.*doc-reader-skeleton/);
 });
 
+test('a decision preview never substitutes the latest report for the submitted revision',async()=>{
+  const context=vm.createContext({api:async()=>({id:12,revision:4,content:'changed'}),
+    resultEvidenceCopyNode:(tag,key)=>key});
+  vm.runInContext(source('showResultEvidenceDocument'),context);
+  const content={replaceChildren(key){this.notice=key;}};
+  await context.showResultEvidenceDocument(content,{id:11,review_revision:3,storage_scope:'device'},()=>true);
+  assert.equal(content.notice,'reviewChanged');
+  assert.match(content.className,/is-empty/);
+});
+
+test('review attachments use their document and MIME type even without filename extensions',async()=>{
+  const requests=[];
+  const context=vm.createContext({api:async path=>{requests.push(path);return {data:'data:audio/mpeg;base64,AQID'};}});
+  vm.runInContext(source('resultEvidencePreviewKind')+source('readResultEvidenceAttachment'),context);
+  const file={name:'旁白试听稿',document_id:17,asset_id:'a'.repeat(64),mime:'audio/mpeg'};
+  assert.equal(context.resultEvidencePreviewKind(file),'audio');
+  await context.readResultEvidenceAttachment(file);
+  await assert.rejects(context.readResultEvidenceAttachment({...file,asset_id:'../other'}));
+  assert.deepEqual(requests,['/api/device/work/documents/17/assets/'+file.asset_id]);
+});
+
 test('files load into the shape of their own layout without a spinner',()=>{
   for(const [filename,shape] of [['a.csv','table'],['a.zip','archive'],['a.md','lines'],['a.png','block'],['a.mp3','audio']]){
     const content=dialog({id:1,filename});

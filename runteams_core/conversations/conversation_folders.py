@@ -1,5 +1,5 @@
 """Account-local working folders. Asset materialization stays in managed storage."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import hashlib
 import json
 import os
@@ -28,7 +28,8 @@ def session(chat_id=None):
         return None
     if not str(chat_id).isdigit() or not device_data.contains(int(chat_id)):
         raise PermissionError('本机对话不存在。')
-    item = store.get_chat(int(chat_id))
+    # Folder checks only need to know whether the conversation has started.
+    item = store.get_chat(int(chat_id), message_limit=1)
     if not item or item.get('scope_pipeline_id') or item.get('scope_run_id'):
         raise PermissionError('此对话不支持更换工作文件夹。')
     if _source_employee(item):
@@ -175,12 +176,48 @@ def bind_prepared_task_directory(chat_id, directory, workflow_id, task_id, opera
         return selection
 
 
-def pick(chat_id=None, *, expected=None, cancel_event=None):
-    from runteams_core.conversations import chat_attachments
-    from runteams_core.storage import product_store as store
-    scope = expected or device_data.identity()
+def _change(chat_id, scope, *, selected=None, selection_id=None):
+    """Change only the idle conversation. A queued assignment keeps its exact grant."""
+    from runteams_core.storage import device_runtime_links
     device_data.check(scope)
     item = session(chat_id)
+    with records(scope) as data:
+        previous = _chosen(data, item)
+        default = context_key(item)
+        if selected is None:
+            if previous['id'] != selection_id:
+                raise ValueError('工作文件夹已变化，请重新读取。')
+            if data['defaults'].get(default, {}).get('id') == selection_id:
+                data['defaults'].pop(default)
+            selected = {'id': 'managed', 'path': original(item), 'custom': False}
+        else:
+            data['defaults'][default] = selected
+
+        if item:
+            key = _chat_key(item)
+            started = bool(item.get('messages') or previous.get('sealed'))
+            if started:
+                if previous.get('custom') and previous.get('sealed'):
+                    data['chats'][key + ':' + previous['id']] = previous
+                selected = {**selected, 'sealed': True}
+                if previous['path'] != selected['path'] or previous['custom'] != selected['custom']:
+                    # A native thread and its Python binding cannot move to another CWD.
+                    # Retire the handle before publishing the new directory. Keep the transcript.
+                    with device_data.connect() as connection:
+                        device_runtime_links.reset(connection, item['id'])
+                    selected['environment_id'] = uuid.uuid4().hex
+                elif 'environment_id' in previous:
+                    selected['environment_id'] = previous['environment_id']
+            data['chats'][key] = selected
+        return {'folder': present(selected, item), 'new_conversation': False}
+
+
+def pick(chat_id=None, *, expected=None, cancel_event=None, change_guard=nullcontext):
+    from runteams_core.conversations import chat_attachments
+    scope = expected or device_data.identity()
+    device_data.check(scope)
+    with change_guard():
+        session(chat_id)
     paths = chat_attachments.pick_native_paths('folder', work_folder=True, cancel_event=cancel_event)
     device_data.check(scope)
     if not paths:
@@ -192,34 +229,14 @@ def pick(chat_id=None, *, expected=None, cancel_event=None):
     except InvalidWorkDirectory as error:
         raise ValueError('工作文件夹不可用，请重新选择。') from error
     choice = {'id': uuid.uuid4().hex, 'path': path, 'custom': True}
-    # Recheck after the native picker; a new message may have started meanwhile.
-    with store.chat_lock(int(chat_id)) if item else _lock:
-        item = session(chat_id)
-        with records(scope) as data:
-            started = bool(item and (item.get('messages') or data['chats'].get(_chat_key(item), {}).get('sealed')))
-            data['defaults'][context_key(item)] = choice
-            if item and not started:
-                data['chats'][_chat_key(item)] = choice
-    return {'folder': present(choice, item), 'new_conversation': started}
+    # The native panel may stay open while another window starts a reply.
+    with change_guard():
+        return _change(chat_id, scope, selected=choice)
 
 
 def clear(chat_id=None, selection_id=None, *, expected=None):
-    """Forget the selection without touching files or an already frozen chat."""
-    from runteams_core.storage import product_store as store
-    scope = expected or device_data.identity()
-    item = session(chat_id)
-    with store.chat_lock(int(chat_id)) if item else _lock:
-        item = session(chat_id)
-        with records(scope) as data:
-            choice = _chosen(data, item)
-            if choice['id'] != selection_id:
-                raise ValueError('工作文件夹已变化，请重新读取。')
-            started = bool(item and (item.get('messages') or data['chats'].get(_chat_key(item), {}).get('sealed')))
-            data['defaults'].pop(context_key(item), None)
-            if item and not started:
-                data['chats'].pop(_chat_key(item), None)
-            managed = {'id': 'managed', 'path': original(item if not started else None), 'custom': False}
-            return {'folder': present(managed, None), 'new_conversation': started}
+    """Restore the conversation's managed directory without touching project files."""
+    return _change(chat_id, expected or device_data.identity(), selection_id=selection_id)
 
 
 def open_folder(chat_id, selection_id, *, expected=None):
@@ -250,7 +267,7 @@ def runtime(chat_id, fallback):
             choice = {'id': 'managed', 'path': str(fallback), 'custom': False, 'sealed': True}
             data['chats'][_chat_key(item)] = choice
         if not present(choice, item)['available']:
-            raise ValueError('工作文件夹不可用，请重新选择后开始新对话。')
+            raise ValueError('工作文件夹不可用，请重新选择。')
         return choice['path']
 
 
@@ -263,7 +280,7 @@ def authoring_workspace(item):
         if not choice or not choice.get('custom'):
             return None
         if not present(choice, item)['available']:
-            raise ValueError('工作文件夹不可用，请重新选择后开始新对话。')
+            raise ValueError('工作文件夹不可用，请重新选择。')
         return choice['path']
 
 
@@ -304,8 +321,14 @@ def frozen_reference(chat_id):
 
 
 def _inherited_choice(data, item, reference):
-    origin = data['chats'].get(reference.get('origin'))
-    if not origin or origin != reference.get('choice'):
+    key = reference.get('origin')
+    origin = data['chats'].get(key)
+    choice = reference.get('choice')
+    if origin != choice and isinstance(key, str) and isinstance(choice, dict):
+        # Match the full saved grant, never a path supplied by the task alone.
+        choice_id = choice.get('id')
+        origin = data['chats'].get(f'{key}:{choice_id}')
+    if not origin or origin != choice:
         raise ValueError('原工作文件夹记录未能确认。')
     key = _chat_key(item)
     if key in data['chats'] and data['chats'][key] != origin:

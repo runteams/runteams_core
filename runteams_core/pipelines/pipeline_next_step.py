@@ -33,6 +33,7 @@ def next_step(connection, row, frozen, *, active=False, check_restore_barrier=Tr
         return 'approve' if _has_decisions(frozen, cursor) else None
 
     stopped_for_input = state in ('blocked', 'needs_human')
+    frozen = flow.with_review_request(row, frozen)
     launch_error = flow.launch_failure(connection, row, frozen)
     retry = flow.retry_mode(state, cursor, frozen, roles, launch_error=launch_error)
     if retry == 'launch':
@@ -91,4 +92,6 @@ def task_indicator_state(connection, row, frozen, *, active=False, check_restore
         chat = frozen.get('work_chat_id') or (frozen.get('source') or {}).get('chat_id')
         return 'attention' if state == 'needs_human' and type(chat) is int and chat > 0 else 'blocked'
     step = next_step(connection, row, frozen, active=active, check_restore_barrier=check_restore_barrier)
+    if step == 'recheck' and not frozen.get('pipeline_unanswered'):
+        return 'blocked'
     return 'attention' if step else 'blocked'

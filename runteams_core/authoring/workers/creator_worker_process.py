@@ -28,7 +28,7 @@ _MIB = 1024 * 1024
 _BUDGETS = {
     'inspect': (15, 32 * _MIB, 768 * _MIB),
     'schema': (2, 4096, 128 * _MIB),
-    'build': (180, 34 * _MIB, 768 * _MIB),
+    'build': (180, None, 768 * _MIB),
 }
 
 
@@ -60,7 +60,8 @@ def apply_limits(kind):
         import resource
         cpu, file_bytes, memory = _BUDGETS[kind]
         resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
-        resource.setrlimit(resource.RLIMIT_FSIZE, (file_bytes, file_bytes))
+        if file_bytes is not None:
+            resource.setrlimit(resource.RLIMIT_FSIZE, (file_bytes, file_bytes))
         if sys.platform == 'linux' and kind == 'inspect':
             resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
 

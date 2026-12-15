@@ -115,8 +115,7 @@
       "properties": {
         "size": {
           "type": "integer",
-          "minimum": 0,
-          "maximum": 33554432
+          "minimum": 0
         },
         "sha256": {
           "type": "string",
@@ -139,8 +138,7 @@
         },
         "offset": {
           "type": "integer",
-          "minimum": 0,
-          "maximum": 33554432
+          "minimum": 0
         },
         "content_base64": {
           "type": "string",

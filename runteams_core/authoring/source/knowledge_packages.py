@@ -45,33 +45,6 @@ def copy_objects(mapping, sources, destination):
             media.copy_checked(stream, out, size, sha)
 
 
-@contextmanager
-def duplicate_owner(revisions, files, owner, target):
-    """Give the new entry its own inventory of the same immutable package objects."""
-    prior = require(revisions.root, files)
-    if owner not in prior:
-        yield None
-        return
-    files[media.INDEX] = canonical({**prior, target: prior[owner]})
-    mapping = media.index(files)
-    previous = location(revisions.root, prior)
-    with tempfile.TemporaryDirectory(prefix='.duplicate-', dir=revisions.store.root) as folder:
-        stage = Path(folder) / 'objects'
-        stage.mkdir(mode=0o700)
-        for sha, size in media.unique(mapping).items():
-            # Objects are content-addressed and never updated in place. A new
-            # inventory can keep them alive even after the old one is removed.
-            try:
-                os.link(previous / sha, stage / sha, follow_symlinks=False)
-            except (OSError, NotImplementedError):
-                with media.regular(previous / sha) as src, (stage / sha).open('xb') as dst:
-                    media.copy_checked(src, dst, size, sha)
-            else:
-                with media.regular(stage / sha) as src:
-                    media.copy_checked(src, None, size, sha)
-        yield stage
-
-
 def receive(store, archive, checker, *, edit=None):
     store.check_scope()
     with tempfile.TemporaryDirectory(prefix='.materials-import-', dir=store.root) as folder:
@@ -123,7 +96,7 @@ def receive_http(handler, store, checker, *, edit=None):
     values = handler.headers.get_all('Content-Length', [])
     if (handler.headers.get_all('Content-Type', []) != ['application/zip'] or
             handler.headers.get_all('Transfer-Encoding') or len(values) != 1 or
-            not values[0].isascii() or not values[0].isdigit() or not 0 < int(values[0]) <= media.MAX_ARCHIVE):
+            not values[0].isascii() or not values[0].isdigit() or int(values[0]) <= 0):
         raise media.invalid('请选择完整的资产 ZIP 文件。')
     remaining = int(values[0])
     with tempfile.NamedTemporaryFile(dir=store.root, prefix='.upload-') as out:
@@ -224,7 +197,7 @@ def personal_choices(store, identity, owner, revision, offset=0):
     with device_data.connect(readonly=True) as connection:
         rows = connection.execute(
             'SELECT id,name,length(original) FROM asset_sources WHERE bank=? '
-            'AND length(original) <= ? ORDER BY name,id', (bank, media.MAX_DATA))
+            'ORDER BY name,id', (bank,))
         eligible = [(sid, name, size) for sid, name, size in rows if _selectable_name(name)]
         items = []
         for sid, name, size in eligible[offset:offset + CATALOG_SIZE]:

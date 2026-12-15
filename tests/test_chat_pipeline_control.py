@@ -129,6 +129,31 @@ class ChatPipelineControlTests(TestCase):
         self.assertEqual(self.command.call_args[0][1]['action'], 'start')
         self.wake.assert_called_once_with(48)
 
+    def test_compact_chat_order_matches_full_order_without_relaxing_admission(self):
+        access = runtime.access
+        payload = {'objective': '制作发布短片', 'parameters': {'brief': '演示新功能', 'frame_mode': 'vertical'}}
+        order = {'operation_id': str(uuid4()), 'title': '发布短片', 'start_column_key': 'director',
+                 'payload': payload}
+        full = {**order, 'payload': {**payload, 'schema': 'runteams.task-input/v2', 'context': {},
+                                     'inputs': [], 'module_bindings': {}, 'asset_bindings': {}}}
+        saved = {'status': 'running', 'bundle': {'generation': 1}}
+        asset = {'pipeline': {'name': '视频工作室'}}
+        with patch.object(access, '_asset', return_value=(saved, asset, 'r1')), \
+             patch.object(access.work.pipeline_references, 'checked_reference', return_value=self.reference), \
+             patch.object(control, 'dispatch_contract', return_value={'kind': 'approval'}), \
+             patch.object(runtime.chat.product_store, 'get_chat', return_value={'messages': []}):
+            plan = access.conversation_proposal(self.core, 71, order)
+            self.assertEqual(plan, access.proposal(self.core, 71, full))
+            self.assertEqual(set(payload), {'objective', 'parameters'})
+            with self.assertRaises(ContractError):
+                access.proposal(self.core, 71, order)
+            for bad in ({'schema': 'v1'}, {'inputs': None}, {'objective': ''}, {'unknown': 1}):
+                with self.subTest(bad=bad), self.assertRaises(ContractError):
+                    access.conversation_proposal(self.core, 71, {**order, 'payload': {**payload, **bad}})
+            for forged in ({'asset_bindings': {'video': '123'}}, {'context': {'pipeline_stage': 'director'}}):
+                with self.subTest(forged=forged), self.assertRaises(PermissionError):
+                    access.conversation_proposal(self.core, 71, {**order, 'payload': {**payload, **forged}})
+
     def test_submitted_resume_choice_allows_same_turn_work_proposal(self):
         self.message['text'] = '做一套塔罗内容，免费档，3 组，B 站和抖音。'
         intent = '恢复团队，跑完整生产资料'
@@ -153,7 +178,8 @@ class ChatPipelineControlTests(TestCase):
                 access.conversation_proposal(self.core, 71, proposal, actor_id='library')
             self.assertEqual(self.execute('resume', revision=9, intent=intent)['status'], 'committed')
             result = access.conversation_proposal(self.core, 71, proposal, actor_id='library')
-        self.assertEqual(result['actions'][0]['payload'], payload)
+        self.assertEqual(result['actions'][0]['payload'], {**payload, 'context': {}, 'inputs': [],
+                                                          'module_bindings': {}, 'asset_bindings': {}})
         self.command.assert_called_once()
         self.confirm.assert_not_called()
 

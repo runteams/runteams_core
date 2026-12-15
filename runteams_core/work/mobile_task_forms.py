@@ -35,6 +35,7 @@ def _repair_fields(pipeline, contract):
 
 
 def project(connection, row, frozen):
+    frozen = source_pipeline_flow.with_review_request(row, frozen)
     pipeline = frozen.get('pipeline_work') or {}
     step = next_step(connection, row, frozen)
     kind = _FORMS.get(step)

@@ -16,7 +16,7 @@ import stat
 import tempfile
 from datetime import datetime, timezone
 
-from runteams_core.authoring.creator_contracts import MAX_BYTES, CreatorContractError, canonical, strict_json
+from runteams_core.authoring.creator_contracts import CreatorContractError, canonical, strict_json
 from runteams_core.authoring.source.creator_source_archive import inspect
 
 SCHEMA = 'runteams.local-source-draft/1'
@@ -29,7 +29,7 @@ def _hash(value):
     return value
 
 
-def _read(path, limit):
+def _read(path, limit=None):
     for _ in range(3):
         fd = regular_files.open_readonly(path)
         with os.fdopen(fd, 'rb') as stream:
@@ -39,9 +39,9 @@ def _read(path, limit):
             # not read detached bytes or relax symlink/hard-link restrictions.
             if stat.S_ISREG(info.st_mode) and info.st_nlink == 0:
                 continue
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > limit:
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or (limit is not None and info.st_size > limit):
                 raise ValueError('本机源码文件无效。')
-            body = stream.read(limit + 1)
+            body = stream.read(info.st_size + 1)
             if len(body) != info.st_size:
                 raise ValueError('本机源码文件已变化。')
             return body
@@ -85,7 +85,7 @@ class _SourceReader:
     def archive(self, identity, *, metadata=None):
         self.check_scope()
         metadata = metadata or self.describe(identity, verify=False)
-        raw = _read(self._directory(identity) / 'source.zip', MAX_BYTES + 1024 * 1024)
+        raw = _read(self._directory(identity) / 'source.zip')
         if hashlib.sha256(raw).hexdigest() != metadata['archive_sha256']:
             raise ValueError('本机源码校验失败，原记录已保留。请保留原始源码包以便恢复。')
         self.check_scope()

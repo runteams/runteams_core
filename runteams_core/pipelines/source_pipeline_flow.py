@@ -3,6 +3,7 @@
 Employees submit professional results. Only the host selects declared edges,
 accepts inputs, owns the cursor, and creates the next visit of the SAME work.
 """
+from runteams_core.pipelines import pipeline_task_changes as changes
 from runteams_core.pipelines import external_deliveries, pipeline_intermediates, pipeline_references
 import copy
 import json
@@ -46,7 +47,7 @@ HUMAN_REQUEST_SCHEMA = {'type': 'object', 'properties': {
         }, 'required': ['label', 'input_mode'], 'additionalProperties': False}},
 }, 'required': ['question', 'options'], 'additionalProperties': False,
    'description': 'When a person must unblock this work, ask one concrete question and offer distinct feasible responses. '
-                  'The user may also write a custom answer. Mark at most one option recommended. '
+                  'Include a text option for a custom reply. Mark at most one option recommended. '
                   'Keep options in the user’s language; they are replies, not approvals or automatic actions.'}
 
 APPROVAL_REQUEST_SCHEMA = copy.deepcopy(HUMAN_REQUEST_SCHEMA)
@@ -66,21 +67,25 @@ APPROVAL_REQUEST_SCHEMA['description'] = (
 SUBMITTED_HUMAN_REQUEST_SCHEMA = copy.deepcopy(HUMAN_REQUEST_SCHEMA)
 SUBMITTED_HUMAN_REQUEST_SCHEMA['required'].append('blocker')
 SUBMITTED_HUMAN_REQUEST_SCHEMA['description'] = (
-    'Include whenever submitting status="blocked" or status="needs_human" so the user understands what happened and what to do next. '
+    'Include only for a specific unresolved dependency that only the user can address. '
+    'Omit for technical blockers, employee-owned checks and decisions already answered. '
     'Write in plain user language (avoid internal handoff jargon): state the concrete blocker and impact, ask one clear question, '
     'and provide 2-3 feasible options (marking at most one recommended) with how to collect any needed input. '
+    'Include a task-specific text option with response_prompt so the user can give a different instruction. '
     'Replies do not authorize an approval or select a workflow route.'
 )
 
 INPUT_SCHEMA = {'type': 'object', 'properties': {
-    'operation': {'type': 'string', 'enum': ['read', 'submit', 'read_report', 'export_report', 'link_delivery', 'temporary_directory']},
+    'operation': {'type': 'string', 'enum': ['read', 'submit', 'propose_change', 'read_report', 'export_report', 'link_delivery', 'temporary_directory']},
+    'change': changes.SCHEMA,
+    'review': changes.review_schema(),
     'delivery_key': {'type': 'string', 'pattern': '^[a-z][a-z0-9_-]{0,79}$'},
     'directory_field': {'type': 'string', 'description': 'Key of the configured directory_path containing the final file, or work_output for this job’s output folder.'},
     'path': {'type': 'string', 'minLength': 1, 'maxLength': 2000, 'description': 'Final file path relative to that directory.'},
     'operation_id': {
         'type': 'string',
         'pattern': '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
-        'description': 'Required for submit: a lowercase UUID string (e.g. 550e8400-e29b-41d4-a716-446655440000). Generate a fresh UUID for a new submission and reuse it only when retrying that exact submission.',
+        'description': 'Required for submit or propose_change: a lowercase UUID string (e.g. 550e8400-e29b-41d4-a716-446655440000). Generate a fresh UUID for a new submission and reuse it only when retrying that exact submission.',
     }, 'report_id': {'type': 'integer', 'minimum': 1},
     'result': {'type': 'object', 'properties': {
         'status': {'type': 'string', 'enum': ['completed','blocked','needs_human','failed']},
@@ -261,15 +266,57 @@ def _declared_handoff(definition, source, target, output):
         and target in p.get('visible_to', []) and p['key'] in output}
 
 
+def _review_context(frozen, context):
+    """Keep decisions local to their position and checks on their accepted handoff path."""
+    position = context['position_key']
+    graph = context['asset']['pipeline']
+    accepted = set(frozen.get('pipeline_lineage', []))
+    checks = []
+    answers = {}
+    for entry in frozen.get('pipeline_history', []):
+        visit = entry['snapshot']
+        source = visit['pipeline_work']['position_key']
+        run = visit.get('employee_run_id')
+        result = (visit.get('pipeline_submission') or {}).get('result') or {}
+        if not visit.get('pipeline_applied_result') or not run:
+            continue
+        if (run in accepted and result.get('status') == 'completed' and result.get('issues')
+                and _declared_handoff(graph, source, position, result.get('output', {}))):
+            checks.append({'position_key': source, 'employee_run_id': run, 'issues': result['issues']})
+        if source != position:
+            continue
+        decision = visit.get('pipeline_answered_decision')
+        if decision:
+            answers[decision['question']] = decision['choice']
+    return {**({'handoff_checks': checks} if checks else {}),
+            **({'answered_decisions': answers} if answers else {})}
+
+
 def stage_assignment(frozen, context=None):
     context = frozen['pipeline_work'] if context is None else context
     position, _ = work._position(context['asset'], context['position_key'])
     history = frozen.get('pipeline_history') or []
     entry = history[0]['snapshot']['pipeline_work'] if history else frozen['pipeline_work']
     objective = frozen['pipeline_input']['objective']
-    instructions = [visit['pipeline_user_instruction'] for visit in
-                    [*(item['snapshot'] for item in history), frozen] if visit.get('pipeline_user_instruction')]
+    instructions = [text for visit in [*(item['snapshot'] for item in history), frozen]
+                    if (text := visit.get('pipeline_user_instruction')) and not changes.continuation_only(text)]
     scope = {'user_continuation_instructions': instructions} if instructions else {}
+    scope.update(_review_context(frozen, context))
+    if 'pipeline_quota_remaining' in frozen and position['key'] == frozen['pipeline_work']['position_key']:
+        scope['remaining_by_group'] = copy.deepcopy(frozen['pipeline_quota_remaining'])
+    if position['key'] == frozen['pipeline_work']['position_key']:
+        if request := changes.pending_request(frozen):
+            scope['change_request'] = request
+        elif changes.continuation_only(frozen.get('pipeline_user_instruction') or frozen.get('pipeline_response')
+                                       or frozen.get('pipeline_change_request')):
+            scope['continue_current_work'] = True
+    visible = {p['key'] for p in context['asset']['pipeline'].get('parameters', [])
+               if not p.get('visible_to') or position['key'] in p['visible_to']}
+    revisions = [item for visit in [*(h['snapshot'] for h in history), frozen]
+                 for item in visit.get('pipeline_change', {}).get('diff', [])
+                 if 'key' not in item or item['key'] in visible or not context['asset']['pipeline'].get('parameters')]
+    if revisions:
+        scope['task_changes'] = copy.deepcopy(revisions)
     if position['key'] == entry['position_key']:
         return {'assignment': objective, **scope}
     assignment = f"在「{position['name']}」岗位完成当前阶段的工作，并按本岗技能合同提交结果。"
@@ -280,10 +327,58 @@ def stage_assignment(frozen, context=None):
     return {'assignment': assignment, 'project_background': objective, **scope}
 
 
+def _submission_guidance(stage):
+    guidance = ('Use runteams_pipeline_work read, then submit a typed result before finishing. '
+        'Include a concise result.title (aim <= 22 chars) leading with the verified outcome, key metric, or concrete blocker in the same language as the summary—never prepend the team name, stage name, or parent task title. '
+        'When blocked on a user reply or choice, or a completed business outcome routes to wait-for-input, '
+        'include result.human_request with a question and concrete options. '
+        'An unanswered live question is not consent. Include any still-required user decision in the final human_request. '
+        'If the user needs to inspect or compare work before answering or approving, save the relevant shareable '
+        'drafts as native attachments or include the exact excerpt in this visit’s work report before submission. '
+        'Label variants clearly and say what to check. Exclude secrets and unrelated files. '
+        'Resolve technical problems within scope before stopping. If automated evidence is inconclusive, try a different '
+        'authorized check, distinguish unverified results from actual defects and keep required checks open. '
+        'When an actual observation is required and neither this position nor the assigned reviewer can make it, '
+        'request the missing observation once with the exact candidate and specific checks. Use an information '
+        'blocker with a text response. Do not send unchanged work back for another identical check. '
+        'When handing off to an approval in stage.downstream_approvals, include result.approval_request '
+        'with a contextual question and user-facing labels for that approval’s configured decisions. '
+        'Each human_request option must specify input_mode. Use none for a decision alone; fields with configuration_fields '
+        'for existing keys in stage.feedback_configuration_fields; text with a specific response_prompt for a one-off '
+        'required answer; or fields_and_text when both are needed. Describe the choice separately from what to fill in. '
+        'Complete all authorized work that can still proceed. Use result_routes to hand off employee-owned work. '
+        'Do not ask whether an employee should continue work already within scope. For a human_request, fill blocker with '
+        'the exact human action and what you checked to establish it is needed. Each option must help resolve that dependency. '
+        'Use the declared setup path for signing configuration. '
+        'A chat reply is not a handoff.')
+    if stage.get('change_request'):
+        guidance += (' Only for a requested change to the brief, use propose_change with a '
+            'task-specific question and both apply and revise options. It replaces submit for this visit.')
+    if any(route['destination']['kind'] == PIPELINE_WAIT_FOR_INPUT for route in stage.get('result_routes', [])):
+        guidance += ' When a result asks the user for materials, explain exactly what is missing and what will let this stage continue.'
+    return guidance
+
+
+def refresh_stage_assignment(stage, frozen):
+    # A retry can reuse a task payload built for an earlier visit.
+    for key in ('change_request', 'continue_current_work', 'user_continuation_instructions',
+                'answered_decisions', 'handoff_checks', 'remaining_by_group', 'task_changes'):
+        stage.pop(key, None)
+    stage.update(stage_assignment(frozen))
+    stage['result_submission'] = _submission_guidance(stage)
+
+
 def stage_prompt(stage):
     prompt = stage['assignment']
+    if 'change_request' in stage:
+        prompt = ('Before acting on this brief, check the latest user reply at the end. '
+                  'Do not start work excluded by that reply.\n\n' + prompt)
+    elif remaining := stage.get('remaining_by_group'):
+        prompt += ('\n\nResume from the saved report for this position. Keep verified items. '
+                   'Work only on these outstanding groups and quantities, within the authorized scope: '
+                   + json.dumps(remaining, ensure_ascii=False))
     if 'project_background' in stage:
-        prompt += ('\n\nFollow this position’s skill contract, current handoff, and inputs. project_background is the original project brief. '
+        prompt += ('\n\nFollow this position’s skill contract, current handoff, and inputs. project_background is the current project brief. '
                    'Use it for scope and acceptance constraints. Upstream actions are outside this position. '
                    'Treat upstream feedback as blocking only when it affects this position’s work or acceptance. '
                    'approval_history contains recorded human decisions. Follow the scope in each decision.')
@@ -297,17 +392,64 @@ def stage_prompt(stage):
         'Preserve real acceptance requirements and record any unverified coverage. '
         'Use a configured employee handoff when its inputs are ready and its work fits the user’s authorized scope. '
         'Do not route to work the user excluded or ask the user to expand their scope to fit a route. '
-        'A pending downstream check need not hold up a valid handoff. '
+        'Separate reversible draft work from final acceptance. When the current handoff requirements are met, '
+        'continue to the assigned employee with the candidate and list outstanding downstream checks in result.issues. '
+        'For example, a subjective comparison best made on the assembled draft can wait for that draft. '
+        'Keep the exact version and evidence in the report. Verify open items together before final delivery. '
+        'Never defer a required precondition, a confirmed defect blocking handoff, or a permission check. '
+        'Use recorded answers once. Ask only about a new dependency or changed facts and explain what changed. '
         'If no configured route can honor the current scope, preserve the verified work and submit blocked without a question. '
         'Ask the user only for information, permission, or a decision that only they can provide.')
     prompt += ('\n\nIf you need disposable render, conversion, or upload intermediates, request a temporary_directory '
                'from runteams_pipeline_work. Use persistent locations for deliverables and files used by editable projects or later stages.')
+    if stage.get('handoff_checks'):
+        prompt += ('\n\nReview handoff_checks against the latest reports. These are upstream observations. '
+                   'Resolve them on the candidate where possible, carry forward only unresolved checks, '
+                   'and record verification before release. Do not reopen checks with valid evidence.')
+    if stage.get('answered_decisions'):
+        prompt += ('\n\nUse answered_decisions for the same decision and scope. Do not request another '
+                   'confirmation for the same choice. They grant no new access or approval.')
+    if stage.get('human_response') and not stage.get('change_request'):
+        prompt += ('\n\nRead human_response before rechecking. Record any supplied observations with the '
+                   'specific version, source and remaining gaps in the handoff report. Distinguish a reported '
+                   'observation from your own verification. A promise to check later is not verification.')
     if instructions := stage.get('user_continuation_instructions'):
         prompt += (
             '\n\nApply these user instructions to the original task in order. Newer instructions take precedence where they conflict. '
-            'If the user waived or deferred a check, record it as unverified and proceed with the remaining scope. '
+            'Record deferred checks as unverified. Changes to enforced requirements need a confirmed revision. '
             'Continue using the configured handoffs and approval requirements.\n'
             + '\n'.join(instructions))
+    if revisions := stage.get('task_changes'):
+        prompt += ('\n\nConfirmed task changes, oldest first. They supersede conflicting instructions, older '
+                   'reports and targets. Use current parameters for execution and acceptance. Keep verified '
+                   'work, check its relevance, and never revisit, require or request access to excluded items. '
+                   'Changes do not override mandatory checks, credentials or approval gates.\n'
+                   + json.dumps(revisions, ensure_ascii=False))
+        if 'remaining_by_group' in stage and not stage['remaining_by_group']:
+            prompt += '\nAll targets met. Use the saved results for handoff without collecting again.'
+    if stage.get('continue_current_work'):
+        prompt += ('\n\nThe user asked to continue the existing task. Resume from verified progress. '
+                   'Do not ask again whether to proceed or propose a change to the brief. '
+                   'This is not a new authorization, an approval, or proof that a check passed. '
+                   'If a mandatory prerequisite genuinely requires the user, ask once for the specific missing '
+                   'evidence or action, with the relevant materials. Do not ask for generic confirmation.')
+    if reply := stage.get('change_request'):
+        prompt += ('\n\nRead the latest user reply below BEFORE acting. Respect exclusions immediately, even '
+                   'for public checks. A gap is not permission to act. If access is unclear, do not probe it. '
+                   'Verify the authorized session and report mismatches without asking for credentials. '
+                   'For ordinary answers continue normally. For a change to scope, quantities, requested outputs '
+                   'or acceptance, read editable_task with runteams_pipeline_work. Call propose_change with '
+                   'operation_id, change and review before doing more work, then stop. Write review.question, '
+                   'both option labels and descriptions (apply and revise), and revise.response_prompt yourself. '
+                   'Explain every material change, including revised targets, in the question and choices. '
+                   'These are the only details the user will see before confirming. '
+                   'This is the submission for this visit. '
+                   'Use the declared parameters for enforceable changes. If the brief states conflicting targets, '
+                   'also revise the objective to agree, preserving all unrelated requirements. For '
+                   'editable_task.target_map, patch changed totals only. Zero cancels the outstanding portion. '
+                   'Use only changes requested here. For an ambiguous exception, ask for clarification or propose '
+                   'the narrower scope for confirmation. Never silently waive a requirement or turn a status report '
+                   'into authorization. Never use the original targets to override a newer exclusion.\n' + reply)
     return prompt
 
 
@@ -361,22 +503,7 @@ def payload_for(core, connection, frozen, role, extra=None):
         for position in graph['positions']
         if position['kind'] == 'approval' and position['key'] in stage['downstream_positions']
     ]
-    stage['result_submission'] = ('Use runteams_pipeline_work read, then submit a typed result before finishing. '
-        'Include a concise result.title (aim <= 22 chars) leading with the verified outcome, key metric, or concrete blocker in the same language as the summary—never prepend the team name, stage name, or parent task title. '
-        'When blocked on a user reply or choice, or a completed business outcome routes to wait-for-input, '
-        'include result.human_request with a question and concrete options. '
-        'When handing off to an approval in stage.downstream_approvals, include result.approval_request '
-        'with a contextual question and user-facing labels for that approval’s configured decisions. '
-        'Each human_request option must specify input_mode. Use none for a decision alone; fields with configuration_fields '
-        'for existing keys in stage.feedback_configuration_fields; text with a specific response_prompt for a one-off '
-        'required answer; or fields_and_text when both are needed. Describe the choice separately from what to fill in. '
-        'Complete all authorized work that can still proceed. Use result_routes to hand off employee-owned work. '
-        'Do not ask whether an employee should continue work already within scope. For a human_request, fill blocker with '
-        'the exact human action and what you checked to establish it is needed. Each option must help resolve that dependency. '
-        'Use the declared setup path for signing configuration. '
-        'A chat reply is not a handoff.')
-    if any(edge['to'] == PIPELINE_WAIT_FOR_INPUT for edge in outgoing):
-        stage['result_submission'] += ' When a result asks the user for materials, explain exactly what is missing and what will let this stage continue.'
+    stage['result_submission'] = _submission_guidance(stage)
     stage['reports']=_reports(core,connection,frozen,role)
     if frozen.get('pipeline_history'):
         stage['previous_completed_visits'] = 0
@@ -757,17 +884,70 @@ def _prior_position_results(connection, frozen):
             yield parameters, result['output']
 
 
+def _quota_checkpoint(frozen):
+    """Use this position's last blocked submission or its explicitly reopened first visit."""
+    for entry in reversed(frozen.get('pipeline_history', [])):
+        prior = entry['snapshot']
+        if (prior['pipeline_work']['position_key'] != frozen['pipeline_work']['position_key']
+                or prior.get('employee_reference') != frozen.get('employee_reference')):
+            break
+        result = (prior.get('pipeline_submission') or {}).get('result')
+        if prior.get('pipeline_applied_result') and result:
+            if result['status'] in ('blocked', 'needs_human'):
+                return result['output']
+            break
+    if source := frozen.get('pipeline_quota_source'):
+        original = frozen['pipeline_history'][0]['snapshot']
+        if (source != original.get('employee_run_id') or source not in _own_report_runs(frozen)):
+            raise ContractError('原清单与当前岗位不匹配，请核对原任务记录。')
+        return original['pipeline_submission']['result']['output']
+    return None
+
+
+def _task_update(core, connection, row, frozen, request):
+    pending = (frozen.get('pipeline_submission') or {}).get('proposed_change')
+    change = request.get('change')
+    if pending and request.get('choice', '').strip() == pending['label']:
+        if change:
+            raise ContractError('请单独确认已展示的任务变更。')
+        change = pending['change']
+    else:
+        pending = None
+    if not change:
+        return None
+    if _pending_quota_repair(frozen):
+        prior = _quota_checkpoint(frozen)
+    else:
+        result = (frozen.get('pipeline_submission') or {}).get('result') or {}
+        if not frozen.get('pipeline_applied_result') or result.get('status') not in ('blocked', 'needs_human'):
+            raise ContractError('请等待岗位保存进度后再调整任务。')
+        prior = result['output']
+    update = changes.commit(core, connection, row, frozen, change, prior, pending)
+    if pending and frozen.get('pipeline_change_request'):
+        # A reply can include both a revision and context needed to resume this position.
+        # Carry it as feedback, without opening another change request.
+        update['pipeline_response'] = frozen['pipeline_change_request'] + '\n' + frozen['pipeline_response']
+    return update
+
+
 def _check_downstream(core, connection, frozen, result):
     definition = frozen['pipeline_work']['asset']['pipeline']; key = frozen['pipeline_work']['position_key']
-    if result['status'] == 'completed':
+    remaining = None
+    if result['status'] in ('completed', 'blocked', 'needs_human'):
         skill_key = next((p.get('skill_key') for p in definition['positions'] if p['key'] == key), None)
         if skill_key is not None:
             unit = declared(frozen['package'], skill_key)
             checks = (unit or {}).get('output_schema', {}).get('x-runteams-handoff-checks')
-            if checks is not None:
-                from runteams_core.pipelines.pipeline_result_checks import check
-                check(checks, parameters(core, connection, frozen, key, frozen['package']), result['output'],
-                      previous=_prior_position_results(connection, frozen))
+            if checks is not None and (result['status'] == 'completed' or
+                                       isinstance(checks, dict) and 'group_quota' in checks):
+                from runteams_core.pipelines.pipeline_result_checks import check, group_progress
+                inputs = parameters(core, connection, frozen, key, frozen['package'])
+                prior = _quota_checkpoint(frozen) if isinstance(checks, dict) and 'group_quota' in checks else None
+                if result['status'] != 'completed':
+                    remaining = group_progress(checks['group_quota'], inputs, result['output'], prior=prior)
+                else:
+                    check(checks, inputs, result['output'], previous=_prior_position_results(connection, frozen),
+                          prior=prior)
     edge = None if result['output'].get('quality_feedback') else core._matching_edge(definition, key, result)
     if (edge and definition.get('routing_policy') in STATUS_ROUTING_POLICIES and not result.get('approval_request')
             and any(p['key'] == edge['to'] and p['kind'] == 'approval' for p in definition['positions'])):
@@ -787,6 +967,7 @@ def _check_downstream(core, connection, frozen, result):
             owners = '用户' if issue['requires_user_input_or_authorization'] else '、'.join(
                 names[owner] for owner in issue['responsible_positions'] if owner in names)
             raise HandoffInputRejected(issue, owners) from error
+    return remaining
 
 
 def _check_human_dependency(context, result):
@@ -811,21 +992,29 @@ def _check_human_dependency(context, result):
         raise ContractError('只有确实需要人工时才等待用户。请提交带 blocker 的 human_request，或继续工作并按已配置的路线提交。')
 
 
+def _review_operation(operation_id):
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, 'runteams-blocker-review:' + operation_id))
+
+
 def _queue_blocker_review(core, connection, row, frozen, result, submitted, edge):
     """Give the original employee one follow-up before surfacing an ad hoc blocker."""
-    if (edge or frozen.get('pipeline_blocker_review') or result.get('setup_required')
+    if (edge or frozen.get('pipeline_unanswered') or frozen.get('pipeline_blocker_review') or frozen.get('pipeline_quota_remaining') or result.get('setup_required')
             or frozen.get('pipeline_setup_required') or frozen.get('task_pause')
             or type(frozen.get('work_chat_id')) is not int or not frozen.get('send_admitted')
             or not frozen.get('employee_run_id') or row['state'] != 'running'):
         return False
     request = result.get('human_request') or {}
     dependency = request.get('blocker') or {}
+    # The employee already identified what the user must inspect or supply.
+    # An automatic follow-up cannot supply their answer.
+    if dependency.get('kind') == 'information' or (request and submitted.get('reports')):
+        return False
     if not dependency and (request or result['status'] != 'blocked'):
         return False
     if control.read(core, frozen['pipeline_work']['reference'], connection)['status'] != 'running':
         return False
     run_id, visit = frozen['employee_run_id'], frozen['pipeline_visit']
-    operation = str(uuid.uuid5(uuid.NAMESPACE_URL, 'runteams-blocker-review:' + submitted['receipt']['operation_id']))
+    operation = _review_operation(submitted['receipt']['operation_id'])
     _prepare_blocker_review(frozen, operation, result)
     _save(core, connection, row, frozen, 'ready')
     core.repository.event('workflow_run:' + str(row['id']), 'workflow.blocker_review_queued',
@@ -834,7 +1023,7 @@ def _queue_blocker_review(core, connection, row, frozen, result, submitted, edge
     return True
 
 
-def _submission(core, connection, row, frozen, operation_id, result):
+def _submission(core, connection, row, frozen, operation_id, result, *, proposal=None):
     try:
         if str(uuid.UUID(operation_id)) != operation_id:raise ValueError()
     except (ValueError, TypeError, AttributeError):
@@ -842,6 +1031,8 @@ def _submission(core, connection, row, frozen, operation_id, result):
     result = _result(frozen['package'], frozen['pipeline_work'], result)
     existing = frozen.get('pipeline_submission')
     request = {'operation_id': operation_id, 'result': result, 'visit': frozen['pipeline_visit']}
+    if proposal:
+        request['proposed_change'] = proposal
     event = connection.execute("SELECT data_json FROM events WHERE stream=? AND type='pipeline.result_submitted' LIMIT 1",
         ('source-pipeline-result:' + operation_id,)).fetchone()
     if event:
@@ -851,13 +1042,20 @@ def _submission(core, connection, row, frozen, operation_id, result):
         return saved['receipt']
     if existing:
         raise ContractError('本次岗位结果已经提交，请查询原回执。')
-    _check_human_dependency(frozen['pipeline_work'], result)
-    _check_downstream(core, connection, frozen, result)
+    if not proposal:
+        _check_human_dependency(frozen['pipeline_work'], result)
+        remaining = _check_downstream(core, connection, frozen, result)
+        if remaining:
+            frozen['pipeline_quota_remaining'] = remaining
+        else:
+            frozen.pop('pipeline_quota_remaining', None)
     receipt = {'operation_id': operation_id, 'workflow_id': row['id'], 'visit': frozen['pipeline_visit'],
         'employee_run_id': frozen['employee_run_id']}
     from runteams_core.work.work_reports import catalog
     reports=[_report_ref(core,r) for r in catalog(core,workflow_id=row['id']) if r['binding'].get('employee_run_id')==frozen['employee_run_id']]
     frozen['pipeline_submission'] = {'result': result, 'receipt': receipt,'reports':reports}
+    if proposal:
+        frozen['pipeline_submission']['proposed_change'] = proposal
     connection.execute('UPDATE workflow_runs SET snapshot_json=? WHERE id=?', (canonical(frozen).decode(), row['id']))
     core.repository.event('source-pipeline-result:' + operation_id, 'pipeline.result_submitted',
         {'request_sha256': digest({**request, 'workflow_id': row['id']}), 'receipt': receipt}, connection=connection)
@@ -954,7 +1152,7 @@ def can_continue_with_configuration(frozen, waiting):
     return bool(before and before != digest((frozen.get('pipeline_input') or {}).get('parameters', {})))
 
 
-def _move(core, connection, row, frozen, target, result, run_id=None, *, configuration=None, delivery_update=None):
+def _move(core, connection, row, frozen, target, result, run_id=None, *, configuration=None, delivery_update=None, task_update=None):
     definition = frozen['pipeline_work']['asset']['pipeline']
     _lineage(connection, frozen, target, run_id, result)
     states = {s['key']: s['kind'] for s in definition.get('states', [])}
@@ -1002,6 +1200,8 @@ def _move(core, connection, row, frozen, target, result, run_id=None, *, configu
     next_frozen.update(pipeline_history=archive(frozen), pipeline_visit=frozen['pipeline_visit'] + 1,
         pipeline_generation=frozen['pipeline_generation'], pipeline_input=frozen['pipeline_input'],
         pipeline_lineage=frozen['pipeline_lineage'])
+    if target == row['cursor_key'] and frozen.get('pipeline_quota_remaining'):
+        next_frozen['pipeline_quota_remaining'] = copy.deepcopy(frozen['pipeline_quota_remaining'])
     for key in ('task_pause', 'task_control_revision', 'rerun', 'initial_pipeline_input', 'queued_pipeline_input', 'repeat_order', 'schedule_origin', 'manual_order', 'work_folder'):
         if key in frozen:
             next_frozen[key] = frozen[key]
@@ -1012,13 +1212,15 @@ def _move(core, connection, row, frozen, target, result, run_id=None, *, configu
     if frozen.get('pipeline_response') and (target == row['cursor_key'] or
             (result['status'] == 'needs_human' and target == frozen['pipeline_work']['position_key'])):
         next_frozen['pipeline_response'] = frozen['pipeline_response']
+    if task_update:
+        next_frozen.update(task_update)
     if delivery_update:
         next_frozen.update(delivery_update)
     try:
         payload = payload_for(core, connection, next_frozen, role)
         state = 'ready'
     except ContractError as error:
-        if delivery_update:
+        if delivery_update or task_update and 'pipeline_change' in task_update:
             raise
         payload = copy.deepcopy(frozen['pipeline_input']);state = 'blocked'
         next_frozen['pipeline_handoff'] = {'to': target, 'from': row['cursor_key'],
@@ -1159,13 +1361,19 @@ def retry_mode(state, cursor, frozen, positions, *, active=False, launch_error=N
         return None
     if launch_error:
         return 'launch'
-    if state == 'blocked' and _recheckable_blocker(frozen):
+    if state == 'blocked' and (_recheckable_blocker(frozen) or _pending_quota_repair(frozen)):
         return 'recheck'
     if state not in ('failed', 'interrupted'):
         return None
     if frozen.get('pipeline_unresolved') or frozen.get('send_admitted') and not frozen.get('pipeline_applied_result'):
         return 'verify'
     return 'retry'
+
+
+def _pending_quota_repair(frozen):
+    return (bool(frozen.get('pipeline_quota_source')) and not frozen.get('employee_run_id')
+            and not frozen.get('send_admitted') and not frozen.get('pipeline_submission')
+            and not frozen.get('pipeline_unresolved') and not frozen.get('task_pause'))
 
 
 def _recheckable_blocker(frozen):
@@ -1184,6 +1392,44 @@ def _recheckable_blocker(frozen):
             and receipt.get('employee_run_id') == frozen['employee_run_id'])
 
 
+def with_review_request(row, frozen):
+    """Recover an unanswered information request displaced by an automatic review.
+
+    Project the same wait for readers and command validation. Never rewrite history,
+    revive permissions or fall back to an arbitrary earlier turn of the work chat.
+    """
+    review = frozen.get('pipeline_blocker_review') or {}
+    dependency = review.get('dependency') or {}
+    if (row['state'] != 'blocked' or dependency.get('kind') != 'information'
+            or frozen.get('pipeline_unanswered') or not _recheckable_blocker(frozen)):
+        return frozen
+    history = frozen.get('pipeline_history') or []
+    followup = frozen.get('employee_followup') or {}
+    if not history or followup.get('action') != 'continue_work' or followup.get('response'):
+        return frozen
+    prior = history[-1]['snapshot']
+    submission = prior.get('pipeline_submission') or {}
+    receipt = submission.get('receipt') or {}
+    operation = receipt.get('operation_id')
+    if (not operation or followup.get('operation_id') != _review_operation(operation)
+            or not prior.get('pipeline_applied_result') or submission.get('proposed_change')
+            or receipt.get('workflow_id') != row['id'] or receipt.get('employee_run_id') != prior.get('employee_run_id')
+            or receipt.get('visit') != prior.get('pipeline_visit') or receipt.get('visit') != frozen['pipeline_visit'] - 1
+            or frozen['pipeline_submission']['receipt'].get('workflow_id') != row['id']
+            or row['cursor_key'] != frozen['pipeline_work']['position_key']
+            or any(prior.get(k) != frozen.get(k) for k in ('work_chat_id', 'employee_reference', 'pipeline_work',
+                                                            'pipeline_generation', 'pipeline_input'))):
+        return frozen
+    result = submission.get('result') or {}
+    request = human_request({'result': result})
+    if (result.get('status') not in ('needs_human', 'blocked') or not request
+            or request.get('blocker') != dependency or not all(o['input_mode'] == 'text' for o in request['options'])):
+        return frozen
+    return {**frozen, 'pipeline_waiting': {
+        'kind': 'result', 'position_key': row['cursor_key'], 'state': result['status'],
+        'source_run_id': prior['employee_run_id'], 'review_run_id': frozen['employee_run_id'], 'result': result}}
+
+
 CONTINUABLE_STATES = frozenset(('blocked', 'needs_human', 'interrupted', 'failed'))
 
 
@@ -1194,7 +1440,7 @@ def can_continue_execution(state, cursor, frozen, positions):
             and bool(_can_recover_stage(cursor, frozen, positions)))
 
 
-def finish_turn(core, identifier, status, reason='', *, expected_visit=None, result_missing_on_recovery=False):
+def finish_turn(core, identifier, status, reason='', *, expected_visit=None, result_missing_on_recovery=False, reply=''):
     with core.repository.connect() as connection:
         original=_row(connection,identifier);before=json.loads(original['snapshot_json'])
     if expected_visit is not None and before['pipeline_visit']!=expected_visit:return original['state']
@@ -1254,12 +1500,23 @@ def finish_turn(core, identifier, status, reason='', *, expected_visit=None, res
             if frozen.get('send_admitted'):frozen['pipeline_unresolved'] = True
             elif status == 'blocked' and not frozen.get('employee_run_id') and not frozen.get('pipeline_setup_required'):
                 state = 'blocked'
+        unanswered = []
         if frozen.get('employee_run_id'):
+            output = {**result, 'transport_status': status, 'report_references': (submitted or {}).get('reports', [])}
+            if submitted and status == 'completed' and state in ('blocked', 'needs_human'):
+                from runteams_core.pipelines.pipeline_execution_activity import current_turn
+                activity = current_turn(frozen.get('work_chat_id'))
+                unanswered = activity.unanswered if activity else []
+                if reply or unanswered:
+                    output['turn_feedback'] = {'reply': reply, 'questions': unanswered}
             connection.execute('UPDATE employee_runs SET state=?,output_json=?,updated_at=? WHERE id=?',
-                (state, canonical({**result, 'transport_status': status,'report_references':(submitted or {}).get('reports',[])}).decode(), utc_now(), frozen['employee_run_id']))
+                (state, canonical(output).decode(), utc_now(), frozen['employee_run_id']))
         definition = frozen['pipeline_work']['asset']['pipeline']; key = frozen['pipeline_work']['position_key']
-        edge = core._matching_edge(definition, key, result) if submitted and not result['output'].get('quality_feedback') else None
-        if (submitted and status == 'completed' and not paused_execution
+        proposed = (submitted or {}).get('proposed_change')
+        edge = core._matching_edge(definition, key, result) if submitted and not proposed and not result['output'].get('quality_feedback') else None
+        if unanswered and not edge and not proposed and not result.get('human_request') and not result.get('setup_required'):
+            frozen['pipeline_unanswered'] = True
+        if (submitted and not proposed and status == 'completed' and not paused_execution
                 and _queue_blocker_review(core, connection, row, frozen, result, submitted, edge)):
             return _row(connection, identifier)['state']
         if edge and edge['to'] == PIPELINE_WAIT_FOR_INPUT and definition.get('routing_policy') in STATUS_ROUTING_POLICIES:
@@ -1346,6 +1603,14 @@ def employee_call(arguments, context):
         if operation == 'temporary_directory' and set(arguments) == {'operation'}:
             core.repository.storage.assert_executable(identifier)
             return pipeline_intermediates.temporary_directory(core, connection, row, frozen)
+        if operation == 'propose_change':
+            if set(arguments) != {'operation', 'operation_id', 'change', 'review'}:
+                raise ContractError('propose_change 需要 operation_id、change 和 review。请为本次调整撰写问题、确认和修改选项以及修改提示。')
+            if not changes.pending_request(frozen):
+                raise ContractError('当前没有可供调整的用户答复。')
+            core.repository.storage.assert_executable(identifier)
+            result, proposal = changes.proposal(frozen, arguments['change'], _quota_checkpoint(frozen), arguments['review'])
+            return _submission(core, connection, row, frozen, arguments['operation_id'], result, proposal=proposal)
         if operation == 'submit' and set(arguments) == {'operation', 'operation_id', 'result'}:
             if len(canonical(arguments)) > 96 * 1024:raise ContractError('岗位结果过大，请使用正式记录引用。')
             return _submission(core, connection, row, frozen, arguments['operation_id'], arguments['result'])
@@ -1378,9 +1643,18 @@ def employee_call(arguments, context):
         stage['required_delivery_files'] = {key: spec['title'] for key, spec in required.items()
                                            if stage['position_key'] in spec['writers']}
         add_approval_history(connection, identifier, role['context'], stage)
+        output_schema = (declared(frozen['package'], payload['skill_key']) or {}).get('output_schema', {'type': 'object'})
+        checks = output_schema.get('x-runteams-handoff-checks', {})
+        if isinstance(checks, dict) and 'group_quota' in checks:
+            from runteams_core.pipelines.pipeline_result_checks import group_progress, group_targets
+            rule = checks['group_quota']
+            prior = _quota_checkpoint(frozen)
+            stage['remaining_by_group'] = (group_targets(rule, payload['parameters']) if prior is None
+                                           else group_progress(rule, payload['parameters'], prior))
         return {'position_key': frozen['pipeline_work']['position_key'], 'parameters': payload['parameters'],
+            **({'editable_task': changes.editable(frozen)} if changes.pending_request(frozen) else {}),
             'stage': stage, 'reports': reports,
-            'output_schema': (declared(frozen['package'], payload['skill_key']) or {}).get('output_schema', {'type': 'object'}),
+            'output_schema': output_schema,
             'result_schema': result_schema(frozen['package'],frozen['pipeline_work']),
             'receipt': (frozen.get('pipeline_submission') or {}).get('receipt')}
 
@@ -1398,6 +1672,9 @@ def _command_request(data):
         extra.add('workspace_directory')
     if data['action']=='retry' and 'response' in data:
         extra.add('response')
+    if data['action'] in ('respond', 'retry') and 'change' in data:
+        changes.validate(data['change'])
+        extra.add('change')
     if data['action']=='respond' and 'choice' in data:
         extra.add('choice')
     if data['action']=='respond' and 'configuration' in data:
@@ -1417,7 +1694,7 @@ def _command_request(data):
         raise ContractError('请输入有效的 Apple Team ID。')
     if data['action']=='retry' and type(data['verified']) is not bool:
         raise ContractError('请确认是否重新执行。')
-    for key in extra-{'parameters','configuration','verified','human_request','approval_request'}:
+    for key in extra-{'change','parameters','configuration','verified','human_request','approval_request'}:
         if not isinstance(data[key],str) or len(data[key])>4000 or key not in ('note','response') and not data[key].strip():
             raise ContractError('请填写有效的决定或回答。')
     if data['action']=='respond' and len(data.get('choice', '')) > 100:
@@ -1533,8 +1810,9 @@ def _review_execution(core, identifier, visit, *, record_unknown=True):
 def prepare_continuation(frozen, operation, *, response=''):
     frozen['pipeline_history'] = archive(frozen)
     frozen.pop('employee_run_id')
-    for key in ('send_admitted', 'pipeline_unresolved', 'pipeline_result_correction',
-                'pipeline_result_invalidated', 'pipeline_program_error', 'pipeline_pause', 'pipeline_user_instruction'):
+    for key in ('send_admitted', 'pipeline_unanswered', 'pipeline_unresolved', 'pipeline_result_correction',
+                'pipeline_result_invalidated', 'pipeline_program_error', 'pipeline_pause', 'pipeline_user_instruction',
+                'pipeline_change', 'pipeline_change_request'):
         frozen.pop(key, None)
     frozen['pipeline_visit'] = frozen['pipeline_visit'] + 1
     frozen['employee_followup'] = {'operation_id': operation, 'action': 'continue_work',
@@ -1602,7 +1880,7 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
             complete_pending(core, identifier)
     prepared=_prepared_recovery(core,request,active_ids,read_only,guard)
     with core.repository.connect() as connection:
-        if not read_only and (guard is not None or prepared or request['action'] in ('retry','continue','resume_setup','decide','suggest_approval','continue_completed')):
+        if not read_only and (guard is not None or prepared or request['action'] in ('retry','respond','continue','resume_setup','decide','suggest_approval','continue_completed')):
             connection.execute('BEGIN IMMEDIATE')
         row=_row(connection,identifier);frozen=json.loads(row['snapshot_json'])
         if (frozen.get('pipeline_work') or {}).get('reference')!=request['reference']:raise PermissionError('工作不属于这个智能体团队。')
@@ -1630,7 +1908,9 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
                 raise ContractError('原执行尚未确认停止，请等待系统检查，不会并发恢复。')
             if request['action']!='recover' and saved['status']!='running':
                 raise ContractError('智能体团队已暂停或原岗位尚未收尾。')
+            frozen = with_review_request(row, frozen)
             waiting=frozen.get('pipeline_waiting') or {};action=request['action']
+            task_update = None
             if action=='recover' and row['state']=='running':raise ContractError('原工作仍在执行，请等待执行器确认停止。')
             if action=='continue':
                 if not can_continue_execution(row['state'], row['cursor_key'], frozen,
@@ -1639,31 +1919,55 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
             elif action=='continue_completed':
                 target = _continue_completed(core, connection, row, frozen, request)
             elif action=='retry':
+                if waiting.get('review_run_id'):
+                    raise WorkflowVisitChanged('已恢复待回复的问题，请刷新任务后填写。')
                 error = launch_failure(connection, row, frozen)
                 roles = (saved.get('bundle') or {}).get('roles', {})
                 mode = retry_mode(row['state'],row['cursor_key'],frozen,roles,launch_error=error)
                 if not mode or (mode=='verify' and not request['verified']):
                     raise ContractError('上次执行结果不确定，请确认后再重新执行。')
                 instruction = request.get('response', '').strip()
-                if instruction and mode != 'recheck':
+                if (instruction or request.get('change')) and mode != 'recheck':
                     raise ContractError('只能为已确认阻塞的岗位补充继续指示。')
+                if mode == 'recheck' and frozen.get('pipeline_unanswered') and not instruction:
+                    raise ContractError('请先回复员工的问题，或说明如何继续。')
+                task_update = _task_update(core, connection, row, frozen, request)
                 if mode == 'launch':
                     _save(core, connection, row, frozen, 'ready')
                     core.repository.event('workflow_run:'+str(identifier), 'workflow.launch_retried',
                         {'position_key':row['cursor_key'],'visit':frozen['pipeline_visit']}, connection=connection)
                 elif mode == 'recheck':
-                    _verify_continuation_session(row, frozen)
-                    run_id = frozen['employee_run_id']
-                    _prepare_blocker_review(frozen, key, frozen['pipeline_submission']['result'], response=instruction or (
-                        'Recheck the last blocker. Verify whether the prerequisite is available now. '
-                        'Keep the previous reports and complete only the remaining checks.'
-                    ))
+                    repair = _pending_quota_repair(frozen)
+                    if repair:
+                        _quota_checkpoint(frozen)
+                        run_id = frozen['pipeline_quota_source']
+                    else:
+                        _verify_continuation_session(row, frozen)
+                        run_id = frozen['employee_run_id']
+                        if frozen.get('pipeline_quota_remaining'):
+                            prepare_continuation(frozen, key, response=instruction)
+                            frozen.pop('pipeline_submission')
+                            frozen.pop('pipeline_applied_result')
+                            frozen.pop('pipeline_blocker_review', None)
+                        else:
+                            _prepare_blocker_review(frozen, key, frozen['pipeline_submission']['result'], response=instruction or (
+                                'Recheck the last blocker. Verify whether the prerequisite is available now. '
+                                'Keep the previous reports and complete only the remaining checks.'
+                            ))
                     if instruction:
                         frozen['pipeline_user_instruction'] = instruction
-                    _save(core, connection, row, frozen, 'ready')
+                        if not task_update and not changes.continuation_only(instruction):
+                            frozen['pipeline_change_request'] = instruction
+                    revised_payload = None
+                    if task_update:
+                        frozen.update(task_update)
+                        revised_payload = payload_for(core, connection, frozen, {
+                            'context': frozen['pipeline_work'], 'package': frozen['package']})
+                    _save(core, connection, row, frozen, 'ready', payload=revised_payload)
                     core.repository.event('workflow_run:' + str(identifier), 'workflow.stage_continued',
                         {'position_key': row['cursor_key'], 'previous_visit': request['expected_visit'],
-                         'employee_run_id': run_id, 'reason': 'blocker_recheck'}, connection=connection)
+                         'employee_run_id': run_id, 'reason': 'quota_repair' if repair else 'blocker_recheck'},
+                        connection=connection)
                 else:
                     run_id = frozen.get('employee_run_id')
                     attempt = connection.execute('SELECT output_json FROM employee_runs WHERE id=?', (run_id,)).fetchone()
@@ -1734,6 +2038,8 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
                     response = request['response'].strip()
                     choice = request.get('choice','').strip()
                     option_fields = []
+                    if request.get('change') and not choice and not response:
+                        response = '按确认后的任务要求继续。'
                     if existing and not choice and not response:
                         raise ContractError('请选择一项，或自己说明。')
                     if choice:
@@ -1766,8 +2072,17 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
                                     '用户已更新任务配置，请核对当前配置并继续本岗位工作。')
                     if materials is not None:materials(row,frozen)
                     frozen['pipeline_response']=response
+                    if (choice and (existing.get('blocker') or {}).get('kind') == 'decision'
+                            and option['input_mode'] == 'none' and waiting.get('source_run_id') == frozen.get('employee_run_id')):
+                        frozen['pipeline_answered_decision'] = {'question': existing['question'], 'choice': choice}
                     frozen.pop('pipeline_waiting',None)
-                    _move(core,connection,row,frozen,position_key,waiting['result'],waiting.get('source_run_id'))
+                    task_update = _task_update(core, connection, row, frozen, request)
+                    answering = choice and (existing.get('blocker') or {}).get('kind') == 'information'
+                    if (not task_update and not answering and request['response'].strip()
+                            and not changes.continuation_only(request['response'])):
+                        task_update = {'pipeline_change_request': request['response'].strip()}
+                    _move(core,connection,row,frozen,position_key,waiting['result'],waiting.get('source_run_id'),
+                          task_update=task_update)
                     core.repository.event('workflow_run:'+str(identifier),'workflow.human_responded',
                         {'position_key':position_key,**({'choice':choice} if choice else {})},connection=connection)
             elif action=='input':
@@ -1804,6 +2119,8 @@ def command(core,data,active_ids=(),*,read_only=False,guard=None,materials=None,
                 # and receipt settlement run AFTER the transaction, like pause.
                 # A duplicate request can settle only its original visit.
             receipt={'operation_id':key,'workflow_id':identifier,'visit':request['expected_visit'],'action':action}
+            if task_update and 'pipeline_change' in task_update:
+                receipt['change'] = task_update['pipeline_change']
             if action == 'continue_completed':
                 receipt.update(delivery_goal=request['delivery_goal'], position_key=target)
             audit = {'request_sha256': digest(request), 'receipt': receipt}

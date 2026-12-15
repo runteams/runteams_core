@@ -392,7 +392,6 @@ async function restore(revision){const s=current();if(!s?.history||busy(s)||s.ed
 function save(){const s=current();if(!s?.editing)return;capture();return writeBytes(s,s.editing.path,new TextEncoder().encode(s.editing.content));}
 function remove(){const s=current();if(!s?.activeFile||s.editing)return;return commit([{path:s.activeFile,content_base64:null}]);}
 async function upload(input){const s=current(),file=input.files?.[0];if(!s||!file||busy(s))return;
- if(file.size>32*1024*1024){s.error='作品资源不能超过 32 MB。';repaint();return;}
  const bytes=new Uint8Array(await file.arrayBuffer());if(!valid(s))return;
  if(!s.editing)s.editing={path:s.activeFile,content:'',newFile:false};
  if(s.editing.newFile&&!s.editing.path)s.editing.path='assets/'+file.name;

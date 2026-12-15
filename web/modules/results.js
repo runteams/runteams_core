@@ -489,6 +489,11 @@ async function showResultEvidenceDocument(content,item,current){
   const doc=await api(path);
   if(!current())return;
   if(doc?.error||typeof doc?.content!=='string')throw Error('Document unavailable');
+  if(item.review_revision!=null&&(doc.id!==id||doc.revision!==item.review_revision)){
+    content.className='result-evidence-preview-content is-empty';
+    content.replaceChildren(resultEvidenceCopyNode('p','reviewChanged','报告已更新，无法预览提交时的版本。'));
+    return;
+  }
   content.className='result-evidence-preview-content is-document';
   if(RunTeamsRichDocuments.supported(doc)){
     // A single file's dialog is already titled with its name.
@@ -607,7 +612,7 @@ async function selectResultEvidenceFile(id){
   try{
     url=item.asset_id?(await readResultEvidenceAttachment(item)).data:deviceWorkPath(`/api/core/artifacts/${Number(id)}/content`);
   }catch(error){
-    if(error.status===404&&['image','table','pdf'].includes(kind))showMissingFile();
+    if(error.status===404)showMissingFile();
     else showError(error.status===413?'tooLarge':undefined);
     return;
   }

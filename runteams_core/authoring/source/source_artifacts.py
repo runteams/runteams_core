@@ -35,10 +35,10 @@ class BuildArtifacts:
         for row in manifest['artifacts']:
             path=relative(row['path']);target=result / path
             if any(p.is_symlink() for p in (target,*target.parents)):raise ValueError('构建产物无效，请重新构建。')
-            body=_read(target,32*1024*1024)
+            body=_read(target, row['size'])
             if len(body)!=row['size'] or sha(body)!=row['sha256']:raise ValueError('构建产物校验失败，请重新构建。')
             bodies[path]=body
-        if len(bodies)!=len(manifest['artifacts']) or sum(map(len,bodies.values()))>32*1024*1024:
+        if len(bodies)!=len(manifest['artifacts']):
             raise ValueError('构建产物校验失败，请重新构建。')
         return metadata,bodies
 

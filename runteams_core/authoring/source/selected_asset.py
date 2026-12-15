@@ -40,12 +40,14 @@ def selected_source(files, kind, entry, *, keep_project_key=False):
     for path in employees:
         employee = strict_json(files[path])
         kept.add(employee['soul_file'])
+        prefixes.update('native-tools/' + pin + '/' for pin in employee.get('native_tools', []))
         if employee.get('workspace_background'):
             kept.add(employee['workspace_background'])
         if bundled(employee['avatar']):
             kept.add(employee['avatar'])
         prefixes.update(directory + '/' for directory in employee['skill_dirs'])
     if pipeline is not None:
+        prefixes.update('native-tools/' + pin + '/' for pin in pipeline.get('native_tools', []))
         if pipeline.get('workspace_background'):
             kept.add(pipeline['workspace_background'])
         if 'avatar' in pipeline and bundled(pipeline['avatar']):

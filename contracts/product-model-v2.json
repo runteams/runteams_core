@@ -1721,6 +1721,11 @@
         }
       }
     },
+    "native_tools": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"enum": ["ffmpeg@b6.1.1", "ffprobe@b6.1.1"]}
+    },
     "workspace_background_attachment": {
       "type": "object",
       "additionalProperties": false,
@@ -1933,6 +1938,7 @@
         "automation_templates": {
           "$ref": "#/$defs/automation_templates"
         },
+        "native_tools": {"$ref": "#/$defs/native_tools"},
         "workspace_background": {
           "$ref": "#/$defs/workspace_background_attachment"
         },

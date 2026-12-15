@@ -299,7 +299,7 @@ def _published_pins(value):
             yield from _published_pins(child)
 
 
-def _file_rows(core, connection, identifier, reports, *, images_only=False, direct_chat=None):
+def _file_rows(core, connection, identifier, reports, *, images_only=False, direct_chat=None, include_reports=False):
     def blocks(document):
         for block in document:
             yield block
@@ -324,6 +324,71 @@ def _file_rows(core, connection, identifier, reports, *, images_only=False, dire
                 name, mime = file['name'], file['type']
             yield {'id': f"attachment:{ref['id']}:{asset}", 'document_id': ref['id'],
                    'asset_id': asset, 'name': name, 'mime': mime}
+        if include_reports:
+            yield {'id': ref['artifact_id'], 'purpose': 'document', 'name': ref.get('name'),
+                   'storage_scope': 'device', 'review_revision': ref['revision']}
+
+
+def review_materials(core, connection, work, frozen):
+    """Expose the pending decision's source files without publishing them as final deliveries."""
+    waiting = frozen.get('pipeline_waiting') or {}
+    state, cursor = work['state'], work['cursor_key']
+    source = cursor
+    if state == 'needs_approval' and waiting.get('kind') == 'approval' and waiting.get('position_key') == cursor:
+        run_id = waiting.get('source_run_id')
+        source = None  # The producer is upstream of the approval position.
+    elif state in ('blocked', 'needs_human'):
+        if waiting:
+            # A human wait can park in a pool while retaining the submitting position.
+            context = frozen.get('pipeline_work') or {}
+            graph = (context.get('asset') or {}).get('pipeline') or {}
+            if state == 'needs_human' and any(node['key'] == cursor and node['kind'] == 'pool'
+                                              for node in graph.get('states', [])):
+                source = context.get('position_key')
+            if not source or waiting.get('kind') != 'result' or waiting.get('position_key') != source:
+                return []
+            run_id = waiting.get('source_run_id')
+        else:
+            run_id = (work.get('turn_feedback') or {}).get('run_id')
+    else:
+        return []
+    if not run_id:
+        return []
+    run = next((r for r in work['employee_runs'] if r['id'] == run_id), None)
+    if not run or (source and run['position_key'] != source):
+        return []
+    outputs = _review_output(connection, work['id'], run_id)
+    if not outputs:
+        return []
+    # A change proposal may reuse the preceding checkpoint without publishing a new report.
+    reports = _report_refs(outputs)
+    if waiting.get('review_run_id') and waiting['review_run_id'] == frozen.get('employee_run_id'):
+        # Keep the follow-up findings beside the candidate the original request referenced.
+        reports.extend(_report_refs(_review_output(connection, work['id'], waiting['review_run_id'])))
+    if not reports and (frozen.get('pipeline_submission') or {}).get('proposed_change'):
+        pins = list(_published_pins(outputs[run_id].get('output', {})))
+        for entry in reversed(frozen.get('pipeline_history', [])):
+            prior = entry['snapshot']
+            if (prior['pipeline_work']['position_key'] != source
+                    or prior.get('employee_reference') != frozen.get('employee_reference')):
+                break
+            if not prior.get('pipeline_applied_result'):
+                continue
+            checkpoint = _review_output(connection, work['id'], prior.get('employee_run_id'))
+            reports = [(producer, ref) for producer, ref in _report_refs(checkpoint)
+                       if tuple(ref.get(k) for k in ('id', 'artifact_id', 'revision', 'sha256')) in pins]
+            break
+    from runteams_core.work.delivery_trash import hidden_attachments
+    hidden = hidden_attachments(connection, work['id'])
+    rows = _file_rows(core, connection, work['id'], reports, include_reports=True)
+    items = {file['id']: file for file in rows if file['id'] not in hidden}
+    # A run's history may include prior attempts at this position. Only use directly owned files.
+    for file in work.get('artifacts', ()):
+        meta = file.get('meta_json') or {}
+        if (file.get('employee_run_id') == run_id and not file.get('trashed_at')
+                and (file.get('purpose') or meta.get('purpose')) != 'document'):
+            items.setdefault(file['id'], file)
+    return sorted(items.values(), key=lambda file: file.get('purpose') == 'document')
 
 
 def task_deliveries(core, connection, identifier, frozen, state, cursor, artifacts):

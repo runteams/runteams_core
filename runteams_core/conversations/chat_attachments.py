@@ -195,10 +195,10 @@ def _stage_native_paths(paths, *, allow_folders=True):
                     else:
                         with open(destination,'wb') as handle:handle.write(sdk_files[relative])
                 if sdk_files is not None:
-                    from runteams_core.authoring.creator_contracts import MAX_BYTES, MAX_FILES
-                    total_files+=len(files);total_bytes+=folder_size
-                    if total_files>MAX_FILES or total_bytes>MAX_BYTES:
-                        raise ValueError('所选源码超过 500 个文件或 32 MB。')
+                    from runteams_core.authoring.creator_contracts import MAX_FILES
+                    total_files+=len(files)
+                    if total_files>MAX_FILES:
+                        raise ValueError('所选源码超过 500 个文件。')
                 record = {"token": token, "kind": "folder", "name": name[:120],
                           "size": folder_size, "file_count": len(files), "sdk_source": sdk_files is not None}
             else:
@@ -624,10 +624,9 @@ def _save(chat_id, uploads):
 
 
 def native_selection_budget(tokens):
-    """A complete source folder retains the SDK byte budget in a chat turn."""
-    from runteams_core.authoring.creator_contracts import MAX_BYTES
+    """SDK source selections use their own file count and integrity checks."""
     source = tokens and staging.contains_source(_selection_root(), staging.scope_key(_selection_scope()), map(str, tokens))
-    return MAX_BYTES if source else MAX_TOTAL_BYTES
+    return None if source else MAX_TOTAL_BYTES
 
 
 class AttachmentCommitUnknown(RuntimeError):
@@ -645,7 +644,7 @@ def consume_native_to(target, tokens, max_total_bytes=MAX_TOTAL_BYTES, finalize=
     staging.clean(root)
     with staging.reserve(root, staging.scope_key(_selection_scope()), tokens, ALLOWED_EXTENSIONS, claim_used) as selections:
         total = sum(record["size"] for _, record, _ in selections)
-        if total > max(0, int(max_total_bytes or 0)):
+        if max_total_bytes is not None and total > max(0, int(max_total_bytes)):
             raise ValueError("附件总大小不能超过 25 MB")
         return _consume_native_to(target, selections, finalize, claim)
 
@@ -673,6 +672,7 @@ def _consume_native_to(target, selections, finalize, claim):
                 saved.append({
                     "id": attachment_id, "name": record["name"], "mime_type": "inode/directory",
                     "size": record["size"], "kind": "folder", "file_count": record["file_count"],
+                    **({"sdk_source": True} if record.get("sdk_source") else {}),
                     "stored_name": item_rel + "/" + folder_name,
                     "normalized": [{"kind": "folder", "stored_name": item_rel + "/" + folder_name,
                                     "label": "文件夹快照"}],
@@ -817,7 +817,12 @@ def prompt_context(chat_id, items, *, include_image_originals=False, employee_in
     lines = []
     if local:
         from runteams_core.assets import local_references
+        # Keep the input roles chosen by the user when refreshing grants for this turn.
+        roles = {item['grant_id']: ', '.join(item.get('input_names') or []) for item in local}
         local = local_references.references([item['grant_id'] for item in local])
+        def display_name(ref):
+            role = roles.get(ref['grant_id'])
+            return f"{role} — {ref['name']}" if role else ref['name']
         if employee_inputs:
             # Use the same grant exclusions and bounded snapshots as scheduled work.
             from runteams_core.assets import local_assets
@@ -833,7 +838,7 @@ def prompt_context(chat_id, items, *, include_image_originals=False, employee_in
                         raise ValueError(reason)
                     dest = os.path.join(folder, str(ref['grant_id']))
                     local_assets.mount(grant, dest)
-                    lines.append(f"- {ref['name']}: {dest}")
+                    lines.append(f"- {display_name(ref)}: {dest}")
             except Exception:
                 shutil.rmtree(folder, ignore_errors=True)
                 raise
@@ -843,7 +848,7 @@ def prompt_context(chat_id, items, *, include_image_originals=False, employee_in
                      "The platform binds one input and one reference automatically. For multiple items, resolve matching and "
                      "use asset_bindings in runteams_propose_task to map input names to grant IDs below. "
                      "References without asset slots are mounted as work materials. Do not add or change employee skills based on project material."]
-            lines += ['- {}: grant {} ({})'.format(r['name'], r['grant_id'], r['local_kind']) for r in local]
+            lines += ['- {}: grant {} ({})'.format(display_name(r), r['grant_id'], r['local_kind']) for r in local]
     if items:
         lines += [
         "# Attachments for this turn",

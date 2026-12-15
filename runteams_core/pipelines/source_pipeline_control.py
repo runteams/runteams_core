@@ -361,7 +361,7 @@ def settle_pause(core, ref):
 
 
 def _request(data):
-    if not isinstance(data, dict) or set(data) not in (
+    if not isinstance(data, dict) or set(data) - {'quota_repair'} not in (
             {'operation_id', 'reference', 'action', 'expected_revision'},
             {'operation_id', 'reference', 'action', 'expected_revision', 'source_revision'},
             {'operation_id', 'reference', 'action', 'expected_revision', 'source_revision', 'expected_impact'}):
@@ -374,6 +374,13 @@ def _request(data):
         raise ContractError('原操作编号或运行版本无效。')
     if data['action'] not in ('pause', 'update', 'start') or (data['action'] == 'update') != ('source_revision' in data):
         raise ContractError('请选择暂停、应用更新或启动；更新必须指定已保存源码版本。')
+    if 'quota_repair' in data:
+        repair = data['quota_repair']
+        if (data['action'] != 'update' or not isinstance(repair, dict)
+                or set(repair) != {'workflow_id', 'expected_visit', 'targets'}
+                or any(type(repair[k]) is not int or repair[k] < 1 for k in ('workflow_id', 'expected_visit'))
+                or not isinstance(repair['targets'], dict) or len(canonical(repair)) > 65536):
+            raise ContractError('请选择需要按原清单补齐的受阻工作并指定逐组目标。')
     if 'expected_impact' in data:
         if not isinstance(data['expected_impact'], str) or not re.fullmatch('[a-f0-9]{64}', data['expected_impact']):
             raise ContractError('请先重新检查这次更新对在途工作的影响。')
@@ -407,6 +414,59 @@ def _project(core, data, active_ids):
         raise
     except Exception as error:
         raise work.WorkAdmissionUnknown(data['operation_id']) from error
+
+
+def _repair_quota(core, row, bundle, previous, repair):
+    """Reopen a legacy shortfall on an explicit update, without dispatching work."""
+    from runteams_core.pipelines import source_pipeline_flow as flow
+    from runteams_core.pipelines.pipeline_result_checks import group_progress
+    graph = bundle['asset']['pipeline']
+    first = workflow_policy.start_position(graph)
+    history = previous.get('pipeline_history', [])
+    if (graph.get('routing_policy') != PIPELINE_FLOW_ORDER or not history
+            or previous.get('pipeline_visit') != repair['expected_visit']
+            or (previous.get('pipeline_pause') or {}).get('previous_state') != 'blocked'
+            or not flow._recheckable_blocker(previous) or first == row['cursor_key']
+            or previous.get('pipeline_card_pause') or previous.get('pipeline_recovery_pending')):
+        raise ContractError('只能补齐已在后续岗位受阻的原工单。')
+    role = bundle['roles'].get(first)
+    original = history[0]['snapshot']
+    run = original.get('employee_run_id')
+    if (not role or not run or run not in previous.get('pipeline_lineage', [])
+            or original['pipeline_work']['position_key'] != first
+            or original['employee_reference'] != role['package']['reference']
+            or not original.get('pipeline_applied_result')
+            or original['pipeline_submission']['result']['status'] != 'completed'
+            or not original['pipeline_submission']['reports']):
+        raise ContractError('原始清单或岗位归属无法核实。')
+    unit = flow.declared(role['package'], work._position(bundle['asset'], first)[0]['skill_key'])
+    schema = (unit or {}).get('output_schema', {})
+    rule = schema.get('x-runteams-handoff-checks', {}).get('group_quota')
+    data = copy.deepcopy(previous['pipeline_input'])
+    params = data['parameters']
+    if not rule or rule['targets'] in params:
+        raise ContractError('只有尚未设置分组目标的旧工单可以补录目标。')
+    groups = params.get(rule['groups'])
+    aliases = schema.get('x-runteams-group-aliases', {})
+    if not isinstance(groups, list) or not all(isinstance(g, str) for g in groups):
+        raise ContractError('无法确定原工单分组。')
+    params[rule['groups']] = [aliases.get(g, g) for g in groups]
+    params[rule['targets']] = repair['targets']
+    missing = group_progress(rule, params, original['pipeline_submission']['result']['output'])
+    if not missing:
+        raise ContractError('各组均已达标，无需补采。')
+    frozen = work.stage_snapshot(role['package'], role['context'], role['configuration'])
+    frozen.update({k: previous[k] for k in ('source', 'language_policy', 'initial_pipeline_input',
+        'work_folder', 'manual_order', 'repeat_order', 'schedule_origin', 'rerun') if k in previous})
+    summary = '已保留原清单，确认后仅补齐以下缺口：' + '、'.join(f'{k} 缺 {v} 条' for k,v in missing.items())
+    frozen.update(pipeline_input=data, pipeline_history=flow.archive(previous), pipeline_lineage=[],
+                  pipeline_visit=previous['pipeline_visit'] + 1, pipeline_generation=bundle['generation'],
+                  pipeline_quota_source=run, pipeline_quota_remaining=missing, pipeline_pause={'previous_state':'blocked'},
+                  pipeline_feedback={'from': first, 'employee_run_id': run, 'summary': summary, 'issues': [], 'route': ''})
+    with core.repository.connect() as connection:
+        payload = flow.payload_for(core, connection, frozen, role)
+        flow.verify_links(connection, row['id'], frozen)
+    return frozen, payload, {'from': row['cursor_key'], 'to': first, 'when': 'quota_repair'}
 
 
 def _updated(core, row, bundle, previous):
@@ -644,6 +704,7 @@ def command(core, data, active_ids=()):
                         raise ContractError('在途工作已变化，请重新检查更新影响并确认。')
                     candidate['generation'] = (saved['bundle']['generation'] if saved['bundle'] else 0) + 1
                     changes = []
+                    repair = request.get('quota_repair')
                     for row in rows:
                         if row['state'] in TERMINAL or row['trashed_at']:
                             continue
@@ -654,7 +715,14 @@ def command(core, data, active_ids=()):
                                 or _retired_position(candidate, previous)):
                             continue
                         if not retain_task_routing(previous['pipeline_work']['asset']['pipeline'], candidate['asset']['pipeline']):
-                            changes.append((row, *_updated(core, row, candidate, previous)))
+                            if repair and row['id'] == repair['workflow_id']:
+                                core.repository.storage.assert_executable(row['id'])
+                                changes.append((row, *_repair_quota(core, row, candidate, previous, repair)))
+                                repair = None
+                            else:
+                                changes.append((row, *_updated(core, row, candidate, previous)))
+                    if repair:
+                        raise ContractError('原工单已变化，未应用更新。')
                     for row, frozen, payload, redirect in changes:
                         if redirect:
                             run_id = (frozen.get('pipeline_waiting') or {}).get('source_run_id')
@@ -699,6 +767,11 @@ def command(core, data, active_ids=()):
                                 core.repository.event('workflow_run:' + str(row['id']), 'workflow.stage_continued',
                                     {'position_key': row['cursor_key'], 'previous_visit': turn[0],
                                      'employee_run_id': turn[1], 'operation_id': operation}, connection=connection)
+                        elif frozen.get('pipeline_quota_remaining') and target == 'blocked':
+                            core.repository.event('workflow_run:' + str(row['id']), 'workflow.blocked',
+                                {'position_key':row['cursor_key'], 'visit':frozen['pipeline_visit'],
+                                 'reason':(frozen.get('pipeline_submission', {}).get('result') or
+                                           frozen.get('pipeline_feedback', {})).get('summary','')}, connection=connection)
                         elif frozen.get('pipeline_unresolved') or frozen.get('send_admitted'):
                             target = 'needs_human' if target == 'needs_human' else 'interrupted'
                         else: target = 'ready'

@@ -7,7 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from runteams_core.foundation.content_hashes import sha256 as sha
-from runteams_core.authoring.creator_contracts import MAX_BYTES, MAX_FILES, CreatorContractError, relative, source_files, strict_json, tree
+from runteams_core.authoring.creator_contracts import MAX_FILES, CreatorContractError, relative, source_files, strict_json, tree
 from . import VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,7 +17,7 @@ def read_source(folder):
     root = Path(folder)
     if root.is_symlink() or not root.is_dir():
         raise CreatorContractError('invalid_root')
-    files, total = {}, 0
+    files = {}
     for path in sorted(root.rglob('*')):
         info = path.lstat()
         if stat.S_ISLNK(info.st_mode):
@@ -26,8 +26,7 @@ def read_source(folder):
             continue
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
             raise CreatorContractError('invalid_path')
-        total += info.st_size
-        if total > MAX_BYTES or len(files) >= MAX_FILES:
+        if len(files) >= MAX_FILES:
             raise CreatorContractError('asset_limit')
         name = relative(path.relative_to(root).as_posix())
         with path.open('rb') as stream:
