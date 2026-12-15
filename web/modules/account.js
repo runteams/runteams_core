@@ -2,7 +2,6 @@
  * Classic script: functions retain their existing names and access the host's S/helpers at call time.
  * Do not run initialization here; do not redeclare S, api, ICON, esc, render or shared controls. */
 
-/* module-function:refreshChannelUsage */
 async function refreshChannelUsage(force=false){
   const context=workspaceAccountCacheToken(),mutation=S.channelMutationVersion||0;
   S.channelUsageLoading=true;RunTeamsHost.settings.usage();if(document.getElementById("channel_list")||document.getElementById("model_channel_guide_list"))renderChannels(false);
@@ -14,37 +13,26 @@ async function refreshChannelUsage(force=false){
   finally{if(context===workspaceAccountCacheToken()){S.channelUsageLoading=false;RunTeamsHost.settings.usage();if(document.getElementById("channel_list")||document.getElementById("model_channel_guide_list"))renderChannels(false);}}
 }
 
-/* module-function:refreshAccountPanel */
 function refreshAccountPanel(){if(document.getElementById('settingsWorkspace')){accountSettingsPaint();accountSettingsLoadTab();accountSettingsReadPreferences();}}
 
 /* Google Identity official logo, preserved as an offline brand asset.
  * Source: https://developers.google.com/static/identity/images/g-logo.png
  * Intrinsic brand colors are image pixels, not UI color overrides. */
 
-
-/* module-function:settingsNavButton */
-
 function settingsNavButton(tab,icon,label,labelKey=''){if(tab==='about')labelKey='about.title';return `<button type="button" class="${S.settingsTab===tab?'on':''}" data-settings-tab="${tab}" aria-current="${S.settingsTab===tab?'page':'false'}" onclick="switchSettingsTab('${tab}')">${ICON(icon)}<span${labelKey?` data-app-i18n="${esc(labelKey)}"`:''}>${label}</span></button>`;}
 
-/* module-function:settingsPageHead */
 function settingsPageHead(title,detail=''){return `<header class="settings-page-head"><h2 tabindex="-1">${title}</h2>${detail?`<p>${detail}</p>`:''}</header>`;}
 
-/* module-function:settingsSectionHead */
 function settingsSectionHead(title,detail='',action=''){return `<div class="settings-section-title-row"><span><h3>${title}</h3>${detail?`<small>${detail}</small>`:''}</span>${action}</div>`;}
 
-/* module-function:settingsError */
 function settingsError(title,detail,message,retry){return `${settingsPageHead(title,detail)}${RunTeamsLoadFailure.markup({variant:'modal',title:title+'暂时无法加载',error:message,retry})}`;}
 
-/* module-function:formatSettingsTime */
 function formatSettingsTime(value){if(!value)return '尚未同步';const raw=String(value).trim(),normalized=/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)?raw:(raw.includes('T')?raw+'Z':raw.replace(' ','T')+'Z'),date=new Date(normalized);return Number.isNaN(date.getTime())?'尚未同步':date.toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});}
 
-/* module-function:appearanceOption */
 function appearanceOption(value,label){const mini='<i class="preview-rail"></i><i class="preview-card one"></i><i class="preview-card two"></i>';return `<button class="appearance-option ${S.account.theme===value?'on':''}" data-theme-value="${value}" aria-pressed="${S.account.theme===value?'true':'false'}" onclick="setAccountTheme('${value}')"><span class="appearance-preview ${value}" aria-hidden="true">${value==='system'?`<span class="preview-half light">${mini}</span><span class="preview-half dark">${mini}</span>`:mini}</span><span><b>${label}</b></span><i class="appearance-radio">${ICON('check')}</i></button>`;}
 
-/* module-function:accountLanguageItems */
 function accountLanguageItems(){return [{value:'zh-CN',label:'简体中文'},{value:'en',label:'English'}];}
 
-/* module-function:accountLanguageValue */
 function accountLanguageValue(){
  if(globalThis.RunTeamsLocale)return RunTeamsLocale.language;
  try{const value=localStorage.getItem('runteams_language_preference');if(accountLanguageItems().some(item=>item.value===value))return value;}catch(error){}
@@ -56,7 +44,6 @@ function accountLanguageValue(){
  return 'en';
 }
 
-/* module-function:accountLanguageControl */
 function accountLanguageControl(){return csel('accountLanguage',accountLanguageItems(),accountLanguageValue(),value=>{
   const previous=accountLanguageValue();
   if(!accountLanguageItems().some(item=>item.value===value))return;
@@ -70,10 +57,8 @@ function accountLanguageControl(){return csel('accountLanguage',accountLanguageI
   try{localStorage.setItem('runteams_language_preference',value);}catch(error){updateCsel('accountLanguage',accountLanguageItems(),previous);toast('无法保存语言选项，请重试','err',"language.saveFailed");}
 },{menuVariant:'settingsSelect',menuAlign:'right'}).replace('data-menu-trigger="field"','data-menu-trigger="field" data-app-i18n-aria-label="language.interface" aria-label="界面语言" aria-describedby="accountLanguageHint" onkeydown="accountLanguageKey(event)"').replace('onclick="cselOpen(', 'onclick="accountLanguageOpen(');}
 
-/* module-function:accountLanguageOpen */
 function accountLanguageOpen(event,id){cselOpen(event,id);const menu=document.getElementById('popmenu');if(!menu||_popAnchor!==event.currentTarget)return;menu.setAttribute('role','menu');menu.setAttribute('aria-label',globalThis.RunTeamsLocale?.t('language.interface',{},'界面语言')??'界面语言');menu.querySelectorAll('a[data-i]').forEach(link=>{link.setAttribute('role','menuitemradio');link.setAttribute('aria-checked',String(link.classList.contains('selected')));});}
 
-/* module-function:accountLanguageKey */
 function accountLanguageKey(event){if(event.isComposing)return;const open=_popAnchor===event.currentTarget&&document.getElementById('popmenu');if(open&&event.key==='Escape'){event.preventDefault();event.stopPropagation();closePop();event.currentTarget.focus();}else if(open&&event.key==='Tab'){closePop();}else if(!open&&(event.key==='ArrowDown'||event.key==='ArrowUp')){event.preventDefault();accountLanguageOpen(event,'accountLanguage');}}
 
 // Repaint this settings surface only; conversation drafts and authored content stay in place.
@@ -100,7 +85,6 @@ function accountRefreshMobileDeviceLabels(){
  });
 }
 
-/* module-function:generalSettingsPanel */
 function generalSettingsPanel(){
  const prefs=accountSettingsPrefs(),ready=accountSettingsEditable(),native=S.nativeSettings,nativeDisabled=!native||S.nativeSettingsLoading||S.nativeSettingsSaving||!!S.nativeSettingsError,display=accountDeviceDisplayPrefs();
  const text=(key,fallback)=>globalThis.RunTeamsLocale?.t(key,{},fallback)??fallback;
@@ -109,7 +93,6 @@ function generalSettingsPanel(){
  return `${settingsPageHead(text('general.title','通用'))}${accountSettingsNotice()}${accountNativeSettingsNotice()}${accountGeneralDisplayNotice()}${accountSettingsGroup(label('language.title','语言'),accountSettingsRow(label('language.interface','界面语言'),accountLanguageControl(),label('language.deviceOnly','本机保存界面语言，新任务默认用此语言沟通。'),'accountLanguageHint'))}${accountSettingsGroup(label('general.interaction','输入与交互'),accountSettingsRow(label('general.send_mode','发送方式'),accountSettingsSelect('send_mode',[{value:'enter',label:text('general.enter','Enter 发送')},{value:'meta-enter',label:modifiedEnter}],prefs.send_mode,!ready))+accountSettingsRow(label('general.allow_supplement','运行中允许补充要求'),accountSettingsSwitch('allow_supplement',prefs.allow_supplement,!ready),label('general.supplementHint','关闭后，新消息会等当前回复结束，再依次发送。')),accountSettingsFailureStatus('interaction'))}${accountSettingsGroup(label('general.runtime','启动与运行'),accountSettingsRow(label('general.launch_at_login','登录电脑时启动'),accountSettingsSwitch('launch_at_login',native?.launch_at_login,nativeDisabled),accountNativeSettingsBridge()?'':label('general.desktopOnly','在桌面应用中设置。'))+accountSettingsRow(label('general.restore_windows','启动时恢复上次打开的标签页'),accountSettingsSwitch('restore_windows',display.restore_windows,!!S.appearanceDisplayReadFailed||!!S.appearanceSaveFailures?.restore_windows?.readOnly),label('general.deviceOnly','仅在这台电脑保存'))+accountSettingsRow(label('general.prevent_sleep','任务运行时防止自动休眠'),accountSettingsSwitch('prevent_sleep',native?.prevent_sleep,nativeDisabled),accountNativeSettingsBridge()?'':label('general.desktopOnly','在桌面应用中设置。'))+accountSettingsRow(label('general.close_action','关闭窗口后'),accountSettingsSelect('close_action',[{value:'background',label:text('general.background','继续后台运行')},{value:'quit',label:text('general.quit','退出应用')}],native?.close_action||'quit',nativeDisabled),label('general.quitHint','退出应用或电脑休眠后，本机停止执行。')))}`;
 }
 
-/* module-function:accountGeneralDisplayNotice */
 function accountGeneralDisplayNotice(){
  const failed=S.appearanceDisplayReadFailed,failure=S.appearanceSaveFailures?.restore_windows;if(!failed&&!failure)return '';
  const [key,message]=failure?.readOnly?['restoreSaveUnknown','标签页恢复设置保存待确认']:
@@ -118,7 +101,6 @@ function accountGeneralDisplayNotice(){
  return `<div class="settings-inline-error" role="alert"><span data-app-i18n="general.${key}">${message}</span><button class="btn" data-app-i18n="general.${reread?'reread':'retry'}" onclick="accountGeneralRetryDisplay()">${reread?'重新读取':'重试'}</button></div>`;
 }
 
-/* module-function:accountGeneralRetryDisplay */
 function accountGeneralRetryDisplay(){
  const failure=S.appearanceSaveFailures?.restore_windows;
  if(S.appearanceDisplayReadFailed||failure?.readOnly){accountDeviceDisplayPrefs();if(!S.appearanceDisplayReadFailed&&failure?.readOnly)delete S.appearanceSaveFailures.restore_windows;accountSettingsPaint();return;}
@@ -156,11 +138,9 @@ async function localMobilePair(button, action){
  finally{button.disabled=false;}
 }
 
-/* module-function:normalizeSettingsTab */
 function settingsPanels(){return {mobileDevices:S.localLibrary?.library_id?mobileDeviceSettingsPanel:null,general:generalSettingsPanel,appearance:accountAppearanceSettings,notifications:accountNotificationSettings,channels:modelChannelsSettingsPanel,tools:accountToolsSettings,about:accountAboutSettings,...RunTeamsHost.settings.panels};}
 function normalizeSettingsTab(tab){const panels=settingsPanels();return Object.hasOwn(panels,tab)&&typeof panels[tab]==='function'?tab:'general';}
 
-/* module-function:settingsPanel */
 function settingsChannelContents(loading=false,idPrefix="settingsChannel"){
  const cards=channelCardsMarkup(loading,idPrefix);
  const refreshing=S.channelSettingsRefreshing,cached=!!(cards&&S.channels?.length);
@@ -177,8 +157,6 @@ function channelListMarkup(id='channel_list',{appearance='grouped'}={}){return `
 function modelChannelsSettingsPanel(){return `${settingsPageHead(modelChannelText('settings','模型渠道'))}${accountSettingsGroup(modelChannelText('accounts','渠道账户'),channelListMarkup(),'','settingsChannelConnections')}${accountSettingsGroup(modelChannelText('defaults','新对话默认设置'),(RunTeamsHost.session.ready(S)?accountSettingsNotice():RunTeamsHost.settings.notice()||'')+accountModelDefaults(),accountModelDefaultsStatus(),'settingsModelDefaults')}`;}
 function settingsPanel(){return settingsPanels()[normalizeSettingsTab(S.settingsTab)]();}
 
-
-/* module-function:openSettingsPage */
 function openSettingsPage(tab,options={}){
  if(RunTeamsHost.settings.guard())return;
  RunTeamsHost.settings.closeMenu();closePop();
@@ -197,7 +175,6 @@ function openSettingsPage(tab,options={}){
  root.querySelector('.settings-page-head h2')?.focus({preventScroll:true});
 }
 
-/* module-function:switchSettingsTab */
 function switchSettingsTab(tab,options={}){
  RunTeamsHost.settings.capture();const panel=document.getElementById('settingsPanel');S.settingsScroll=S.settingsScroll||{};
  if(panel)S.settingsScroll[S.settingsTab]=panel.scrollTop;
@@ -208,19 +185,14 @@ function switchSettingsTab(tab,options={}){
  accountSettingsLoadTab();
 }
 
-/* module-function:setAccountTheme */
 function setAccountTheme(value){if(!['light','dark','system'].includes(value))return;S.account.theme=value;applyAccountTheme(value);if(saveAccountPrefs())void accountPersistDesktopAppearance('theme',value);if(typeof accountAppearanceSaveNotice==='function')accountAppearanceSaveNotice();document.querySelectorAll('[data-theme-value]').forEach(button=>{const selected=button.dataset.themeValue===value;button.classList.toggle('on',selected);button.setAttribute('aria-pressed',selected?'true':'false');});}
 // Account-local helpers; all durable application state stays on the host S.
 
-
 if(typeof window!=='undefined')window.addEventListener?.('keydown',accountSettingsExtensionDocumentKeydown,true);
-
 
 // Organization management uses the existing dialog, field, button and menu controls.
 function settingsContext(){return workspaceAccountCacheToken();}
 
-
-/* module-function:accountSettingsWorkspace */
 function accountSettingsNavigation(){
  const common=[['应用',[['general','settings','通用','general.title'],['appearance','moon','外观','settingsNav.appearance'],['notifications','bell','通知','settingsNav.notifications'],['mobileDevices','smartphone','移动设备']]],['模型与工具',[['channels','plug','模型渠道','settingsNav.channels'],['tools','package','技能与工具','settingsNav.tools']]],['支持',[['about','info','关于']]]];
  const groupKeys={'应用':'settingsNav.app','模型与工具':'settingsNav.modelsAndTools','支持':'settingsNav.support'};
@@ -275,7 +247,6 @@ function accountSettingsPaint(){
  else if(action)[...panel.querySelectorAll('button')].find(button=>button.getAttribute('onclick')===action)?.focus({preventScroll:true});
  RunTeamsHost.settings.paint(S.settingsTab);
 }
-/* module-function:accountSettingsPatchControls */
 function accountSettingsPatchControls(panel,html){
  if(S.settingsTab==='tools')return accountToolsPatch(panel,html);
  if(S.settingsTab==='channels'){const next=panel.cloneNode(false);next.innerHTML=html;RunTeamsLocale.apply(next);accountChannelReconcile(panel,next);return true;}
@@ -297,7 +268,6 @@ function accountSettingsPatchControls(panel,html){
  });
  return true;
 }
-/* module-function:accountSettingsKeepPendingAppearance */
 function accountSettingsKeepPendingAppearance(node,value){
  const key=node.id.replace(/^settings_/,''),native=['launch_at_login','prevent_sleep','close_action'].includes(key);
  const personal=['send_mode','allow_supplement','notification_timing','confirmation','information','failure','completion','sound','default_model','default_effort'].includes(key);
@@ -308,7 +278,6 @@ function accountSettingsKeepPendingAppearance(node,value){
  value.removeAttribute('disabled');value.setAttribute('aria-disabled','true');value.setAttribute('data-settings-pending','true');
 }
 
-/* module-function:accountSettingsGroup */
 function accountSettingsGroup(title,rows,action='',id=''){return `<section class="settings-section"${id?` id="${id}"`:''}>${settingsSectionHead(title,'',action)}<div class="settings-row-group">${rows}</div></section>`;}
 function accountObserveHostLoading(panel){
  // Host slots can replace their contents independently of the Core settings paint.
@@ -405,7 +374,6 @@ function accountSettingsNotice(){
  return RunTeamsLoadFailure.markup({variant:'section',title:'设置读取失败',titleKey:'settingsRecovery.preferencesFailed',
   labelKey:'general.reload',retry:general?'accountGeneralReload(this)':'accountSettingsReadPreferences(true)'});
 }
-/* module-function:accountSettingsReadPreferences */
 async function accountSettingsReadPreferences(force=false){
  if(!S.localLibrary&&!RunTeamsHost.session.ready(S))return;const context=settingsContext();if(S.settingsPreferencesRead?.context===context)return S.settingsPreferencesRead.promise;if(!force&&S.settingsPreferencesState==='ready')return;
  const read={context};S.settingsPreferencesRead=read;S.settingsPreferencesState='loading';accountSettingsPaint();
@@ -642,9 +610,6 @@ async function accountSettingsRetryNotifications(){
 }
 function accountNotifyPreferencesChanged(clear=false){if(window.RunTeamsLocalDesktop?.settings){RunTeamsHost.lifecycle.pollNotifications();return;}const bridge=accountNativeNotificationBridge();if(bridge)bridge.postMessage({action:'notifications_changed',clear}).catch(()=>{S.notificationPermissionError='工作提醒暂时不可用，请重新读取服务状态。';accountSettingsPaint();});}
 
-
-
-
 function accountModelDefaultsStatus(){
  const readStatus=RunTeamsLoadFailure.sectionStatus({
   loading:S.modelCatalogReady&&(S.modelCatalogLoading||S.channelSettingsRefreshing),loadingLabel:'刷新模型目录',loadingKey:'settingsRecovery.modelsLoading',
@@ -688,7 +653,6 @@ function accountSettingsExtensionStatus(item,key,env=S.settingsExtensions){
 function toolsAttrs(key,vars,attribute=''){return ` data-app-i18n${attribute}="settingsTools.${key}"${vars?` data-app-i18n-vars="${esc(JSON.stringify(vars))}"`:''}`;}
 function toolsCopy(key,text,vars){return `<span${toolsAttrs(key,vars)}>${esc(text)}</span>`;}
 function toolsStatusCopy(status){const key=({'未更新':'stale','读取失败':'readFailed','已停用':'disabled','需要登录':'signInRequired','来源待确认':'unknownSource','渠道不可用':'channelUnavailable','未连接':'notConnected','加载失败':'loadFailed','待授权':'permissionRequired','可用':'available','已启用':'enabled','已安装':'installed','已连接':'connected','已配置':'configured','待安装':'notInstalled'})[status];return key?toolsCopy(key,status):esc(status);}
-/* module-function:accountToolsSettings */
 function accountToolsView(){
  const context=settingsContext();if(S.settingsToolsView?.context!==context)S.settingsToolsView={context,tab:'plugins',catalog:false,queries:{},limit:50};return S.settingsToolsView;
 }
@@ -1018,7 +982,6 @@ function accountSettingsExtensionResources(token){const detail=accountSettingsEx
 
 function accountSettingsLink(label,path){return `<a class="settings-row settings-link" href="https://runteams.ai${path}" target="_blank" rel="noopener noreferrer"><b>${label}</b>${ICON('chev')}</a>`;}
 
-
 function accountSettingsReadAppInfo(){
  if(S.settingsAppInfoRead)return S.settingsAppInfoRead;
  S.settingsAppInfoRead=(async()=>{
@@ -1049,8 +1012,6 @@ async function accountReadNativeSettings(){const bridge=accountNativeSettingsBri
 async function accountSaveNativeSetting(key,value){const bridge=accountNativeSettingsBridge();if(!bridge||S.nativeSettingsSaving||S.nativeSettingsLoading||S.nativeSettingsError)return;S.nativeSettingsSaving=true;S.nativeSettingsError='';S.nativeSettingsRetry={key,value};accountSettingsPaint();try{const result=await bridge.postMessage({action:'set',key,value});if(!result||typeof result.prevent_sleep!=='boolean'||typeof result.launch_at_login!=='boolean'||!['background','quit'].includes(result.close_action)||result[key]!==value)throw Error('设置未确认');S.nativeSettings=result;S.nativeSettingsRetry=null;}catch(error){S.nativeSettingsError='本机设置未能保存，请重试。';}finally{S.nativeSettingsSaving=false;accountSettingsStartRuntimeMonitor();accountSettingsPaint();}}
 function accountSettingsStartRuntimeMonitor(){if(window.RunTeamsLocalDesktop?.settings)return;if(accountNativeNotificationBridge()){RunTeamsHost.lifecycle.notificationsReady?.();return;}if(S.settingsRuntimeTimer)return;S.settingsRuntimeTimer=setInterval(RunTeamsHost.lifecycle.pollNotifications,5000);RunTeamsHost.lifecycle.pollNotifications();}
 
-
-
 function accountSettingsChannelInstall(id,mode='install'){
  const channel=S.channels.find(row=>Number(row.id)===Number(id));if(!channel)return;
  const provider=providerDefinition(channel.provider),update=mode==='update',name=channel.provider_label||channel.name;
@@ -1077,16 +1038,10 @@ function accountRefreshModelDefaults(){
  RunTeamsLocale.apply(next);accountChannelReconcile(region,next);
 }
 
-
-
-
-
 if(typeof window!=='undefined')window.addEventListener?.('focus',()=>{if(S.settingsTab==='notifications'&&document.getElementById('settingsWorkspace'))accountReadNativeSettings();});
 
-/* module-function:accountChannelConnected */
 function accountChannelConnected(channel){return modelChannelAvailable(channel);}
 
-/* module-function:accountChannelIdentity */
 function accountChannelIdentity(channel){
  const account=channel?.probe?.account_identity;
  if(channel?.provider==='minimax-code'&&account){
@@ -1098,7 +1053,6 @@ function accountChannelIdentity(channel){
  return {email:parts[0]||'',plan:parts.slice(1).join(' ')};
 }
 
-/* module-function:accountChannelMenu */
 function accountChannelMenu(event,id){
  event.preventDefault();event.stopPropagation();const channel=S.channels.find(row=>Number(row.id)===Number(id)),anchor=event.currentTarget;
  if(!channel||anchor.disabled||channel.probe?.status==='missing')return;
@@ -1135,10 +1089,8 @@ function accountChannelMenu(event,id){
  }
 }
 
-/* module-function:accountChannelMenuKey */
 function accountChannelMenuKey(event,id){if(event.isComposing||event.currentTarget.disabled||!['ArrowDown','ArrowUp','Enter',' '].includes(event.key))return;if(document.getElementById('popmenu')&&_popAnchor===event.currentTarget)return;accountChannelMenu(event,id);}
 
-/* module-function:accountConnectChannel */
 async function accountConnectChannel(id){
  const channel=S.channels.find(row=>Number(row.id)===Number(id));if(!channel||channel.connecting||channel.removing||channel.loginProbeBusy)return;
  if(channel.removeUnknown){await removeChannel(id);return;}
@@ -1147,14 +1099,12 @@ async function accountConnectChannel(id){
  await connectChannel(id);
 }
 
-/* module-function:accountChannelLoginHelp */
 function accountChannelLoginHelp(id){
  const channel=S.channels.find(row=>Number(row.id)===Number(id));if(!channel?.loginPending)return;
  const name=agentChannelLabel(channel);
  openChildDialog({manageFocus:true,className:'channel-login-dialog',title:'登录 '+name,titleKey:'modelChannel.signInTitle',titleVars:{name},closeLabelKey:'modelChannel.close',attrs:`role="dialog" aria-modal="true" aria-label="${esc('登录 '+name)}"${modelChannelAttrs('signInTitle',{name},'-aria-label')} data-channel-login="${Number(id)}"`,body:`<p data-app-i18n="modelChannel.signInHelp">在终端登录，返回 RunTeams 后自动检测。</p><div class="channel-login-command"><code>${esc(channel.login_command||'')}</code><button type="button" class="btn" data-app-i18n="modelChannel.copyCommand" onclick="copyChannelLoginCommand(${Number(id)})">复制命令</button></div>`,footer:`<button class="btn" data-app-i18n="modelChannel.close" onclick="closeChildDialog()">关闭</button><button class="btn" data-app-i18n="modelChannel.checkAgain" onclick="closeChildDialog();checkChannelLogin(${Number(id)})">重新检测</button>`});
 }
 
-/* module-function:accountChannelReconcile */
 function accountChannelReconcile(current,next){
  if(current.nodeType!==next.nodeType||current.nodeName!==next.nodeName){current.replaceWith(next.cloneNode(true));return;}
  if(current.nodeType===Node.TEXT_NODE){if(current.data!==next.data)current.data=next.data;return;}

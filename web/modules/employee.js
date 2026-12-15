@@ -3,7 +3,6 @@ let _coreEmployeeEditorReturn=null,_coreEmployeeEditor=null,_employeeBusinessSco
 const _employeeSummarySequences=new Map();
 let _employeeSettingsHeader=null;
 const _employeeSourceWrites=new Map();
-/* module-function:employeeResetBusinessScope */
 function employeeResetBusinessScope(){
   ++_employeeBusinessScopeSequence;
   _employeeSummarySequences.clear();_employeeSourceWrites.clear();
@@ -11,22 +10,17 @@ function employeeResetBusinessScope(){
   _employeeSettingsHeader?.dispose();_employeeSettingsHeader=null;
 }
 if(typeof window!=='undefined')window.addEventListener?.('runteams:business-scope-changed',employeeResetBusinessScope);
-/* module-function:employeeAssertBusinessScope */
 function employeeAssertBusinessScope(sequence){if(sequence!==_employeeBusinessScopeSequence){const error=new Error('工作区或账户已切换，请重新打开员工设置');error.code='business_scope_changed';throw error;}}
 
-/* module-function:employeeScopedApi */
 async function employeeScopedApi(path,method,body,sequence=_employeeBusinessScopeSequence){employeeAssertBusinessScope(sequence);try{const result=await (RunTeamsHost.assets.request?RunTeamsHost.assets.request(path,method,body):api(path,method,body));employeeAssertBusinessScope(sequence);return result;}catch(error){employeeAssertBusinessScope(sequence);throw error;}}
 
-/* module-function:employeeCanEdit */
 function employeeCanEdit(item){return item?.editable===true;}
-/* module-function:downloadedEmployeeSummary */
 function downloadedEmployeeSummary(id){
   if(RunTeamsHost.session.workspace(S)||!RunTeamsHost.session.ready(S)||false||S.deviceSessionActor!==String(RunTeamsHost.session.actor(S)||''))return null;
   const item=RunTeamsEmployeeDirectory.downloaded().find(row=>Number(row.id)===Number(id)&&row.schema==='runteams.downloaded-employee/v1');
   return item?{...item,editable:false}:null;
 }
 
-/* module-function:employeeSummary */
 function employeeSummary(id){const entry=RunTeamsEmployeeDirectory.entryFor(id);if(entry)return entry.record;const current=RunTeamsEmployeeDirectory.assets().find(row=>Number(row.id)===Number(id));return current?.schema==='runteams.downloaded-employee/v1'?downloadedEmployeeSummary(id):current||downloadedEmployeeSummary(id);}
 
 function employeeSettingsTargetId(id){
@@ -37,10 +31,8 @@ function employeeSettingsTargetId(id){
   return owned?Number(owned.id):id;
 }
 
-/* module-function:employeeApiResult */
 function employeeApiResult(result){if(result?.error){const error=new Error(result.error);error.code=result.code;throw error;}return result;}
 
-/* module-function:loadCoreEmployeeDetail */
 async function loadCoreEmployeeDetail(id){
   const local=employeeSummary(id);if(local?.schema==='runteams.downloaded-employee/v1')return local;
   const scope=_employeeBusinessScopeSequence;id=Number(id);const seq=(_employeeSummarySequences.get(id)||0)+1;_employeeSummarySequences.set(id,seq);
@@ -54,14 +46,12 @@ function employeeIdentityError(key,message){
   return Object.assign(new Error(message),{messageKey:"employeeSettings."+key});
 }
 
-/* module-function:employeeWrite */
 async function employeeWrite(value,change){
  const entry=RunTeamsEmployeeDirectory.entryFor(value)||RunTeamsEmployeeDirectory.assetEntry(value);if(!entry)throw employeeIdentityError('missingEmployee','找不到这名员工。');
  const sequence=_employeeBusinessScopeSequence,previous=_employeeSourceWrites.get(entry.key)||Promise.resolve();
  const pending=previous.catch(()=>{}).then(()=>employeeWriteSource(entry,change,sequence));_employeeSourceWrites.set(entry.key,pending);
  try{return await pending;}finally{if(_employeeSourceWrites.get(entry.key)===pending)_employeeSourceWrites.delete(entry.key);}
 }
-/* module-function:employeeWriteSource */
 async function employeeWriteSource(entry,change,sequence){
   employeeAssertBusinessScope(sequence);const sourceHeaders=RunTeamsHost.session.headers(S);
   const local=entry;
@@ -121,15 +111,12 @@ async function employeeWriteSource(entry,change,sequence){
   const saved=acceptIdentity(result.identity,result.revision);
   toast('员工资料已保存。','ok','employeeSettings.identitySaved');return saved;
 }
-/* module-function:coreEmployeeRuntimeChannel */
 function coreEmployeeRuntimeChannel(runtime){return (S.channels||[]).find(item=>Number(item.id)===Number(runtime?.channel_id))||null;}
 
 function employeeSettingsCopy(key,fallback){
  return window.RunTeamsLocale?.t('employeeSettings.'+key,{},fallback)??fallback;
 }
-/* module-function:coreEmployeeRowMenu */
 function coreEmployeeRowMenu(event,id){event.preventDefault();event.stopPropagation();const item=employeeSummary(id);if(!item)return;const items=[{label:employeeSettingsCopy('title','员工设置'),labelKey:'employeeSettings.title',icon:'settings',fn:()=>openCoreEmployeeEditor(id)},{label:employeeSettingsCopy('records','工作记录'),labelKey:'employeeSettings.records',icon:'clock',fn:()=>openContextResults({employee_id:Number(id)})}];openMenu(event.currentTarget,items,{variant:'workerAction',...(event.type==='contextmenu'?{at:{x:event.clientX,y:event.clientY}}:{})});}
-/* module-function:openCoreEmployeeEditor */
 async function openCoreEmployeeEditor(id){
   const entry=RunTeamsEmployeeDirectory.entryFor(id)||RunTeamsEmployeeDirectory.assetEntry(id);
   if(entry)return RunTeamsEmployeeConfiguration.open(entry);
@@ -142,7 +129,6 @@ async function openCoreEmployeeEditor(id){
     _coreEmployeeEditor={id,editable:employeeCanEdit(item)};selection.status='ready';render();
   }catch(error){if(scope===_employeeBusinessScopeSequence&&sequence===_detailOpenSequence&&S.sel===selection){selection.status='error';selection.error=error.message;render();}}
 }
-/* module-function:coreEmployeeEditorDrawer */
 function coreEmployeeEditorDrawer(){
   const id=Number(S.sel?.id)||0,item=employeeSummary(id)||{},loading=S.sel?.status==='loading',failed=S.sel?.status==='error';
   const identity=detailDrawerEmployeeIdentity({...item,skills:[],description:item.description||''});
@@ -161,7 +147,6 @@ function decorateCoreEmployeeSettings(){
   _employeeSettingsHeader.setExtras({actions:[],text:!employeeCanEdit(item)&&item?.active_release?String(item.origin?.listing_version||pipelineReleaseSemanticVersion(item.active_release)):''});
   if(node.firstChild!==_employeeSettingsHeader.element)node.replaceChildren(_employeeSettingsHeader.element);
 }
-/* module-function:toggleCoreEmployeeEditor */
 function toggleCoreEmployeeEditor(id){id=employeeSettingsTargetId(id);const entry=RunTeamsEmployeeDirectory.entryFor(id)||RunTeamsEmployeeDirectory.assetEntry(id);if(entry&&RunTeamsEmployeeConfiguration.current()?.entry.key===entry.key)return RunTeamsEmployeeConfiguration.close();if(typeof RunTeamsCreatorAuthor!=='undefined'&&RunTeamsCreatorAuthor.current()?.assetRecordId===id)return RunTeamsCreatorAuthor.close();if(S.sel?.type==='core-employee-editor'&&Number(S.sel.id)===id)closeCoreEmployeeEditor();else return openCoreEmployeeEditor(id);}
 function leaveCoreEmployeeEditor(){
   _coreEmployeeEditor=null;_coreEmployeeEditorReturn=null;

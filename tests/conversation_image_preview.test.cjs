@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../web/modules/conversation.js'), 'utf8');
 const handlers = source.slice(source.indexOf('function chatAttachmentUrl('),
-  source.indexOf('\n/* module-function:', source.indexOf('function chatMessageAttachments(')));
+  source.indexOf('function chatMessageCapabilities('));
 const issue = {id: 'a'.repeat(24), kind: 'image', name: '图 "&".png'};
 const url = '/api/chat/1/attachment/' + issue.id;
 const esc = value => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');

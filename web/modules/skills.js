@@ -18,11 +18,9 @@ function skillsBusinessScopeChanged(){
   S.environmentLoading=false;
 }
 
-/* module-function:environmentChannelAvailabilityKey */
 function environmentChannelAvailabilityKey(environment){return ((environment&&environment.channels)||[]).map(channel=>`${channel.id}:${channel.ready||channel.status==="ready"?1:0}`).sort().join("|");}
 function environmentConnectedChannelIds(){return RunTeamsModelChannels.connectedIds(S);}
 
-/* module-function:warmEnvironment */
 async function warmEnvironment(refresh,notify){
   const scope=skillsScopeGeneration();if(_environmentWarmPromise&&skillsWarmGeneration===scope)return _environmentWarmPromise;
   const previousAvailability=environmentChannelAvailabilityKey(S.environment);let availabilityChanged=false;S.environmentLoading=true;
@@ -43,20 +41,16 @@ async function warmEnvironment(refresh,notify){
   finally{if(_environmentWarmPromise===pending)_environmentWarmPromise=null;if(skillsScopeCurrent(scope)){S.environmentLoading=false;if(!S.booting&&availabilityChanged)render();if(S.settingsTab==='tools')accountReadSettingsExtensions();}}
 }
 
-/* module-function:environmentProvider */
 function environmentProvider(value){const item=providerDefinition(value);return item&&item.label||value||"模型渠道";}
 
-/* module-function:extensionResourceFileResult */
 function extensionResourceFileResult(file){
  if(file.kind==="text")return {code:String(file.content||"")};
  if(file.kind==="image"&&file.media_type&&file.content)return {imageUrl:`data:${file.media_type};base64,${file.content}`};
  return {unavailable:{kind:file.kind==="large"?"large":"binary",size:formatFileSize(file.size)}};
 }
 
-/* module-function:installedPluginResourcePayload */
 async function installedPluginResourcePayload(channelId,pluginId){const listed=await modelChannelData().resources(channelId,pluginId);if(!listed)throw Error("渠道状态已变化。");if(listed.error)throw new Error(listed.error);const files={};(listed.files||[]).forEach(item=>{files[`/${String(item.path||"").replace(/^[/]+/,"")}`]={code:"",loaded:false};});const token=String(listed.token||"");return {files,activeFile:listed.active_file?`/${listed.active_file}`:"",loadFile:async path=>{const file=await modelChannelData().resourceFile(token,path);if(!file)throw Error("渠道状态已变化。");if(file.error)throw new Error(file.error);return extensionResourceFileResult(file);}};}
 
-/* module-function:openInstalledPluginResources */
 async function openInstalledPluginResources(channelId,pluginId){
  const item=((S.environment||{}).plugins||[]).find(value=>Number(value.channel_id)===Number(channelId)&&String(value.id||value.name)===String(pluginId));
  if(!item)return toast('插件已不在当前清单中，请重新读取。','err','settingsTools.resourceToolGone');

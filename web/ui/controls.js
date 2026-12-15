@@ -1,7 +1,6 @@
 /* Shared dialogs, menus, model/effort selectors and toasts. Main session owns this file.
  * Classic script: uses host state/helpers at call time; no duplicate application state. */
 
-/* module-function:toast */
 function toast(msg, kind, messageKey, messageVars){
   kind=kind||"info";
   if(!messageKey&&kind==="err")messageKey=window.RunTeamsLocale?.errorKey?.(msg);
@@ -14,7 +13,6 @@ function toast(msg, kind, messageKey, messageVars){
   setTimeout(()=>{ t.style.opacity="0"; t.style.transform="translateY(8px)"; setTimeout(()=>t.remove(),260); }, 2600);
 }
 
-/* module-function:openModal */
 function openModal(html){
   const host=document.createElement("div");
   host.id="modalHost";
@@ -31,7 +29,6 @@ function openModal(html){
   return host;
 }
 
-/* module-function:dialogMarkup */
 function dialogMarkup(opts={}){
   const closeAction=opts.closeAction||"closeModal()",scrimHandler=opts.scrimHandler||(opts.closeOnScrim===false?"":`if(event.target===this)${closeAction}`),scrimAttr=scrimHandler?` onclick="${scrimHandler}"`:"";
   const classes=["modal","dialog-shell",opts.className||""].filter(Boolean).join(" "),attrs=opts.attrs?` ${opts.attrs}`:"";
@@ -41,16 +38,12 @@ function dialogMarkup(opts={}){
   return `<div class="scrim ${opts.scrimClass||""}"${scrimAttr}><div class="${classes}"${attrs}>${header}${body}${footer}</div></div>`;
 }
 
-/* module-function:openDialog */
 function openDialog(opts){return openModal(dialogMarkup(opts));}
 
-/* module-function:replaceDialog */
 function replaceDialog(opts){closeTransientMenus();const host=document.getElementById("modalHost");if(host)host.innerHTML=dialogMarkup(opts);return host;}
 
-/* module-function:childDialogMarkup */
 function childDialogMarkup(opts={}){return dialogMarkup({...opts,closeAction:"closeChildDialog()",scrimHandler:opts.scrimHandler||"if(event.target===this)closeChildDialog()",scrimClass:[opts.scrimClass||"","nested-scrim"].filter(Boolean).join(" ")});}
 
-/* module-function:openChildDialog */
 function openChildDialog(opts){
   const anchor=document.getElementById("modalHost")||document.activeElement;
   closeChildDialog();
@@ -69,10 +62,8 @@ function openChildDialog(opts){
   return host;
 }
 
-/* module-function:replaceChildDialog */
 function replaceChildDialog(opts){closeTransientMenus();const host=document.getElementById("childModalHost");if(host)host.innerHTML=childDialogMarkup(opts);return host;}
 
-/* module-function:closeChildDialog */
 function closeChildDialog(){
   const host=document.getElementById("childModalHost");if(!host)return;
   if(window.RunTeamsResourceViewer)host.querySelectorAll("[data-extension-resource-viewer]").forEach(viewer=>{try{window.RunTeamsResourceViewer.unmount(viewer);}catch(error){}});
@@ -82,7 +73,6 @@ function closeChildDialog(){
   if(returnFocus?.isConnected)returnFocus.focus();
 }
 
-/* module-function:closeModal */
 function closeModal(){
   if(typeof closeModelChannelGuide==="function")closeModelChannelGuide();
   closeChildDialog();
@@ -91,7 +81,6 @@ function closeModal(){
   const m=document.getElementById("modalHost");if(m)m.remove();
 }
 
-/* module-function:confirmModal */
 function confirmModal(title, msg, onOk, danger, labels={}){
   const actionLabel=labels.action||(danger&&/删除/.test(String(title||""))?"删除":"确认");
   const i18n=(key,attribute="data-app-i18n")=>key?` ${attribute}="${esc(key)}"`:"";
@@ -112,7 +101,6 @@ function confirmModal(title, msg, onOk, danger, labels={}){
   }
 }
 
-/* module-function:inputModal */
 function inputModal(opts, onOk){
   const marker=key=>key?` data-app-i18n="${esc(key)}"`:"";
   const d=openDialog({className:`modal-input ${opts.variant==="rename"?"modal-rename":""}`,title:opts.title,titleKey:opts.titleKey,closeLabelKey:opts.closeLabelKey,subtitle:opts.sub,body:`<div class="field"><label for="_v1"${marker(opts.labelKey)}>${esc(opts.label||"名称")}</label><input class="inp" id="_v1" placeholder="${esc(opts.ph1||"")}" value="${esc(opts.v1||"")}"></div>${opts.label2?`<div class="field"><label>${esc(opts.label2)}</label><textarea class="ta" id="_v2" placeholder="${esc(opts.ph2||"")}">${esc(opts.v2||"")}</textarea></div>`:""}`,footer:`<div class="grow"></div><button class="btn" onclick="closeModal()"${marker(opts.cancelKey)}>取消</button><button class="btn pri" id="_ok"${marker(opts.okKey)}>${esc(opts.ok||"保存")}</button>`});
@@ -122,10 +110,8 @@ function inputModal(opts, onOk){
   i1.addEventListener("keydown",e=>{ if(e.key==="Enter"&&!opts.label2) submit(); });
 }
 
-/* module-function:menuVariantClasses */
 function menuVariantClasses(variant="default"){const preset=MENU_VARIANTS[variant];if(preset==null)throw new Error(`未知菜单规格: ${variant}`);return preset;}
 
-/* module-function:createMenuSurface */
 function createMenuSurface({id="",variant="default",role="",base=true,anchor}={}){
   const menu=document.createElement("div"),classes=menuVariantClasses(variant);
   menu.className=(base?"menu":"")+(classes?(base?" ":"")+classes:"");
@@ -135,25 +121,19 @@ function createMenuSurface({id="",variant="default",role="",base=true,anchor}={}
   return menu;
 }
 
-/* module-function:menuItemsMarkup */
 function menuItemsMarkup(items){return items.map((it,i)=>{
  if(it.account&&it.loading)return '<div class="channel-menu-account" role="status" aria-busy="true" aria-label="正在读取账户…" data-app-i18n-aria-label="modelChannel.accountReading"><span class="skeleton-block sk-name short" aria-hidden="true"></span><span class="skeleton-block sk-name" aria-hidden="true"></span></div>';
  return it.account?`<div class="channel-menu-account">${it.label?`<div class="channel-menu-email" title="${esc(it.label)}">${esc(it.label)}</div>`:''}${it.plan?`<span class="channel-menu-plan">${esc(it.plan)}</span>`:''}</div>`:it.head?`<div class="menuhead">${it.provider&&providerBrandIcon(it.provider)?`<span class="model-menu-provider-icon">${providerBrandIcon(it.provider)}</span>`:""}<span${it.labelKey?` data-app-i18n="${esc(it.labelKey)}"`:""}>${esc(it.label)}</span>${it.action?`<button type="button" class="menu-head-action" data-menu-head-action="${i}"${it.action.disabled?' disabled':''}>${it.action.icon?ICON(it.action.icon):''}<span${it.action.labelKey?` data-app-i18n="${esc(it.action.labelKey)}"`:""}>${esc(it.action.label)}</span></button>`:""}</div>`:it.divider?`<div class="menu-divider" role="separator"></div>`:it.empty?`<div class="menu-empty ${esc(it.emptyClass||"chat-capability-empty")}" ${it.hidden?'hidden':''}${it.labelKey?` data-app-i18n="${esc(it.labelKey)}"`:''}>${esc(it.label)}</div>`:`<a data-i="${i}" ${it.capability?'data-chat-capability="1"':''}${it.submenu?' aria-haspopup="menu" aria-expanded="false"':''}${it.disabled?' aria-disabled="true" data-disabled="true"':''}${it.help?' data-help="true"':''} data-search="${esc(String(it.searchText||it.label||'').toLowerCase())}"${it.disabled&&it.disabledReason?` title="${esc(it.disabledReason)}" aria-description="${esc(it.disabledReason)}"`:""} class="${it.danger?'danger':''}${it.selected?' selected':''}${it.disabled?' disabled':''}${it.submenu?' has-submenu':''}">${it.swatch?`<i class="menu-swatch column-swatch-${esc(it.swatch)}" aria-hidden="true"></i>`:(it.provider&&providerBrandIcon(it.provider)?`<span class="menu-provider-icon ${providerTone(it.provider)}">${providerBrandIcon(it.provider)}</span>`:(it.iconUrl?`<img class="menu-icon"${it.capability?' loading="lazy" decoding="async"':''} src="${esc(it.iconUrl)}" alt="">`:(it.iconBox?`<span class="menu-icon menu-vector-icon">${ICON(it.iconBox)}</span>`:(it.icon?ICON(it.icon):""))))}<span class="menu-copy"><b${it.labelClass?` class="${esc(it.labelClass)}"`:""}${it.labelKey?` data-app-i18n="${esc(it.labelKey)}"`:""}>${esc(it.label)}</b>${it.description?`<small${it.descriptionKey?` data-app-i18n="${esc(it.descriptionKey)}"`:""}>${esc(it.description)}</small>`:""}</span><span class="menu-check">${ICON("check")}</span>${it.submenu?`<span class="menu-submenu-arrow" aria-hidden="true">${ICON("chev")}</span>`:""}</a>`;
 }).join("");}
 
-/* module-function:filterSkillPickerMenu */
 function filterSkillPickerMenu(value){const menu=document.getElementById("popmenu");if(!menu?.classList.contains("skill-picker-menu"))return;const query=String(value||"").trim().toLowerCase(),rows=[...menu.querySelectorAll("a[data-i]")];rows.forEach(row=>{row.hidden=!!query&&![row.dataset.search,row.querySelector(".menu-copy")?.textContent].some(text=>String(text||"").toLowerCase().includes(query));row.classList.remove("active");});let empty=menu.querySelector(".skill-picker-empty"),visible=rows.some(row=>!row.hidden);if(!empty){empty=document.createElement("div");empty.className="menu-empty skill-picker-empty";empty.dataset.appI18n="shell.skillSearchEmpty";empty.textContent="没有匹配的技能";menu.appendChild(empty);}empty.hidden=visible||!query;}
 
-/* module-function:openSkillPickerMenu */
 function openSkillPickerMenu(anchor,items,options={}){openMenu(anchor,items,{variant:"skillPicker",align:options.align||"left",placement:options.placement});if(_popAnchor!==anchor)return;const menu=document.getElementById("popmenu");if(!menu)return;const placeholder=options.placeholder||"搜索可执行技能";menu.insertAdjacentHTML("afterbegin",`<label class="skill-picker-search rt-search-field rt-search-field--compact">${ICON("search")}<input type="search" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}"${!options.placeholder?' data-app-i18n-placeholder="shell.skillSearch" data-app-i18n-aria-label="shell.skillSearch"':""} autocomplete="off" oninput="filterSkillPickerMenu(this.value)"></label>`);requestAnimationFrame(()=>menu.querySelector("input")?.focus());}
 
-/* module-function:openNestedMenu */
 function openNestedMenu(anchor,items,config={}){const {id="nestedMenu",variant="default",onClose=null,placement="below",positionAnchor=anchor,horizontalAnchor=positionAnchor,edgeAnchor=horizontalAnchor,dismissOutside=true,gap=6}=config,menu=createMenuSurface({id,variant,role:"menu",anchor});menu.innerHTML=menuItemsMarkup(items);menu.addEventListener("click",event=>event.stopPropagation());document.body.appendChild(menu);setMenuTriggerActive(anchor,true);const margin=8,position=()=>{const rect=positionAnchor?.getBoundingClientRect?.()||anchor.getBoundingClientRect(),horizontalRect=horizontalAnchor?.getBoundingClientRect?.()||rect,edgeRect=edgeAnchor?.getBoundingClientRect?.()||horizontalRect,width=menu.offsetWidth,height=menu.offsetHeight,spaceBelow=window.innerHeight-rect.bottom-gap-margin;let left,top;if(placement==="right"){const rightLeft=edgeRect.right+gap,rightWidth=rightLeft+width;left=rightWidth<=window.innerWidth-margin?rightLeft:Math.max(margin,edgeRect.left-width-gap);const centered=rect.top+(rect.height-height)/2;top=Math.max(margin,Math.min(centered,window.innerHeight-height-margin));}else{left=Math.max(margin,Math.min(placement==="below-start"?horizontalRect.left:horizontalRect.right-width,window.innerWidth-width-margin));top=spaceBelow>=height?rect.bottom+gap:Math.max(margin,rect.top-height-gap);}menu.style.left=`${left}px`;menu.style.top=`${top}px`;};position();requestAnimationFrame(position);let closed=false,index=-1;const links=[];const close=()=>{if(closed)return;closed=true;document.removeEventListener("pointerdown",outside,true);document.removeEventListener("keydown",keydown);menu.remove();setMenuTriggerActive(anchor,false);if(onClose)onClose();},outside=event=>{if(menu.contains(event.target)||anchor.contains(event.target)||positionAnchor?.contains?.(event.target)||edgeAnchor?.contains?.(event.target))return;close();},setActive=next=>{if(!links.length)return;index=(next+links.length)%links.length;links.forEach((link,i)=>link.classList.toggle("active",i===index));},keydown=event=>{if(event.key==="Escape"){event.preventDefault();close();}else if(event.key==="ArrowDown"){event.preventDefault();setActive(index+1);}else if(event.key==="ArrowUp"){event.preventDefault();setActive(index-1);}else if(event.key==="Enter"&&index>=0){event.preventDefault();links[index].click();}};items.forEach((entry,itemIndex)=>{const item=entry.head?entry.action:entry;if(!item||item.head||item.divider||item.empty||item.disabled)return;const link=menu.querySelector(entry.head?`[data-menu-head-action="${itemIndex}"]`:`[data-i="${itemIndex}"]`);if(!link)return;links.push(link);link.onfocus=()=>setActive(links.indexOf(link));link.onmousemove=()=>setActive(links.indexOf(link));let activated=false;const activate=event=>{event.preventDefault();event.stopPropagation();if(activated)return;activated=true;if(item.fn)item.fn();close();};if(variant==="docBlockSubmenu"){link.onpointerdown=activate;link.onmousedown=activate;}link.onclick=activate;});if(dismissOutside)setTimeout(()=>{if(!closed)document.addEventListener("pointerdown",outside,true);},0);document.addEventListener("keydown",keydown);return {menu,close};}
 
-/* module-function:openMenu */
 function openMenu(anchor,items,config={}){const {variant="default",...opts}=config||{};return popMenu(anchor,items,variant,opts);}
 
-/* module-function:setMenuTriggerActive */
 function setMenuTriggerActive(anchor,active){
   if(!anchor||!anchor.matches||!anchor.matches("button,.csel,[role='button'],.pl,.card"))return;
   if(anchor.matches("button,[role='button']")){
@@ -163,7 +143,6 @@ function setMenuTriggerActive(anchor,active){
   anchor.classList.toggle("menu-trigger-active",active);anchor.setAttribute("aria-expanded",String(active));
 }
 
-/* module-function:popMenu */
 function popMenu(anchor, items, variant, opts){
   opts=opts||{};
   const focusMenu=typeof opts.keyboardReturn==='function';
@@ -261,35 +240,26 @@ function popMenu(anchor, items, variant, opts){
   setTimeout(()=>document.addEventListener("pointerdown",popMenuOutsidePointer,true),0);
 }
 
-/* module-function:popMenuOwnsTarget */
 function popMenuOwnsTarget(target){const menu=document.getElementById("popmenu");return !!(menu?.contains(target)||menu?._nestedTarget?.(target)||(menu?._currentAnchor?.()||_popAnchor)?.contains(target));}
 
-/* module-function:popMenuOutsidePointer */
 function popMenuOutsidePointer(event){if(popMenuOwnsTarget(event.target))return;closePop(event);}
 
-/* module-function:closePop */
 function closePop(event){ if(_runtimeCselCleanup){const cleanup=_runtimeCselCleanup;_runtimeCselCleanup=null;cleanup();}const m=document.getElementById("popmenu"),anchor=m?._currentAnchor?.()||_popAnchor,settingsMenu=!!(m?.classList.contains("settings-select-menu")||m?.classList.contains("channel-account-menu")),capabilitySearch=!!(m&&m.classList.contains("chat-add-menu"));if(event&&capabilitySearch&&_conversationCapabilitySearch){const box=conversationInputElement(_conversationCapabilitySearch.surface);if(box&&(event.target===box||box.contains(event.target)))return;}if(m?._dismissOnScroll)document.removeEventListener("scroll",m._dismissOnScroll,true);if(m)m.remove(); setMenuTriggerActive(anchor,false);_popAnchor=null; document.removeEventListener("click",closePop);document.removeEventListener("pointerdown",popMenuOutsidePointer,true); if(_popKey){ document.removeEventListener("keydown",_popKey); _popKey=null; }if(capabilitySearch)endConversationCapabilitySearch(true);if(settingsMenu&&!event&&anchor?.isConnected)anchor.focus({preventScroll:true});if(m?._onClose){const onClose=m._onClose;delete m._onClose;onClose();} }
 
-/* module-function:closeTransientMenus */
 function closeTransientMenus(){closePop();}
 
-/* module-function:csel */
 function csel(id, items, value, onpick, options){
   _csel[id]={items,onpick,options:options||{}};
   const cur=items.find(i=>!i.head&&String(i.value)===String(value==null?"":value));
   return `<button type="button" class="csel" id="${id}" data-menu-trigger="field" aria-haspopup="menu" aria-expanded="false"${options?.disabled?' disabled aria-disabled="true"':''} data-value="${value==null?"":value}" onclick="cselOpen(event,'${id}')"><span class="cv"${cur?.labelKey?` data-app-i18n="${esc(cur.labelKey)}"`:""}>${esc(cur?cur.label:"—")}</span>${ICON("chev")}</button>`;
 }
 
-/* module-function:modelControlLoading */
 function modelControlLoading(kind){return `<span class="csel model-control-loading ${kind}" aria-hidden="true"><span></span></span>`;}
 
-/* module-function:modelCsel */
 function modelCsel(id,items,value,onpick,options={}){if(!S.modelCatalogReady||S.channelUsageLoading&&!S.channelUsage)return modelControlLoading("model");return csel(id,items,value,onpick,{...options,menuVariant:"modelSelect",modelGuide:true});}
 
-/* module-function:effortCsel */
 function effortCsel(id,items,value,onpick,options={}){if(!S.modelCatalogReady)return modelControlLoading("effort");return csel(id,items,value,onpick,{...options,menuVariant:"effortSelect"});}
 
-/* module-function:cselOpen */
 function cselOpen(e,id){ const cfg=_csel[id]; if(!cfg||cfg.options.disabled||e.currentTarget.disabled) return;
   const current=e.currentTarget.dataset.value||"";
   let source=cfg.items;
@@ -317,7 +287,6 @@ function setCselLabel(node,item){
   else node.removeAttribute("data-app-i18n");
 }
 
-/* module-function:updateCsel */
 function updateCsel(id,items,value){ const cfg=_csel[id];if(cfg)cfg.items=items;const b=document.getElementById(id);if(!b)return;b.dataset.value=value==null?"":value;const cur=items.find(x=>!x.head&&String(x.value||"")===String(value||"")),cv=b.querySelector(".cv");if(cv)setCselLabel(cv,cur); }
 
 // Render closures read the active chat/editor; no second source of model preferences.
@@ -361,7 +330,6 @@ function runtimeSetBusy(ids,busy){
   }
 }
 
-/* module-function:runtimeCselState */
 function runtimeCselState(id,options=null){
   const cfg=options||_runtimeCselConfigs.get(id),state=cfg?.getState?.()||{};
   const models=(state.models||[]).filter(item=>item.head||(item.value!=null&&String(item.value).includes('::')&&String(item.value).slice(String(item.value).indexOf('::')+2)));
@@ -415,7 +383,6 @@ function runtimeSetCopy(node,copy,attribute=''){
   else if(node.textContent!==text)node.textContent=text;
 }
 
-/* module-function:runtimeCsel */
 function runtimeCsel(id,options){
   _runtimeCselConfigs.set(id,options);
   const state=runtimeCselState(id,options);
@@ -426,7 +393,6 @@ function runtimeCsel(id,options){
   return `<button type="button" class="csel runtime-csel" id="${key}" data-menu-trigger="quiet" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="${key}_title ${key}_model${hasEffort?' '+key+'_effort':''}"${state.saving?' aria-busy="true"':''}${state.disabled?' disabled aria-disabled="true"':''} onclick="runtimeCselOpen(event,'${key}')">${content}${ICON('chev')}</button>`;
 }
 
-/* module-function:runtimeCselOpen */
 function runtimeCselOpen(event,id){
   event.preventDefault();event.stopPropagation();
   let state=runtimeCselState(id);if(state.saving||state.disabled||event.currentTarget.disabled)return;

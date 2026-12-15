@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const source = readFileSync(join(__dirname, '../web/modules/conversation.js'), 'utf8');
 const formats = source.slice(source.indexOf('const conversationMessageTimeFormats='),
-  source.indexOf('/* module-function:conversationMessageActions */'));
+  source.indexOf('function conversationMessageActions('));
 const divider = source.slice(source.indexOf('function conversationMessageDate('),
   source.indexOf('function conversationMessageIdentity('));
 
@@ -159,9 +159,9 @@ test('a live reply keeps one action heading between tool calls instead of flippi
   const host = vm.createContext({esc: String, ICON: () => '', conversationProgressLabel: value => `~${value}`,
     conversationMarkdown: value => value, conversationWaitingMarkup: value => `<waiting>${value}</waiting>`});
   vm.runInContext(source.slice(source.indexOf('function agentWorkStepDescription('),
-    source.indexOf('/* module-function:conversationSyncActionList */')) +
+    source.indexOf('function conversationSyncActionList(')) +
     source.slice(source.indexOf('function agentTraceSeconds('),
-      source.indexOf('/* module-function:conversationApplyInteractionEvent */')), host);
+      source.indexOf('function conversationApplyInteractionEvent(')), host);
   const step = (id, tool, status) => ({id, label: tool, stepKind: 'tool', status, meta: {tool}});
   const trace = {steps: [step('a', 'runteams_pipeline_workspace', 'running')], current: '正在继续处理'};
   const headings = html => [...html.matchAll(/<span class="agent-work-label">([^<]*)<\/span><\/summary>|<span class="agent-work-label">(~[^<]*)<\/span>/g)]
