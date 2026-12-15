@@ -116,6 +116,13 @@ ASSET_NEEDS_INSTRUCTION = (
     'integrations. Do not run tools just to detect them. These are display facts only. '
 )
 
+STARTER_MATERIALS = (
+    'For starter questions that need local files or folders, declare materials on that question. Each item '
+    'has a unique name (reuse the matching work.assets key), type file or folder, a short label, localized '
+    'labels for en and zh-CN, and required=true only when work cannot start without it. Never supply paths. '
+    'Omit materials to inherit the skill assets, or use [] for text-only questions. '
+)
+
 EMPLOYEE_STARTER_INSTRUCTION = (
     'When creating or editing employee starter questions, choose 2–3 representative tasks the employee can '
     'deliver and users would assign independently, counted across visible skills. Distinguish by work object '
@@ -128,7 +135,7 @@ EMPLOYEE_STARTER_INSTRUCTION = (
     'reference for examples. Choose an appropriate icon in work.examples[].icon in the skill runteams.json. '
     'Use a value from the skill schema, such as search for finding information or edit for writing. '
     'If no icon fits, omit it to use the default spark icon. '
-)
+) + STARTER_MATERIALS
 
 PIPELINE_STARTER_INSTRUCTION = (
     'When creating a team, read the runteams_creator_source authoring reference first. Choose 2–3 starter '
@@ -139,8 +146,8 @@ PIPELINE_STARTER_INSTRUCTION = (
     'purpose, focus the questions on setting the goal and configuring the work entry point. Store the original '
     'in title and prompt and the other language in translations.en or translations["zh-CN"]. Choose an icon from '
     'the schema when appropriate. Pass quick_questions to create_pipeline. For SDK projects with positions, '
-    'store them in pipeline.quick_questions.'
-)
+    'store them in pipeline.quick_questions. '
+) + STARTER_MATERIALS
 
 EMPLOYEE_CHAT_WORK = (
     'Carry out work assigned in this employee conversation yourself during this turn. Provide the concrete '

@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 import uuid
+from unittest.mock import patch
 
 from runteams_core.agents.tools import agent_tool_registry
 from runteams_core.application.local_application import LocalApplication
@@ -38,6 +39,7 @@ def check_creation(directory):
             context = {'chat_id': chat_id, 'actor_id': library, 'library_id': library}
             questions = [
                 {'title': '规划团队目标', 'prompt': '帮我把团队目标和交付标准整理成一份清单。', 'icon': 'clipboard-check',
+                 'materials': [{'name': 'brief', 'label': '需求文档', 'type': 'file', 'required': False}],
                  'translations': {'en': {'title': 'Plan team goals', 'prompt': 'Turn the team goals and acceptance criteria into a checklist.'}}},
                 {'title': '配置首个工作入口', 'prompt': '根据我提供的业务需求，规划团队应该从哪项工作开始。',
                  'translations': {'en': {'title': 'Set up the first work entry', 'prompt': 'Use my requirements to plan where the team should start.'}}},
@@ -104,6 +106,39 @@ def check_creation(directory):
                 prepare_picture('preset:pipeline:unknown')
             session = product_store.get_chat(chat_id)
             self.assertEqual(session['context']['source_pipeline_workspace'], reference)
+
+            # Exercise a real pipeline turn up to model execution, using local identity grants.
+            from runteams_core.assets import local_references
+            from runteams_core.conversations import chat_attachments, local_conversation_inputs
+            with TemporaryDirectory() as source:
+                path = Path(source).resolve() / 'brief.txt'
+                path.write_text('Project notes')
+                with patch.dict(os.environ, RUNTEAMS_ATTACHMENT_PICKER='fixture'), patch.object(
+                        chat_attachments, 'pick_native_paths', return_value=[str(path)]) as picker:
+                    picked = app.dispatch('POST', '/api/local-references/pick', {'kind': 'file'})
+                    self.assertEqual(picker.call_args.args, ('file',))
+                refs = app.dispatch('POST', '/api/local-references/confirm',
+                                    {'tokens': [item['token'] for item in picked['pending']]})['references']
+                grant = refs[0]['grant_id']
+                turn = {'operation_id': str(uuid.uuid4()), 'message': questions[0]['prompt'],
+                        'local_asset_ids': [grant], 'local_asset_bindings': {'brief': grant}}
+                with self.assertRaises(ValueError):
+                    local_references.with_input_bindings([], turn['local_asset_bindings'])
+                class Prepared(Exception):
+                    pass
+
+                prepare = local_conversation_inputs.prepare
+
+                def capture(*args, **kwargs):
+                    _, items = prepare(*args, **kwargs)
+                    self.assertEqual(items[0]['input_names'], ['brief'])
+                    self.assertIn('brief', chat_attachments.prompt_context(chat_id, items)[0])
+                    raise Prepared()
+
+                with (patch.object(app.runtime, 'config', return_value=({}, 'fixture', '', {})),
+                      patch.object(local_conversation_inputs, 'prepare', side_effect=capture),
+                      self.assertRaises(Prepared)):
+                    app.runtime.start(chat_id, turn)
 
             submit_chat = product_store.create_chat()
             files = _team_files(submit_chat, '审批团队')

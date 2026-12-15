@@ -704,8 +704,9 @@ class LocalRuntime:
             message = data.get('message')
             if not isinstance(message, str) or not (message.strip() or data.get('attachments') or data.get('attachment_tokens') or data.get('reuse_attachment_ids') or data.get('local_asset_ids')) or len(message) > 100000:
                 raise ValueError('请输入对话内容。')
-            if any(data.get(key) for key in ('local_asset_ids','local_asset_bindings')) and not (self.employee_chat(chat) or self.source_chat(chat)):
-                raise ValueError('请在绑定员工的会话中交办工作资料。')
+            if any(data.get(key) for key in ('local_asset_ids','local_asset_bindings')) and not (
+                    self.employee_chat(chat) or self.source_chat(chat) or self.pipeline_chat(chat)):
+                raise ValueError('请在员工或团队会话中交办工作资料。')
             from runteams_core.conversations.conversation_capabilities import _normalize_capabilities
             raw_capabilities = data.get('capabilities')
             if raw_capabilities is not None and (not isinstance(raw_capabilities, list) or any(not isinstance(item,dict) for item in raw_capabilities) or len(raw_capabilities)>12):

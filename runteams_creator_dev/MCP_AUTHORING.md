@@ -22,6 +22,15 @@
 
 创建或修改快捷问题时，为简体中文和英文各写一组标题与完整提问。原文放在 `title`、`prompt`；另一种语言放在 `translations.en` 或 `translations["zh-CN"]`，也含 `title` 和 `prompt`。两种语言表达同一项委托，保留交付要求和变量。例如，中文按钮「检查上线前的界面翻译」对应英文按钮 “Review UI translations before release”。点击后填入当前界面语言的完整提问，切换语言不会改写用户已输入的草稿。
 
+员工和流水线都可以在单条快捷问题里写 `materials`。有对应的技能输入时沿用其 `name` 和类型，否则可省略 `name`，用不同的材料名区分用途。标签写材料名，省略“选择”。只有缺少时无法开始的材料才标为必选。可以直接粘贴正文的任务无需强制选文件。省略 `materials` 时员工沿用 `work.assets`，流水线无材料要求。写 `[]` 表示该问题无需材料。不要写入本机路径。
+
+```json
+"materials": [
+  {"name":"project","type":"folder","label":"项目文件夹","labels":{"en":"Project folder"},"required":true},
+  {"name":"glossary","type":"file","label":"术语表","labels":{"en":"Glossary"},"required":false}
+]
+```
+
 `source/` 是作者可编辑源码。`skills/<技能>/mcp/manifest.json` 是 MCPB 0.3 清单，
 `server.cjs` 是可直接运行的 Node 程序，`ui/` 是可选的 MCP Apps 页面。
 `vendor/` 提供精确锁定的官方 MCP／Apps 库与原 UI Kit；修改依赖时须更新完整字节与锁，

@@ -191,7 +191,7 @@
 .conversation-main .conversation-composer{max-width:720px;}
 .conversation-main .ccomposer.is-busy .sendbtn:disabled{display:none;}
 .product-shell .conversation-main .rail-assistant-input>.conversation-composer{max-width:720px;}
-.cfoot-left>.cattach-btn+.conversation-folder-control{margin-inline-start:-3px}
+.cfoot-left>.cattach-btn+.conversation-folder-control,.cfoot-left>.conversation-materials:empty+.conversation-folder-control{margin-inline-start:-3px}
 .product-shell .conversation-main .conversation-composer{position:relative; display:flex; flex-direction:column; align-items:stretch; width:100%; max-width:717px; min-height:128px; margin:0 auto; padding:0; border:1px solid var(--border-default); border-radius:18px; background:var(--panel); box-shadow:var(--composer-shadow);}
 .product-shell .conversation-main .conversation-composer .ccomposer-editor{flex:1 1 auto; min-height:82px; padding:var(--composer-editor-inset-top) 20px 10px var(--composer-editor-inset-start);}
 .product-shell .conversation-main .conversation-composer .ccomposer-editor:before{left:var(--composer-editor-inset-start)!important; top:var(--composer-editor-inset-top)!important; transform:none!important;}
@@ -219,7 +219,7 @@
  max-height:min(120px,20cqh)!important;
  line-height:1.6;
  padding:var(--composer-editor-inset-top) var(--editor-padding-right) var(--editor-padding-bottom) var(--composer-editor-inset-start);}
-#rgWorkspaceContent .pipeline-chat-dock .conversation-composer .cfoot{height:39px;min-height:39px;padding:0 6px 3px var(--composer-footer-inset-start);}
+#rgWorkspaceContent .pipeline-chat-dock .conversation-composer .cfoot{height:auto;min-height:39px;padding:0 6px 3px var(--composer-footer-inset-start);}
 
 @media (prefers-reduced-motion:no-preference){
 .pipeline-messages-toggle>.i{transition:transform 180ms ease-out}
@@ -240,4 +240,39 @@
 
 @media(pointer:coarse){
 .pipeline-messages-toggle::after{content:"";position:absolute;inset:-6px 0}
+}
+
+/* A selected reference stays in its question slot, separate from the working directory. */
+.conversation-materials:empty{display:none}
+.conversation-materials{display:flex;align-items:center;gap:5px;min-width:0;flex:0 1 auto;flex-wrap:wrap;max-height:102px;padding-block:4px;overflow-y:auto;scrollbar-width:thin;translate:0 2px}
+.conversation-material{display:inline-flex;align-items:center;flex:none;max-width:100%;border-radius:999px;background:var(--accent-subtle);color:var(--accent-default)}
+.conversation-material.is-optional{background:transparent;color:var(--text-secondary)}
+.conversation-material.is-selected{max-width:min(220px,100%);background:var(--surface-subtle);color:var(--text-primary)}
+.conversation-material.is-missing{background:var(--status-danger-bg);color:var(--status-danger)}
+.conversation-material button{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:28px;padding:0 10px;border:0;border-radius:999px;background:transparent;color:inherit;font:500 var(--fs-sm)/1.4 var(--ui);white-space:nowrap;min-width:0;cursor:pointer}
+.conversation-material.is-optional .material-pick{padding-inline:4px;gap:4px}
+.conversation-material .i{width:15px;height:15px;flex:none}
+.conversation-material .material-pick span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.conversation-material.is-selected .material-pick{padding-inline-end:0}
+.conversation-material .material-remove{padding:0;width:25px;flex:none;color:var(--text-secondary)}
+.conversation-material .material-remove .i{width:12px;height:12px}
+.conversation-material button:hover{background:color-mix(in srgb,currentColor 7%,transparent)}
+.conversation-material button:focus-visible,.conversation-material.is-missing button:focus{outline:2px solid currentColor;outline-offset:-2px}
+.ccomposer:has(.conversation-materials:not(:empty)){container:attachment-tray / inline-size}
+.product-shell .conversation-main .conversation-composer .cfoot:has(.conversation-materials:not(:empty)),
+.product-shell .conversation-main .conversation-composer .cfoot-left:has(.conversation-materials:not(:empty)){height:auto;min-height:36px}
+.conversation-materials:not(:empty)+.conversation-folder-control:not(:has(.conversation-folder-clear)){display:none}
+@container attachment-tray (width > 540px){
+ .ccomposer .cfoot-left:has(.conversation-materials:not(:empty))>.cattachments:not(:empty){flex-basis:auto;min-width:64px}
+ .cfoot:has(.conversation-materials:not(:empty)) :is(.copt.runtime,.cfoot-right){align-self:flex-end;align-items:center;min-height:36px}
+}
+.product-shell .conversation-main .conversation-composer .cfoot-left:has(.conversation-materials:not(:empty))>.cattach-btn{align-self:flex-start;margin-block-start:5px}
+.product-shell .conversation-main .conversation-composer .cfoot-left:has(.conversation-materials:not(:empty))>.copt.runtime{flex:1 0 112px;justify-content:flex-end;max-width:38%}
+@container attachment-tray (max-width:540px){
+ .product-shell .conversation-main .conversation-composer .cfoot:has(.conversation-materials:not(:empty)){flex-wrap:wrap;height:auto;gap:4px 5px}
+ .product-shell .conversation-main .conversation-composer .cfoot:has(.conversation-materials:not(:empty)) .cfoot-left{display:contents}
+ .conversation-materials:not(:empty){max-width:calc(100% - 44px);flex:1 0 calc(100% - 44px)}
+ .cfoot:has(.conversation-materials:not(:empty)){justify-content:flex-start}
+ .conversation-materials:not(:empty)~.copt.runtime{margin-inline-start:auto}
+ .conversation-materials:not(:empty)~.conversation-folder-control{max-width:32%}
 }

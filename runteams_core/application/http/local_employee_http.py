@@ -95,12 +95,12 @@ def dispatch(runtime,method,path,data):
             paths = chat_attachments.native_reference_paths('drop')
             return local_references.prepare(paths) if paths else {'references': [], 'pending': [], 'empty': True}
         if path.endswith('/confirm') and set(data)=={'tokens'}:return {'references':local_references.confirm(data['tokens'])}
-        if path.endswith('/pick') and set(data)=={'kind'}:
-            if data['kind'] not in ('file','folder'):raise ValueError('资料类型无效。')
+        if path.endswith('/pick') and (not data or set(data)=={'kind'}):
+            if data and data['kind'] not in ('file','folder'):raise ValueError('资料类型无效。')
             if not os.environ.get('RUNTEAMS_ATTACHMENT_PICKER'):raise ValueError('请在本机桌面版选择资料。')
             if not runtime.picker_lock.acquire(blocking=False):raise BlockingIOError('资料选择正在进行。')
             try:
-                paths=chat_attachments.pick_native_paths(data['kind'],cancel_event=runtime.picker_cancel)
+                paths=chat_attachments.pick_native_paths(data.get('kind'),cancel_event=runtime.picker_cancel)
                 return local_references.prepare(paths) if paths else {'references':[],'pending':[]}
             finally:runtime.picker_lock.release()
         raise ValueError('资料选择请求无效。')

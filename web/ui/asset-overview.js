@@ -849,7 +849,7 @@
   const source=entry?.source;
   const local=source?.reference?.schema==='runteams.local-employee-reference/1'&&!entry.work?.history_only&&!panel.debug_preview;
   const examples=local?RunTeamsAssetQuestions.markup('employee',source.id,source.path,source.revision,
-   workExampleItems(source.capabilities||[],{includeDuplicates:true}).map(({title,prompt,icon,translations})=>({title,prompt,icon,translations}))):'';
+   workExampleItems(source.capabilities||[],{includeDuplicates:true}).map(({title,prompt,icon,translations,materials,requirements})=>({title,prompt,icon,translations,materials,requirements}))):'';
   const version=entry?.source?.version||entry?.work?.origin?.listing_version||record.active_release?.version||entry?.asset?.version||'';
   const versionFooter=RunTeamsHost.assets.employeeVersionFooter?.(panel,entry,version);
   const publication=versionFooter?null:RunTeamsHost.assets.employeePublicationAction?.(panel,entry);
@@ -862,7 +862,7 @@
   const runtime=identityLoading?'':conversationRuntimeControl('overview',!!panel.busy,placeholder('runtime','composer.runtimeLoading'));
   return shell({title:name||conversationSessionTitle(panel),identityLoading,interfaces:{needs:source?.needs||[]},
    // Only the author's own source can be published, so only it carries a work sample.
-   sample:(!window.RunTeamsMarketPublish&&publication&&entry?.source?window.RunTeamsWorkSample?.markup({kind:'employee',sourceId:entry.source.id,entry:entry.source.path})||'':'')+
+   sample:(publication&&local?window.RunTeamsWorkSample?.markup({kind:'employee',sourceId:entry.source.id,entry:entry.source.path})||'':'')+
     ((entry?.source?!window.RunTeamsMarketPublish&&window.RunTeamsGuideEditor?.section('employee',entry.source.id,entry.source.path):window.RunTeamsUsageGuide?.section(panel))||''),
    avatar:workerAvatarMarkup(local?{...binding,...record}:{...record,...binding}),description,descriptionSource,runtime,
    examples:examples||exampleChips(conversationEmployeeExamples(panel)),versionLoading:directoryLoading,

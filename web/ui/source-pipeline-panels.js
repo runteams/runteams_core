@@ -360,7 +360,7 @@ function drawer(){const s=current();if(!s)return '';const p=state(s),positionKey
   const publication=window.RunTeamsHost?.pipeline?.overviewAction?.(s);
   const extras=s.data.programs_available?RunTeamsCreatorWork.controls(host().workContext()):'';
   // A team installed from the market is not the user's to publish.
-  const sample=!window.RunTeamsMarketPublish&&creator&&s.reference?.schema==='runteams.local-pipeline-reference/1'?window.RunTeamsWorkSample?.markup({kind:'pipeline',sourceId:s.reference.source_id,entry:s.reference.pipeline_source})||'':'';
+  const sample=creator&&s.reference?.schema==='runteams.local-pipeline-reference/1'?window.RunTeamsWorkSample?.markup({kind:'pipeline',sourceId:s.reference.source_id,entry:s.reference.pipeline_source})||'':'';
   const guide=creator&&!window.RunTeamsMarketPublish&&window.RunTeamsGuideEditor?.section('pipeline',s.reference?.source_id,s.reference?.pipeline_source);
   return overview.shell({sample:sample+(guide||''),title:pipeline.name||s.data.name,description:description||(!descriptionSource&&creator?stageCopy('pipelineSettings.descriptionEmpty','尚未填写说明。'):''),
    descriptionId:description||descriptionSource?'pipeline-overview-description':'',descriptionSource,

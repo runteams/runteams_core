@@ -148,20 +148,12 @@
  }
  const sidebarEdits=new Set();
  const sidebarElement=id=>document.querySelector(`[data-pipeline-row="${CSS.escape(id)}"]`);
- function duplicateName(name){
-  const used=new Set(rows.map(row=>row.name));
-  for(let n=1;;n++){
-   const suffix=' '+RunTeamsLocale.t('pipelineBoard.copySuffix',{},'副本')+(n===1?'':' '+n);
-   const candidate=Array.from(name).slice(0,80-suffix.length).join('').trimEnd()+suffix;
-   if(!used.has(candidate))return candidate;
-  }
- }
- async function saveSidebarEdit(row,change){
-  const token=scope(),reference=row.reference,id=referenceKey(reference),copying=!!change.duplicate_name;
+ async function saveSidebarRename(row,name){
+  const token=scope(),reference=row.reference,id=referenceKey(reference);
   const pending=token+id;
   if(sidebarEdits.has(pending))return;
   sidebarEdits.add(pending);
-  const operation_id=crypto.randomUUID(),ticket=navigationTicket();
+  const operation_id=crypto.randomUUID();
   const button=sidebarElement(id)?.querySelector('.rail-source-pipeline-more');
   button?.setAttribute('aria-busy','true');
   try{
@@ -172,7 +164,7 @@
       RunTeamsWorkState.getItem('runteams.pipeline-settings:'+durableScope()+':'+JSON.stringify(reference))){
     toast('请先在团队设置中处理未保存的修改。','err','pipelineCreate.renameDraft');return;
    }
-   const command={reference,base_revision:row.revision,operation_id,...change};
+   const command={reference,base_revision:row.revision,operation_id,name};
    let result;
    try{result=await request('edit',command);}
    catch(error){
@@ -184,12 +176,10 @@
    }
    if(!result?.revision||!referenceKey(result.reference))throw Error();
    if(token!==scope())return;
-   if(!copying){
-    const saved=_workspaceStateByKey.get(key(reference))?.sourcePipelineWorkspace;
-    for(const s of [saved,current()]){
-     if(!s?.data||referenceKey(s.reference)!==id)continue;
-     s.name=s.data.name=s.data.pipeline.name=change.name;
-    }
+   const saved=_workspaceStateByKey.get(key(reference))?.sourcePipelineWorkspace;
+   for(const s of [saved,current()]){
+    if(!s?.data||referenceKey(s.reference)!==id)continue;
+    s.name=s.data.name=s.data.pipeline.name=name;
    }
    await readCatalog.pending?.catch(()=>{});
    if(token!==scope())return;
@@ -200,15 +190,10 @@
    if(token!==scope())return;
    const target=sidebarElement(referenceKey(result.reference))?.querySelector('a.pl');
    if(!target){toast('已保存，请刷新团队列表。','info','pipelineBoard.refreshList');return;}
-   if(copying&&ticket()){
-    target.scrollIntoView({block:'nearest'});
-    target.focus({preventScroll:true});
-   }
   }catch(error){
    if(token!==scope())return;
    void refreshCatalog();
    if(!error.confirmedReply)toast('请刷新团队列表，确认修改是否已保存。','err','pipelineBoard.checkEdit');
-   else if(copying)toast('未能复制团队，请刷新后重试。','err','pipelineBoard.copyFailed');
    else toast('无法保存团队名称。请稍后重试。','err','pipelineCreate.renameFailed');
   }finally{sidebarEdits.delete(pending);button?.removeAttribute('aria-busy');}
  }
@@ -229,7 +214,7 @@
    input.remove();
    if(token!==scope())return;
    if(keyboard)sidebarElement(id)?.querySelector('a.pl')?.focus({preventScroll:true});
-   if(!cancelled&&name&&name!==row.name)void saveSidebarEdit(row,{name});
+   if(!cancelled&&name&&name!==row.name)void saveSidebarRename(row,name);
   };
   element.append(input);input.focus({preventScroll:true});input.select();
  }
@@ -249,7 +234,6 @@
   if(original){
    const disabled=sidebarEdits.has(token+id);
    items.unshift({label:'重命名',labelKey:'listSelection.rename',icon:'edit',disabled,fn:own(()=>renameSidebar(row))});
-   items.push({label:'复制',labelKey:'pipelineBoard.duplicate',icon:'copy',disabled,fn:own(()=>saveSidebarEdit(row,{duplicate_name:duplicateName(row.name)}))});
    items.push({divider:true},{label:'移到垃圾箱',labelKey:'pipelineBoard.trash',icon:'trash',fn:own(()=>trashFromSidebar(row,false))});
   }
   if(extra)items.push({divider:true},{...extra,fn:own(extra.fn)});
@@ -944,7 +928,8 @@
   if(!panel||panel.busy||panel.stopping||recoveryBlocked(s))return;
   const {title,prompt}=JSON.parse(button.dataset.workExample);
   const question=s.data.pipeline?.quick_questions?.find(item=>item.title===title&&item.prompt===prompt);
-  if(question)conversationPanelStarter(conversationWorkExampleText(question).prompt);
+  if(question)conversationPanelStarter(conversationWorkExampleText(question).prompt,
+   question.materials?.length?{requirements:question.materials,bindings:{}}:null);
  }
  function dockSessionKey(s){return 'runteams.pipeline-dock-chat.v1:'+s.storageScope+':'+referenceKey(s.reference);}
  async function switchDockConversation(s,row,{session,focus=true,repaint=true,reveal=false}={}){

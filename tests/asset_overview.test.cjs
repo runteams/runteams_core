@@ -702,12 +702,16 @@ test('employee overview edits the current source, including a cleared bio, witho
   bindDrawerSections(context);
   vm.runInContext(fs.readFileSync('web/ui/asset-overview.js','utf8'),context);
   const draw=context.window.RunTeamsAssetOverview.employeeDrawer;
+  context.window.RunTeamsMarketPublish={};
+  context.window.RunTeamsWorkSample={markup:({kind,entry})=>'<div data-work-sample="'+kind+'/'+entry+'"></div>'};
+  context.RunTeamsHost.assets.employeePublicationAction=()=>({label:'Publish',action:'publish()'});
+  assert.match(draw(),/data-work-sample="employee\/employees\/a.json"/);
   assert.doesNotMatch(draw(),/Stale bio|detail-drawer-description-toggle/);
   assert.match(draw(),/drawer-description-edit/);
   context.S.sel.expandedDescription='employee-overview-description';
   assert.match(draw(),/drawer-description-input[\s\S]*employees\/a.json/);
   entry.work={history_only:true};
-  assert.doesNotMatch(draw(),/drawer-description-input|drawer-description-edit/);
+  assert.doesNotMatch(draw(),/drawer-description-input|drawer-description-edit|data-work-sample/);
 });
 
 function descriptionButton(id) {
@@ -863,10 +867,13 @@ test('pipeline overview keeps the description separate from collapsible Markdown
     bindDrawerSections(ctx);
     vm.runInContext(source.slice(source.indexOf('function standardMarkdown('),source.indexOf('function settingsContent(')), ctx);
     vm.runInContext(source.slice(source.indexOf('function drawer()'), source.indexOf('const settingsBusyCopy')), ctx);
+    ctx.window.RunTeamsMarketPublish={};
+    ctx.window.RunTeamsWorkSample={markup:({kind,entry})=>'<div data-work-sample="'+kind+'/'+entry+'"></div>'};
     const loading = ctx.drawer();
     panel.data = {source_revision:'base',asset: {pipeline: data.pipeline, description}};
     const ready = ctx.drawer();
     for (const markup of [loading, ready]) {
+      assert.match(markup, /data-work-sample="pipeline\/team.json"/);
       assert.ok(markup.includes(description || '尚未填写说明。'));
       assert.doesNotMatch(markup.split('</header>')[0], /overview-team-standard|团队规范/);
       assert.match(markup, /<section class="drawer-settings-section overview-section overview-team-standard">/);

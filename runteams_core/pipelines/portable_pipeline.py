@@ -15,7 +15,7 @@ from referencing import Registry, Resource
 
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.pipelines.pipeline_definition import normalize_pipeline_definition
-from runteams_core.authoring.definition_contracts import contract_catalog
+from runteams_core.authoring.definition_contracts import contract_catalog, validate_question_materials
 
 SCHEMA = 'runteams.marketplace-pipeline/v2'
 SCHEMA_PATH = resource_root() / 'contracts/marketplace-pipeline-v2.json'
@@ -50,6 +50,7 @@ def validate_quick_questions(questions):
     if not _quick_questions_validator().is_valid(questions):
         raise ContractError('请为流水线提供 2–3 个快捷问题，每项需要标题和完整提问，译文可选。')
     for index, question in enumerate(questions, 1):
+        validate_question_materials(question)
         text = (question['title'].strip(), question['prompt'].strip())
         if question.get('translations') and all((copy['title'].strip(), copy['prompt'].strip()) == text for copy in question['translations'].values()):
             raise ContractError(f'第 {index} 个快捷问题需要不同于原文的译文。')

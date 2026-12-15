@@ -59,6 +59,10 @@ def exercise(app, root):
                 intent, [], root, Mock(), Event(), app.runtime.store, app.binding.library_id, user_message_id=mid)
         for tool in (models, portraits):
             check.assertIn(tool.TOOL, native.call_args.kwargs['tool_names'])
+        instructions = native.call_args.args[3]
+        check.assertIn(portraits.GUIDANCE, instructions)
+        check.assertIn('transparent background (real alpha channel)', instructions)
+        check.assertIn('Unless the user specifies a background', instructions)
         def invoke(tool, operation, **args):
             return registry.dispatch(tool.TOOL, {'operation':operation, **args}, native.call_args.kwargs['tool_context']).data
         return invoke

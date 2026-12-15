@@ -384,6 +384,30 @@
           "maxLength": 2000,
           "pattern": "\\S"
         },
+        "materials": {
+          "type": "array",
+          "description": "Local inputs for this question. Use name to bind an existing work asset, otherwise the label identifies the input. Omit materials to inherit skill assets. Use [] for text only.",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,79}$"},
+              "type": {"enum": ["file", "folder"]},
+              "required": {"type": "boolean"},
+              "label": {"type": "string", "minLength": 1, "maxLength": 160, "pattern": "\\S"},
+              "labels": {
+                "type": "object",
+                "properties": {
+                  "en": {"type": "string", "minLength": 1, "maxLength": 160, "pattern": "\\S"},
+                  "zh-CN": {"type": "string", "minLength": 1, "maxLength": 160, "pattern": "\\S"}
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": ["type", "label", "required"],
+            "additionalProperties": false
+          }
+        },
         "translations": {
           "$ref": "#/$defs/work_example_translations"
         }

@@ -302,4 +302,7 @@ function conversationDraftAttachment(surface,item){
   return `<div class="cattachment draft" title="${esc(title)}"${titleMarkers}>${content}<button type="button" class="cattachment-remove" title="移除" aria-label="移除 ${esc(item.name)}" data-app-i18n-title="localReference.remove" data-app-i18n-aria-label="localReference.removeNamed" data-app-i18n-vars="${esc(JSON.stringify({name:item.name||""}))}" onclick="removeConversationAttachment('${surface}','${item.localId}');conversationSyncSendState('${surface}')">${ICON("x")}</button></div>`;
 }
 
-function conversationDraftItemsHtml(surface){return conversationAttachments(surface).map(item=>conversationDraftAttachment(surface,item)).join("");}
+function conversationDraftItemsHtml(surface){
+  const bound=new Set(surface==='panel'?conversationExampleMaterialRows().map(row=>row.selected).filter(Boolean):[]);
+  return conversationAttachments(surface).filter(item=>!bound.has(item)).map(item=>conversationDraftAttachment(surface,item)).join('');
+}

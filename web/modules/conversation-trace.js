@@ -146,7 +146,9 @@ function agentTraceGroups(trace,streaming){
     if(item.type==='text'){items.push(item);continue;}
     const step=trace.cancelled&&item.step.status==='running'?{...item.step,status:'cancelled'}:item.step;
     const stopped=step.status==='cancelled'||(trace.failed&&step.status==='running');
-    const last=items.at(-1),group=stopped?'stopped':step.status==='failed'?'failed':agentWorkStepDescription(step).category==='image'?'image':'activity';
+    const empty=step.stepKind==='command'&&step.status==='failed'&&step.meta?.exitCode===1&&
+      ['no_matching_files','no_matching_text'].includes(step.meta.outcome)&&!String(step.output||'').trim()&&!String(step.detail||'').trim();
+    const last=items.at(-1),group=stopped?'stopped':empty?'noMatches':step.status==='failed'?'failed':agentWorkStepDescription(step).category==='image'?'image':'activity';
     if((group==='activity'||group==='image')&&last?.type==='steps'&&last.group===group)last.steps.push(step);
     else items.push({type:'steps',group,steps:[step]});
   }
@@ -229,6 +231,10 @@ function agentWorkGroupSummary(item,active,live=false){
   if(running&&active){
     const {label,icon,category}=agentWorkStepDescription(running);
     return {label:`正在${agentWorkStepLabel(running)}`,icon,running:true,verbs:[label],images:category==='image'?1:0};
+  }
+  if(item.group==='noMatches'){
+    const {label,icon}=agentWorkStepDescription(item.steps[0]);
+    return {label:label+'，未找到匹配项',icon,verbs:[label],outcome:item.group};
   }
   if(item.group==='stopped'||item.group==='failed'){
     const step=item.steps[0],{label,icon}=agentWorkStepDescription(step);

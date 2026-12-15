@@ -105,7 +105,7 @@ def _apply(files, body):
         rows.pop(position)
     generated = []
     for value in values:
-        if not isinstance(value, dict) or set(value) != {'title', 'prompt', 'icon'}:
+        if not isinstance(value, dict) or set(value) - {'materials'} != {'title', 'prompt', 'icon'}:
             raise ValueError('快捷问题保存参数无效。')
         validate_definition('work_example', value)
         text = {k: value[k].strip() for k in ('title', 'prompt')}
@@ -114,6 +114,8 @@ def _apply(files, body):
         changed = any(target.get(k) != v for k, v in text.items())
         target.update(text)
         row['icon'] = value['icon']
+        if 'materials' in value:
+            row['materials'] = value['materials']
         if changed and body.get('selection') and not row.get('translations'):
             other = 'en' if language == 'zh-CN' else 'zh-CN'
             try:

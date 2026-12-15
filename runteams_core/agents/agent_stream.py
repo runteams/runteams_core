@@ -80,7 +80,7 @@ def emit(callback, event):
 
 
 def present_step(event):
-    """Explain a verified rg file-list miss without rewriting its native status.
+    """Explain an empty ripgrep result without rewriting its native status.
 
     Fail closed on compound/unknown commands, diagnostics and other exit codes.
     This also projects old saved traces without changing their stored receipts.
@@ -103,27 +103,40 @@ def present_step(event):
                 and tokens[1] in ('-c', '-lc')):
             command = tokens[2]
             tokens = shlex.split(command)
-        if any(char in command for char in ';|&<>`()$\\\n\r'):
+        # Quoted regexes and globs are data. Reject shell operators, expansions
+        # and incomplete quoting outside literals, even when the action says search.
+        if not re.fullmatch(r"""(?:[^'"$`\\;|&<>()#\r\n]|'[^'\r\n]*'|"[^"$`\\\r\n]*")*""", command):
             return event
-        if len(tokens) < 2 or tokens[0].rsplit('/', 1)[-1] != 'rg' or tokens[1] != '--files':
+        if len(tokens) < 2 or tokens[0].rsplit('/', 1)[-1] != 'rg':
             return event
-        index = 2
+        listing = tokens[1] == '--files'
+        index = 2 if listing else 1
+        pattern = False
         while index < len(tokens):
             token = tokens[index]
             if token in ('--hidden', '--no-ignore', '--no-ignore-vcs', '--no-ignore-parent',
                          '--no-ignore-dot', '--no-ignore-global', '--follow', '-L'):
+                pass
+            elif not listing and token in ('-n', '--line-number', '-i', '--ignore-case',
+                                            '-F', '--fixed-strings', '-S', '--smart-case', '-l',
+                                            '--files-with-matches'):
+                pass
+            elif token in ('-g', '--glob') or (not listing and token in ('-e', '--regexp')):
                 index += 1
-            elif token in ('-g', '--glob'):
-                index += 2
-                if index > len(tokens):
+                if index >= len(tokens):
                     return event
+                pattern |= token in ('-e', '--regexp')
             elif token.startswith('-'):
                 return event
             else:
-                index += 1
+                pattern = True
+            index += 1
+        if not listing and not pattern:
+            return event
     except ValueError:
         return event
-    return {**event, 'meta': {**meta, 'outcome': 'no_matching_files'}}
+    outcome = 'no_matching_files' if listing else 'no_matching_text'
+    return {**event, 'meta': {**meta, 'outcome': outcome}}
 
 
 def present_trace_events(events):

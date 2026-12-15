@@ -109,6 +109,11 @@ function refreshConversationDraftItems(surface){
   const box=conversationInputElement(surface),composer=box&&box.closest(".ccomposer");if(!composer)return;
   const items=composer.querySelector(".cfoot-left > .cattachments");
   const restoreDraftPreview=items?.contains(document.activeElement)?conversationDraftPreviewTarget(document.activeElement):null;
+  const materials=composer.querySelector('.conversation-materials');
+  if(materials){
+    materials.innerHTML=conversationMaterialChips();
+    composer.dataset.localReferences=String(conversationSupportsLocalReferences(surface));
+  }
   if(items)items.innerHTML=conversationDraftItemsHtml(surface);
   conversationSyncSendState(surface);
   if(document.activeElement===document.body)restoreDraftPreview?.()?.focus({preventScroll:true});
@@ -170,12 +175,12 @@ function addConversationLocalReferences(surface,items,panel=S.conversationPanel)
   if(next.filter(item=>item.kind!=="folder_path").length>10){toast("每次最多添加 10 项内容。","err","localReference.limit");return;}
   setConversationAttachments(surface,next);refreshConversationDraftItems(surface);
 }
-async function prepareConversationLocalReferences(surface,out,panel,isCurrent=()=>true){
+async function prepareConversationLocalReferences(surface,out,panel,isCurrent=()=>true,{selectOnly=false}={}){
   if(!isCurrent()||(surface==="panel"&&(S.conversationPanel!==panel||panel?.busy)))return;
   if(out.error){toast(out.error,"err",out.error==="无法读取本地路径，请从＋选择文件或文件夹"?"localReference.pathMissing":undefined);return;}
   const ready=out.references||[],pending=out.pending||[];
   const current=conversationAttachments(surface);
-  if(current.filter(item=>item.kind!=="folder_path").length+ready.filter(ref=>!current.some(item=>item.grant_id===ref.grant_id)).length+pending.length>10){toast("每次最多添加 10 项内容。","err","localReference.limit");return;}
+  if(!selectOnly&&current.filter(item=>item.kind!=="folder_path").length+ready.filter(ref=>!current.some(item=>item.grant_id===ref.grant_id)).length+pending.length>10){toast("每次最多添加 10 项内容。","err","localReference.limit");return;}
   if(pending.length){
     // Choosing, dropping or pasting is the user's explicit selection.
     // Register only identities here; task confirmation still gates content use.
@@ -185,6 +190,7 @@ async function prepareConversationLocalReferences(surface,out,panel,isCurrent=()
     ready.push(...(confirmed.references||[]));S.localAssetGrants=null;
   }
   if(!isCurrent()||(surface==="panel"&&(S.conversationPanel!==panel||panel?.busy)))return;
+  if(selectOnly)return ready;
   addConversationLocalReferences(surface,ready,panel);
 }
 function prepareWindowsReferenceDrop(bridge,files,library){

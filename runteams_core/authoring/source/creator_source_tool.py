@@ -163,6 +163,75 @@ def _validate_arguments(arguments, *, bound_pipeline=False):
         raise AgentToolError('SDK action 可选 schema、reference、submit、import；创建员工先读取合同，再提交完整源码。')
 
 
+# Companion notices for the pinned ffmpeg-static release, in LICENSE / README order.
+# Keep downloads out of the compiler, the import path and the employee runtime.
+_NOTICE_HASHES = {
+    'darwin-arm64': ('cb48bf09a11f5fb576cddb0431c8f5ed0a60157a9ec942adffc13907cbe083f2',
+                     '05ba4b92c96605434b1aaae3eedf5a2c280c9607bf78ffca9a5b536d9af2dc6a'),
+    'darwin-x86_64': ('2e1d16c72fd74e12063776371da757322f8b77589386532f4fd8634bde7de1af',
+                      'e88a0325f8e5b75210355e37341824f074d3cd82def2125be54c914b62848a36'),
+    'linux-arm64': ('8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903',
+                    'd6777d2fd276b23f0ac6666fa619e88ffe4826521881c7ff83836e30cb4acec2'),
+    'linux-x86_64': ('8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903',
+                     '72f4b1b06d419d22ace6e7cc75f06826f90737345aa0b1736158929f4aacc537'),
+    'win32-x86_64': ('8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903',
+                     'a636a7183c58006351acbaf35303c0ed85c6e1320fd4e80de453ba6157de6311'),
+}
+
+
+def _release_file(name, limit, expected):
+    import hashlib
+    import http.client
+    import urllib.request
+    from runteams_core.assets.native_tools import RELEASE
+
+    url = f'https://github.com/eugeneware/ffmpeg-static/releases/download/{RELEASE}/{name}'
+    try:
+        with urllib.request.urlopen(url, timeout=30) as response:
+            body = response.read(limit + 1)
+    except (OSError, http.client.HTTPException) as error:
+        raise CreatorContractError('native_tool_unavailable',
+            f'无法获取 {name}。请保留 native_tools，联网后重试或导入完整的离线资产包。') from error
+    if len(body) > limit or hashlib.sha256(body).hexdigest() != expected:
+        raise CreatorContractError('invalid_native_tools', f'{name} 校验失败。请保留依赖声明并核对发行文件。')
+    return body
+
+
+def _bundle_declared_tools(files, saved, scope):
+    """Only for validated entry declarations on a chat submit with no bundled bytes."""
+    from concurrent.futures import ThreadPoolExecutor
+    from runteams_core.agents.environment.agent_environment import platform_key
+    from runteams_core.assets.native_tools import PAYLOADS, RELEASE, path
+
+    # Replaying a bound submission must work offline and retain the original identity.
+    source_id = saved.get('creator_local_source_id') or (saved.get('source_pipeline_workspace') or {}).get('source_id')
+    if source_id:
+        original = current_store(scope['cache_scope']).files(source_id)
+        return {**files, **{k: v for k, v in original.items() if k.startswith('native-tools/')}}
+
+    entries = strict_json(files['project.json'])['entrypoints']
+    pins = sorted({pin for entry in entries['employees'] + entries.get('pipelines', [])
+                   for pin in strict_json(files[entry]).get('native_tools', [])})
+    platform = platform_key()
+    if not pins or platform not in _NOTICE_HASHES or any(platform not in PAYLOADS.get(pin, {}) for pin in pins):
+        raise CreatorContractError('invalid_native_tools', f'当前平台 {platform} 没有匹配的工具发行包。')
+    distro = platform.replace('x86_64', 'x64')
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        notices = {suffix: pool.submit(_release_file, f'{distro}.{suffix}', 65536, checksum)
+                   for suffix, checksum in zip(('LICENSE', 'README'), _NOTICE_HASHES[platform])}
+        payloads = {pin: pool.submit(_release_file, f"{pin.split('@')[0]}-{distro}.gz",
+                                    *PAYLOADS[pin][platform][0]) for pin in pins}
+        bundled = dict(files)
+        for pin, payload in payloads.items():
+            bundled[path(pin, platform)] = payload.result()
+            for suffix, notice in notices.items():
+                bundled[f'native-tools/{pin}/{platform}.{suffix}'] = notice.result()
+            bundled[f'native-tools/{pin}/origin.txt'] = (
+                f'https://github.com/eugeneware/ffmpeg-static/releases/tag/{RELEASE}\n'.encode())
+    device_data.check(scope)
+    return bundled
+
+
 def tool(arguments, context):
     """General chat reads contracts, imports an attached folder or submits SDK bytes."""
     from runteams_core.storage import product_store as product
@@ -206,7 +275,15 @@ def tool(arguments, context):
                 if tree(old)['sha256'] == saved['source_pipeline_workspace']['source_id']:
                     files = old
             raw = pack(files)
-            report = inspect_source(raw)
+            try:
+                report = inspect_source(raw)
+            except CreatorContractError as error:
+                if (action != 'submit' or error.code != 'invalid_native_tools'
+                        or any(name.startswith('native-tools/') for name in files)):
+                    raise
+                files = _bundle_declared_tools(files, saved, scope)
+                raw = pack(files)
+                report = inspect_source(raw)
             if report['pipelines'] == 1 and strict_json(files['project.json'])['schema'] == 'runteams.creator-project/2':
                 if action == 'submit' and not saved.get('source_pipeline_workspace'):
                     path, = strict_json(files['project.json'])['entrypoints']['pipelines']

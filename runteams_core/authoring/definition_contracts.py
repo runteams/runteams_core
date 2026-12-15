@@ -123,7 +123,25 @@ def _check_business_schema(schema):
         raise ContractError("工作接口引用不存在") from error
 
 
+def validate_question_materials(question):
+    materials = question.get('materials', [])
+    names = [item.get('name', item['label']) for item in materials]
+    if len(names) != len(set(names)) or any(any(ord(c) < 32 for c in name) for name in names):
+        raise ContractError('快捷问题的材料标识无效或重复。')
+    for language in ('zh-CN', 'en'):
+        labels = [item.get('labels', {}).get(language, item['label']).strip() for item in materials]
+        if len(labels) != len(set(labels)):
+            raise ContractError('同一快捷问题的材料名称不能重复。')
+
+
 def _work(value):
+    assets = {item['name']: item['type'] for item in value['assets']}
+    for question in value.get('examples', []):
+        validate_question_materials(question)
+        for item in question.get('materials', []):
+            name = item.get('name', item['label'])
+            if name in assets and assets[name] != item['type']:
+                raise ContractError('快捷问题的材料类型与技能要求不一致。')
     envelope = {'schema','objective','context','parameters','inputs','module_bindings','asset_bindings','skill_key','recovery'}
     for schema in (value['input_schema'],):
         if envelope & (set(schema.get('properties',{})) | set(schema.get('required',[]))):
@@ -214,7 +232,9 @@ def validate_definition(kind, value):
         raise ContractError(path + "：" + error.message)
     # Immutable release and asset bytes remain intact for digest verification.
     result = value if kind == 'portable_skill_bundle' else copy.deepcopy(value)
-    if kind == "work":
+    if kind == "work_example":
+        validate_question_materials(result)
+    elif kind == "work":
         _work(result)
     elif kind in ("skill_extension", "skill_revision"):
         _unique(result["tools"], "id", "工具")

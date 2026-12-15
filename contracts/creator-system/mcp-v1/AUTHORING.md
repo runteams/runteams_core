@@ -2,6 +2,16 @@
 
 Use `runteams.creator-project/2`, `runteams.dependencies/2`, and `runteams.release/2`. Employees retain the existing employee and skill package format, source ZIP, revisions, permissions, and publication receipts.
 
+## Bundled executables
+
+Only declare `native_tools` on the employee or team entry that needs the executables.
+For a chat `submit` with no `native-tools/` files, the host downloads the declared
+catalog releases and notices from GitHub for the author's platform, verifies them
+and saves them inside the asset. No system install is required. If retrieval fails,
+keep required pins and report the missing dependency. Do not drop it to make validation pass.
+For offline authoring or other target platforms, supply the complete bundle:
+imports and existing payloads are validated as supplied, without downloading replacements.
+
 ## Name employees and agent teams
 
 Keep names the user has chosen. If the name is undecided, use the work users want to assign and words they recognize. “Software Localization Specialist” signals expertise in a directory, while “Review UI translations before release” starts a specific assignment.

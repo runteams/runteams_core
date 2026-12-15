@@ -148,3 +148,11 @@ rt-questions .dq-error{color:var(--status-danger)}
  rt-questions .dq-row{transition:background-color .18s,box-shadow .18s}
  rt-questions .dq-trigger{transition:background-color .14s}
 }
+
+rt-questions :is(.dq-material,.dq-material-actions){display:flex;align-items:center;gap:6px;margin-block-start:6px;font-size:var(--fs-sm)}
+rt-questions .dq-material>span,rt-questions .dq-material>label,rt-questions .dq-material button,rt-questions .dq-material-actions button{display:inline-flex;align-items:center;gap:4px;flex:none;white-space:nowrap;margin:0}
+rt-questions .dq-material>input{min-width:0;flex:1;color:inherit;font:inherit;background:var(--surface);border:1px solid var(--border-default);border-radius:var(--radius-sm);padding:4px 6px}
+rt-questions .dq-material input[type=checkbox]{margin:0;width:14px;height:14px;accent-color:var(--action-primary)}
+rt-questions .dq-material-actions{flex-wrap:wrap}
+rt-questions :is(.dq-material,.dq-material-actions) button{color:var(--text-secondary);padding:4px;border-radius:var(--radius-sm)}
+rt-questions :is(.dq-material,.dq-material-actions) button:hover{background:var(--surface-hover)}

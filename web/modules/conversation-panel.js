@@ -7,9 +7,11 @@ function workExampleItems(works,{includeDuplicates=false}={}){
   }));
   for(let n=0;n<6;n++)for(const {work,items} of choices){
     const example=items[n];if(!example||(!includeDuplicates&&examples.some(item=>item.prompt===example.prompt)))continue;
-    const requirements=(work.assets||[]).map(item=>({name:item.name,label:item.label||item.name,type:item.type||'folder',required:item.required!==false,hint:item.selection_hint||''}));
-    const materials=requirements.filter(item=>item.required).map(item=>item.label);
-    examples.push({...example,work:work.name,skill_key:work.package_key||work.key,materials,requirements});
+    const requirements=(example.materials??work.assets??[]).map(item=>({
+      name:item.name,label:item.label||item.name,labels:item.labels,type:item.type||'folder',
+      required:item.required!==false,hint:item.selection_hint||''
+    }));
+    examples.push({...example,work:work.name,skill_key:work.package_key||work.key,requirements});
   }
   return examples;
 }
@@ -18,39 +20,68 @@ function workExamplePreview(prompt){
   const preview=first?first[0].trim():text;
   return preview.length>48?preview.slice(0,48)+'…':preview;
 }
-function clearConversationExampleMaterials(){const panel=S.conversationPanel;if(!panel)return;panel.example_materials=null;scheduleConversationPanelDraftSave();}
+function clearConversationExampleMaterials(){
+  const panel=S.conversationPanel;if(!panel?.example_materials)return;
+  panel.example_materials=null;
+  refreshConversationDraftItems('panel');
+  scheduleConversationPanelDraftSave();
+}
 function assignConversationExampleMaterial(index,value){
-  const panel=S.conversationPanel,row=conversationExampleMaterialRows(panel)[index];if(!row||panel.busy)return;
+  const panel=S.conversationPanel,row=conversationExampleMaterialRows(panel)[index];
+  if(!row||panel.busy||panel.example_materials_picking)return;
   const ref=row.candidates.find(item=>item.grant_id===Number(value));if(!ref)return;
-  panel.example_materials.bindings[row.name]=ref.grant_id;scheduleConversationPanelDraftSave();
+  panel.example_materials.bindings[row.name]=ref.grant_id;
+  refreshConversationDraftItems('panel');scheduleConversationPanelDraftSave();
+}
+function removeConversationExampleMaterial(index){
+  const panel=S.conversationPanel,row=conversationExampleMaterialRows(panel)[index];
+  if(!row?.selected||panel.busy||panel.example_materials_picking)return;
+  delete panel.example_materials.bindings[row.name];
+  setConversationAttachments('panel',panel.attachments.filter(item=>item!==row.selected));
+  refreshConversationDraftItems('panel');
 }
 async function pickConversationExampleMaterial(index){
   const panel=S.conversationPanel,example=panel?.example_materials,row=conversationExampleMaterialRows(panel)[index];if(!row||panel.busy||panel.example_materials_picking)return;
+  const library=S.localLibrary;
+  const current=()=>S.conversationPanel===panel&&!panel.busy&&panel.example_materials===example&&S.localLibrary===library;
   panel.example_materials_picking=true;
   try{
     if(!S.appInfo)await accountSettingsReadAppInfo();
-    if(S.conversationPanel!==panel||panel.busy||panel.example_materials!==example)return;
+    if(!current())return;
     if(!S.appInfo?.native_attachment_picker)return toast('请在这台电脑上的 RunTeams 桌面端选择资料。','info','employeeMaterial.desktopOnly');
     const out=await api('/api/local-references/pick','POST',{kind:row.type});
-    if(S.conversationPanel!==panel||panel.busy||panel.example_materials!==example)return;
+    if(!current())return;
     if(out.error)throw Error(out.error);
     if(!(out.references||[]).length&&!(out.pending||[]).length)return;
-    await prepareConversationLocalReferences('panel',out,panel);
-    if(S.conversationPanel!==panel||panel.busy||panel.example_materials!==example)return;
-    const result=(out.references||[]).find(ref=>ref.local_kind===row.type);
+    const selected=await prepareConversationLocalReferences('panel',out,panel,current,{selectOnly:true});
+    if(!current()||!selected)return;
+    const result=selected.find(ref=>ref.local_kind===row.type);
     if(!result)return toast(`请选择${row.type==='folder'?'文件夹':'文件'}。`,'err',row.type==='folder'?'employeeMaterial.wrongFolder':'employeeMaterial.wrongFile');
-    if(!panel.attachments?.some(ref=>ref.grant_id===result.grant_id))return;
-    const old=row.selected?.grant_id;example.bindings[row.name]=result.grant_id;
-    if(old&&old!==result.grant_id&&!Object.values(example.bindings).includes(old))setConversationAttachments('panel',(panel.attachments||[]).filter(item=>item.grant_id!==old));
-    refreshConversationDraftItems('panel');scheduleConversationPanelDraftSave();
+    const rows=conversationExampleMaterialRows(panel);
+    if(rows.some(other=>other.index!==index&&other.selected?.grant_id===result.grant_id)){
+      return toast('这份材料已选过，请选择另一份。','info','employeeMaterial.alreadyUsed');
+    }
+    const next=(panel.attachments||[]).filter(item=>item!==row.selected);
+    if(!next.some(item=>item.grant_id===result.grant_id))next.push({...result,localId:'ref-'+result.grant_id});
+    if(next.filter(item=>item.kind!=='folder_path').length>10)return toast('每次最多添加 10 项内容。','err','localReference.limit');
+    example.bindings[row.name]=result.grant_id;
+    setConversationAttachments('panel',next);
+    refreshConversationDraftItems('panel');
   }catch(error){if(S.conversationPanel===panel&&panel.example_materials===example)toast(error.message||'资料未添加，请重试。','err',error.message?undefined:'employeeMaterial.pickFailed');}
   finally{panel.example_materials_picking=false;}
 }
 function validateConversationExampleMaterials(panel=S.conversationPanel){
+  if(panel?.example_materials_picking)return false;
   const missing=conversationExampleMaterialRows(panel).filter(row=>row.required&&!row.selected);
   if(!missing.length)return true;
   const names=missing.map(row=>row.label||row.name).join('、');
-  toast(`请点按「＋」选择${names}。`,'err','employeeMaterial.missing',{names});
+  const composer=conversationInputElement('panel')?.closest?.('.ccomposer');
+  const first=composer?.querySelector('.conversation-material.is-required .material-pick');
+  if(first){
+    panel.example_materials.showMissing=true;
+    refreshConversationDraftItems('panel');
+    composer.querySelector('.conversation-material.is-missing .material-pick')?.focus();
+  }else toast(`请先选择${names}。`,'err','employeeMaterial.missing',{names});
   return false;
 }
 

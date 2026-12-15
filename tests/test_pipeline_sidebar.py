@@ -6,7 +6,6 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 from uuid import uuid4
 
 from library_fixture import temporary_library
@@ -25,7 +24,7 @@ from runteams_core.storage import device_data
 
 
 class SidebarTests(unittest.TestCase):
-    def test_duplicate_and_rename(self):
+    def test_rename_and_reject_duplicate(self):
         with temporary_library() as directory:
             subprocess.run([sys.executable, '-B', str(Path(__file__).resolve()), directory],
                 check=True, timeout=45, env={**os.environ, 'RUNTEAMS_DATA': directory,
@@ -62,65 +61,45 @@ def exercise(directory):
                 (stage / sha).write_bytes(raw)
                 rev.commit(files, sid, 'fixture-knowledge', knowledge_stage=stage)
             original_files = rev.files()
-            prior = knowledge_packages.location(rev.root, knowledge_archive.index(original_files)) / sha
 
         row, = request('catalog')['items']
         ref = row['reference']
-        command = dict(reference=ref, operation_id=str(uuid4()), base_revision=row['revision'], duplicate_name='Copy')
-        result = request('edit', **command)
-        check.assertEqual(request('edit', **command), result)
-        other = result['reference']
-        check.assertNotEqual(ref, other)
-        check.assertEqual(len(request('catalog')['items']), 2)
-        check.assertEqual(request('edit-operation', reference=ref, operation_id=command['operation_id'])['state'], 'confirmed')
         original = request('settings', reference=ref)
-        duplicate = request('settings', reference=other)
-        check.assertEqual(original['employees'], duplicate['employees'])
-        check.assertNotEqual(original['asset']['key'], duplicate['asset']['key'])
-        check.assertEqual(dict(original['asset']['pipeline'], name='Copy'), duplicate['asset']['pipeline'])
-        check.assertFalse(request('workspace', reference=other)['workflows'])
-        with app.runtime.scope():
-            after = rev.files()
-            check.assertEqual(original_files[owner], after[owner])
-            check.assertEqual(templates.read(after, other['pipeline_source']), [template])
-            exported = selected_publication_source(after, 'pipeline', other['pipeline_source'])
-            check.assertFalse(templates.index(exported))
-            check.assertFalse(knowledge_archive.index(exported))
-            mapping = knowledge_archive.index(after)
-            check.assertEqual(mapping[owner], mapping[other['pipeline_source']])
-            target = knowledge_packages.location(rev.root, mapping) / sha
-            check.assertEqual(target.read_bytes(), raw)
-            try:
-                os.link(prior, Path(directory) / 'probe')
-            except (OSError, NotImplementedError):
-                pass
-            else:
-                check.assertTrue(target.samefile(prior))
-            # Storage without links must still retain a complete verified package.
-            unlinked = {**after, knowledge_archive.INDEX: original_files[knowledge_archive.INDEX]}
-            with patch.object(os, 'link', side_effect=OSError):
-                with knowledge_packages.duplicate_owner(rev, unlinked, owner, other['pipeline_source']) as stage:
-                    check.assertFalse((stage / sha).samefile(prior))
-                    check.assertEqual((stage / sha).read_bytes(), raw)
-        with check.assertRaises(SourceRevisionChanged):
-            request('edit', **{**command, 'operation_id': str(uuid4())})
-        rename = dict(reference=other, operation_id=str(uuid4()), base_revision=result['revision'], name='Renamed')
+        command = dict(reference=ref, operation_id=str(uuid4()), base_revision=row['revision'])
+        with check.assertRaises(ContractError):
+            request('edit', **command, duplicate_name='Copy')
+        check.assertEqual(request('catalog')['items'], [row])
         for name in [' ', 'x' * 81]:
             with check.assertRaises(ContractError):
-                request('edit', **{**rename, 'name': name})
+                request('edit', **command, name=name)
         for bad in [dict(ref, schema=PIPELINE), dict(ref, library_id=str(uuid4()))]:
             with check.assertRaises(PermissionError):
-                request('edit', **{**command, 'reference': bad})
-        request('edit', **rename)
-        check.assertEqual(request('workspace', reference=other)['name'], 'Renamed')
-        check.assertEqual(request('workspace', reference=ref)['name'], 'Original')
-        request('trash', reference=ref)
-        check.assertEqual(request('catalog')['items'][0]['reference'], other)
-        employee, = request('settings', reference=other)['employees']
-        check.assertEqual(employee['reference'], original['employees'][0]['reference'])
-        check.assertNotIn('error', employee)
-        with check.assertRaises(ContractError):
-            request('edit', **command)
+                request('edit', **{**command, 'reference': bad}, name='Renamed')
+
+        result = request('edit', **command, name='Renamed')
+        check.assertEqual(result['reference'], ref)
+        check.assertEqual(request('edit', **command, name='Renamed'), result)
+        check.assertEqual(request('edit-operation', reference=ref, operation_id=command['operation_id'])['state'], 'confirmed')
+        with check.assertRaises(SourceRevisionChanged):
+            request('edit', **{**command, 'operation_id': str(uuid4())}, name='Stale')
+        renamed, = request('catalog')['items']
+        check.assertEqual(renamed['reference'], ref)
+        check.assertEqual(renamed['name'], 'Renamed')
+        check.assertEqual(request('workspace', reference=ref)['name'], 'Renamed')
+        updated = request('settings', reference=ref)
+        employee, = original['employees']
+        check.assertEqual(updated['employees'], [{**employee, 'revision': result['revision']}])
+        check.assertEqual(original['asset']['key'], updated['asset']['key'])
+        check.assertEqual(dict(original['asset']['pipeline'], name='Renamed'), updated['asset']['pipeline'])
+        with app.runtime.scope():
+            after = rev.files()
+            check.assertEqual(after, {**original_files, owner: after[owner]})
+            check.assertEqual(templates.read(after, owner), [template])
+            exported = selected_publication_source(after, 'pipeline', owner)
+            check.assertFalse(templates.index(exported))
+            check.assertFalse(knowledge_archive.index(exported))
+            target = knowledge_packages.location(rev.root, knowledge_archive.index(after)) / sha
+            check.assertEqual(target.read_bytes(), raw)
     finally:
         app.close()
 

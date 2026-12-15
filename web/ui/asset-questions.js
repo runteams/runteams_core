@@ -40,7 +40,10 @@
     const control=e.target.closest('button[data-action]');
     if(control&&!this.busy)void this.act(control.dataset.action,control.dataset.value);
    };
-   this.oninput=()=>{this.querySelector('.dq-error').textContent='';};
+   this.oninput=e=>{
+    this.querySelector('.dq-error').textContent='';
+    if(this.edit&&e.target.closest('.dq-materials'))this.edit.materialsChanged=true;
+   };
    this.onkeydown=e=>{
     if(!this.edit||this.busy||e.isComposing)return;
     if(e.key==='Enter'&&e.target===this.nameInput){e.preventDefault();this.promptInput.focus();}
@@ -103,7 +106,7 @@
    if(this.busy)return false;
    if(!this.edit)return true;
    const {base,icon}=this.edit;
-   if(!this.first&&base.icon===icon&&base.title===this.nameInput.value&&base.prompt===this.promptInput.value)return true;
+   if(!this.first&&!this.edit.materialsChanged&&base.icon===icon&&base.title===this.nameInput.value&&base.prompt===this.promptInput.value)return true;
    this.warn(t('pending'));
    return false;
   }
@@ -112,6 +115,7 @@
     const collapsed=this.querySelector('.settings-section-toggle[aria-expanded="false"]');
     if(collapsed)RunTeamsAssetOverview.toggleSection(collapsed);
    }
+   if(action==='addMaterial'||action==='removeMaterial')return this.changeMaterials(action,value);
    if(action==='cancel')return this.close();
    if(action==='pick'||action==='icon')return this.pick(value);
    if(action==='save'||action==='delete')return this.save(action);
@@ -127,10 +131,56 @@
    }
    this.open(action==='add'?-1:Number(value));
   }
+  materialRow(item){
+   const label=item.labels?.[this.edit.language]||item.label||item.name;
+   return `<div class="dq-material" data-name="${esc(item.key)}">
+    <span title="${t(item.type)}">${this.icon(item.type==='folder'?'folder':'doc')}</span>
+    <input type="text" maxlength="160" aria-label="${t('materialLabel')}" placeholder="${t('materialLabel')}" value="${esc(label)}">
+    <label><input type="checkbox" ${item.required?'checked':''}>${t('materialRequired')}</label>
+    ${button('removeMaterial',this.icon('x'),`data-value="${esc(item.key)}" aria-label="${t('removeMaterial')}"`)}
+   </div>`;
+  }
+  changeMaterials(action,type){
+   const edit=this.edit,list=this.row.querySelector('.dq-materials');
+   if(action==='removeMaterial'){
+    const row=Array.from(list.children).find(node=>node.dataset.name===type);
+    if(!row)return;
+    row.remove();edit.materials=edit.materials.filter(item=>item.key!==type);
+   }else{
+    if(edit.materials.length>=10)return this.warn(t('materialLimit'));
+    const item={type,key:String(edit.nextKey++),label:'',required:true};
+    edit.materials.push(item);
+    list.insertAdjacentHTML('beforeend',this.materialRow(item));
+    list.lastElementChild.querySelector('input').focus();
+   }
+   edit.materialsChanged=true;
+   this.row.querySelector('.dq-error').textContent='';
+   reveal(this.row);
+  }
+  readMaterials(){
+   const labels=new Set(),items=[];
+   for(const [index,row] of Array.from(this.row.querySelectorAll('.dq-material')).entries()){
+    const input=row.querySelector('input[type=text]'),label=input.value.trim();
+    if(!label||labels.has(label)){
+     input.focus();this.warn(t('materialInvalid'));return null;
+    }
+    labels.add(label);
+    const {name,type,labels:translations,label:original}=this.edit.materials[index];
+    const item={...(name?{name}:{}),type,label,required:row.querySelector('[type=checkbox]').checked};
+    if(translations){
+     item.labels={...translations};
+     if(translations[this.edit.language]){item.labels[this.edit.language]=label;item.label=original;}
+    }
+    items.push(item);
+   }
+   return items;
+  }
   async open(index){
    const item=this.info.questions[index],fresh=!item||this.picking;
    const base=fresh?{icon:'spark',title:'',prompt:''}:{icon:icons.includes(item.icon)?item.icon:'spark',...conversationWorkExampleText(item)};
    this.edit={index,base,icon:base.icon,action:!item?'add':fresh?'replace':'edit',language:RunTeamsLocale.language};
+   this.edit.materials=fresh?[]:(item.materials??item.requirements??[]).map((material,i)=>({...material,key:String(i)}));
+   this.edit.nextKey=this.edit.materials.length;
    this.picking=false;
    this.draw();
    const list=this.querySelector('.dq-list');
@@ -146,6 +196,8 @@
      <div hidden class="dq-icons">${icons.map(icon=>button('icon',this.icon(icon),
       `data-value="${icon}" aria-label="${t(icon)}" title="${t(icon)}" aria-pressed="${icon===base.icon}"`)).join('')}</div>
      <label>${t('prompt')}<textarea maxlength="2000" placeholder="${t('content')}">${esc(base.prompt)}</textarea></label>
+     ${this.saveSource?'':`<div class="dq-materials">${this.edit.materials.map(item=>this.materialRow(item)).join('')}</div>
+     <div class="dq-material-actions">${['file','folder'].map(type=>button('addMaterial',this.icon('plus')+t(type),`data-value="${type}"`)).join('')}</div>`}
      ${fresh&&item?'<div class="dq-notice">'+t('replace')+'</div>':''}
      ${translate?'<div class="dq-notice">'+t('translate')+'</div>':''}
      <div class="dq-error" role="alert"></div>
@@ -199,7 +251,13 @@
      return this.warn(t(!value[key]?'required':'duplicate'));
     }
    }
+   if(this.edit.materialsChanged){
+    value.materials=this.readMaterials();
+    if(!value.materials)return;
+   }
    if(!questions.length&&!this.first){
+    this.edit.materials=[];this.edit.materialsChanged=false;
+    this.row.querySelector('.dq-materials')?.replaceChildren();
     this.first=value;
     this.nameInput.value=this.promptInput.value='';
     this.row.querySelector('[data-action=save]').textContent=t('save');

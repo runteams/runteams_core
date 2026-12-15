@@ -42,6 +42,8 @@ function conversationWorkExampleAttribute(example){
 
 globalThis.RunTeamsLocale?.onChange(({language,previousLanguage})=>{
   if(language===previousLanguage)return;
+  const materials=conversationInputElement('panel')?.closest?.('.ccomposer')?.querySelector('.conversation-materials');
+  if(materials)materials.innerHTML=conversationMaterialChips();
   for(const button of document.querySelectorAll('button[data-work-example]')){
     const {title,prompt}=conversationWorkExampleText(JSON.parse(button.dataset.workExample));
     const label=button.querySelector('[data-work-example-label]')||button;
@@ -53,13 +55,34 @@ globalThis.RunTeamsLocale?.onChange(({language,previousLanguage})=>{
 
 function conversationExampleMaterialRows(panel=S.conversationPanel){
   const example=panel?.example_materials;if(!example)return [];
-  const refs=(panel.attachments||[]).filter(item=>item.kind==='local_asset'),bindings=example.bindings||(example.bindings={}),requirements=example.requirements||[];
-  const rows=requirements.map((item,index)=>({ ...item,index,candidates:refs.filter(ref=>ref.local_kind===item.type),selected:refs.find(ref=>ref.grant_id===Number(bindings[item.name])&&ref.local_kind===item.type)}));
+  const refs=(panel.attachments||[]).filter(item=>item.kind==='local_asset'),requirements=example.requirements||[];
+  if(!example.bindings||Object.getPrototypeOf(example.bindings))example.bindings=Object.assign(Object.create(null),example.bindings);
+  const bindings=example.bindings;
+  const rows=requirements.map((item,index)=>({
+    ...item,index,name:item.name||item.label,label:item.labels?.[globalThis.RunTeamsLocale?.language]||item.label||item.name,
+    selected:refs.find(ref=>ref.grant_id===Number(bindings[item.name||item.label])&&ref.local_kind===item.type)
+  }));
   for(const type of ['file','folder']){
     const missing=rows.filter(row=>row.type===type&&!row.selected),used=new Set(rows.filter(row=>row.selected).map(row=>row.selected.grant_id)),available=refs.filter(ref=>ref.local_kind===type&&!used.has(ref.grant_id));
     if(missing.length===1&&available.length===1){missing[0].selected=available[0];bindings[missing[0].name]=available[0].grant_id;}
   }
+  const assigned=new Set(rows.map(row=>row.selected?.grant_id));
+  for(const row of rows)row.candidates=refs.filter(ref=>ref.local_kind===row.type&&!assigned.has(ref.grant_id));
   return rows;
+}
+
+function conversationMaterialChips(panel=S.conversationPanel){
+  const t=(key,vars)=>RunTeamsLocale.t('employeeMaterial.'+key,vars);
+  return conversationExampleMaterialRows(panel).map(row=>{
+    const {selected,index,label,required}=row;
+    const missing=!selected&&required&&panel.example_materials.showMissing;
+    const state=selected?'is-selected':required?'is-required':'is-optional';
+    const text=selected?.name||t(missing?'missing':required?'chooseNamed':'optionalNamed',{names:label});
+    const title=selected?t('replaceNamed',{label,name:selected.name}):[text,conversationMaterialHint(row)].filter(Boolean).join(' · ');
+    const pick=`<button type="button" class="material-pick" title="${esc(title)}" aria-label="${esc(title)}" ${missing?'aria-invalid="true"':''} onclick="pickConversationExampleMaterial(${index})">${ICON(row.type==='folder'?'folder':'doc')}<span>${esc(text)}</span></button>`;
+    const remove=selected?`<button type="button" class="material-remove" aria-label="${esc(RunTeamsLocale.t('localReference.removeNamed',{name:selected.name}))}" onclick="removeConversationExampleMaterial(${index})">${ICON('x')}</button>`:'';
+    return `<span class="conversation-material ${state}${missing?' is-missing':''}">${pick}${remove}</span>`;
+  }).join('');
 }
 
 function conversationMaterialHint(item){
@@ -85,7 +108,11 @@ function conversationExampleMaterialMenuItems(panel){
         icon:folder?'folder':'paperclip',disabled:panel.busy,fn:()=>assignConversationExampleMaterial(row.index,ref.grant_id)});
     }
   }
-  if(items.length)items.push({label:'取消资料选择',labelKey:'employeeMaterial.cancel',icon:'x',disabled:panel.busy,fn:clearConversationExampleMaterials});
+  if(items.length){
+    items.push({label:'转为普通消息',labelKey:'employeeMaterial.cancel',icon:'x',disabled:panel.busy,fn:clearConversationExampleMaterials});
+    const folder=conversationInputElement('panel')?.closest?.('.ccomposer')?.querySelector('.conversation-folder-control:not(:has(.conversation-folder-clear)) [data-work-folder]');
+    if(folder)items.push({label:'工作文件夹',labelKey:'workFolder.title',icon:'folder',disabled:folder.disabled,fn:()=>folder.click()});
+  }
   return items;
 }
 

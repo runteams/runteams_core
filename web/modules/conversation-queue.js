@@ -280,6 +280,7 @@ async function conversationSubmit(surface,send){
   const owner=panel||S;
   if(conversationSteerMatchesDraft(owner?.steerRequest,conversationInputValue(conversationInputElement(surface)).trim(),conversationAttachments(surface))){if(conversationCanSteer(surface))return conversationSteer(surface,true);return;}
   if(conversationSendDisabled(surface,!!busy,conversationInputValue(conversationInputElement(surface)))){conversationSyncSendState(surface);return;}
+  if(panel?.example_materials&&!validateConversationExampleMaterials(panel))return;
   if(busy){if(conversationQueueEnabled())return conversationQueueEnqueue(surface);if(conversationCanSteer(surface))return conversationSteer(surface);return;}
   const queue=conversationQueueState(surface);if(queue?.items.length){if(!conversationQueueEnqueue(surface))return;return conversationQueueResume(surface);}
   const messages=panel?(panel.messages||[]):(S.chatMsgs||[]),beforeCount=messages.length,previousFailure=messages.at(-1);

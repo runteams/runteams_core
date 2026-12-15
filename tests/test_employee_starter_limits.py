@@ -63,6 +63,19 @@ def source(*counts, translated=True):
 
 
 class StarterLimits(unittest.TestCase):
+    def test_question_materials_are_portable_unique_and_never_specify_paths(self):
+        from runteams_core.pipelines.portable_pipeline import validate_quick_questions
+        slot = {'type': 'folder', 'name': 'project', 'label': '项目', 'labels': {'en': 'Project'}, 'required': True}
+        rows = [{**STARTERS[0], 'materials': [slot]}, {**STARTERS[1], 'materials': []}]
+        files = project(rows)
+        asset = compile_definitions(files, compile_source(files))['employees']['employee.json']
+        self.assertEqual(extension(asset['skill_bundles'][0])['work']['examples'], rows)
+        self.assertEqual(validate_quick_questions(rows), rows)
+        for invalid in [[slot, slot], [slot, {**slot, 'name': 'other'}], [{**slot, 'path': '/tmp'}],
+                        [{**slot, 'required': 'no'}], [{**slot, 'type': 'url'}]]:
+            with self.assertRaises(ValueError):
+                validate_quick_questions([{**STARTERS[0], 'materials': invalid}, STARTERS[1]])
+
     def test_limits_across_skills_and_legacy_edit(self):
         for after in (source(1, 1), source(2, 1)):
             validate_edit(source(1), after)
@@ -172,7 +185,8 @@ class DrawerQuestions(unittest.TestCase):
         from runteams_core.authoring.source.creator_source_revisions import SourceRevisionChanged
         questions = [STARTERS[0], {**STARTERS[1], 'translations': {
             'zh-CN': {'title': '发现阻碍', 'prompt': '请指出项目里尚未解决的阻碍。'}}}]
-        value = {'icon': 'clock', 'title': '本周进度', 'prompt': '总结本周的进度'}
+        value = {'icon': 'clock', 'title': '本周进度', 'prompt': '总结本周的进度',
+                 'materials': [{'type': 'file', 'required': True, 'label': '记录'}]}
         added = {'icon': 'search', 'title': '查找文件', 'prompt': '查找所有报告'}
         translated = {'title': 'Find files', 'prompt': 'Find all reports'}
         for kind, entry, files in [
