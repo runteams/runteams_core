@@ -59,7 +59,7 @@ def refresh_bundle(ref, bundle):
     updated = None
     for key, role in bundle['roles'].items():
         package, selection = role['package'], configured[key]
-        if selection is None and package['runtime'].get('selection_source') != 'position_override':
+        if selection is None and package['runtime'].get('selection_source') not in ('position_override', 'buyer_default'):
             continue
         requirement = package_asset(package)['employee']['runtime_requirement']
         runtime = resolve_runtime(requirement, selection=selection)

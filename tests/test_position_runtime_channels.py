@@ -54,6 +54,39 @@ class PositionRuntimeChannelsTest(TestCase):
             self.assertEqual(defaulted['model'], 'gemini-4-neon')
             self.assertTrue(source_employee_runtime.runtime_matches_requirement(defaulted, requirement))
 
+    def test_author_model_missing_on_this_device_falls_back_to_a_connected_channel(self):
+        channels = [
+            {'id': 1, 'name': 'Claude 订阅', 'provider': 'claude-code', 'enabled': 1, 'is_default': 1},
+            {'id': 2, 'name': 'Codex 订阅', 'provider': 'codex', 'enabled': 1, 'is_default': 0},
+        ]
+        catalogs = {1: {'models': [{'value': 'opus', 'efforts': ['medium', 'high'], 'default_effort': 'high'}]},
+                    2: None}
+        requirement = {'provider': 'codex', 'model': 'gpt-6.2-sol', 'effort': 'medium'}
+        with patch('runteams_core.storage.product_store.list_channels', return_value=channels), \
+                patch('runteams_core.storage.device_data.settings', return_value={}), \
+                patch('runteams_core.agents.models.model_channels.automatic_model', return_value='opus'), \
+                patch('runteams_core.agents.models.model_channels.normalize_selection', side_effect=lambda _c, m, e, catalog=None: (m, e)):
+            chosen = source_employee_runtime.resolve_runtime(requirement, catalogs=catalogs)
+            self.assertEqual((chosen['provider'], chosen['model'], chosen['effort']), ('claude-code', 'opus', 'medium'))
+            self.assertEqual(chosen['selection_source'], 'buyer_default')
+            self.assertTrue(source_employee_runtime.runtime_matches_requirement(chosen, requirement))
+            # Once the author's channel works again the requirement is honoured exactly.
+            catalogs[2] = {'models': [{'value': 'gpt-6.2-sol', 'efforts': ['medium'], 'default_effort': 'medium'}]}
+            exact = source_employee_runtime.resolve_runtime(requirement, catalogs=catalogs)
+            self.assertEqual((exact['provider'], exact['model']), ('codex', 'gpt-6.2-sol'))
+            self.assertNotIn('selection_source', exact)
+            # A caller that demands the exact provider still gets a clear refusal.
+            catalogs[2] = None
+            with self.assertRaises(source_employee_runtime.ContractError):
+                source_employee_runtime.resolve_runtime(requirement, catalogs=catalogs, strict_provider=True)
+
+    def test_missing_author_channel_is_named_when_nothing_else_works(self):
+        channels = [{'id': 1, 'name': 'Claude 订阅', 'provider': 'claude-code', 'enabled': 1, 'is_default': 1}]
+        with patch('runteams_core.storage.product_store.list_channels', return_value=channels), \
+                patch('runteams_core.storage.device_data.settings', return_value={}):
+            with self.assertRaisesRegex(source_employee_runtime.ContractError, 'codex'):
+                source_employee_runtime.resolve_runtime({'provider': 'codex', 'model': 'gpt-6.2-sol'}, catalogs={1: None})
+
     def test_position_configuration_lists_all_enabled_ready_channels(self):
         channels = [
             {'id': 2, 'name': 'Codex 订阅', 'provider': 'codex', 'enabled': 1, 'is_default': 0},

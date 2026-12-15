@@ -120,6 +120,10 @@ class LocalApplication:
         from runteams_core.application.http.local_pipeline_http import handles as pipeline_handles, dispatch as pipeline_dispatch
         if pipeline_handles(path):
             with self.runtime.scope():return pipeline_dispatch(self.runtime,method,path,data)
+        from runteams_core.teams import team_http
+        if team_http.handles(path):
+            with self.runtime.scope():
+                return team_http.dispatch(method, path, data, wake=lambda: self.runtime.team_executor())
         from runteams_core.application.http.local_employee_http import handles as employee_handles, dispatch as employee_dispatch
         if employee_handles(path):
             with self.runtime.scope():return employee_dispatch(self.runtime,method,path,data)

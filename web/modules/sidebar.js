@@ -695,11 +695,12 @@ function rail(){
   const pipelinesExpanded=S.railSections.pipelines;
   const pipelineActive=railSelectedSurface==="source-pipeline";
   const pipelineTree=RunTeamsSourcePipelines.sidebar({active:pipelineActive&&pipelinesExpanded});
+  if(pipelinesExpanded)RunTeamsTeams.ensureTeams();
   const pipelineStatus=railPipelineReadStatus(pipelineTree.failure);
   const catalog=RunTeamsSourcePipelines.catalogState();
   const pipelineContent=pipelineTree.markup||(!catalog.ready&&catalog.loading&&!catalog.failed
     ?RunTeamsLoadFailure.sectionPlaceholder({widths:[62,48],icon:true,loadingKey:'globalSearch.pipelinesLoading',loadingLabel:'正在读取团队目录'})
-    :!pipelineStatus&&catalog.ready?'<p class="rail-section-hint rail-section-empty" data-app-i18n="shell.pipelinesEmpty">暂无团队</p>':'');
+    :'');
   const pipelineSectionSelected=pipelineActive&&!pipelineTree.selected&&(!pipelinesExpanded||!RunTeamsSourcePipelines.current()?.loading);
   const mode=activeRailMode(),navTab=S.railNavTab||"team",modeSwitch=RunTeamsShell.modeTabs(navTab,ICON),botCreateAction=navTab==="bots"?`<button type="button" class="rail-bot-create" title="创建员工" aria-label="创建员工" data-app-i18n-title="shell.createEmployee" data-app-i18n-aria-label="shell.createEmployee" onclick="newEmployeeConversation()">${ICON("plus")}</button>`:"";
 
@@ -710,7 +711,7 @@ function rail(){
   ].map(([label,icon,action,surface,className,selected,labelKey,disclosure])=>RunTeamsShell.navigationItem({label,labelKey:labelKey??(surface==="docs"?"shell.documents":undefined),icon,action,selected:selected??railSelectedSurface===surface,className,disclosure})).join("")}${RunTeamsHost.shell.secondaryNavigation?.(railSelectedSurface)||""}${RunTeamsShell.trashEntry({surface:railSelectedSurface,icon:ICON})}<div class="rail-pipelines-navigation${pipelineActive?" is-active":""}">${RunTeamsShell.navigationItem({label:"团队",labelKey:"shell.pipelines",icon:ICON("flow"),action:"toggleRailPipelines()",selected:pipelineSectionSelected,className:"rail-pipelines",disclosure:{expanded:pipelinesExpanded,controls:"rail-section-pipelines"}})}<button class="rail-pipeline-add" type="button" title="新建团队" aria-label="新建团队" data-app-i18n-aria-label="shell.newPipeline" data-app-i18n-title="shell.newPipeline" onclick="RunTeamsSourcePipelines.newPipeline()">${ICON("plus")}</button>${pipelineStatus}</div></div>`;
   const navigationBody=`<div class="railmid-shell"><div class="railmid" onscroll="syncRailScrollState(this)">
       ${primaryNavigation}
-      <section class="rail-section pipeline-sec" aria-label="团队" data-app-i18n-aria-label="shell.pipelines"><div id="rail-section-pipelines" class="rail-pipeline-tree"${pipelinesExpanded?"":" hidden"}>${pipelineContent}</div></section>
+      <section class="rail-section pipeline-sec" aria-label="团队" data-app-i18n-aria-label="shell.pipelines"><div id="rail-section-pipelines" class="rail-pipeline-tree"${pipelinesExpanded?"":" hidden"}>${RunTeamsTeams.sidebar()}${pipelineContent}</div></section>
       <div class="rail-personal-sections">${RunTeamsHost.shell.shortcuts()}${RunTeamsSidebar.markup()}${railRecentMarkup()}</div>
     </div></div>`;
   const accountFooter=RunTeamsShell.accountEntry({icon:ICON});

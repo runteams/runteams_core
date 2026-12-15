@@ -176,6 +176,21 @@ def bind_prepared_task_directory(chat_id, directory, workflow_id, task_id, opera
         return selection
 
 
+def bind_team_task_directory(chat_id, directory, task_id):
+    """Seal a new team task conversation to its goal workspace before its first turn."""
+    from runteams_core.storage import product_store as store
+
+    with store.chat_lock(chat_id):
+        item = session(chat_id)
+        if (not item or item.get('messages')
+                or (item.get('context') or {}).get('team_task', {}).get('task_id') != task_id):
+            raise PermissionError('团队任务对话已开始或归属已变化。')
+        selection = prepared_task_directory(chat_id, directory, 'team-task-{}'.format(task_id))
+        with records() as data:
+            data['chats'][selection['origin']] = selection['choice']
+        return selection
+
+
 def _change(chat_id, scope, *, selected=None, selection_id=None):
     """Change only the idle conversation. A queued assignment keeps its exact grant."""
     from runteams_core.storage import device_runtime_links

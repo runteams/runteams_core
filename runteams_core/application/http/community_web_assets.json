@@ -371,6 +371,14 @@
     "web/ui/static-pages.js",
     "text/javascript; charset=utf-8"
   ],
+  "/ui/team-goals.css": [
+    "web/ui/team-goals.css",
+    "text/css; charset=utf-8"
+  ],
+  "/ui/team-goals.js": [
+    "web/ui/team-goals.js",
+    "text/javascript; charset=utf-8"
+  ],
   "/ui/tokens.css": [
     "web/ui/tokens.css",
     "text/css; charset=utf-8"

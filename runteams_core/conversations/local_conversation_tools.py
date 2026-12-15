@@ -91,7 +91,19 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
     automation_available = chat_automation_tool.bind_turn(context, user_message_id, cancel, automation_invoke)
     if automation_available:
         names += (chat_automation_tool.TOOL,)
-    if worker:
+    from runteams_core.teams import team_runtime
+    team_tool = team_runtime.tool_name(chat.get('context'))
+    if team_tool and not worker:
+        # The lead and instruction-only members work only through their role tool.
+        names = tuple(name for name in names if name == 'runteams_get_environment') + (team_tool,)
+    elif team_tool:
+        # An employee member keeps its own skills and programs; the team task replaces its own work reporting.
+        names = tuple(name for name in names if name not in (
+            'runteams_propose_task', 'runteams_propose_tasks', 'runteams_get_context', 'runteams_request_choice',
+            'runteams_work_report')) + (team_tool,)
+    if team_tool and not worker:
+        scope_guidance = 'Work only through {} and the files of the goal workspace.'.format(team_tool)
+    elif worker:
         scope_guidance = ('Work within the frozen employee role. Use runteams_work_report for reports and '
                           'only the configured runteams_employee_data tool for structured data.')
     elif pipeline_workspace:
@@ -183,8 +195,10 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
         from runteams_core.agents import agent_skills
         instructions+='\n'+agent_skills.instructions(('runteams-work-execution','runteams-reply-content'))
         instructions += '\nEdit the bound source when the user asks to change the employee. Use the current role and skills for work assigned directly in this conversation.'
-    if authoring or worker and not pipeline_worker and not getattr(cancel,'background_employee_work',False):
+    if authoring or worker and not pipeline_worker and not team_tool and not getattr(cancel,'background_employee_work',False):
         instructions += '\n'+agent_guidance.EMPLOYEE_CHAT_WORK
+    if team_tool:
+        instructions += '\n\n# Team task\n' + team_runtime.instructions(chat['context'])
     if pipeline_worker:
         instructions+='\nUse only runteams_pipeline_work to read the frozen handoff, check result_schema, and submit the position result. Do not dispatch separate work or decide approvals reserved for a person. A completed conversation does not complete the handoff; always end with a submit.'
     if pipeline_workspace:
@@ -229,6 +243,8 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
     policy = snapshot(getattr(cancel, 'language_policy', None) or chat.get('context', {}).get('language_policy'))
     context['language_policy'] = policy
     instructions += '\n\n' + guidance(policy, ordinary_chat=ordinary_chat)
+    if team_tool and not worker:
+        names = tuple(name for name in names if name in ('runteams_get_environment', team_tool))
     user_message = message + ('\n\n' + content if content else '')
     if channel['provider'] == 'codex':
         from runteams_core.agents import codex_threads

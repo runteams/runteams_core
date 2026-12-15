@@ -103,3 +103,35 @@ class ModelChannelCompatibilityTests(unittest.TestCase):
             self.assertEqual(result['status'], 'ready')
             self.assertEqual(result['version'], '1.5.25')
             self.assertEqual(run.call_count, 2)
+
+
+class ClaudeConnectionVerificationTests(unittest.TestCase):
+    """Only an explicit login rejection disconnects the Claude channel."""
+
+    def _auth(self, usage):
+        logged_in = CompletedProcess(['claude'], 0, '{"loggedIn": true, "email": "a@b.c"}', '')
+        with patch.object(model_channels, '_run', return_value=logged_in), \
+             patch.object(model_channels, '_claude_channel_usage', **usage):
+            return model_channels._probe_claude_auth('claude', {})
+
+    def _connected(self, auth):
+        return model_channels.is_connected({'provider': 'claude-code', 'enabled': 1},
+                                           {**auth, 'installed': True, 'compatible': True})
+
+    def test_slow_quota_read_leaves_the_channel_usable(self):
+        for usage in ({'side_effect': __import__('subprocess').TimeoutExpired('claude', 5)},
+                      {'return_value': {'status': 'error', 'code': 'timeout'}}):
+            auth = self._auth(usage)
+            self.assertEqual(auth['status'], 'ready')
+            self.assertIsNone(auth['connection_verified'])
+            self.assertTrue(self._connected(auth))
+
+    def test_answer_without_quota_windows_still_verifies_the_login(self):
+        auth = self._auth({'return_value': {'status': 'unavailable', 'code': 'plan_unavailable'}})
+        self.assertIs(auth['connection_verified'], True)
+        self.assertTrue(self._connected(auth))
+
+    def test_rejected_login_disconnects(self):
+        auth = self._auth({'return_value': {'status': 'error', 'code': 'authentication_failed'}})
+        self.assertEqual(auth['status'], 'login_required')
+        self.assertFalse(self._connected(auth))

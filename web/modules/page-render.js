@@ -88,6 +88,7 @@ function render(){
   const inTrash = S.surface==="trash";
   const inDocs = S.surface==="docs";
   const inDesignSystem = S.surface==="design-system";
+  const inTeams = S.surface==="team-goals"&&!S.pageTransition;
   const sourcePipelineLayout=S.surface==="source-pipeline";
   const corePipelineLayout=sourcePipelineLayout&&!S.pageTransition;
   const openingEmployeePage=S.surface==="team"&&!S.pageTransition&&!S.conversationPanel&&RunTeamsRoutes.preview(location.href).kind==="employee-work";
@@ -111,7 +112,7 @@ function render(){
   S._selKey = selKey;
   // 从文档页切去别的页面时先收掉阅读器：不收的话下面的重绘守卫会一直冻住主区，点什么都换不了页
   if(S.docReader&&!inDocs)teardownDocumentReader();
-  const content = sourcePipelineLayout?RunTeamsSourcePipelines.workspace():conversationMainActive?conversationWorkspaceMain({includeHeader:!conversationDrawerUnderHeader}):S.pageTransition?pageTransitionMain():inDesignSystem?designSystemMain():(RunTeamsHost.lifecycle.content?.()??(inDocs?(S.docReader?documentReaderMain():docsMain()):inTrash?trashMain():conversationWorkspaceMain()));
+  const content = sourcePipelineLayout?RunTeamsSourcePipelines.workspace():conversationMainActive?conversationWorkspaceMain({includeHeader:!conversationDrawerUnderHeader}):S.pageTransition?pageTransitionMain():inDesignSystem?designSystemMain():inTeams?RunTeamsTeams.workspace():(RunTeamsHost.lifecycle.content?.()??(inDocs?(S.docReader?documentReaderMain():docsMain()):inTrash?trashMain():conversationWorkspaceMain()));
   const drawerContent = detailView?.content()||'';
   const drawerInner = showDrawer ? (anim ? drawerContent.replace('class="drawer"','class="drawer din"') : drawerContent) : "";
   const railH   = rail().replace('class="rail"','class="rail" id="rgRail"');
