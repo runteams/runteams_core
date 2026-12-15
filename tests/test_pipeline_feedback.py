@@ -873,6 +873,39 @@ class PipelineFeedbackTests(TestCase):
             context['employee_work']['workflow_id']+=1
             self.assertFalse(project(work,frozen)['reply'])
 
+    def test_cut_off_turn_resumes_in_the_same_chat_at_most_twice(self):
+        self.core._matching_edge = lambda *_: None
+        from runteams_core.employees import employee_context
+        employee = SimpleNamespace(package_asset=lambda _: {'skill_bundles': []})
+
+        def cut_off(frozen):
+            snapshot = {**frozen, 'package': {}, 'work_chat_id': 17, 'send_admitted': True, 'employee_run_id': 12}
+            snapshot['pipeline_work'] = {**snapshot['pipeline_work'], 'asset': {'pipeline': {}}}
+            with self.repo.connect() as connection:
+                connection.execute("UPDATE workflow_runs SET state='running',snapshot_json=? WHERE id=?",
+                                   (json.dumps(snapshot), self.identifier))
+            return flow.finish_turn(self.core, self.identifier, 'interrupted', '连接中断',
+                                    expected_visit=snapshot['pipeline_visit'])
+
+        with patch.object(employee_context, 'current', return_value=employee), \
+                patch.object(flow, '_verify_continuation_session'), \
+                patch.object(flow, '_queue_result_correction', return_value=False):
+            current = {k: v for k, v in self.snapshot.items() if k != 'pipeline_waiting'}
+            for attempt in (1, 2):
+                self.assertEqual(cut_off(current), 'ready')
+                current = self.read()['snapshot']
+                self.assertEqual(current['employee_followup']['action'], 'continue_work')
+                self.assertEqual(current['pipeline_auto_continue'], {'position_key': 'test', 'count': attempt})
+                self.assertNotIn('pipeline_unresolved', current)
+            self.assertEqual(cut_off(current), 'interrupted')
+        events = [e['type'] for e in self.repo.events('workflow_run:' + str(self.identifier))]
+        self.assertEqual(events.count('workflow.auto_continued'), 2)
+
+    def test_user_pause_is_never_auto_continued(self):
+        frozen = {'pipeline_work': {'position_key': 'test', 'reference': self.ref}, 'send_admitted': True,
+                  'work_chat_id': 17, 'employee_run_id': 12, 'pipeline_visit': 4, 'task_pause': {'settling': True}}
+        self.assertFalse(flow._queue_auto_continue(self.core, None, {'state': 'running', 'id': 1}, frozen, ''))
+
     def test_ad_hoc_blocker_is_reviewed_once_in_the_original_chat(self):
         self.core._matching_edge = lambda *_: None
         request = {'question': '是否追加实施？',

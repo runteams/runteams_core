@@ -2,7 +2,7 @@
 
 STOPPED = frozenset(('blocked', 'needs_human', 'failed', 'interrupted', 'paused', 'canceled'))
 NEW_EXECUTION = frozenset(('workflow.created', 'workflow.claimed', 'workflow.routed',
-                           'workflow.retry_scheduled', 'workflow.launch_retried', 'workflow.stage_retried', 'workflow.stage_continued',
+                           'workflow.retry_scheduled', 'workflow.launch_retried', 'workflow.stage_retried', 'workflow.stage_continued', 'workflow.auto_continued',
                            'workflow.human_responded', 'workflow.resumed_after_visit_limit'))
 
 
