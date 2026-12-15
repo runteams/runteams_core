@@ -400,7 +400,8 @@ def create_chat(package, *, title=None, preferred_skill=None, configuration_snap
     if work_context is not None:
         if set(work_context) not in ({'employee_work', 'language_policy'},
                                      {'employee_work','pipeline_work','pipeline_generation'},
-                                     {'employee_work','pipeline_work','pipeline_generation','language_policy'}):
+                                     {'employee_work','pipeline_work','pipeline_generation','language_policy'},
+                                     {'team_task'}):
             raise ContractError('岗位工作上下文无效。')
         from copy import deepcopy
         context.update(deepcopy(work_context))

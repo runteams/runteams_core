@@ -14,6 +14,7 @@
 | `documents/` | 富文档、修订、资源、导出与文档工具 |
 | `employees/` | 员工定义、上下文、工作约定与记录；`mcp/` 归程序执行和原生展示 |
 | `pipelines/` | 流水线定义、依赖绑定、工作区和执行控制 |
+| `teams/` | 负责人管理的团队目标、任务树、汇报、唤醒与派发，见[团队协作核心架构](team-collaboration-core.md) |
 | `storage/` | 本机库、SQLite 和持久化组成；`backups/` 归备份、恢复与保留策略 |
 | `work/` | 工作账本、输入、资源绑定、报告与结果；`hosts/` 归执行和展示宿主 |
 | `foundation/` | 共用类型、哈希、资源定位和列表游标；`identity/` 归身份引用，`transport/` 归本机通信基础 |

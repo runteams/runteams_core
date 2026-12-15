@@ -128,7 +128,8 @@ async function applyAppRoute(options={}){
   const sequence=++_routeSequence,switchToken=Number(options.workspaceSwitchToken)||0,routeCurrent=()=>sequence===_routeSequence&&(!switchToken||switchToken===_workspaceSwitchSequence);
   if(!switchToken&&S.workspaceSwitchPending){++_workspaceSwitchSequence;_workspaceSwitchTarget="";workspaceFinishSwitchPending();}
   try{
-  try{if(!(['source-pipeline','employee-work'].includes(RunTeamsRoutes.preview(location.href).kind)||RunTeamsHost.routes.independent(location.href)||RunTeamsRoutes.ready&&(RunTeamsRoutes.isDeviceRoute?.(location.href)||!RunTeamsHost.session.workspace(S)&&(RunTeamsRoutes.preview(location.href).kind==='chat-new'||RunTeamsRoutes.preview(location.href).kind==='docs'&&!RunTeamsRoutes.preview(location.href).documentId))))await RunTeamsHost.routes.readIndex?.({loadedIndexScope:options.loadedIndexScope});if(!routeCurrent())return;await restoreDeviceChatRoute();if(!routeCurrent())return;appRouteLocation();}catch(error){if(!routeCurrent())return;if(S.workspaceSwitchPending){Object.assign(S.workspaceSwitchPending,{cold:true,painted:false,error});workspacePaintSwitch(S.workspaceSwitchPending);return;}const token=++_routeSequence;captureConversationPanelDraft();leaveConversationModeForPage();S.pageTransition={token,error:error.message};S.railRouteHydrating=false;render();return;}
+  if(S.surface==='team-goals'&&!String(RunTeamsRoutes.preview(location.href).kind).startsWith('team'))RunTeamsTeams.leave();
+  try{if(!(['source-pipeline','employee-work','team','team-new','team-edit','team-goal'].includes(RunTeamsRoutes.preview(location.href).kind)||RunTeamsHost.routes.independent(location.href)||RunTeamsRoutes.ready&&(RunTeamsRoutes.isDeviceRoute?.(location.href)||!RunTeamsHost.session.workspace(S)&&(RunTeamsRoutes.preview(location.href).kind==='chat-new'||RunTeamsRoutes.preview(location.href).kind==='docs'&&!RunTeamsRoutes.preview(location.href).documentId))))await RunTeamsHost.routes.readIndex?.({loadedIndexScope:options.loadedIndexScope});if(!routeCurrent())return;await restoreDeviceChatRoute();if(!routeCurrent())return;appRouteLocation();}catch(error){if(!routeCurrent())return;if(S.workspaceSwitchPending){Object.assign(S.workspaceSwitchPending,{cold:true,painted:false,error});workspacePaintSwitch(S.workspaceSwitchPending);return;}const token=++_routeSequence;captureConversationPanelDraft();leaveConversationModeForPage();S.pageTransition={token,error:error.message};S.railRouteHydrating=false;render();return;}
   if(S.workspaceSwitchPending)workspaceFinishSwitchPending();
   const route=parseAppRoute(),query=appRouteLocation().searchParams,rail=parseRailRoute(query);if(!routeCurrent())return;if(route.assistant&&rail.mode!=="assistant"){rail.mode="assistant";rail.chat="new";}const initialRailHydration=options.initial===true&&rail.mode==="assistant";S.railRouteHydrating=initialRailHydration;
   const targetWorkspaceKey=workspaceKeyFromRoute(route);
@@ -164,6 +165,10 @@ async function applyAppRoute(options={}){
 
   if(route.kind==="source-pipeline-new"){
     await RunTeamsSourcePipelines.newPipeline();return;
+  }
+  if(["team","team-new","team-edit","team-goal"].includes(route.kind)){
+    await RunTeamsTeams.openRoute(route);
+    await applyRailRouteState(rail,{focus:false,initial:initialRailHydration,workspaceSwitchToken:switchToken,routeCurrent});return;
   }
   if(await RunTeamsHost.routes.apply(route,{rail,routeCurrent,initialRailHydration,switchToken}))return;
   if(route.kind==="docs"){

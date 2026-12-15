@@ -124,6 +124,9 @@ function chatOwner(params){
  if(params.pipeline)return '/pipelines/'+params.pipeline;
  return '';
 }
+function teamRoute(kind,params){
+ return {kind,teamKey:params.team||'',goalId:Number(params.goal)||0};
+}
 function designSystemRoute(query){
  const theme=query.get('theme');
  return {kind:'design-system',theme:['light','dark'].includes(theme)?theme:'system'};
@@ -136,6 +139,7 @@ function preview(value){
  if(kind==='chat')return {kind,ownerPath:chatOwner(found.params),pending:true};
  if(kind==='employee-work')return {kind,pageId:found.params.employeePage};
  if(kind==='source-pipeline')return {kind,pageId:found.params.pipeline};
+ if(kind.startsWith('team'))return teamRoute(kind,found.params);
  if(kind==='chat-new')return {kind,...(q.get('purpose')==='create-employee'?{purpose:'create-employee'}:{})};
  if(kind.startsWith('bot'))return {kind:'bot',settings:kind==='bot-settings',chatId:q.has('chat')&&q.get('chat')!=='new'?1:'new',pending:true};
  if(kind==='docs-detail')return {kind:'docs',documentId:1,pending:true};
@@ -155,6 +159,7 @@ function resolve(value){
  if(kind==='chat-new')return {kind,...(q.get('purpose')==='create-employee'?{purpose:'create-employee'}:{})};
  if(kind==='employee-work')return {kind,pageId:p.employeePage};
  if(kind==='source-pipeline')return {kind,pageId:p.pipeline};
+ if(kind.startsWith('team'))return teamRoute(kind,p);
  if(kind==='docs'||kind==='docs-detail'){
   const revisionId=documentRevision(q);
   return {kind:'docs',documentId:Number(p.document)||0,anchor:decodeURIComponent(target.hash.slice(1)),...(revisionId?{revisionId}:{})};

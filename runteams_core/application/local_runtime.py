@@ -50,7 +50,7 @@ class LocalRuntime:
         self._work_core = None
         self._employee_mcp = None
         self._pipeline_mcp = None
-        self._schedules=None
+        self._schedules=None;self._teams=None
         self._work_router=None
         self._browser_work=None
         self.closing = False
@@ -74,10 +74,31 @@ class LocalRuntime:
     def work_active(self):
         if self.active or self.source_builds or self.employee_jobs:
             return True
+        if self._teams and self._teams.active:
+            return True
         if self._schedules and self._schedules.busy():
             return True
         return any(host and (host.turns or host.connection_requests or host.connection_calls)
                    for host in (self._employee_mcp, self._pipeline_mcp))
+
+    def team_executor(self, *, start=True):
+        """Lead-managed team work; started once a library has team data."""
+        with self.lock:
+            if self._teams is None:
+                from runteams_core.teams.team_runtime import TeamExecutor
+
+                @contextmanager
+                def enter():
+                    with self.app.request(), self.scope():
+                        yield
+
+                self._teams = TeamExecutor(self.execute_employee_chat, enter=enter,
+                                           ready=lambda: not self.closing)
+            executor = self._teams
+        if start and not self.closing:
+            executor.start()
+            executor.wake()
+        return executor
 
     def schedule_host(self):
         with self.lock:
@@ -95,6 +116,9 @@ class LocalRuntime:
                     rows=connection.execute("SELECT wr.id FROM workflow_runs wr JOIN tasks t ON t.id=wr.task_id WHERE wr.state='ready' AND "+core._workflow_claim_filter()).fetchall()
                 self.schedule_employee_work([{'workflow_id':row[0]} for row in rows])
             self.schedule_host().activate_existing()
+            from runteams_core.teams.team_runtime import root as team_root
+            if (team_root() / 'teams.sqlite3').is_file():
+                threading.Thread(target=self.team_executor, name='local-team-start', daemon=True).start()
 
     def work_core(self,**options):
         with self.lock,self.scope():
@@ -300,6 +324,7 @@ class LocalRuntime:
             for turn in active:
                 turn['cancel'].set()
         if self._schedules:self._schedules.stop()
+        if self._teams:self._teams.stop()
         for turn in active:
             turn['thread'].join(timeout=15)
         if any(t['thread'].is_alive() for t in active):

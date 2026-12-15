@@ -15,6 +15,7 @@
     "documents": "Rich documents, immutable revisions, document assets and tools.",
     "employees": "Employee definitions, context, records and MCP program hosting.",
     "pipelines": "Pipeline definitions, dependencies, workspaces and execution controls.",
+    "teams": "Lead-managed team goals, task trees, reports, wakes and dispatch.",
     "storage": "Local libraries, SQLite storage, persistence and backup orchestration.",
     "work": "Execution ledger, work inputs, results, reports and host composition.",
     "devtools": "Source, build, packaging and maintainer development commands."

@@ -187,7 +187,8 @@ class LocalHandler(BaseHTTPRequestHandler):
                 parsed.path in ('/documents', '/trash', '/design-system')
                 or re.fullmatch(r'/documents/local-[a-f0-9]{32}', parsed.path)
                 or re.fullmatch(r'/chats/[0-9][a-z][a-z0-9]{6}', parsed.path)
-                or re.fullmatch(r'/(?:employees|pipelines)/[0-9][a-z][a-z0-9]{6}(?:/chats/[0-9][a-z][a-z0-9]{6})?', parsed.path)):
+                or re.fullmatch(r'/(?:employees|pipelines)/[0-9][a-z][a-z0-9]{6}(?:/chats/[0-9][a-z][a-z0-9]{6})?', parsed.path)
+                or re.fullmatch(r'/teams/(?:new|team-[a-f0-9]{12}(?:/settings|/goals/[1-9][0-9]{0,9})?)', parsed.path)):
             return self._static('/')
         if self.command == 'GET' and parsed.path in ASSETS and (not parsed.query or
                 ASSETS[parsed.path][0] == 'web/index.html' or set(parse_qs(parsed.query)) <= {'v'}):

@@ -698,6 +698,8 @@
     "web/ui/source-pipelines.css",
     "web/ui/source-pipelines.js",
     "web/ui/static-pages.js",
+    "web/ui/team-goals.css",
+    "web/ui/team-goals.js",
     "web/ui/tokens.css",
     "web/ui/transfer-button.css",
     "web/ui/transfer-button.js",
