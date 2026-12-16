@@ -9,7 +9,9 @@ async function board(goals) {
     {key:'find', name:'检索员'}, {key:'read', name:'深挖与正文提取员'}
   ]};
   const calls = [];
+  let menu;
   const context = vm.createContext({
+    openMenu:(_anchor,items)=>{menu=items;},
     S:{}, window:{}, document:{querySelector:noop, querySelectorAll:()=>[], getElementById:noop},
     cancelPageTransition:noop, leaveConversationModeForPage:noop, resetDetailWorkspace:noop,
     render:noop, clearTimeout:noop, setTimeout:noop, esc:String, ICON:()=>'', workerAvatarMarkup:()=>'',
@@ -26,8 +28,70 @@ async function board(goals) {
   vm.runInContext(fs.readFileSync('web/ui/team-goals.js','utf8'),context);
   const ui = context.window.RunTeamsTeams;
   await ui.openRoute({kind:'team',teamKey:'news'});
-  return {ui,calls};
+  return {ui,calls,context,definition,menuItems:()=>Array.from(menu||[]),sortMenu:()=>{ui.orderBoard();return Array.from(menu);}};
 }
+
+test('the roster removes only the confirmed member and preserves the team revision and settings',async()=>{
+  const {ui,context,definition,menuItems}=await board([{children:[
+    {owner_kind:'member',owner_key:'find',status:'waiting'},
+    {owner_kind:'member',owner_key:'read',status:'done'}
+  ]}]);
+  definition.limits={max_parallel:3,budget_tokens:1200};
+  definition.members[0].instructions='核对出处';
+  context.S.sel={type:'team-overview',id:'news'};
+  let confirm,notice;
+  const posts=[],read=context.api;
+  context.api=async(path,method,body)=>{
+    if(method!=='POST')return read(path);
+    posts.push({path,body});
+    return {team:'news',revision:2};
+  };
+  context.confirmModal=(_title,_message,accept)=>{confirm=accept;};
+  context.toast=(_message,_kind,key)=>{notice=key;};
+  function open(key){
+    ui.memberMenu({currentTarget:{dataset:{key}},preventDefault(){},stopPropagation(){}});
+    return menuItems();
+  }
+  assert.equal(open('lead').length,0);
+  const busy=open('find');
+  assert.deepEqual(busy.map(item=>item.label),['移除成员']);
+  busy[0].fn();
+  assert.equal(notice,'teamGoals.memberBusy');
+  assert.equal(confirm,undefined);
+  open('read')[0].fn();
+  assert.equal(posts.length,0);
+  await confirm();
+  assert.deepEqual(structuredClone(posts),[{path:'/api/teams/t/news',body:{
+    definition:{...definition,members:[definition.members[0]]},revision:1
+  }}]);
+  assert.equal(definition.members.length,2);
+});
+
+test('task status is the default order, with recent activity first within each board category',async()=>{
+  const {ui,sortMenu}=await board([
+    {id:1,title:'G',status:'done'},
+    {id:2,title:'F',status:'waiting',open_questions:1,updated_at:'2026-12-01'},
+    {id:3,title:'E',status:'waiting',paused:'user',open_questions:1},
+    {id:4,title:'D',status:'working',children:[{id:8,title:'整理',status:'working',owner_key:'find',updated_at:'2026-12-04'}]},
+    {id:5,title:'C',status:'canceled',updated_at:'2026-12-05'},
+    {id:6,title:'B',status:'pending',updated_at:'2026-12-03'},
+    {id:7,title:'A',status:'waiting',paused:'budget',updated_at:'2026-12-02'}
+  ]);
+  const ids=()=>[...ui.workspace().matchAll(/data-goal="(\d+)"/g)].map(m=>Number(m[1]));
+  const expected=[7,2,4,6,3,1,5];
+  assert.deepEqual(sortMenu().map(item=>item.label),['任务状态','最近更新','最早创建','任务名称']);
+  const selected=()=>sortMenu().filter(item=>item.selected).map(item=>item.label);
+  assert.deepEqual(selected(),['任务状态']);
+  assert.deepEqual(ids(),expected);
+  for(const [label,result] of [
+    ['最近更新',[5,4,6,7,2,3,1]],['最早创建',[1,2,3,4,5,6,7]],
+    ['任务名称',[7,6,5,4,3,2,1]],['任务状态',expected]
+  ]){
+    sortMenu().find(item=>item.label===label).fn();
+    assert.deepEqual(selected(),[label]);
+    assert.deepEqual(ids(),result);
+  }
+});
 
 test('one goal per card, one avatar per role and one board read for all summaries',async()=>{
   const job = {owner_kind:'member',owner_key:'find',status:'working'};

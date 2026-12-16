@@ -85,7 +85,7 @@
   const filters=document.querySelector('.team-filters');
   if(filters&&filtersLeft)filters.scrollLeft=filtersLeft;
   const list=document.querySelector('.team-grid-scroll');
-  if(list&&boardScroll)list.scrollTop=boardScroll;
+  if(list&&boardScroll){list.scrollTop=boardScroll;scrollBoard(list);}
   if(owner===(S.sel?S.sel.type+':'+S.sel.id:''))for(const [id,value] of Object.entries(values)){const el=document.getElementById(id);if(el&&!el.value&&value)el.value=value;}
   document.querySelectorAll('.team-questions').forEach(box=>{
    box.querySelectorAll('input').forEach(el=>{if(picked.get(el.name)===el.value)el.checked=true;});
@@ -243,11 +243,17 @@
    const name=input.value.trim();
    if(input.isConnected)input.replaceWith(heading);
    if(cancelled||!name||name===original){paint();return;}
-   const definition={...team.definition,name};
-   const reply=await act(()=>api('/api/teams/t/'+team.definition.key,'POST',{definition,revision:team.revision}));
-   if(reply){await readTeams();paint();}
+   await updateBoardTeam(team,{name});
   };
   heading.replaceWith(input);input.focus({preventScroll:true});input.setSelectionRange(input.value.length,input.value.length);
+ }
+ async function updateBoardTeam(team,changes){
+  const definition={...team.definition,...changes};
+  const reply=await act(()=>api('/api/teams/t/'+definition.key,'POST',{definition,revision:team.revision}));
+  if(!reply)return;
+  await readTeams();
+  if(state.view?.teamKey===definition.key)state.view.source=undefined;
+  paint();
  }
 
  // -- workspace ---------------------------------------------------------------
@@ -265,7 +271,15 @@
   ['all','allTasks','全部'],['active','statusWorking','进行中'],['attention','needsYou','需要你处理'],
   ['paused','paused','已暂停'],['done','statusDone','已完成']
  ];
- const orders=[['recent','最近更新'],['oldest','最早创建'],['completion','完成进度'],['byTitle','任务名称']];
+ const statusOrder=['attention','active','paused','done','canceled'];
+ const updated=g=>(g.children||[]).reduce((date,t)=>t.updated_at>date?t.updated_at:date,g.updated_at||'');
+ const recentFirst=(a,b)=>updated(b).localeCompare(updated(a));
+ const orders=[
+  {label:['byStatus','任务状态'],compare:(a,b)=>statusOrder.indexOf(category(a))-statusOrder.indexOf(category(b))||recentFirst(a,b)},
+  {label:['recent','最近更新'],compare:recentFirst},
+  {label:['oldest','最早创建'],compare:(a,b)=>a.id-b.id},
+  {label:['byTitle','任务名称'],compare:(a,b)=>a.title.localeCompare(b.title)}
+ ];
  function category(goal){
   if(FINISHED.has(goal.status))return goal.status;
   if(goal.paused==='user')return 'paused';
@@ -437,18 +451,22 @@
       <span class="team-fact" title="${esc(text)}">${esc(text)}</span>
     </button><div class="team-roles">${footer}</div></article>`;
  }
+ function scrollBoard(list){
+  hideRole();
+  list.toggleAttribute('data-fade-top',list.scrollTop>0);
+ }
  function filterBoard(filter){
   const view=state.view;
   view.filter=filter;paint();
   const list=document.querySelector('.team-grid-scroll');
-  if(list)list.scrollTop=0;
+  if(list){list.scrollTop=0;scrollBoard(list);}
   document.querySelector('.team-filters [aria-pressed=true]')?.focus({preventScroll:true});
  }
  function orderBoard(anchor){
   const view=state.view;
-  openMenu(anchor,orders.map(([key,label],index)=>({label:L(key,label),selected:index===(view.order||0),
-   fn:()=>{if(view===state.view){view.order=index;filterBoard(view.filter||'all');}}
-  })),{align:'right'});
+  openMenu(anchor,orders.map(order=>({label:L(...order.label),selected:order===(view.order||orders[0]),
+   fn:()=>{if(view===state.view){view.order=order;filterBoard(view.filter||'all');}}
+  })),{align:'right',variant:'teamOrder'});
  }
  function board(){
   const view=state.view,team=teamFor(view.teamKey);
@@ -461,16 +479,14 @@
    const kind=category(goal);counts[kind]++;
    return filter==='all'||kind===filter;
   });
-  const updated=g=>(g.children||[]).reduce((date,t)=>t.updated_at>date?t.updated_at:date,g.updated_at||'');
-  const ratio=g=>g.status==='done'?1:(g.progress?.done||0)/(g.children?.length||1);
-  const compare=[(a,b)=>updated(b).localeCompare(updated(a)),(a,b)=>a.id-b.id,(a,b)=>ratio(b)-ratio(a),(a,b)=>a.title.localeCompare(b.title)];
-  goals.sort((a,b)=>compare[view.order||0](a,b)||b.id-a.id);
+  const order=view.order||orders[0];
+  goals.sort((a,b)=>order.compare(a,b)||b.id-a.id);
   const chips=categories.map(([key,copy,label])=>`<button type="button" aria-pressed="${filter===key}" onclick="RunTeamsTeams.filterBoard('${key}')">${esc(L(copy,label))}<span>${counts[key]}</span></button>`).join('');
   const empty=filter==='all'?tag('noGoalsShort','在下方交代目标'):tag('emptyCategory','此分类暂无任务');
   return shell(`<div class="team-toolbar"><div class="team-filters">${chips}</div>
-    <button class="team-order" type="button" aria-haspopup="menu" onclick="RunTeamsTeams.orderBoard(this)" title="${esc(L(...orders[view.order||0]))}">${tag('sort','排序')}${ICON('chev')}</button></div>
+    <button class="team-order" type="button" aria-haspopup="menu" onclick="RunTeamsTeams.orderBoard(this)" title="${esc(L(...order.label))}">${tag('sort','排序')}${ICON('chev')}</button></div>
    ${view.error?`<p role="status" class="team-error">${esc(view.error)}</p>`:''}
-   <div class="team-grid-scroll" onscroll="RunTeamsTeams.hideRole()">${goals.length?`<div class="team-grid">${goals.map(g=>goalCard(g,team)).join('')}</div>`:`<p class="team-muted team-empty">${empty}</p>`}</div>`);
+   <div class="team-grid-scroll" onscroll="RunTeamsTeams.scrollBoard(this)">${goals.length?`<div class="team-grid">${goals.map(g=>goalCard(g,team)).join('')}</div>`:`<p class="team-muted team-empty">${empty}</p>`}</div>`);
  }
  async function retryBoard(){
   const view=state.view;
@@ -754,15 +770,48 @@
   });
  }
 
+ function toggleRoster(){
+  if(S.sel?.type!=='team-overview')return;
+  S.sel.rosterExpanded=!S.sel.rosterExpanded;
+  paint();
+  document.querySelector('.overview-team-roster .settings-section-action')?.focus({preventScroll:true});
+ }
+ function memberMenu(event){
+  event.preventDefault();event.stopPropagation();
+  const anchor=event.currentTarget,view=state.view,team=teamFor(view?.teamKey);
+  if(state.busy||S.sel?.type!=='team-overview'||!team||team.definition.market)return;
+  const members=team.definition.members,member=members.find(m=>m.key===anchor.dataset.key);
+  if(!member)return;
+  const action=L('removeMember','移除成员'),actionKey='teamGoals.removeMember';
+  const remove=()=>{
+   if(state.view!==view||S.sel?.type!=='team-overview')return;
+   if(members.length===1)return toast(L('lastMember','除管理员外，团队至少需要保留一名成员。'),'info','teamGoals.lastMember');
+   if(view.goals.some(goal=>goal.children?.some(t=>t.owner_kind==='member'&&t.owner_key===member.key&&!FINISHED.has(t.status))))
+    return toast(L('memberBusy','该成员还有未完成的任务，暂时无法移除。'),'info','teamGoals.memberBusy');
+   const titleVars={name:member.name};
+   confirmModal(L('removeMemberTitle','从团队移除「{name}」？',titleVars),
+    L('removeMemberNote','移除后，该成员将不再接收这个团队的任务。已有工作记录会保留。'),()=>{
+     if(state.view===view&&S.sel?.type==='team-overview')return updateBoardTeam(team,{members:members.filter(m=>m.key!==member.key)});
+    },true,{titleKey:'teamGoals.removeMemberTitle',titleVars,messageKey:'teamGoals.removeMemberNote',action,actionKey,focusCancel:true});
+  };
+  openMenu(anchor,[{label:action,labelKey:actionKey,icon:'x',danger:true,fn:remove}],
+   {variant:'workerAction',at:{x:event.clientX,y:event.clientY},dismissOnScroll:'.overview-scroll',keyboardReturn:()=>anchor});
+ }
  function teamRoster(team){
   const {definition}=team;
   const people=[['lead',definition.lead],...definition.members.map(m=>[m.key,m])];
-  const rows=people.map(([key,member])=>{
+  const limit=3,expanded=!!S.sel.rosterExpanded,controls='overview-team-members';
+  const toggle=people.length>limit?RunTeamsEmployeeDrawerHeader.listToggle({expanded,controls,action:'RunTeamsTeams.toggleRoster()'}):'';
+  const rows=(expanded?people:people.slice(0,limit)).map(([key,member])=>{
    const bound=memberEntry(member);
    const name=`${avatar(member)}<strong>${esc(member.name)}</strong>${key==='lead'?`<span class="team-admin">${tag('administrator','管理员')}</span>`:''}`;
-   return bound?`<button type="button" data-key="${esc(key)}" onclick="RunTeamsTeams.openMember(this.dataset.key)">${name}${ICON('chev')}</button>`:`<div>${name}</div>`;
+   const menu=key==='lead'||definition.market?'':' oncontextmenu="RunTeamsTeams.memberMenu(event)"';
+   const attrs=`data-key="${esc(key)}"${menu}`;
+   return bound?`<button type="button" ${attrs} onclick="RunTeamsTeams.openMember(this.dataset.key)">${name}${ICON('chev')}</button>`:
+    `<div ${attrs}${menu?' tabindex="0"':''}>${name}</div>`;
   }).join('');
-  return `<section class="team-roster"><header>${tag('roster','团队成员')}<button type="button" onclick="RunTeamsTeams.go('/teams/${esc(definition.key)}/settings')">${tag('editTeam','团队设置')}</button></header>${rows}</section>`;
+  return RunTeamsAssetOverview.section(tag('roster','团队成员'),toggle,
+   `<div class="team-roster" id="${controls}">${rows}</div>`,'overview-team-roster',{id:'overview-team-roster-section'});
  }
  function assignment(child,goal,team){
   const status=jobState(child,goal),label=jobLabel(status);
@@ -981,7 +1030,7 @@
  function openChat(chatId){openConversationSession(chatId,'general');}
 
  window.RunTeamsTeams=Object.freeze({openRoute,leave,go,sidebar,ensureTeams,header,workspace,drawerView,drawerLeft,closeDrawer,reload,teamName,repaint:paint,publish,toggleStandard,active,toggleOverview,openRecord,
-  nameEditing:()=>!!state.nameEdit?.isConnected,rename,goalMenu,openMember,cardMenu,models,filterBoard,orderBoard,retryBoard,showRole,hideRole,pause,checkAnswer,
+  nameEditing:()=>!!state.nameEdit?.isConnected,rename,goalMenu,openMember,memberMenu,toggleRoster,cardMenu,models,filterBoard,orderBoard,scrollBoard,retryBoard,showRole,hideRole,pause,checkAnswer,
   openCard,takeSend,takeStop,ownsPanel,toggleMessages,newGoalMode,insertPlaybook,talkToLead:goalId=>focusDock(goalId),
   currentKey,exportTeam,importTeam,edit,addMember,removeMember,addPlaybook,removePlaybook,addQuestion,removeQuestion,saveTeam,deleteTeam,
   message,answer,resume,cancel,openChat,openFile});

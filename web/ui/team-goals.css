@@ -51,8 +51,9 @@
 .team-lead-avatar svg{width:13px;height:13px}
 .home-workspace.team-board{display:flex;flex-direction:column;gap:0;box-sizing:border-box;min-width:0;height:100%;padding:0;overflow:hidden;container:team-board / inline-size;color:var(--text-primary)}
 .team-board button,.team-roster button,.team-assignment{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
-.team-toolbar,.team-filters,.team-toolbar button,.team-title,.team-roles,.team-position,.team-delivery,.team-assignment,.team-roster :is(header,button,div){display:flex;align-items:center}
-.team-toolbar{flex:none;justify-content:space-between;gap:10px;padding:15px 24px;font-size:var(--fs-md);font-weight:500;color:var(--text-muted)}
+.team-toolbar,.team-filters,.team-toolbar button,.team-title,.team-roles,.team-position,.team-delivery,.team-assignment,.team-roster>:is(button,div){display:flex;align-items:center}
+.team-toolbar,.team-grid-scroll{--team-grid-inset:7.5px}
+.team-toolbar{flex:none;justify-content:space-between;gap:10px;padding:15px 24px var(--team-grid-inset);font-size:var(--fs-md);font-weight:500;color:var(--text-muted)}
 .team-filters{gap:10px;min-width:0;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-inline:contain}
 .team-filters button{flex:none}
 .team-filters button:focus-visible{outline-offset:-3px}
@@ -62,7 +63,14 @@
 .team-filters [aria-pressed=true],.team-filters [aria-pressed=true]:hover{color:var(--action-on-primary);background:var(--action-primary)}
 .team-toolbar .team-order{padding-inline:7px;background:transparent;gap:4px;align-self:flex-start}
 .team-order svg{height:12px;width:12px;transform:rotate(90deg)}
-.team-grid-scroll{flex:1;min-height:0;padding:0 24px 155px;overflow:auto;overscroll-behavior:contain;scroll-padding-bottom:150px}
+.menu.compact-select-menu.team-order-menu{min-width:0}
+.menu.team-order-menu a{padding-inline:12px}
+.team-order-menu .menu-check{display:none}
+.team-grid-scroll{flex:1;min-height:0;padding:var(--team-grid-inset) 24px 155px;overflow:auto;overscroll-behavior:contain;scroll-padding-block:var(--team-grid-inset) 150px}
+.team-grid-scroll[data-fade-top]{
+ -webkit-mask-image:linear-gradient(to bottom,transparent,#000 var(--team-grid-inset));
+ mask-image:linear-gradient(to bottom,transparent,#000 var(--team-grid-inset));
+}
 .team-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,276px),1fr));gap:12px 14px}
 .team-empty{padding:40px 16px;text-align:center}
 .team-card{container:team-card / inline-size;position:relative;display:flex;flex-direction:column;justify-content:space-between;min-width:0;height:max(98px,7em);font-size:var(--fs-lg);padding:10px 14px;border:1px solid var(--border-default);border-radius:12px;--employee-group-fill:var(--surface);background:var(--employee-group-fill);box-shadow:0 1px 2px color-mix(in srgb,var(--overlay-scrim) 4%,transparent);box-sizing:border-box}
@@ -106,9 +114,7 @@ rt-team-avatars:is([data-state=answer],[data-state=partial],[data-state=failed])
 #team-role-tip span{flex:none}
 #team-role-tip p{margin:3px 0 0;opacity:.9}
 .team-roster{display:grid;gap:4px}
-.team-roster header,.team-roster>button,.team-roster>div{width:100%;box-sizing:border-box;border-radius:7px;gap:8px;padding:6px 9px;font-size:var(--fs-md);text-align:start}
-.team-roster header{justify-content:space-between;background:var(--surface-subtle);font-weight:500;min-height:32px;color:var(--text-secondary);margin-bottom:4px}
-.team-roster header button{color:var(--accent-default);font-size:var(--fs-sm)}
+.team-roster>:is(button,div){width:100%;min-width:0;box-sizing:border-box;border-radius:7px;gap:8px;padding:6px 9px;font-size:var(--fs-md);text-align:start}
 .team-roster strong,.team-assignment strong{font-weight:500}
 .team-roster svg{margin-left:auto}
 .team-roster svg,.team-assignment>svg{height:12px;width:12px;flex:none;color:var(--text-muted)}
@@ -118,7 +124,8 @@ rt-team-avatars:is([data-state=answer],[data-state=partial],[data-state=failed])
 .team-assignment>span:nth-child(2){display:grid;flex:1;min-width:0;gap:1px;font-size:var(--fs-md);line-height:1.5}
 .team-assignment>span>span{font-size:var(--fs-sm);color:var(--text-muted)}
 .team-badge,.team-admin{font-size:var(--fs-xs);line-height:18px;flex:none;border-radius:6px;padding:1px 6px;background:var(--surface-subtle);color:var(--text-muted)}
-.team-admin,.team-badge[data-state=working]{color:var(--accent-default);background:var(--accent-subtle)}
+.team-admin{color:var(--text-secondary)}
+.team-badge[data-state=working]{color:var(--accent-default);background:var(--accent-subtle)}
 .team-badge:is([data-state=answer],[data-state=partial],[data-state=failed]){color:var(--status-warning);background:var(--status-warning-bg)}
 .team-badge[data-state=done]{color:var(--status-success);background:var(--status-success-bg)}
 .team-questions{display:grid;gap:12px}
@@ -135,7 +142,8 @@ rt-team-avatars:is([data-state=answer],[data-state=partial],[data-state=failed])
  .team-toolbar .team-filters button{padding-inline:10px}
 }
 @container team-board (max-width:475px){
- .team-toolbar{padding-block:10px;gap:5px}
+ .team-toolbar{padding-top:10px;gap:5px}
+ .team-toolbar,.team-grid-scroll{--team-grid-inset:5px}
  .team-card{padding-inline:11px}
 }
 
