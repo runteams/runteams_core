@@ -86,10 +86,19 @@
 .team-portrait{position:relative;flex:none}
 :is(.team-portrait,.team-roster,.team-assignment)>.av{width:24px;height:24px;flex:none;vertical-align:middle}
 .team-portrait::after{content:"";pointer-events:none;position:absolute;z-index:4;bottom:0;right:0;border-radius:50%;width:6px;height:6px;background:var(--dot,var(--status-dot-neutral));box-shadow:0 0 0 1.5px var(--employee-group-fill)}
-:is(.team-position,.team-portrait)[data-state=working]{--dot:var(--icon-blue)}
-:is(.team-position,.team-portrait):is([data-state=answer],[data-state=partial],[data-state=failed]){--dot:var(--status-dot-warning)}
-.team-card .bot-list-group-avatar:is(:hover,:focus-visible){z-index:3}
-.team-role-count{white-space:nowrap;pointer-events:none}
+:is(.team-position,rt-team-avatars)[data-state=working]{--dot:var(--icon-blue)}
+:is(.team-position,rt-team-avatars):is([data-state=answer],[data-state=partial],[data-state=failed]){--dot:var(--status-dot-warning)}
+rt-team-avatars{display:flex;align-items:center;flex:1;min-width:0}
+rt-team-avatars .team-portrait{isolation:isolate}
+rt-team-avatars .team-portrait::after{z-index:calc(var(--total) + 2)}
+.team-card .bot-list-group-avatars .bot-list-group-avatar{z-index:var(--layer)}
+.team-card .bot-list-group-avatars .bot-list-group-avatar+.bot-list-group-avatar{margin-inline-start:calc(var(--step,14px) - 24px)}
+.team-card .bot-list-group-avatars .bot-list-group-avatar[hidden]{display:none}
+.team-card .bot-list-group-avatars .bot-list-group-avatar:is(:hover,:focus-visible){z-index:calc(var(--total) + 1)}
+.team-overflow:not(:empty){margin-inline-start:6px;font-size:var(--fs-xs);color:var(--text-muted);pointer-events:none}
+rt-team-avatars:is([data-state=answer],[data-state=partial],[data-state=failed]) .team-role-count{color:var(--status-warning)}
+.team-role-count{margin-inline-start:8px;white-space:nowrap;pointer-events:none}
+.team-role-count.is-compact{position:absolute;visibility:hidden}
 .team-delivery{color:var(--accent-default);gap:7px;min-width:0}
 .team-delivery svg{flex:none;width:16px;height:16px}
 #team-role-tip{position:fixed;z-index:8;pointer-events:none;box-sizing:border-box;width:min(228px,90vw);max-height:42vh;overflow:hidden;padding:9px 12px;border-radius:9px;color:var(--action-on-primary);background:var(--action-primary);font-size:var(--fs-sm);line-height:1.6;overflow-wrap:anywhere}

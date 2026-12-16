@@ -4326,6 +4326,7 @@ globalThis.RUNTEAMS_LOCALES = {
   "teamGoals.groupFinished": "已完成",
   "teamGoals.closeFile": "关闭",
   "teamGoals.binaryFile": "这个文件不是文本，无法在这里预览。",
+  "teamGoals.membersBlocked": "{count} 人遇阻",
   "teamGoals.collaborators": "{count} 人协作",
   "teamGoals.attentionCount": "{count} 个等你处理",
   "teamGoals.backToBoard": "返回看板",

@@ -343,25 +343,72 @@
   const concise=short.length>=2&&short.length<=4&&team.definition.members.filter(m=>m.name.endsWith(short)).length===1;
   return concise?short:name;
  }
- function roleChip(team,row,stacked){
+ function roleChip(team,row,layer=0){
   const member=roleOf(team,row.key),name=member?.name||row.key;
   const label=jobLabel(row.status),work=row.jobs.map(task=>task.title).join(L('listSeparator','、'));
   const clickable=!!memberEntry(member);
   const attrs=clickable?`data-role="${esc(row.key)}" onclick="event.stopPropagation();RunTeamsTeams.openMember(this.dataset.role)"`:'tabindex="0"';
   const el=clickable?'button':'span';
   const portrait=avatar(member);
-  const content=stacked?portrait:`<span class="team-portrait">${portrait}</span><span class="team-role-name">${esc(roleName(team,name))}</span>`;
-  return `<${el} class="team-position${stacked?' bot-list-group-avatar':''}" ${attrs} data-state="${row.status}" aria-label="${esc([name,label,work].join(' '))}"
+  const content=layer?portrait:`<span class="team-portrait">${portrait}</span><span class="team-role-name">${esc(roleName(team,name))}</span>`;
+  return `<${el} class="team-position${layer?' bot-list-group-avatar':''}" ${layer?`style="--layer:${layer}"`:''} ${attrs} data-state="${row.status}" aria-label="${esc([name,label,work].join(' '))}"
     onmouseenter="RunTeamsTeams.showRole(this)" onmouseleave="RunTeamsTeams.hideRole()" onfocus="RunTeamsTeams.showRole(this)" onblur="RunTeamsTeams.hideRole()"
     data-name="${esc(name)}" data-label="${esc(label)}" data-work="${esc(work)}">
     ${content}</${el}>`;
  }
+ // The card and the localized caption can resize independently.
+ function fitAvatars(row){
+  const [stack,more,caption]=row.children;
+  if(!caption||!row.clientWidth)return;
+  const total=stack.childElementCount;
+  const diameter=24,minStep=10,maxStep=14;
+  const minimum=diameter+(total-1)*minStep;
+  let room=row.clientWidth-caption.offsetWidth-8;
+  // An overflow count can replace a people count, never a requested action.
+  const compact=row.hasAttribute('data-count')&&room<minimum;
+  caption.classList.toggle('is-compact',compact);
+  if(compact)room=row.clientWidth;
+  if(room<minimum)room-=36;
+  const visible=Math.max(1,Math.min(total,1+Math.floor((room-diameter)/minStep)));
+  const step=visible>1?Math.min(maxStep,(room-diameter)/(visible-1)):maxStep;
+  stack.style.setProperty('--step',step+'px');
+  Array.from(stack.children).forEach((item,index)=>{item.hidden=index>=visible;});
+  more.textContent=visible<total?'+'+(total-visible):'';
+ }
+ if(window.customElements){
+  const sizes=new ResizeObserver(entries=>{
+   const rows=new Set(entries.map(entry=>entry.target.closest('rt-team-avatars')));
+   for(const row of rows)if(row?.isConnected)fitAvatars(row);
+  });
+  customElements.define('rt-team-avatars',class extends HTMLElement{
+   connectedCallback(){
+    sizes.observe(this);
+    sizes.observe(this.lastElementChild);
+   }
+   disconnectedCallback(){
+    sizes.unobserve(this);
+    sizes.unobserve(this.lastElementChild);
+   }
+  });
+ }
+ function roleCaption(status,roles){
+  if(status==='paused'||status==='answer')return jobLabel(status);
+  const issues=roles.filter(row=>['partial','failed'].includes(row.status)).length;
+  if(issues)return L('membersBlocked','{count} 人遇阻',{count:issues});
+  if(roles.every(row=>row.status==='pending'))return jobLabel('pending');
+  if(roles.every(row=>row.status==='waiting'))return jobLabel('waiting');
+  return '';
+ }
  function roleStack(team,goal){
   const roles=roleGroups(goal);
-  if(roles.length===1)return roleChip(team,roles[0],false);
-  const count=L('collaborators','{count} 人协作',{count:roles.length});
-  return `<span class="team-portrait bot-list-group-avatars" data-state="${roles[0].status}">${roles.slice(0,3).map(row=>roleChip(team,row,true)).join('')}</span>
-    <span class="team-role-count">${esc(count)}</span>`;
+  if(roles.length===1)return roleChip(team,roles[0]);
+  const status=goal.paused==='user'?'paused':goal.open_questions||goal.waiting?.kind==='user'?'answer':roles[0].status;
+  const avatars=roles.map((row,i)=>roleChip(team,row,roles.length-i)).join('');
+  const caption=roleCaption(status,roles);
+  const label=caption||L('collaborators','{count} 人协作',{count:roles.length});
+  return `<rt-team-avatars data-state="${status}" style="--total:${roles.length}"${caption?'':' data-count'}>
+    <span class="team-portrait bot-list-group-avatars">${avatars}</span><span class="team-overflow"></span>
+    <span class="team-role-count">${esc(label)}</span></rt-team-avatars>`;
  }
  function hideRole(){document.getElementById('team-role-tip')?.remove();}
  function showRole(anchor){

@@ -4325,6 +4325,7 @@ globalThis.RUNTEAMS_LOCALES.en = {
   "teamGoals.groupFinished": "Finished",
   "teamGoals.closeFile": "Close",
   "teamGoals.binaryFile": "This file isn’t text and can’t be previewed here.",
+  "teamGoals.membersBlocked": "{count} blocked",
   "teamGoals.collaborators": "{count} people",
   "teamGoals.attentionCount": "{count} need you",
   "teamGoals.backToBoard": "Back to board",

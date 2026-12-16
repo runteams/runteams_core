@@ -73,7 +73,7 @@ test('a single role keeps its label without a stack or a count',async()=>{
   assert.doesNotMatch(html,/bot-list-group-avatars|team-role-count/);
 });
 
-test('the stack shows three portraits, prioritizing questions and failures while counting all participants',async()=>{
+test('the stack includes all twelve portraits with questions and failures first',async()=>{
   const children=Array.from({length:12},(_,i)=>({
     id:i+1,title:'核查资料',owner_kind:'member',owner_key:'role-'+i,status:'working'
   }));
@@ -81,9 +81,29 @@ test('the stack shows three portraits, prioritizing questions and failures while
   children[10].outcome='failed';
   const {ui}=await board([{id:100,title:'周报',status:'waiting',children,question_task_ids:[12],open_questions:1}]);
   const html=ui.workspace();
-  assert.equal(html.match(/class="team-position bot-list-group-avatar"/g).length,3);
-  assert.match(html,/bot-list-group-avatars" data-state="answer"/);
-  assert.deepEqual([...html.matchAll(/data-name="([^"]+)"/g)].map(match=>match[1]),['role-11','role-10','role-0']);
-  assert.match(html,/>12 人协作</);
+  assert.equal(html.match(/class="team-position bot-list-group-avatar"/g).length,12);
+  assert.match(html,/rt-team-avatars data-state="answer"/);
+  assert.deepEqual([...html.matchAll(/data-name="([^"]+)"/g)].map(match=>match[1]).slice(0,3),['role-11','role-10','role-0']);
+  assert.match(html,/>等你回复</);
   assert.doesNotMatch(html,/team-more/);
+});
+
+test('multi-role captions show the most important state and count only affected roles',async()=>{
+  const job={owner_kind:'member',status:'working',title:'核对来源'};
+  const goal={id:100,title:'周报',status:'waiting'};
+  const children=[{...job,id:1,owner_key:'read'},{...job,id:2,owner_key:'find'}];
+  const failed={...children[0],status:'done',outcome:'failed'};
+  const partial={...children[1],status:'done',outcome:'partial'};
+  for(const [example,caption] of [
+    [{children},'2 人协作'],
+    [{children,paused:'user'},'已暂停'],
+    [{children,open_questions:1},'等你回复'],
+    [{children:children.map(x=>({...x,status:'pending'}))},'排队中'],
+    [{children:children.map(x=>({...x,status:'waiting'}))},'等待中'],
+    [{children:[failed,children[1],{...failed,id:3}]},'1 人遇阻'],
+    [{children:[failed,partial]},'2 人遇阻']
+  ]){
+    const {ui}=await board([{...goal,...example}]);
+    assert.ok(ui.workspace().includes(`class="team-role-count">${caption}</span>`),caption);
+  }
 });
