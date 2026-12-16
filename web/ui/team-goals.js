@@ -442,7 +442,7 @@
  }
  function dockChips(){
   const definition=teamFor(state.view.teamKey)?.definition,questions=definition?.quick_questions||[];
-  if(state.view.dockGoalId)return '';
+  if(state.view.dockGoalId||(questions.length&&S.sel?.type==='team-overview'))return '';
   const playbooks=(definition?.playbooks||[]).filter(item=>item.name).map(item=>({title:item.name,prompt:L('usePlaybook','按「{name}」：',{name:item.name})}));
   const items=questions.length?questions:playbooks;
   return items.length?RunTeamsAssetOverview.exampleChips(items,{action:'RunTeamsTeams.insertPlaybook(this)'}):'';
@@ -591,7 +591,8 @@
    body:`<div class="overview-standard markdown-compact">${renderMarkdown(standard)}</div>`,title:'<span data-app-i18n="pipelineSettings.standards">团队规范</span>',
    className:'overview-section overview-team-standard',action:'RunTeamsTeams.toggleStandard'}):'';
   const lead=definition.lead.name||L('lead','负责人');
-  const records=view.goals.map(goal=>({key:'goal-'+goal.id,title:goal.title,summary:summary(goal),state:workState(goal),
+  const records=view.goals.map(goal=>({key:'goal-'+goal.id,title:goal.title,summary:summary(goal),
+   state:category(goal)==='attention'?'needs_human':workState(goal),
    updated_at:goal.updated_at,created_at:goal.created_at,executionRole:lead}));
   // Tools and third-party settings come from the employees bound to the members.
   const entries=definition.members.map(memberEntry).filter(Boolean);
