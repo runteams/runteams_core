@@ -189,7 +189,7 @@ function conversationEmployeeEmpty(panel,guidance,composer){
 }
 
 function conversationDisplayMessages(panel){
-  const source=panel.messages||[],messages=[];
+  const source=panel.messageView?panel.messageView(panel.messages||[]):panel.messages||[],messages=[];
   const time=value=>{const date=docParseTime(value);return date?date.getTime():Infinity;};
   for(const [index,message] of source.entries()){
     const item={...message,originalIndex:index},events=message.metadata?.trace?.events||[];let start=0;
@@ -582,6 +582,7 @@ function conversationPanelEmpty(panel=S.conversationPanel,composer=''){
 function conversationPanelPlaceholderCopy(panel){
   const fallback={key:'composer.prompt',text:'说说你想做什么'};
   if(!panel)return fallback;
+  if(panel.placeholderCopy)return panel.placeholderCopy();
   if(panel.context?.source_pipeline_workspace)return {key:'pipelineBoard.chatPrompt',text:'交办任务，或询问团队进展'};
   if(typeof conversationEmployeeAssetMissing==='function'&&conversationEmployeeAssetMissing(panel))return {key:'employeeChat.unavailable',text:'员工暂不可用。你仍可以查看已保存的工作。'};
   if(panel.kind==='employee_design'&&panel.context?.creator_local_source_id&&panel.identity?.name)return {key:'employeeChat.design',text:'交办工作，或调整员工'};

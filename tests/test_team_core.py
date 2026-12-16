@@ -66,6 +66,38 @@ class TeamCoreTest(unittest.TestCase):
     def member_tool(self, run_id, **arguments):
         return team_tools.member(self.work, run_id, arguments)
 
+    def test_goal_list_carries_member_tasks_for_the_board(self):
+        goal = self.work.create_goal('claude-seo', '审计 example.com', operation_id=op())['goal_id']
+        lead_run = self.claim()[goal]['run_id']
+        self.lead_tool(lead_run, operation='delegate', operation_id=op(), tasks=[
+            {'ref': 'a', 'member': 'technical', 'title': 'tech', 'brief': 'b'},
+            {'ref': 'b', 'member': 'content', 'title': 'content', 'brief': 'b'}])
+        team_dispatch.finish(self.work, lead_run)
+        row = self.work.goals('claude-seo')[0]
+        self.assertEqual([c['owner_key'] for c in row['children']], ['technical', 'content'])
+        self.assertEqual(row['progress']['pending'], 2)
+        self.assertIsNone(row['children'][0]['outcome'])
+
+    def test_task_turns_show_the_users_words_and_team_events_instead_of_wake_prompts(self):
+        goal = self.work.create_goal('claude-seo', '审计 example.com', operation_id=op())['goal_id']
+        claimed = self.claim()[goal]
+        prompt = team_prompts.wake_message(self.work, claimed)
+        self.work.record_prompt(claimed['run_id'], prompt)
+        created = self.lead_tool(claimed['run_id'], operation='delegate', operation_id=op(), tasks=[
+            {'ref': 'a', 'member': 'technical', 'title': '技术检查', 'brief': 'b'}])
+        team_dispatch.finish(self.work, claimed['run_id'])
+        member = self.claim()[created['tasks'][0]['task_id']]
+        self.member_tool(member['run_id'], operation='submit', outcome='complete', summary='ok')
+        team_dispatch.finish(self.work, member['run_id'])
+        self.work.message(goal, '顺便看看移动端', operation_id=op())
+        second = self.claim()[goal]
+        self.work.record_prompt(second['run_id'], team_prompts.wake_message(self.work, second))
+        turns = team_prompts.turns(self.work, goal)
+        self.assertEqual(turns[0]['prompt'], prompt)
+        self.assertEqual(turns[0]['display'], [{'kind': 'user', 'text': '审计 example.com'}])
+        self.assertEqual(turns[1]['display'], [{'kind': 'note', 'text': '成员已汇报：技术检查'},
+                                               {'kind': 'user', 'text': '顺便看看移动端'}])
+
     def test_full_audit_fans_out_waits_once_and_finishes_with_a_checked_deliverable(self):
         goal = self.work.create_goal('claude-seo', '审计 example.com', operation_id=op())['goal_id']
         runs = self.claim()
@@ -246,6 +278,18 @@ class TeamCoreTest(unittest.TestCase):
         run = self.claim()[goal]
         self.assertEqual([item['kind'] for item in run['items']], ['user_reply', 'resumed'])
 
+    def test_user_pause_stops_new_runs_and_a_message_to_the_lead_resumes(self):
+        goal = self.work.create_goal('claude-seo', 'r', operation_id=op())['goal_id']
+        run = self.claim()[goal]['run_id']
+        self.work.pause_goal(goal)
+        self.assertTrue(self.work.goal_paused(goal))
+        team_dispatch.finish(self.work, run, error='canceled')
+        self.assertEqual(self.claim(), {})
+        self.assertEqual(self.work.overview(goal)['goal']['paused'], 'user')
+        self.work.message(goal, 'carry on', operation_id=op())
+        self.assertFalse(self.work.goal_paused(goal))
+        self.assertIn(goal, self.claim())
+
     def test_question_waits_for_the_user_and_the_answer_wakes_the_lead(self):
         goal = self.work.create_goal('claude-seo', 'r', operation_id=op())['goal_id']
         run = self.claim()[goal]['run_id']
@@ -314,6 +358,24 @@ class TeamCoreTest(unittest.TestCase):
         with self.assertRaisesRegex(ContractError, '超出范围'):
             team_definition.validate({'key': 'a', 'name': 'A', 'limits': {'max_parallel': 99},
                                       'members': [{'key': 'x', 'name': 'x', 'description': 'x'}]})
+
+
+
+class MarketRentalTest(unittest.TestCase):
+    def work(self, expires_at):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        root = Path(self.directory.name)
+        definition = {**SEO, 'market': {'listing_id': 'seo', 'version': '1.0.0', 'author_id': 'a', 'expires_at': expires_at}}
+        return TeamWork(TeamStore(root / 'teams.sqlite3', {'library': 'test'}), lambda key: definition,
+                        TeamWorkspace(root / 'workspace'), lambda *a: {'passed': True})
+
+    def test_a_rented_team_stops_taking_goals_when_the_rental_ends(self):
+        with self.assertRaises(ContractError) as error:
+            self.work('2000-01-01T00:00:00Z').create_goal('claude-seo', 'audit', operation_id=str(uuid.uuid4()))
+        self.assertIn('租用已到期', str(error.exception))
+        self.assertTrue(self.work('2999-01-01T00:00:00Z').create_goal('claude-seo', 'audit', operation_id=str(uuid.uuid4()))['goal_id'])
+        self.assertTrue(self.work(None).create_goal('claude-seo', 'audit', operation_id=str(uuid.uuid4()))['goal_id'])
 
 
 if __name__ == '__main__':

@@ -20,6 +20,7 @@ function detailWorkspaceContext(){
 function detailWorkspaceView(selection){
   if(selection.type==='employee-overview'&&S.conversationPanel?.id===selection.id)return {key:'employee-overview:'+selection.id,content:RunTeamsAssetOverview.employeeDrawer};
   const contributed=RunTeamsHost.resources.detail(selection);if(contributed)return contributed;
+  if(['team-goal','team-task','team-overview'].includes(selection.type))return RunTeamsTeams.drawerView(selection);
   if(selection.type==='source-pipeline'&&RunTeamsSourcePipelines.taskWorkspace())return {key:selection.type+':'+selection.id,content:()=>RunTeamsSourcePipelines.drawer()};
   const adapters={
     'creator-work':globalThis.RunTeamsCreatorWork,
@@ -72,6 +73,7 @@ function detailWorkspaceController(){
         if(previous?.type==='source-pipeline'&&previous.id==='work')globalThis.RunTeamsSourcePipelinePanels?.leaveTaskConfiguration();
       }
       if(previous?.type==='creator-assets')globalThis.RunTeamsCreatorAuthor?.leave?.();
+      if(['team-goal','team-task','team-overview'].includes(previous?.type))globalThis.RunTeamsTeams?.drawerLeft(previous,next,reason);
       if(previous?.type==='creator-work'&&next?.type!=='creator-work')globalThis.RunTeamsCreatorWork?.suspend();
       if(previous?.type==='core-employee-editor'&&next?.type!=='core-employee-editor')leaveCoreEmployeeEditor();
 

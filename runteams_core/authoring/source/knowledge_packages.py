@@ -167,6 +167,9 @@ def source_asset_reference(store, identity, files, owner):
         return source_reference(identity, owner)
     if owner in entries.get('pipelines', []):
         return reference(identity, owner)
+    if owner in entries.get('teams', []):
+        from runteams_core.teams.team_references import reference as team_reference
+        return team_reference(identity, owner)
     raise PermissionError('请选择当前工程中的员工或智能体团队。')
 
 
@@ -176,6 +179,11 @@ def _personal_bank(store, identity, files, owner):
 
     if not device_data.personal():
         raise PermissionError('请在个人工作区选择知识库资料。')
+    entries = strict_json(files['project.json'])
+    if owner in entries['entrypoints'].get('teams', []):
+        # A team's personal knowledge belongs to the team itself, not to one saved revision of its source.
+        from runteams_core.teams.team_references import knowledge_owner
+        return bank_for(knowledge_owner(entries['key']))
     return bank_for(source_asset_reference(store, identity, files, owner))
 
 

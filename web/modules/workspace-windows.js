@@ -29,6 +29,7 @@ function workspaceKeyFromRoute(route){
 
   if(kind==="source-pipeline")return 'pipeline:'+value.pageId;
   if(kind==="source-pipeline-new")return "pipeline:draft";
+  if(kind==="team"||kind==="team-goal")return 'team:'+value.teamKey;
 
   if(kind==="docs")return value.documentId?documentWindowKey(value.documentId,value.revisionId):"docs:list";
   const contributed=RunTeamsHost.shell.windowKey(value);if(contributed!==undefined)return contributed;
@@ -70,6 +71,10 @@ function workspaceUpsertWindow(descriptor){
 function workspaceFallbackWindowTitle(key,existing){const contributed=RunTeamsHost.shell.windowDisplay(key);if(contributed)return {title:contributed.title,titleKey:contributed.titleKey||''};
   const text=String(key||""),title=value=>typeof value==='string'&&value.trim()?value:'',saved=title(existing?.title);
   if(text==="chat:new:create-employee")return {title:"创建员工",titleKey:"shell.createEmployee"};
+  if(text.startsWith("team:")){
+    const name=globalThis.RunTeamsTeams?.teamName(text.slice(5))||(existing?.titleKey?'':saved);
+    return name?{title:name,titleKey:''}:{title:'团队',titleKey:'pipelineBoard.pipeline'};
+  }
   if(text.startsWith("chat:new")){const panel=S.conversationPanel;const resolved=panel?.id==null&&!panel?.loading&&!panel?.error?title(panel?.title)||saved||"新对话":saved||"新对话";return {title:resolved,titleKey:resolved==="新对话"?"shell.tabNewChat":""};}
   if(/^chat:\d+$/.test(text)){
     const employee=workspaceEmployeeWindowIdentity(text);if(employee)return {title:employee.name||'员工',titleKey:''};
@@ -119,7 +124,7 @@ function synchronizeWorkspaceWindowIdentities(){
 function workspaceIconForKey(key){const contributed=RunTeamsHost.shell.windowDisplay(key);if(contributed)return contributed.icon;
   const text=String(key||"");
 
-  if(text.startsWith("pipeline:"))return "flow";
+  if(text.startsWith("pipeline:")||text.startsWith("team:"))return "flow";
   if(text.startsWith("document:")||text==="docs:list")return "doc";
   return ({trash:"trash","design-system":"spark"}[text]||"square-pen");
 }

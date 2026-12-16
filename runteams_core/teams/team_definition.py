@@ -81,9 +81,15 @@ def validate(value):
         if not low <= raw <= high:
             raise ContractError('团队限制超出范围：{}'.format(name))
         limits[name] = raw
+    questions = value.get('quick_questions') or []
+    if questions:
+        from runteams_core.pipelines.portable_pipeline import validate_quick_questions
+        questions = validate_quick_questions(questions)
     return {
         'key': _key(value.get('key'), '团队 key'),
         'name': _text(value.get('name'), '团队名称', 160),
+        'description': _text(value.get('description'), '团队说明', 12000, required=False),
+        'quick_questions': questions,
         'lead': {'name': _text(lead.get('name') or '负责人', '负责人名称', 160),
                  'instructions': _text(lead.get('instructions'), '负责人说明', 20000, required=False),
                  'employee': copy.deepcopy(lead.get('employee'))},

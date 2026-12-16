@@ -11,10 +11,10 @@ def _declarations(definition):
 
 
 def describe(files, identity, revision, kind, entry):
-    if kind not in ('employee', 'pipeline') or entry not in strict_json(files.get('project.json'))['entrypoints'].get(kind + 's', []):
+    if kind not in ('employee', 'pipeline', 'team') or entry not in strict_json(files.get('project.json'))['entrypoints'].get(kind + 's', []):
         raise ValueError('请重新打开资产。')
     source = strict_json(files.get(entry))
-    asset = source['pipeline'] if kind == 'pipeline' else source
+    asset = source['pipeline'] if kind == 'pipeline' else source['team'] if kind == 'team' else source
     definition = source.get('configuration', EMPTY)
     owners = [{'id': '', 'name': asset['name'], **_declarations(definition)}]
     if kind == 'pipeline':

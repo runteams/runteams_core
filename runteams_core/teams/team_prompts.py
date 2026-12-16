@@ -129,6 +129,53 @@ def _describe(work, task, item):
     return 'Event: {} {}'.format(kind, _json(data))
 
 
+def turns(work, task_id):
+    """What each run of a task was about, in the user's terms.
+
+    A task conversation holds the wake prompts the host wrote for the agent.
+    Each entry pairs a prompt with what it stands for: words the user wrote
+    ('user') or a team event ('note'), so a page can show those instead.
+    """
+    entries = []
+    for run in work.runs(task_id):
+        if run.get('prompt'):
+            entries.append({'prompt': run['prompt'], 'display': [_display(work, item) for item in run.get('items', [])]})
+    return entries
+
+
+def _display(work, item):
+    kind, data = item['kind'], item['data'] or {}
+    if kind == 'assigned' and data.get('request'):
+        return {'kind': 'user', 'text': data['request']}
+    if kind == 'assigned':
+        return {'kind': 'note', 'text': '收到任务'}
+    if kind == 'message':
+        return {'kind': 'user', 'text': data['text']}
+    if kind == 'user_reply':
+        answers = data.get('answers') or {}
+        lines = []
+        for index, question in enumerate(data.get('questions') or []):
+            answer = answers.get(str(index))
+            if answer:
+                lines.append('{}\n→ {}'.format(question.get('prompt', ''), answer))
+        return {'kind': 'user', 'text': '\n\n'.join(lines) or '已回答问题'}
+    if kind in ('children_done', 'child_problem'):
+        ids = data.get('report_ids') or ([data['report_id']] if data.get('report_id') else [])
+        titles = []
+        if ids:
+            with work.store.read() as connection:
+                titles = [row['title'] for row in connection.execute(
+                    'SELECT t.title FROM reports r JOIN tasks t ON t.id=r.task_id WHERE r.id IN ({}) ORDER BY r.id'.format(
+                        ','.join('?' * len(ids))), ids)]
+        label = '成员已汇报' if kind == 'children_done' else '成员汇报了问题'
+        return {'kind': 'note', 'text': '{}：{}'.format(label, '、'.join(titles)) if titles else label}
+    if kind == 'reopened':
+        return {'kind': 'note', 'text': '负责人要求返工：' + data.get('feedback', '')}
+    if kind == 'resumed':
+        return {'kind': 'note', 'text': '你让目标继续'}
+    return {'kind': 'note', 'text': '提醒继续工作'}
+
+
 def _reports(work, report_ids):
     if not report_ids:
         return '(none)'

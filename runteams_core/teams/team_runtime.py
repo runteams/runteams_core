@@ -67,8 +67,10 @@ class TeamService:
     """The work domain and the team catalog of one library."""
 
     def __init__(self, work, catalog):
+        from runteams_core.teams.team_automation import TeamAutomations
         self.work = work
         self.catalog = catalog
+        self.automations = work.automations = TeamAutomations(work.store, work, catalog.get)
 
 
 def services():
@@ -99,6 +101,18 @@ def binding(context):
     if not isinstance(value, dict) or type(value.get('task_id')) is not int or value.get('role') not in ('lead', 'member'):
         return None
     return value
+
+
+def knowledge_reference(context):
+    """The knowledge owner of the team a conversation works for, if it is a team conversation."""
+    bound = binding(context)
+    if bound is None:
+        return None
+    from runteams_core.teams import team_references
+    work = service()
+    with work.store.read() as connection:
+        row = connection.execute('SELECT team_key FROM tasks WHERE id=?', (bound['task_id'],)).fetchone()
+    return None if row is None else team_references.knowledge_owner(row['team_key'])
 
 
 def tool_name(context):
@@ -206,6 +220,7 @@ class TeamExecutor:
         self.wakeup = threading.Event()
         self.stopping = threading.Event()
         self.active = {}
+        self.goal_of = {}
         self.workers = {}
         self.thread = None
         self._guard = threading.Lock()
@@ -244,18 +259,31 @@ class TeamExecutor:
                     if self.scope is not None:
                         device_data.check(self.scope)
                     work = self.service_factory()
+                    if getattr(work, 'automations', None) is not None:
+                        work.automations.fire_due()
                     claims = team_dispatch.claim(work, self.limit)
                 for claimed in claims:
                     cancel = threading.Event()
                     self.active[claimed['run_id']] = cancel
+                    self.goal_of[claimed['run_id']] = claimed['task']['goal_id']
                     worker = threading.Thread(target=self._run, args=(work, claimed, cancel), daemon=True,
                                               name='runteams-team-run-{}'.format(claimed['run_id']))
                     self.workers[claimed['run_id']] = worker
                     worker.start()
+                self._interrupt_paused(work)
             except Exception:
                 _log.exception('Team executor tick failed')
             self.wakeup.wait(5)
             self.wakeup.clear()
+
+    def _interrupt_paused(self, work):
+        """A paused goal's running turns are stopped; the run settles and is retried on resume."""
+        for run_id, cancel in list(self.active.items()):
+            goal_id = self.goal_of.get(run_id)
+            if goal_id and not cancel.is_set():
+                with self.enter():
+                    if work.goal_paused(goal_id):
+                        cancel.set()
 
     def _run(self, work, claimed, cancel):
         error = None
@@ -265,6 +293,7 @@ class TeamExecutor:
                 chat_id = ensure_chat(work, task)
                 # Role rules travel as conversation scope on every turn (see instructions()).
                 prompt = team_prompts.wake_message(work, claimed)
+                work.record_prompt(claimed['run_id'], prompt)
             operation = 'team-run:{}'.format(claimed['run_id'])
             state, text = self.run_turn(chat_id, prompt, cancel, operation)
             if state != 'completed':
@@ -274,6 +303,7 @@ class TeamExecutor:
             error = str(exc) or exc.__class__.__name__
         finally:
             self.active.pop(claimed['run_id'], None)
+            self.goal_of.pop(claimed['run_id'], None)
             try:
                 with self.enter():
                     team_dispatch.finish(work, claimed['run_id'], error=error)

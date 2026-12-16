@@ -14,7 +14,7 @@ from runteams_core.foundation.contracts import ContractError
 from runteams_core.foundation.regular_files import sqlite_file_uri
 from runteams_core.storage.repository import utc_now
 
-VERSION = 1
+VERSION = 3
 DIRECTORY = 'teams'
 DATABASE = 'teams.sqlite3'
 
@@ -22,6 +22,26 @@ TASK_STATES = ('pending', 'working', 'waiting', 'done', 'canceled')
 OPEN_STATES = ('pending', 'working', 'waiting')
 OUTCOMES = ('complete', 'partial', 'failed')
 OWNER_KINDS = ('lead', 'member', 'user')
+
+AUTOMATIONS = '''
+CREATE TABLE automations(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  team_key TEXT NOT NULL,
+  name TEXT NOT NULL,
+  goal TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('interval','daily','weekly')),
+  interval_sec INTEGER NOT NULL,
+  schedule_json TEXT NOT NULL CHECK(json_valid(schedule_json)),
+  enabled INTEGER NOT NULL DEFAULT 1,
+  next_run TEXT,
+  last_run TEXT,
+  last_goal_id INTEGER,
+  last_result TEXT NOT NULL DEFAULT '',
+  template_id TEXT,
+  revision INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX automations_due ON automations(enabled, next_run)
+'''
 
 SCHEMA = '''
 CREATE TABLE binding(version INTEGER NOT NULL, scope TEXT NOT NULL);
@@ -135,7 +155,7 @@ class TeamStore:
             connection.execute('PRAGMA journal_mode=WAL')
             connection.execute('BEGIN IMMEDIATE')
             try:
-                for statement in SCHEMA.split(';'):
+                for statement in (SCHEMA + ';' + AUTOMATIONS).split(';'):
                     if statement.strip():
                         connection.execute(statement)
                 connection.execute('INSERT INTO binding VALUES(?,?)', (VERSION, dumps(self.scope)))
@@ -148,6 +168,22 @@ class TeamStore:
                 self.path.chmod(0o600)
             except OSError:
                 pass
+        elif version in (1, 2):
+            # Later versions only add the automations table and its template column; the rest is unchanged.
+            connection.execute('BEGIN IMMEDIATE')
+            try:
+                if version == 1:
+                    for statement in AUTOMATIONS.split(';'):
+                        if statement.strip():
+                            connection.execute(statement)
+                else:
+                    connection.execute('ALTER TABLE automations ADD COLUMN template_id TEXT')
+                connection.execute('UPDATE binding SET version=?', (VERSION,))
+                connection.execute('PRAGMA user_version=' + str(VERSION))
+                connection.execute('COMMIT')
+            except BaseException:
+                connection.execute('ROLLBACK')
+                raise
         elif version != VERSION:
             raise ContractError('团队数据版本不受支持，原资料保持不变。')
         row = connection.execute('SELECT scope FROM binding').fetchone()

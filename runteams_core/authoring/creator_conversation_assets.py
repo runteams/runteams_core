@@ -133,7 +133,10 @@ def compile_catalog(files,compiled):
             'skill_bundles':bundles})
     pipelines = {path: {**copy.deepcopy(source), 'schema':'runteams.conversation-pipeline/v1'}
                  for path, source in compiled['pipelines'].items()}
+    teams = {path: {**copy.deepcopy(source), 'schema':'runteams.conversation-team/v1'}
+             for path, source in compiled.get('teams', {}).items()}
     return {'schema':CATALOG,'source_sha256':compiled['source']['sha256'],'employees':employees,'pipelines':pipelines,
+        **({'teams':teams} if teams else {}),
         **({'pipeline_programs':programs} if programs else {})}
 
 

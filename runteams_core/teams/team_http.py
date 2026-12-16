@@ -5,13 +5,14 @@ Each handler returns (payload, status) or None when the path is not a team route
 import re
 
 from runteams_core.foundation.contracts import ContractError
-from runteams_core.teams import team_runtime
+from runteams_core.teams import team_prompts, team_runtime
 
 _TASK = re.compile(r'^/api/teams/tasks/([1-9][0-9]*)(?:/(message|cancel))?$')
 _QUESTION = re.compile(r'^/api/teams/questions/([1-9][0-9]*)/answer$')
 _RESUME = re.compile(r'^/api/teams/goals/([1-9][0-9]*)/resume$')
+_PAUSE = re.compile(r'^/api/teams/goals/([1-9][0-9]*)/pause$')
 _FILE = re.compile(r'^/api/teams/goals/([1-9][0-9]*)/file$')
-_TEAM = re.compile(r'^/api/teams/t/([a-z][a-z0-9-]{0,79})(?:/(delete))?$')
+_TEAM = re.compile(r'^/api/teams/t/([a-z][a-z0-9-]{0,79})(?:/(delete|source|automations|export))?$')
 
 
 def handles(path):
@@ -25,6 +26,10 @@ def get(path, query, *, wake=lambda: None):
         if path == '/api/teams':
             return {'teams': team_runtime.services().catalog.list()}, 200
         match = _TEAM.fullmatch(path)
+        if match and match.group(2) == 'automations':
+            automations = team_runtime.services().automations
+            templates, added = automations.templates(match.group(1))
+            return {'items': automations.list(match.group(1)), 'templates': templates, 'imported_ids': added}, 200
         if match and not match.group(2):
             items = [item for item in team_runtime.services().catalog.list()
                      if item['definition']['key'] == match.group(1)]
@@ -45,6 +50,7 @@ def get(path, query, *, wake=lambda: None):
             task_id = int(match.group(1))
             overview = work.overview(task_id)
             overview['reports'] = work.report(task_id)
+            overview['turns'] = team_prompts.turns(work, task_id)
             return overview, 200
     except PermissionError as error:
         return {'error': str(error)}, 403
@@ -59,11 +65,39 @@ def post(path, body, *, wake=lambda: None):
     body = body if isinstance(body, dict) else {}
     try:
         catalog = team_runtime.services().catalog
+        if path == '/api/teams/install':
+            from runteams_core.teams import team_install
+            return team_install.install(body.get('asset'), catalog, operation_id=body.get('operation_id')), 200
         if path == '/api/teams':
             return catalog.create(body.get('definition'), operation_id=body.get('operation_id')), 200
         match = _TEAM.fullmatch(path)
         if match and match.group(2) == 'delete':
-            return catalog.delete(match.group(1)), 200
+            result = catalog.delete(match.group(1))
+            from runteams_core.teams import team_source_sync
+            team_source_sync.discard(match.group(1))
+            return result, 200
+        if match and match.group(2) == 'automations':
+            automations = team_runtime.services().automations
+            action = body.get('action')
+            if action == 'delete':
+                return automations.delete(match.group(1), body.get('id')), 200
+            if action == 'run':
+                return automations.run_now(match.group(1), body.get('id')), 200
+            if action == 'import-template':
+                return automations.import_template(match.group(1), body.get('template_id')), 200
+            if action == 'save':
+                return automations.save(match.group(1), body, expected_revision=body.get('expected_revision'),
+                                        automation_id=body.get('id')), 200
+            return {'error': '自动化操作无效。'}, 400
+        if match and match.group(2) == 'export':
+            from runteams_core.teams import team_install
+            asset, reference = team_install.export(catalog.get(match.group(1)))
+            catalog.attach_source(match.group(1), reference)
+            return {'asset': asset, 'reference': reference}, 200
+        if match and match.group(2) == 'source':
+            from runteams_core.teams import team_source_sync
+            definition = catalog.get(match.group(1))
+            return {'reference': catalog.attach_source(match.group(1), team_source_sync.ensure(definition))}, 200
         if match:
             return catalog.update(match.group(1), body.get('definition'), revision=body.get('revision')), 200
         work = team_runtime.service()
@@ -86,6 +120,11 @@ def post(path, body, *, wake=lambda: None):
             result = work.answer(int(match.group(1)), body.get('answers'), operation_id=body.get('operation_id'))
             wake()
             return result, 200
+        match = _PAUSE.fullmatch(path)
+        if match:
+            work.pause_goal(int(match.group(1)))
+            wake()
+            return {'goal_id': int(match.group(1))}, 200
         match = _RESUME.fullmatch(path)
         if match:
             work.resume_goal(int(match.group(1)), extra_rounds=int(body.get('extra_rounds') or 0),

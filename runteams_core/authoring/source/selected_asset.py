@@ -10,29 +10,32 @@ from runteams_core.pipelines.pipeline_closure_contracts import MANIFEST, PREFIX
 def selected_source(files, kind, entry, *, keep_project_key=False):
     project = strict_json(files['project.json'])
     entries = project['entrypoints']
-    if kind not in ('employee', 'pipeline') or entry not in entries.get(kind + 's', []):
+    if kind not in ('employee', 'pipeline', 'team') or entry not in entries.get(kind + 's', []):
         raise ValueError('这份工程不包含要发布的资产。')
-    pipeline = strict_json(files[entry]) if kind == 'pipeline' else None
+    pipeline = strict_json(files[entry]) if kind in ('pipeline', 'team') else None
     employees = {entry} if pipeline is None else {
         row['source'] for row in pipeline['employees'] if 'source' in row}
-    pipelines = {entry} if pipeline is not None else set()
+    pipelines = {entry} if kind == 'pipeline' else set()
+    teams = {entry} if kind == 'team' else set()
     from runteams_core.assets.knowledge_archive import INDEX, index
-    materials = {k: v for k, v in index(files).items() if k in employees | pipelines}
+    materials = {k: v for k, v in index(files).items() if k in employees | pipelines | teams}
     from runteams_core.automation import automation_template_contract
     templates = automation_template_contract.read(files, entry)
-    unrelated = (set(entries['employees']) - employees) | (set(entries.get('pipelines', [])) - pipelines)
+    unrelated = (set(entries['employees']) - employees) | (set(entries.get('pipelines', [])) - pipelines) | (set(entries.get('teams', [])) - teams)
     if not keep_project_key:
         suffix = hashlib.sha256(f"{project['key']}:{kind}:{entry}".encode()).hexdigest()[:16]
         project['key'] = project['key'][:63] + '-' + suffix
     entries['employees'] = [path for path in entries['employees'] if path in employees]
     if 'pipelines' in entries:
         entries['pipelines'] = [path for path in entries['pipelines'] if path in pipelines]
+    if 'teams' in entries:
+        entries['teams'] = [path for path in entries['teams'] if path in teams]
 
     lock_path = project['dependency_lock']
     lock = strict_json(files[lock_path])
     project['source_access']['public_files'] = [
         path for path in project['source_access']['public_files'] if path not in unrelated]
-    kept = {'project.json', lock_path, *employees, *pipelines,
+    kept = {'project.json', lock_path, *employees, *pipelines, *teams,
             *project['source_access']['public_files'],
             *project.get('data_models', []), *project.get('migrations', []),
             *project.get('connections', [])}

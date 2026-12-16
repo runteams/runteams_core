@@ -298,6 +298,20 @@ Claude SEO 的全站审计（`seo-audit`）实际是这样做的：
   - 侧栏"团队"区块。
   - 团队页：下达目标；目标按"需要你处理 / 进行中 / 已完成"分组。
   - 目标页：要求、验收标准、提问、交付、文件预览、留言、取消、成员任务及详情。
+- 团队页改为看板（2026-12-16，界面暂定，之后专门重做）：沿用原流水线看板的外壳、列、卡片、底部输入框和右侧抽屉的样式，但列表示人，不表示阶段。
+  - 第一列是负责人，放进行中的目标；需要用户处理的目标排在最前。
+  - 每名成员一列，放他在各个进行中目标里的任务。同一个目标的子任务同时出现在多名成员的列里，表示他们在并行处理。
+  - 最后一列"已完成"放已结束的目标（最多 30 个）。
+  - 点目标或任务卡片，右侧抽屉用的是旧看板任务抽屉的同一套组件（`RunTeamsWorkRecords.taskFrame`：标题、描述、进度块、成果、记录行、状态标签），只是数据换成新内核的目标、任务和汇报。点成员列头，打开该员工自己的配置抽屉，和旧看板点岗位列头一样。
+  - 底部是旧页面同一个对话面板（`railConversation`），绑定到所选目标的负责人对话，没选目标时是一个空白草稿，发送即交代新目标。聊天核心里加了四个很小的接口：发送先问团队（`RunTeamsTeams.takeSend`）、消息显示可以改写（`panel.messageView`，把唤醒提示换成用户原话）、输入框提示语可以替换（`panel.placeholderCopy`）、面板宿主可以不是流水线（`pipelineDock.host` / `stillCurrent`）。团队面板隐藏模型选择（模型由团队内核决定），选文件夹对团队不起作用。负责人或成员运行时面板显示“思考中”和停止按钮，停止即暂停目标（`/api/teams/goals/<id>/pause`：不再启动新运行，并打断正在跑的轮次；给负责人发消息或点“继续”即恢复，被打断的轮次按原重试机制补跑）。给负责人的消息不排队，直接交给团队内核。`/teams/<key>/goals/<id>` 打开看板并直接显示该目标的抽屉，原来单独的目标页已去掉。
+  - 目标列表接口为每个目标带上子任务（`children`），看板直接从这份数据生成。
+  - 对照旧看板补回（旧流水线看板原样保留，迁移时再删）：
+    - 页眉：点团队名直接改名；目标对话切换菜单（"新对话"回到交代新目标）；工作状态轮播，点一条打开对应卡片；进行中和等你处理的数量。
+    - 底部对话框：显示选中目标和负责人的对话，可收起或展开；发送即给负责人留言（目标已完成时会重新打开）。没选目标时交代新目标，上方显示剧本快捷入口。
+    - 对话里存的是宿主写给负责人的唤醒提示。每次执行把提示记在 `runs.wake_json.prompt` 里，任务详情接口返回 `turns`（提示及其对应内容：用户的原话，或"成员已汇报"这类事件）。对话框按提示原文替换显示，对得上的就换掉，对不上的原样显示。
+    - 卡片右键菜单：查看详情、查看对话、和负责人对话、取消。
+    - 页眉右侧有旧页面同一个“概览”按钮，打开的是共用的资产概览抽屉（`RunTeamsAssetOverview.shell`）：团队名和成员、团队规范、最近的目标记录。另有“工具与平台”（汇总成员绑定员工的技能需要的工具）和成员员工的第三方配置表单（复用 `RunTeamsEmployeeConfiguration.mountGroup`，没有配置字段的员工不显示）。自动化、工作样例、知识库、使用引导都按“流水线资产引用”存取，团队还没有资产引用，等团队资产格式替换流水线格式时再接。
+  - 没有补回的旧功能：团队图标修改、员工模型（成员现在用员工自己的模型设置）、暂停整个团队、使用说明、资产概览里的知识库和使用记录、列的颜色、隐藏和排序。
 - 测试：`tests/test_team_core.py`、`tests/test_team_runtime.py`。
 - 真实验证：在开发版里建了"资讯采集组"，3 名成员都来自已有的全网数据采集员工，跑完两个目标。
   - 单人目标：负责人只派一人。
@@ -306,10 +320,58 @@ Claude SEO 的全站审计（`seo-audit`）实际是这样做的：
 ### 已知问题与下一步
 
 1. 成员写文件的范围没有强制限制，只在登记产出时检查。实测有成员在目标根目录建了文件夹。需要在对话工作目录的写权限上限制。
-2. 目标页没有内嵌负责人对话，只有"查看负责人对话"按钮。
+2. 底部对话框里看不到负责人正在生成的回复，只有"正在处理"提示，回复完成后才显示；也还不能附带文件。
 3. 还没有 token 用量统计，预算目前只靠轮次。
 4. 备份还没包含 `teams.sqlite3` 和团队工作区。
 5. 顶部标签页标题在团队页仍显示"工作区"。
 6. 删除团队后，它已完成的目标只能通过链接打开。
 7. 还没做：待处理汇总、员工页"跨目标的任务"、改验收标准。
 8. 之后：团队源码格式替换 `runteams.pipeline-source/3`；冻结契约、SDK、市场；把现有团队改写成剧本；删除旧的流水线代码和界面；最后迁移 Claude SEO。
+
+## 十二、迁移计划：旧流水线换成团队（2026-12-16 盘点）
+
+### 盘点
+
+- 旧流水线后端：`runteams_core/pipelines/` 共约 1.3 万行，被创作、资产、自动化、文档、员工、本机运行时等二十多个模块引用。
+- 旧流水线前端：`source-pipeline-panels.js`、`source-pipelines.js`、`tasks.js`、`source-pipelines.css` 共约 5 千行；概览抽屉 `asset-overview.js`、任务抽屉 `work-records.js` 与员工共用，不能删。
+- 自动化、工作样例、知识库、使用引导、发布、市场都按“流水线资产引用”（`runteams.local-pipeline-reference/1`）存取。团队没有资产引用，所以这几块现在接不上。
+- 创作者系统契约（`contracts/creator-system/v1`）是冻结的，改格式要走契约流程。
+
+### 分阶段
+
+1. **A. 入口切换（可逆，可随时回退）**：侧栏“新建团队”进入新团队编辑页；旧流水线仍可打开和运行，只是不再新建。已有流水线用手工改写成团队，不做转换器（第十节第 4 条）。
+2. **B. 团队资产格式（需要拍板）**：团队定义落成和流水线同级的资产：有 `source_id`、源码目录、版本，成员引用员工资产，负责人说明、规范、剧本放在源码里。团队库仍保留运行时数据（目标、任务、汇报）。先在本机创作者源码里定格式，再改冻结契约、SDK、发布检查。
+3. **C. 补回依赖资产引用的功能**：自动化、工作样例、知识库、使用引导、发布、市场，改为接收“团队资产引用”。多数是把引用类型加一种，逻辑不动。
+4. **D. 删除旧代码**：确认没有已发布的流水线、没有创作者依赖后，删除 `runteams_core/pipelines/` 中流水线专属部分和旧看板界面；`work-records.js`、`asset-overview.js` 里为流水线保留的分支一并清理。
+
+### 需要拍板
+
+- 团队资产是不是和流水线同一套引用方案（建议是，C 阶段改动最小）。
+- 产品是否已有用户在用已发布的流水线（决定能不能直接换格式，不留兼容）。
+- 阶段 A 现在就做，还是等 B 定了格式再一起切。
+
+### 进度与顺序（2026-12-16，产品未上线，不留兼容）
+
+顺序定为 B → C → A → D：先有团队资产格式，才能把依赖资产引用的功能接上，之后切入口才不丢功能，最后删旧代码。
+
+- **B 第 1 步（已完成）**：团队源码格式 `runteams.team-source/3`，代码在 `runteams_core/teams/team_source.py`，测试在 `tests/test_team_source.py`。它是流水线源码 `runteams.pipeline-source/3` 的同形状版本：`pipeline`（岗位图）换成 `team`（负责人、规范、成员、剧本、限制），其余字段（说明、头像、工具、配置和使用引导、程序、快速提问、内置员工与依赖）直接复用流水线的 schema，成员用 `employee_ref` 指向 `employees` 里的内置员工。提供 `to_definition`（源码转运行时定义）和 `from_definition`（反向）。
+- **B 第 2 步（已完成）**：`team` 成为创作项目的第三种入口。项目清单 `entrypoints.teams`（`contracts/creator-system/mcp-v1/project.schema.json`）；`creator_definitions.author_schema/validate_author('team')`；`creator_contracts._compile_checked_source` 校验团队文件、成员只能引用随项目打包的员工；`compile_catalog`（本机运行目录，`runteams.conversation-team/v1`）和 `compile_definitions`（发布资产 `runteams.marketplace-team/v1`，`team_source.asset`）都带上 `teams`；源码检查报告多了 `teams` 计数。团队定义新增“团队说明”和“快速提问”（编辑页、总览抽屉、输入框上方芯片都显示），测试在 `tests/test_team_project.py`。团队源码引用 `runteams.local-team-reference/1` 在 `runteams_core/teams/team_references.py`。
+- **B 第 3 步（已完成）**：把团队定义打成源码项目。`team_project.build` 把成员员工从各自工程裁出，放进 `members/<成员key>/`，附 `teams/team.json`；`team_source_sync.ensure(definition)` 保存到本机源码库并返回团队引用，源码 id 是内容哈希，同一定义得到同一引用（`POST /api/teams/t/<key>/source`）。`selected_source` 支持 `kind='team'`；程序包、知识库归属、资料名同步、背景图校验都认团队入口。测试 `tests/test_team_source_sync.py`、`tests/test_team_project.py`。
+- **B 的分叉（已定：以源码为准，第 4 步完成）**：团队定义里记着当前源码引用（`definition.source`），`attach_source` 只更新这一项、不涨修订。再次保存源码时，以上一份源码为底：只重写团队定义拥有的文件（`teams/team.json` 的团队部分、`members/`、项目清单），知识库、工作样例、使用引导、自动化等后加的文件和 `team.json` 里的其他字段原样保留。保存源码是按需的（调用 `POST /api/teams/t/<key>/source` 时），不会因为某个员工带第三方依赖而挡住团队本身的保存。还没做的是反方向：别的功能改了源码产生新修订后，把新团队部分读回定义——这随 C 里第一个会改源码的功能（知识库）一起做。
+- **B 剩余**：创作者 MCP 工具和 SDK 方法（`create_team` 动作）、冻结契约新增版本、员工随团队打包的闭包（对应 `pipeline_closure_contracts`）、上面的“源码为真”。
+- **C 第 1 步（知识库，代码完成，待你重启后实机验证）**：个人知识库本来就存在设备库里、按“归属引用”分库，不在源码文件里，所以不需要等源码修订回读。团队用稳定归属 `runteams.team-knowledge-owner/1`（只含团队 key），不随源码修订变化。`asset_sources.drawer` 认 `{team: key}`，`bundled_knowledge.catalog` 对团队归属返回空，总览抽屉的知识库区（共用 `knowledgeSection`）用 `RunTeamsTeams.currentKey()` 取归属。已在真实页面验证：总览抽屉出现知识库区，接口返回空目录，上传、列出、移入垃圾箱都能用。**运行时读取（已验证）**：实机建了带知识库资料的团队并发目标，负责人答出了只在资料里有的口令；`tests/test_team_install_library.py` 另外验证团队任务会话绑定到团队知识库、只读、指引里有资料目录和 `runteams_asset_memory` 工具名。注意：那次负责人没有调用 `runteams_asset_memory` 工具，而是靠指引里的目录预览（和 Bash）找到答案，所以“模型会用工具读长文档”还没有被单独证明：团队任务会话（`context.team_task`）在 `asset_memory._binding` 里绑定到团队知识库归属，只读；`local_conversation_tools` 对团队会话也走 `asset_memory.turn`，所以负责人和成员拿到资料目录和 `runteams_asset_memory` 读取工具。成员原来绑定的员工自己的知识库在团队任务里不再生效（和流水线任务一致，以团队为准）。
+- **C 第 2 步（自动化，代码完成，待你重启后实机验证）**：团队自动化 = 团队 + 目标文本 + 时间计划，到点给负责人建一个普通目标。存在 teams.sqlite3 的 `automations` 表（数据库版本 1→2，打开时自动补表，已有数据不动）；`runteams_core/teams/team_automation.py`：`save/list/delete/fire_due`，目标的 operation_id 由“计划 id + 到点时间”派生，崩溃重跑不会重复建目标；上一个目标还没结束就跳过本次并记录原因；执行器每次心跳调用 `fire_due`。接口 `GET/POST /api/teams/t/<key>/automations`。界面没有新写：`employee-automation.js` 加了团队模式（`teamOwner`、`teamCommand`），列表行、编辑弹窗、排期控件、菜单都是原来那一套；团队版没有“立即运行”和起始岗位，点行打开最近一次建出的目标。测试 `tests/test_team_automation.py`。
+- **C 第 3 步（发布与市场：核心部分完成，云端未做）**：`runteams_core/teams/portable_team.py` 的 `verified_team_asset` 校验市场团队资产（结构、员工逐个按员工资产校验、成员与随附员工一一对应、定义能独立成立、配置声明与程序附件），官方的 `marketplace_installation.verified_asset(..., 'team')` 已接上。**云端没做，原因**：线上库的资产类型、发布函数（`api.sdk_pipeline_market`、`app.sdk_build_pipelines`）、版本不可变触发器、购买与租用都按 employee/pipeline 两种类型写死（`supabase/migrations/202612130001_baseline.sql` 里 asset_type 约束、`sdk_pipeline_market` 等几十处），加 team 是一次涉及收款与租用的线上迁移；本机没有 Postgres/Docker/Supabase CLI，写出来也无法执行验证，所以不写没法验证的收款相关 SQL。需要时由有 Postgres 的环境按本节清单实施。
+- **C 第 4 步（本机安装与导出，代码完成，待实机验证）**：`runteams_core/teams/team_install.py`。`project_files(asset,key)` 把校验过的团队资产还原成可编辑的本机工程（员工放 `members/<成员key>/`，技能包按文件还原）；`install(asset, catalog)` 保存源码并建团队，团队 key 由资产内容哈希决定，重复安装得到同一个团队；`export(definition)` 从保存的源码编译出资产并校验。接口 `POST /api/teams/install`、`POST /api/teams/t/<key>/export`。团队编辑页有“导出团队”（下载 `.runteams-team.json`）和新建页的“从文件导入”。测试 `tests/test_team_install.py`（发布→安装→再发布内容一致）、`tests/test_team_install_library.py`（装进真实资料库，成员能被解析，导出再校验）。**已知限制**：上传头像（`upload:`）安装后换成默认头像；团队自己的头像/背景图/配置声明/自动化模板还没随资产还原。市场上架的云端部分仍未做（见上一条）。
+- **C 其余**：工作样例、使用引导依附于发布与安装入口，等云端部分。
+- **A**：侧栏“新建团队”走团队源码；已有流水线手工改写。
+- **D 前置第 1 步（完成）**：员工目录里“按团队分组”认团队源码：`employee_directory._group_paths` 把 `entrypoints.teams` 和 `pipelines` 一起收集，随团队打包的员工在侧栏员工页归到团队名下（测试 `TeamGroupingTests`）。
+- **补齐批次（完成）**：① 对话输入框在团队页不再显示“选文件夹”；暂停的目标在抽屉里显示“已暂停”。② 团队资产带上头像、背景图、配置声明、自动化模板，安装时还原（`team_install.project_files`）；本机工具/程序包随团队暂不支持，安装时明确拒绝；自动化模板在团队自动化抽屉里列出，“查看→添加”创建一个暂停的计划（store VERSION=3 加 `template_id` 列）。③ 创作者工具 `runteams_creator_source` 新增 `create_team`（name、quick_questions、members、可选 instructions）和 `schema kind=team`；mcp-v1 AUTHORING.md 加了团队一节。④ 员工的第三方依赖随团队打包：`team_project._dependencies` 把各成员的 vendored 包和锁合并（相同包共享，同名不同版本拒绝）；带依赖的团队本机可用，但导出为可分发资产暂拒绝（需要和流水线一样的依赖闭包发布，跟云端迁移一起做）。
+- **实机验证（完成）**：重启后在真实页面验证了数据库升到 v3、自动化模板添加（暂停）、立即运行（含“上一个目标未完成”提示）、员工页按团队分组、团队页无“选文件夹”、对话里模型调用 `create_team` 建出 2 成员 2 快捷问题的团队。删除团队现在会同时清掉它保存的源码版本（`team_source_sync.discard`），否则成员会留在员工目录里。
+- **D（只做了盘点，未删除）**：旧流水线代码规模：`runteams_core/pipelines/` 共约 1.3 万行 Python；前端 `source-pipeline-panels.js`（2715 行）、`source-pipelines.js`（1946 行）、`source-pipelines.css`、`pipeline-status-motion.js`。**耦合**：核心里 62 个 Python 文件在 `pipelines/` 之外导入它（自动化、知识库、员工目录、会话、对话工具等），26 个前端/页面文件引用 `RunTeamsSourcePipelines`；路由 `/pipelines/...` 在 `contracts/page-routes.json`；官方仓库另有约 70 个文件提到 pipeline（发布、市场、云端库）。所以删除不是删一个目录：必须先让这些依赖方（自动化、知识库、员工目录分组、官方市场/发布）都不再需要流水线，再按依赖顺序删。官方云端库的 pipeline 资产类型要等云端迁移后才能去掉。
+
+
+- **云端市场（runteams_dev，进行中）**：团队走“员工式直传资产”路径（`runteams.marketplace-team/v1`，无云端编译）。已完成：迁移已应用（资产类型约束 + 15 个函数 + `api.market_team` / `api.market_team_delivery`）；边缘函数 market-api / market-public / sdk-asset-api 已部署；核心里团队定义带 `market`（上架 id、版本、作者、租期），租期过期后不能再建目标，市场团队不可编辑/导出；官方 `marketplace/team_market.py`（发布、下载安装）与 `/api/core/marketplace/teams/{publish,install}` 路由。未完成：团队页“发布到市场”表单、市场详情/安装/库存/卸载对 team 的识别、真机端到端验证。
+- **云端市场 E2E（API 级，已验证）**：真实应用里发布“资讯采集组”→ 市场列表（`asset_type=team`）能看到 → 首次安装需 `claim:true` → 装出的团队带 `market`，不可编辑 → 建目标并跑完。成员必须是完整员工（员工源 + 技能工作声明）才能上架。开发市场里留有测试上架 `team-508209b235ffc4e6b834b100`。仍缺：发布表单/市场详情/库存/卸载的界面。
+- **云端市场（接入现有页面，界面不改）**：团队走现有“发布到市场”页和市场安装/详情页。后端：`team_publication.py`（描述与提交，不走云端编译，直传资产）、`market_publication` 的 `team` 分支、`market_samples`/`guide_editor` 对 team 放行（团队暂无工作样例，样例门槛为不需要）、`device_installations` 的 `team` 动作（claim/acquire/status/uninstall）。前端只加分支与白名单：团队概览抽屉通过共享 shell 的 `publication` 出现“发布到市场”按钮（`RunTeamsHost.teams.publicationAction`），安装页 `runInstall` 增加 team 分支并跳转 `/teams/<key>`。待重启后真机验证。
+- **云端市场（现有页面真机验证通过）**：团队概览抽屉出现与员工一致的版本号+“Publish”按钮 → 现有工作样例选择器列出团队已完成的目标（报告正文作样例）→ 现有发布页/预览页 → 提交成功并跳到市场详情 → 详情页“Install”→“Open”打开安装的团队 → 卸载。样例随上架写入 `example`。知识库与自动化包在发布页暂为空（团队计划以资产模板随包，设备日程不适用）。开发市场里留有两条测试上架（`team-508209b235ffc4e6b834b100`、`team-5a56a4de8c63d7deb571a8d4`）。

@@ -5,8 +5,9 @@
  const base='/api/device/employee-schedules';
  const templateEndpoint='/api/device/asset-automation-templates';
  const pipelineOwner=()=>S.surface==='source-pipeline'?window.RunTeamsSourcePipelines?.current():null;
- const endpoint=s=>s?.pipeline?'/api/device/pipeline-schedules':base;
- const refKey=ref=>ref?.pipeline_source?RunTeamsSourcePipelines.referenceKey(ref):RunTeamsEmployeeDirectory.referenceKey(ref);
+ const teamOwner=()=>window.RunTeamsTeams?.active?.()?{key:RunTeamsTeams.currentKey()}:null;
+ const endpoint=s=>s?.team?'/api/teams/t/'+encodeURIComponent(s.teamKey)+'/automations':s?.pipeline?'/api/device/pipeline-schedules':base;
+ const refKey=ref=>ref?.team?'team:'+ref.team:ref?.pipeline_source?RunTeamsSourcePipelines.referenceKey(ref):RunTeamsEmployeeDirectory.referenceKey(ref);
  const scope=()=>`${_workspaceBusinessGeneration}:${workspaceAccountCacheToken()}`;
  const operationKey=target=>'runteams.employee-schedule-operation:'+workspaceDeviceStorageScope()+':'+target.key;
  function panelReference(panel){
@@ -19,13 +20,16 @@
   return null;
  }
  function eligible(panel=S.conversationPanel){
+  if(teamOwner())return !RunTeamsHost.session.workspace(S)&&!!(S.localLibrary||RunTeamsHost.session.ready(S));
   if(pipelineOwner()?.data&&!RunTeamsHost.session.workspace(S)&&(S.localLibrary||RunTeamsHost.session.ready(S)))return true;
   const reference=panelReference(panel);
   if(S.localLibrary&&reference&&(reference.schema!=='runteams.local-employee-reference/1'||reference.storage_kind!=='local'||reference.library_id!==S.localLibrary.library_id))return false;
   return !!panel&&!RunTeamsHost.session.workspace(S)&&!panel.loading&&!panel.error&&!panel.debug_preview&&!!(S.localLibrary||RunTeamsHost.session.ready(S))&&!!window.RunTeamsEmployeeDirectory&&(RunTeamsEmployeeDirectory.employeePanel(panel)||panel.kind==='employee_design'&&!!panel.context?.creator_local_source_id);
  }
- function identity(panel=S.conversationPanel){const owner=pipelineOwner();if(owner)return JSON.stringify(['pipeline',owner.reference]);const c=panel?.context||{};return JSON.stringify([panel?.id,panel?.kind,RunTeamsEmployeeDirectory.referenceKey(panelReference(panel)),c.creator_local_source_id,c.creator_employee_source]);}
+ function identity(panel=S.conversationPanel){const tm=teamOwner();if(tm)return JSON.stringify(['team',tm.key]);const owner=pipelineOwner();if(owner)return JSON.stringify(['pipeline',owner.reference]);const c=panel?.context||{};return JSON.stringify([panel?.id,panel?.kind,RunTeamsEmployeeDirectory.referenceKey(panelReference(panel)),c.creator_local_source_id,c.creator_employee_source]);}
  function target(panel=S.conversationPanel){
+  const tm=teamOwner();
+  if(tm)return eligible(panel)?{team:true,teamKey:tm.key,key:'team:'+tm.key,reference:{team:tm.key},source:null,chat:null}:null;
   const owner=pipelineOwner();if(owner?.data&&eligible(panel))return {pipeline:true,owner,key:'pipeline:'+RunTeamsSourcePipelines.key(owner.reference),reference:owner.reference,source:null,chat:null};
   if(!eligible(panel))return null;
   const directory=RunTeamsEmployeeDirectory,row=directory.forPanel(panel);
@@ -39,6 +43,7 @@
  function ownsTarget(s){
   if(!s||s.scope!==scope())return false;
   const owner=pipelineOwner(),panel=S.conversationPanel;
+  if(s.team)return teamOwner()?.key===s.teamKey;
   if(s.pipeline)return !!owner&&owner===s.owner;
   return !owner&&!!panel&&s.chat===panel.id&&s.identity===identity(panel);
  }
@@ -111,6 +116,12 @@
    if(!t?.reference){s.error='';s.unavailable=true;return;}
    if(s.reference&&refKey(s.reference)!==refKey(t.reference))throw Error('员工来源已变化，请关闭面板后重新打开。');
    s.reference=t.reference;s.source=t.source;s.storageKey||=operationKey(t);s.unavailable='';
+   if(s.team){
+    const out=await api(endpoint(s),undefined,undefined,{readCurrent:true});
+    if(!valid(s)||defer())return;if(out.error)throw Error(out.error);if(!Array.isArray(out.items))throw Error('自动化读取结果无效。');
+    s.items=out.items.map(item=>({...item,payload:{objective:item.goal}}));s.skills=[];s.error='';s.hasRead=true;
+    s.templates=out.templates||[];s.templateRevision='';s.importedTemplates=new Set(out.imported_ids||[]);s.canImportTemplates=true;s.templateReadError=false;return;
+   }
    const reading=api(endpoint(s)+'?reference='+encodeURIComponent(JSON.stringify(s.reference)),undefined,undefined,{readCurrent:true});
    const [out]=await Promise.all([reading,readRecovery(s)]);
    if(!valid(s)||defer())return;if(out.error)throw Error(out.error);if(!Array.isArray(out.items)||!Array.isArray(out.skills)||refKey(out.reference)!==refKey(s.reference))throw Error('自动化读取结果无效。');s.items=out.items;s.skills=out.skills;s.followupTargets=out.followup_targets||[];if(s.pipeline){s.positions=out.positions||[];s.startColumn=out.start_column_key;s.pipelineStatus=out.pipeline_status;}s.reference=out.reference;s.error='';s.unavailable=!!out.unavailable;s.hasRead=true;
@@ -202,7 +213,7 @@
    catch(e){applyCopy(error,e.message,e.detailKey,e.detailVars);error.hidden=false;return;}
    s.busy=true;add.disabled=true;add.setAttribute('aria-busy','true');
    try{
-    const out=await api(templateEndpoint,'POST',{reference:s.reference,revision,template_ids:[item.id],...(parameters?{parameters}:{})});
+    const out=s.team?await api(endpoint(s),'POST',{action:'import-template',template_id:item.id}):await api(templateEndpoint,'POST',{reference:s.reference,revision,template_ids:[item.id],...(parameters?{parameters}:{})});
     if(out.error||!Array.isArray(out.results)||!out.results.some(row=>row.template_id===item.id))throw Error(out.error||'');
     if(valid(s)){
      s.importedTemplates.add(item.id);s.busy=false;
@@ -310,7 +321,25 @@
   return action==='save'?localError('automationEditor.saveFailed','无法保存自动化。请稍后再试。'):localError('scheduledAutomation.operationFailed','无法完成操作。请稍后再试。');
  }
  function notify(error,kind='err'){toast(error.message,kind,error.detailKey);}
+ async function teamCommand(s,action,item,value){
+  if(s.busy)return false;
+  s.busy=true;s.commandError='';paint();
+  try{
+   let body;
+   if(action==='delete')body={action:'delete',id:item.id};
+   else if(action==='run')body={action:'run',id:item.id};
+   else if(action==='pause'||action==='resume')body={action:'save',id:item.id,expected_revision:item.revision,name:item.name,goal:item.goal,schedule_kind:item.schedule_kind,interval_sec:item.interval_sec,schedule:item.schedule,enabled:action==='resume'};
+   else if(action==='save')body={action:'save',id:item?.id??null,expected_revision:item?.revision??null,name:value.name,goal:value.objective,enabled:value.enabled,schedule_kind:value.schedule_kind,interval_sec:value.interval_sec,schedule:value.schedule};
+   else return false;
+   const out=await api(endpoint(s),'POST',body);if(out.error)throw Error(out.error);
+   s.busy=false;await refresh();
+   if(action==='run'&&out.goal_id)RunTeamsTeams.openCard('team-goal',out.goal_id);
+   return true;
+  }catch(e){if(valid(s)){s.commandError=e.message;if(action!=='save')notify(commandFailure(e.message,action));}return false;}
+  finally{s.busy=false;if(valid(s))paint();}
+ }
  async function command(action,item=null,value=null){
+  if(current()?.team)return teamCommand(current(),action,item,value);
   const s=current(),t=target();if(!s||!s.reference||!s.storageKey||!t?.reference||refKey(t.reference)!==refKey(s.reference)||s.busy||s.recoveryFailed||pending(s))return false;
   const request={operation_id:crypto.randomUUID(),action,reference:s.reference,id:item?.id??null,expected_revision:item?.revision??null,value};
   try{RunTeamsWorkState.setItem(pendingKey(s),JSON.stringify({operation_id:request.operation_id,request}));}catch(_){
@@ -370,7 +399,7 @@
   const own=fn=>()=>current()===owner&&fn();
   openMenu(event.currentTarget,[
    {label:'编辑',labelKey:'automationList.edit',icon:'edit',fn:own(()=>edit(id))},
-   {label:'立即运行',labelKey:'automationList.runNow',icon:'play',disabled:!!owner.pipeline&&owner.pipelineStatus!=='running',fn:own(()=>{if(!owner.pipeline||owner.pipelineStatus==='running')action(id,'run');})},
+   {label:'立即运行',labelKey:'automationList.runNow',icon:'play',disabled:!owner.team&&!!owner.pipeline&&owner.pipelineStatus!=='running',fn:own(()=>{if(owner.team||!owner.pipeline||owner.pipelineStatus==='running')action(id,'run');})},
    {label:'运行记录',labelKey:'scheduledAutomation.history',icon:'history',fn:own(()=>records(id))},
    {label:'删除自动化',labelKey:'scheduledAutomation.delete',icon:'trash',danger:true,fn:own(()=>confirmModal(
     '删除这项自动化？','删除后将停止按计划创建任务。正在运行的任务和已有记录会保留。',
@@ -405,6 +434,11 @@
  }
  async function records(id){
   const owner=current(),item=find(id);if(!owner||!item)return;
+  if(owner.team){
+   if(item.last_goal_id)RunTeamsTeams.openCard('team-goal',item.last_goal_id);
+   else toast(item.last_result||'还没有运行记录','info','automationEditor.historyEmpty');
+   return;
+  }
   const previous=document.getElementById('modalHost');
   const existing=previous?.querySelector(`[data-schedule-history="${Number(id)}"]`);
   const dialog=existing?previous:openDialog({
@@ -453,7 +487,7 @@
   const timezone=schedule.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone;
   const f={owner:s,item,targets,fixedSkill,timezone,scheduleSelected:!!item,scheduleExpanded:false,hasSchedule:!!item,enabled:item?item.enabled:true,saving:false,position:payload.start_column_key||s.startColumn,parameterDrafts:{[payload.start_column_key||s.startColumn]:payload.parameters||{}}};form=f;
   const title=item?'编辑自动化':'新建自动化',titleKey=item?'scheduledAutomation.editTitle':'scheduledAutomation.new';
-  const promptKey=s.pipeline?'scheduledAutomation.pipelinePrompt':'scheduledAutomation.employeePrompt';
+  const promptKey=s.pipeline||s.team?'scheduledAutomation.pipelinePrompt':'scheduledAutomation.employeePrompt';
   const dialog=openDialog({
    className:'automation-editor employee-schedule-editor',title,titleKey,closeLabelKey:'employeeConsent.close',
    attrs:`role="dialog" aria-modal="true" aria-label="${title}" data-app-i18n-aria-label="${titleKey}"`,
@@ -461,7 +495,7 @@
    body:`<div class="employee-schedule-content">
     <div class="employee-schedule-task">
      <textarea class="ta" id="employee_schedule_objective" maxlength="20000" aria-label="任务说明" data-app-i18n-aria-label="automationEditor.instructions" placeholder="描述每次运行要完成的工作" data-app-i18n-placeholder="${promptKey}" oninput="RunTeamsEmployeeAutomation.taskChanged()">${esc(objective)}</textarea>
-     ${s.pipeline||fixedSkill?'':`<label class="employee-schedule-original" id="employee_schedule_original_field" title="关闭此选项时，应用会先润色任务说明。" data-app-i18n-title="scheduledAutomation.originalHint"><input type="checkbox" id="employee_schedule_original" ${item&&payload.use_original!==false?'checked':''}>${copy('scheduledAutomation.original','使用原文')}</label>`}
+     ${s.pipeline||s.team||fixedSkill?'':`<label class="employee-schedule-original" id="employee_schedule_original_field" title="关闭此选项时，应用会先润色任务说明。" data-app-i18n-title="scheduledAutomation.originalHint"><input type="checkbox" id="employee_schedule_original" ${item&&payload.use_original!==false?'checked':''}>${copy('scheduledAutomation.original','使用原文')}</label>`}
     </div>
     ${s.pipeline?`<div class="field"><label for="employee_schedule_position" data-app-i18n="scheduledAutomation.startPosition">起始岗位</label><select class="inp" id="employee_schedule_position" onchange="RunTeamsEmployeeAutomation.startChanged()">${s.positions.map(p=>`<option value="${esc(p.key)}" ${p.key===f.position?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div><div id="employee_schedule_inputs"></div>`:''}
     ${fixedSkill?coreTaskParameterFields(coreWorkflowFrozenParameters(fixedSkill),saved,'employee_schedule_work'):''}
@@ -564,7 +598,7 @@
    const target=f.targets[Number(field('target')?.value??-1)];
    const employeeTask=target?{skill_key:target.skill_key,parameters:{...(f.item?.payload?.skill_key===target.skill_key?f.item.payload.parameters:{}),followup_pipeline:target.pipeline,followup_state:target.state}}:
     f.fixedSkill?{skill_key:f.fixedSkill.key,parameters:readCoreTaskParameters(f.element.querySelector('.employee-schedule-content'))}:null;
-   const task=f.owner.pipeline?{start_column_key:f.position,parameters:readCoreTaskParameters(field('inputs'))}:employeeTask||{use_original:field('original').checked};
+   const task=f.owner.team?{}:f.owner.pipeline?{start_column_key:f.position,parameters:readCoreTaskParameters(field('inputs'))}:employeeTask||{use_original:field('original').checked};
    const value={name,objective,enabled:f.enabled,...scheduleValue(),...task};
    if(f.owner.pipeline&&!f.inputContract)throw localError('scheduledAutomation.checkInputs','请先检查起始岗位的任务信息。');
    f.saving=true;errorText('');freezeForm(f,true,value.use_original===false?['正在润色任务说明','scheduledAutomation.polishing']:f.item?['正在保存','automationEditor.saving']:['正在创建','scheduledAutomation.creating']);

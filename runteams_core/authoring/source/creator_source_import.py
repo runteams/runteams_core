@@ -45,5 +45,6 @@ def inspect_source(raw):
         'source': compiled['source'],
         'employees': len(project['entrypoints']['employees']),
         'pipelines': len(project['entrypoints']['pipelines']),
+        'teams': len(project['entrypoints']['teams']),
         'dependencies': [{k: d[k] for k in ('key', 'version', 'sha256')} for d in compiled['dependencies']['dependencies']],
         'scope': 'local-preflight', 'imported': False, 'cloud_verified': False}

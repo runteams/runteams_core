@@ -12,6 +12,17 @@ from runteams_core.teams import team_definition
 from runteams_core.teams.team_store import OPEN_STATES, dumps, event, loads
 
 
+
+def _checked_market(value):
+    """`{'listing_id', 'version', 'author_id', 'expires_at'}`; expires_at is an ISO time or None for no limit."""
+    import re
+    if (not isinstance(value, dict) or set(value) != {'listing_id', 'version', 'author_id', 'expires_at'}
+            or not isinstance(value['listing_id'], str) or not re.fullmatch('[a-z][a-z0-9-]{0,79}', value['listing_id'])
+            or not isinstance(value['version'], str) or not isinstance(value['author_id'], str)
+            or value['expires_at'] is not None and not isinstance(value['expires_at'], str)):
+        raise ContractError('市场安装信息无效。')
+    return dict(value)
+
 class TeamCatalog:
     def __init__(self, store, employee_check=lambda ref: ref):
         self.store = store
@@ -57,6 +68,11 @@ class TeamCatalog:
         value = dict(value or {})
         value.setdefault('key', 'team-' + uuid.uuid4().hex[:12])
         definition = self._checked(value)
+        if value.get('source') is not None:
+            from runteams_core.teams import team_references
+            definition['source'] = team_references.checked_reference(value['source'])
+        if value.get('market') is not None:
+            definition['market'] = _checked_market(value['market'])
         with self.store.write() as connection:
             previous = connection.execute('SELECT result_json, request_json FROM operations WHERE id=?',
                                           (operation_id,)).fetchone()
@@ -90,10 +106,41 @@ class TeamCatalog:
             removed = sorted(row_['owner_key'] for row_ in busy if row_['owner_key'] not in kept)
             if removed:
                 raise ContractError('这些成员还有未完成的任务，不能移出团队：{}'.format('、'.join(removed)))
+            stored = loads(row['definition_json'])
+            if stored.get('market') is not None:
+                raise ContractError('从市场安装的团队不能直接修改。')
+            previous = stored.get('source')
+            if previous is not None:
+                definition['source'] = previous  # the saved source stays the base of the next one
             connection.execute('UPDATE teams SET definition_json=?, revision=revision+1, updated_at=? WHERE key=?',
                                (dumps(definition), utc_now(), team_key))
             event(connection, None, 'team.updated', {'team': team_key})
             return {'team': team_key, 'revision': revision + 1}
+
+    def attach_market(self, team_key, origin):
+        """Record which market listing a team was installed from and how long the rental lasts."""
+        origin = _checked_market(origin)
+        with self.store.write() as connection:
+            row = connection.execute('SELECT * FROM teams WHERE key=?', (team_key,)).fetchone()
+            if row is None:
+                raise ContractError('团队不存在：{}'.format(team_key))
+            definition = loads(row['definition_json'])
+            if definition.get('market') != origin:
+                definition['market'] = origin
+                connection.execute('UPDATE teams SET definition_json=? WHERE key=?', (dumps(definition), team_key))
+            return origin
+
+    def attach_source(self, team_key, reference):
+        """Remember which saved source currently carries this team; the definition itself is unchanged."""
+        with self.store.write() as connection:
+            row = connection.execute('SELECT * FROM teams WHERE key=?', (team_key,)).fetchone()
+            if row is None:
+                raise ContractError('团队不存在：{}'.format(team_key))
+            definition = loads(row['definition_json'])
+            if definition.get('source') != reference:
+                definition['source'] = reference
+                connection.execute('UPDATE teams SET definition_json=? WHERE key=?', (dumps(definition), team_key))
+            return reference
 
     def delete(self, team_key):
         with self.store.write() as connection:
@@ -102,6 +149,7 @@ class TeamCatalog:
             if connection.execute('SELECT 1 FROM tasks WHERE team_key=? AND status IN (?,?,?) LIMIT 1',
                                   (team_key, *OPEN_STATES)).fetchone():
                 raise ContractError('团队还有进行中的目标，请先完成或取消。')
+            connection.execute('DELETE FROM automations WHERE team_key=?', (team_key,))
             connection.execute('DELETE FROM teams WHERE key=?', (team_key,))
             event(connection, None, 'team.deleted', {'team': team_key})
             return {'team': team_key}

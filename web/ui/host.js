@@ -29,6 +29,7 @@
     ?['schema','source_id','pipeline_source','storage_kind','library_id']:null,
    overviewAction:()=>null,overviewPopover:empty,
    creationModeControl:empty,readCreationMode:nothing},
+  teams:{publicationAction:()=>null},
   assets:{remember:nothing,reset:nothing,marketRows:empty,placeholderEmployee:no,placeholderPipeline:no},
   workspace:{savedScope:()=>undefined,savedWindows:()=>undefined,storage:()=>null,boardStorage:()=>null,saveDrafts:nothing,reset:nothing},
   sidebar:{context:()=>({signedIn:false}),authority:nothing,authorityFailed:nothing},

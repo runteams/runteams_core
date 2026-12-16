@@ -36,7 +36,7 @@ def file_name(name):
 
 def owners(files):
     entries = strict_json(files['project.json'])['entrypoints']
-    return set(entries['employees'] + entries.get('pipelines', []))
+    return set(entries['employees'] + entries.get('pipelines', []) + entries.get('teams', []))
 
 
 def index(files):

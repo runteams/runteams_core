@@ -467,7 +467,7 @@ function readConversationSession(id,readCurrent=false){
 }
 async function loadConversationPanelSession(id,options={}){
   const embedded=options.embedded;
-  const stillHere=()=>!embedded||RunTeamsSourcePipelines.current()===embedded;
+  const stillHere=()=>!embedded||(embedded.stillCurrent?embedded.stillCurrent():RunTeamsSourcePipelines.current()===embedded);
   const mount=(panel,settings)=>{
     if(embedded){panel.rail_hosted=true;rememberConversationPanel(panel);}
     else{
@@ -560,7 +560,7 @@ function conversationHeaderMarkup(panel=S.conversationPanel){
 function conversationPageHeader(){return conversationHeaderMarkup(S.conversationPanel);}
 function railConversation(options={}){
   const sourcePanel=S.conversationPanel,debugPreview=!!conversationDebugDescriptor(),panel=conversationDebugPanel(sourcePanel);
-  const employee=options.employee===true;
+  const employee=options.employee===true||options.pipelineDock?.hideRuntime===true;
   const startup=S.workspaceStartup,awaitingSavedChat=startup?.existing&&!startup.navigationDetached&&sourcePanel===startup.panel&&sourcePanel?.id==null;
   const ready=debugPreview||(!awaitingSavedChat&&railConversationIsVisible(sourcePanel));
   const header=options.includeHeader===false?"":conversationHeaderMarkup(sourcePanel);
@@ -585,7 +585,7 @@ function railConversation(options={}){
   if(disabled){const failed=!!panel.error,missing=panel.error==="这段对话已不存在",body=panel.loading&&RunTeamsLoadFailure.pending('retryConversationPanelLoad()')?RunTeamsLoadFailure.pending('retryConversationPanelLoad()'):failed?RunTeamsLoadFailure.markup({variant:'modal',title:missing?'这段对话已不存在':'无法读取对话',titleKey:missing?'conversationDetail.missing':'conversationDetail.loadFailed',label:'重试',labelKey:'conversationDetail.retry',busyLabelKey:'conversationDetail.loading',retry:'retryConversationPanelLoad()',error:panel.error}):RunTeamsSkeletons.region('conversation-messages');return `<section class="rail-assistant"${panel.loading?` aria-busy="true" aria-label="正在读取对话" data-app-i18n-aria-label="conversationDetail.loading"`:""}>${header}<div class="rail-assistant-scroll">${body}</div><div class="rail-assistant-input">${RunTeamsStaticPages.composer(null,{runtime:!employee})}</div></section>`;}
   const placeholderCopy=conversationPanelPlaceholderCopy(panel);
   const hasOptionsPrompt=!debugPreview&&panel.messages.some(message=>message.role!=="user"&&message.options&&message.options.length);
-  const channel=S.channels.find(c=>String(c.id)===String(panel.channel_id)),efforts=effortItems(channel,panel.model,panel.reasoning_effort,true),historyControls=debugPreview?"":conversationHistoryControls(panel),msgs=debugPreview?conversationMessageGalleryMarkup(panel.debug_gallery_groups):historyControls+conversationMessages(conversationDisplayMessages(panel),{chatId:panel.id,surface:"panel"}),thinking=panel.busy&&!panel.stopRequested&&!panel.stopping&&!panel.messages.some(message=>message.streaming)&&!conversationReplyFinished(panel.messages)?conversationThinking(""):"",isEmpty=!panel.messages.length&&!panel.work?.length&&!historyControls&&!thinking,composer=conversationComposer({surface:"panel",inputId:"conversation_box",scopeControl:options.pipelineDock&&!isEmpty?RunTeamsSourcePipelines.messageToggle(options.pipelineDock):"",fileInputId:"conversation_files",busy:panel.busy,stopping:panel.stopping,placeholder:conversationPanelPlaceholder(panel,placeholderCopy),placeholderCopy,hideRuntime:employee,runtimeControl:employee?null:conversationRuntimeControl('panel',!!panel.busy),sendAction:"sendConversationPanel"});
+  const channel=S.channels.find(c=>String(c.id)===String(panel.channel_id)),efforts=effortItems(channel,panel.model,panel.reasoning_effort,true),historyControls=debugPreview?"":conversationHistoryControls(panel),msgs=debugPreview?conversationMessageGalleryMarkup(panel.debug_gallery_groups):historyControls+conversationMessages(conversationDisplayMessages(panel),{chatId:panel.id,surface:"panel"}),thinking=panel.busy&&!panel.stopRequested&&!panel.stopping&&!panel.messages.some(message=>message.streaming)&&!conversationReplyFinished(panel.messages)?conversationThinking(""):"",isEmpty=!panel.messages.length&&!panel.work?.length&&!historyControls&&!thinking,composer=conversationComposer({surface:"panel",inputId:"conversation_box",scopeControl:options.pipelineDock&&!isEmpty?(options.pipelineDock.host||RunTeamsSourcePipelines).messageToggle(options.pipelineDock):"",fileInputId:"conversation_files",busy:panel.busy,stopping:panel.stopping,placeholder:conversationPanelPlaceholder(panel,placeholderCopy),placeholderCopy,hideRuntime:employee,runtimeControl:employee?null:conversationRuntimeControl('panel',!!panel.busy),sendAction:"sendConversationPanel"});
   const debugDescriptor=conversationDebugDescriptor(),debugBar=debugPreview?`<div class="conversation-debug-banner"><span>${ICON("bug")}<span data-app-i18n="preview.debugLabel" data-app-i18n-vars="${esc(JSON.stringify({title:debugDescriptor.label}))}">预览：${esc(debugDescriptor.label)}</span></span><span><button type="button" onclick="setConversationDebugType('')"><span data-app-i18n="preview.debugExit">退出预览</span></button></span></div>`:"";
   const pending=debugPreview?'':conversationLocalTurnMarkup(panel.localTurnRecovery)+(typeof RunTeamsCreatorWork==='undefined'?'':RunTeamsCreatorWork.pendingMarkup(panel.id));
   if(!debugPreview&&panel.storage_scope==='device'){
@@ -604,7 +604,7 @@ function railConversation(options={}){
   const emptyState=isEmpty&&!options.pipelineDock?conversationPanelEmpty(panel):"";
   const scrollArea=`<div class="conversation-scroll-shell"${options.pipelineDock?.messagesCollapsed?' inert':''}><div class="rail-assistant-scroll" id="conversation_scroll" data-conversation-chat="${esc(String(panel.id??panel.newDraftKey??''))}" role="log" aria-label="对话消息" data-app-i18n-aria-label="conversation.messageLog" aria-live="polite" aria-relevant="additions" aria-busy="${panel.busy?"true":"false"}" onscroll="syncConversationScrollState(this)"><div class="conversation-messages ${isEmpty?"is-empty":""} ${debugPreview?"is-debug-interactive is-debug-gallery":""}">${msgs}${emptyState}${thinking}</div></div><button type="button" class="conversation-jump-latest" hidden title="回到最新消息" aria-label="回到最新消息" data-app-i18n-title="conversation.jumpLatest" data-app-i18n-aria-label="conversation.jumpLatest" aria-controls="conversation_scroll" onclick="scrollConversationPanel({smooth:true})">${ICON("download")}<span data-app-i18n="conversation.latest">回到最新</span></button></div>`;
   if(options.pipelineDock){
-    const shortcuts=showStart?RunTeamsSourcePipelines.quickQuestionChips(options.pipelineDock):'';
+    const shortcuts=showStart?(options.pipelineDock.host||RunTeamsSourcePipelines).quickQuestionChips(options.pipelineDock):'';
     return `<section class="rail-assistant conversation-main" aria-label="团队对话" data-app-i18n-aria-label="pipelineBoard.chat">${isEmpty?'':scrollArea}<div class="rail-assistant-input">${pending}${shortcuts}${composer}</div></section>`;
   }
   if(!debugPreview)return `<section class="rail-assistant ${hasOptionsPrompt?"has-options-prompt":""}" aria-labelledby="conversation_panel_title">${header}${scrollArea}<div class="rail-assistant-input">${pending}${composer}</div></section>`;
@@ -630,6 +630,8 @@ function conversationPanelSendConfig(panel,preferredSkillKey=""){
 }
 async function sendConversationPanel(options={}){
   if(S.workspaceStartup?.pending)return;
+  // A team's lead conversation is answered by the team core, not the chat engine.
+  if(!options.queued&&window.RunTeamsTeams?.takeSend(options.panel||S.conversationPanel))return;
   if(conversationEmployeeAssetMissing(options.panel||S.conversationPanel))return toast("请先恢复这名员工，再交办新工作。","err","employeeChat.restoreWork");
   if(!conversationRuntimeReady('panel',options.panel||S.conversationPanel)){if(!options.panel||options.panel===S.conversationPanel)conversationSyncSendState('panel');return;}
   const folderRefs=[];
@@ -775,7 +777,9 @@ async function sendConversationPanel(options={}){
   return {accepted,attempted,completed:queueCompleted};
 }
 async function stopConversationPanel(){
-  const panel=S.conversationPanel;if(!panel||!panel.busy||panel.stopping)return;conversationQueueState("panel",panel).paused=true;panel.stopping=true;panel.stopRequested=true;if(typeof RunTeamsCreatorWork!=='undefined'&&RunTeamsCreatorWork.requestStop(panel.id)){render();return;}const snapshot=stopLiveAgentMessageImmediately(panel.messages);render();
+  const panel=S.conversationPanel;if(!panel||!panel.busy||panel.stopping)return;
+  // Stopping a team's lead conversation pauses the goal.
+  if(window.RunTeamsTeams?.takeStop(panel))return;conversationQueueState("panel",panel).paused=true;panel.stopping=true;panel.stopRequested=true;if(typeof RunTeamsCreatorWork!=='undefined'&&RunTeamsCreatorWork.requestStop(panel.id)){render();return;}const snapshot=stopLiveAgentMessageImmediately(panel.messages);render();
   if(!panel.id||!panel.sentTurn&&!panel.interactionDetached)return;
   try{await requestConversationStop(panel.id,panel.sentTurn);}catch(error){panel.stopping=false;panel.stopRequested=false;restoreOptimisticallyStoppedMessage(snapshot);render();toast(error.message||"暂时无法确认是否已停止，请刷新任务状态。","err",!error.message?"conversationDetail.stopUnknown":undefined);}
 }
