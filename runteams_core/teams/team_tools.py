@@ -28,7 +28,8 @@ LEAD_SCHEMA = {
             'options': {'type': 'array', 'items': {'type': 'string'}}, 'recommended': {'type': 'string'}},
             'required': ['prompt']}},
         'outcome': {'enum': ['complete', 'partial', 'failed']},
-        'summary': {'type': 'string'},
+        'summary': {'type': 'string', 'description': 'For plan or delegate, provide one short user-facing '
+                    'board update about the whole goal: verified progress and current work. For complete, the final report.'},
         'outputs': _OUTPUTS,
         'operation_id': _OPERATION_ID,
     },
@@ -55,7 +56,7 @@ LEAD_DESCRIPTION = (
     'returns a playbook text; delegate creates member tasks that start in parallel unless depends_on says '
     'otherwise; overview lists tasks, statuses, latest reports, open questions and workspace files; read_report '
     'returns all reports of one task; reopen sends a task back with feedback; cancel stops a task; ask_user saves '
-    'questions for the user and the goal waits for the answer; complete finishes the goal with a summary and the '
+    'questions for the user (include task_id only when a specific member task needs the answer); complete finishes the goal with a summary and the '
     'deliverable files. End your turn after delegating; you are woken when reports arrive.')
 MEMBER_DESCRIPTION = (
     'Your current team task. read returns the brief, goal context, prerequisite reports, your earlier reports and '
@@ -72,7 +73,8 @@ def _require(arguments, *names):
 def lead(work, run_id, arguments):
     operation = arguments.get('operation')
     if operation == 'plan':
-        return work.plan(run_id, acceptance=arguments.get('acceptance'), playbook=arguments.get('playbook'))
+        return work.plan(run_id, acceptance=arguments.get('acceptance'), playbook=arguments.get('playbook'),
+                         summary=arguments.get('summary'))
     if operation == 'read_playbook':
         _require(arguments, 'playbook')
         task = _run_task(work, run_id)
@@ -81,7 +83,8 @@ def lead(work, run_id, arguments):
                 'checks': [{'key': check['key'], 'description': check['description']} for check in item['checks']]}
     if operation == 'delegate':
         _require(arguments, 'tasks')
-        return work.delegate(run_id, arguments['tasks'], operation_id=arguments.get('operation_id'))
+        return work.delegate(run_id, arguments['tasks'], operation_id=arguments.get('operation_id'),
+                             summary=arguments.get('summary'))
     if operation == 'overview':
         return work.overview(_run_task(work, run_id)['id'])
     if operation == 'read_report':
@@ -96,7 +99,7 @@ def lead(work, run_id, arguments):
         return work.cancel_child(run_id, arguments['task_id'], arguments['feedback'])
     if operation == 'ask_user':
         _require(arguments, 'questions')
-        return work.ask_user(run_id, arguments['questions'])
+        return work.ask_user(run_id, arguments['questions'], task_id=arguments.get('task_id'))
     if operation == 'complete':
         _require(arguments, 'summary')
         return work.complete_goal(run_id, arguments['summary'], arguments.get('outputs') or [],

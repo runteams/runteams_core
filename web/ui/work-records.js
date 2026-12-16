@@ -300,14 +300,14 @@
   const order=history?.length?executions+settings:settings+executions;
   return `<div class="source-work-content settings-section-stack">${taskProgressMarkup(selection.workflow,progress)}${taskDeliveriesMarkup(selection,true)}${order}</div>`;
  }
- function rowMarkup({key,title,summary,state,updated_at,created_at,report_document,icon,role,executionRole,returnTo,previousTime},action,attributes=''){
+ function rowMarkup({key,title,summary,state,stateCopy,updated_at,created_at,report_document,icon,role,executionRole,returnTo,previousTime},action,attributes=''){
   const value=String(summary||'');
   const literal=state==='failed'||report_document||role!==undefined;
   let plain=(literal||!value?value:renderMarkdown(value,{plainText:true})).replace(/\s+/g,' ').trim();
   const name=title||text('untitled','未命名工作');
   if(plain===name)plain='';
   else if(name&&plain.startsWith(name)&&/^[：:。.!！]/u.test(plain.slice(name.length)))plain=plain.slice(name.length+1).trim();
-  const badge=role===undefined?stateMarkup(state,returnTo):'';
+  const badge=role===undefined?stateMarkup(state,returnTo,{copyOverride:stateCopy}):'';
   const description=plain?`<span class="result-delivery-conclusion"${icon||role!==undefined||executionRole!==undefined?` title="${esc(plain)}"`:''}>${esc(plain)}</span>`:'';
   const titleMarkup=`<b title="${esc(name)}">${esc(name)}</b>`;
   const headingRole=executionRole??role;

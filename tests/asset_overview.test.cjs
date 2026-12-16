@@ -286,7 +286,7 @@ test('overview lists finalized documents and files directly, with overflow only 
   assert.doesNotMatch(render(), /overview-delivery-section/);
   selection.overviewLoading = false;
   selection.overviewError = true;
-  assert.match(render(), /settings-section-bar.*data-read-retry="RunTeamsAssetOverview.load\(\)".*title="重新加载 · 无法读取工作记录"/s);
+  assert.match(render(), /settings-section-bar.*data-read-retry="RunTeamsAssetOverview.load\(\)".*title="重新加载: 无法读取工作记录"/s);
   assert.doesNotMatch(render(), /data-load-failure|<figure/);
   selection.overviewError = false;
   selection.overviewRecords = [];

@@ -14,7 +14,7 @@ const flow = panels.slice(panels.indexOf('const flowKey='), panels.indexOf('func
 test('pipeline cards expose six icon-only states and omit the status for discarded cards', () => {
   const tasks = fs.readFileSync('web/modules/tasks.js', 'utf8');
   const context = vm.createContext({esc: String, ICON: name => `<svg data-glyph="${name}"></svg>`,
-    RunTeamsLocale: {t: (_key, _vars, fallback) => fallback}});
+    RunTeamsLocale: {register() {}, t: (_key, _vars, fallback) => fallback}});
   context.window = context;
   vm.runInContext(fs.readFileSync('web/ui/work-status.js', 'utf8'), context);
   vm.runInContext(tasks.slice(tasks.indexOf('function coreWorkflowCardStatus('), tasks.indexOf('function coreWorkflowCard(')), context);

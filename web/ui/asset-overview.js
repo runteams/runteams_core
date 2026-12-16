@@ -36,7 +36,7 @@
   }
   let value=choices.get(kind);
   try{value=localStorage.getItem('runteams.overview.open.'+kind)??value;}catch{}
-  return value==null?window.innerWidth>=1100:value==='open';
+  return value==null?kind!=='team'&&window.innerWidth>=1100:value==='open';
  }
  function remember(kind,open){
   const value=open?'open':'closed';

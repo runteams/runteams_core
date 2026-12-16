@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const test = require('node:test');
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
-async function fixture(shared=false) {
+async function fixture(shared=false,team=null) {
   const positions = ['research','review','archive'].map(key => ({key, name:key, kind:key==='review'?'approval':'employee'}));
   if(shared)for(const row of positions)if(row.kind==='employee')row.employee_ref='same';
   const s = {reference:{source_id:'local'}, data:{source_revision:'v1', workflows:[],
@@ -47,7 +47,7 @@ async function fixture(shared=false) {
   vm.runInContext(fs.readFileSync('web/ui/static-pages.js','utf8'),context);
   context.RunTeamsStaticPages=context.window.RunTeamsStaticPages;
   vm.runInContext(fs.readFileSync('web/ui/source-pipeline-panels.js','utf8'),context);
-  context.window.RunTeamsSourcePipelinePanels.roleModels();
+  context.window.RunTeamsSourcePipelinePanels.roleModels(team);
   const initial=body.innerHTML;
   await settle();
   const pick = (index='all')=>pickers.get('pipeline_role_model_'+index);
@@ -154,4 +154,24 @@ test('multiple positions held by one employee share one picker, write and cached
   await save();
   assert.equal(writes.length,1);
   assert.equal(s.positionRuntimes.get('archive').data.effective.model,'new::model');
+});
+
+test('team model changes use the team adapter for the lead and members without editing pipeline positions',async()=>{
+  const loaded=[],saved=[];
+  const team={
+    columns:[{key:'lead',name:'Lead'},{key:'review',name:'Reviewer'}],
+    active:()=>true,stale:()=>false,avatar:()=>'',hint:'New task conversations',
+    async load(key){loaded.push(key);return {selection:null};},
+    async save(key,original,choice){saved.push([key,original.selection,choice.model]);return {selection:choice};}
+  };
+  const {reads,writes,all,pick,save,footer,dialog}=await fixture(false,team);
+  assert.deepEqual(loaded,['lead','review']);
+  assert.match(footer.innerHTML,/New task conversations/);
+  all();
+  pick().onModel('2::new');
+  assert.deepEqual(saved,[]);
+  await save();
+  assert.deepEqual(saved,[['lead',null,'new'],['review',null,'new']]);
+  assert.equal(dialog.isConnected,false);
+  assert.deepEqual([reads,writes],[[],[]]);
 });

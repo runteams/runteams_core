@@ -1,4 +1,4 @@
-/* Lead-managed teams: board (people as columns), goal and task drawer, team editor. */
+/* Lead-managed teams: goal grid, goal and task drawer, team editor. */
 .team-goals{width:100%;box-sizing:border-box;max-width:1080px;margin:0 auto;padding:20px 28px 48px;display:flex;flex-direction:column;gap:20px;color:var(--text-primary)}
 .team-goals h2{font-size:13px;font-weight:600;color:var(--text-secondary);margin:0 0 8px}
 .team-goals h3{font-size:14px;margin:0 0 4px}
@@ -8,7 +8,6 @@
 .team-callout{background:var(--surface);border:1px solid var(--border-default);border-radius:var(--radius-xl);padding:14px 16px;display:flex;flex-direction:column;gap:10px}
 .team-brief-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .team-brief-foot>span{display:flex;gap:8px;flex-wrap:wrap}
-.team-avatar-fallback{width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;background:var(--accent-subtle);color:var(--text-secondary);font-size:11px}
 .team-status{display:inline-flex;align-items:center;gap:5px;font-size:12px;white-space:nowrap;color:var(--text-secondary)}
 .team-status::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--status-dot-neutral)}
 .team-status.is-working::before{background:var(--status-dot-success);animation:team-pulse 1.6s ease-in-out infinite}
@@ -43,23 +42,98 @@
 .team-rail-icon svg{width:15px;height:15px}
 .team-rail-new{color:var(--text-secondary)}
 .team-rail-count{font-size:11px;min-width:18px;height:18px;border-radius:9px;padding:0 5px;box-sizing:border-box;display:inline-grid;place-items:center;background:var(--surface-subtle);color:var(--text-secondary);margin-left:auto}
-/* Team board: the pipeline board shell with people as columns. */
+/* The goal grid fills the space left by the dock and the selected drawer. */
 .team-page-scroll{flex:1;min-width:0;min-height:0;overflow:auto}
-.team-board .core-pipeline-board{padding-block-end:140px}
 .team-board-note{margin:24px 28px}
 .team-head-icon{display:inline-grid;place-items:center;width:100%;height:100%}
 .team-head-icon svg{width:16px;height:16px}
-.team-head-summary{margin-inline-start:10px;font-size:12px;font-weight:400;color:var(--text-muted);white-space:nowrap}
-.team-head-summary.is-attention{color:var(--status-attention)}
-.team-column .column-worker-title{cursor:default}
-.team-column .column-worker-title:hover .t{text-decoration:none}
-.team-column-count{font-size:11px;color:var(--text-muted);font-weight:500}
 .team-lead-avatar{width:22px;justify-content:center;border-radius:50%;background:var(--rail-active);color:var(--sub)}
 .team-lead-avatar svg{width:13px;height:13px}
-.team-card-members{display:flex;align-items:center;margin-top:8px;padding-inline-start:4px}
-.team-card-face{display:inline-flex;margin-inline-start:-4px;border-radius:50%;box-shadow:0 0 0 2px var(--panel)}
-.team-card-face .av,.team-card-face .team-avatar-fallback{width:18px;height:18px;font-size:10px}
-.team-card-more{margin-inline-start:4px;font-size:11px;color:var(--text-muted)}
+.home-workspace.team-board{display:flex;flex-direction:column;gap:0;box-sizing:border-box;min-width:0;height:100%;padding:0;overflow:hidden;container:team-board / inline-size;color:var(--text-primary)}
+.team-board button,.team-roster button,.team-assignment{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.team-toolbar,.team-filters,.team-toolbar button,.team-title,.team-roles,.team-position,.team-delivery,.team-assignment,.team-roster :is(header,button,div){display:flex;align-items:center}
+.team-toolbar{flex:none;justify-content:space-between;gap:10px;padding:15px 24px;font-size:var(--fs-md);font-weight:500;color:var(--text-muted)}
+.team-filters{gap:10px;min-width:0;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-inline:contain}
+.team-filters button{flex:none}
+.team-filters button:focus-visible{outline-offset:-3px}
+.team-toolbar button{gap:7px;min-height:32px;padding:5px 15px;border-radius:999px;white-space:nowrap;background:var(--surface-subtle)}
+.team-filters span{font-size:var(--fs-sm);font-weight:400}
+.team-toolbar button:hover{background:var(--surface-hover);color:var(--text-primary)}
+.team-filters [aria-pressed=true],.team-filters [aria-pressed=true]:hover{color:var(--action-on-primary);background:var(--action-primary)}
+.team-toolbar .team-order{padding-inline:7px;background:transparent;gap:4px;align-self:flex-start}
+.team-order svg{height:12px;width:12px;transform:rotate(90deg)}
+.team-grid-scroll{flex:1;min-height:0;padding:0 24px 155px;overflow:auto;overscroll-behavior:contain;scroll-padding-bottom:150px}
+.team-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,276px),1fr));gap:12px 14px}
+.team-empty{padding:40px 16px;text-align:center}
+.team-card{container:team-card / inline-size;position:relative;display:flex;flex-direction:column;justify-content:space-between;min-width:0;height:max(98px,7em);font-size:var(--fs-lg);padding:10px 14px;border:1px solid var(--border-default);border-radius:12px;background:var(--surface);box-shadow:0 1px 2px color-mix(in srgb,var(--overlay-scrim) 4%,transparent);box-sizing:border-box}
+.team-card:hover{border-color:var(--border-control)}
+.team-card[data-kind=attention]{border-color:color-mix(in srgb,var(--status-dot-warning) 44%,var(--surface));background:color-mix(in srgb,var(--status-warning-bg) 18%,var(--surface))}
+.team-card[data-kind=attention] :is(.team-fact,.pipeline-card-status){color:var(--status-warning)}
+.team-card.sel,.team-card:has(.team-position:hover){background:color-mix(in srgb,var(--accent-subtle) 52%,var(--surface));border-color:color-mix(in srgb,var(--icon-blue) 67%,var(--surface))}
+.team-board .team-open{display:flex;flex-direction:column;gap:4px;align-items:stretch;text-align:start}
+.team-open::after{content:"";position:absolute;inset:0;border-radius:12px}
+.team-open:focus-visible::after{outline:2px solid var(--accent-default);outline-offset:-2px}
+.team-title{justify-content:space-between;gap:8px;line-height:1.5}
+.team-title strong{font-weight:500}
+.team-title strong,.team-fact,.team-role-name,.team-assignment strong,.team-assignment>span>span,.team-delivery span,.team-roster strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.team-card .pipeline-card-status{flex:none;margin:0;width:16px;height:16px;color:var(--text-muted)}
+.team-board .team-card[data-kind=attention] :is(.pipeline-card-status,.work-status-icon){color:var(--status-dot-warning)}
+.team-card .pipeline-card-paused-dot{border-radius:0;background:linear-gradient(to right,currentColor 30%,transparent 30% 70%,currentColor 70%);width:8px;height:11px}
+.team-fact{line-height:1.52;color:var(--text-muted);font-size:var(--fs-md)}
+.team-roles{gap:16px;min-height:25px;margin-inline-start:-2px;font-size:var(--fs-sm);color:var(--text-secondary)}
+.team-position{min-width:0;gap:4px;position:relative;max-width:calc((100% - 32px)/3)}
+.team-card .team-position:only-child{max-width:100%}
+.team-position:is(:hover,:focus-visible){color:var(--accent-default)}
+.team-portrait{position:relative;flex:none}
+:is(.team-portrait,.team-roster,.team-assignment)>.av{width:24px;height:24px;flex:none;vertical-align:middle}
+.team-portrait::after{content:"";position:absolute;bottom:0;right:0;border-radius:50%;width:6px;height:6px;background:var(--dot,var(--status-dot-neutral));box-shadow:0 0 0 1.5px var(--surface)}
+.team-position[data-state=working]{--dot:var(--icon-blue)}
+.team-position:is([data-state=answer],[data-state=partial],[data-state=failed]){--dot:var(--status-dot-warning)}
+.team-more{flex:none;color:var(--text-muted)}
+.team-delivery{color:var(--accent-default);gap:7px;min-width:0}
+.team-delivery svg{flex:none;width:16px;height:16px}
+#team-role-tip{position:fixed;z-index:8;pointer-events:none;box-sizing:border-box;width:min(228px,90vw);max-height:42vh;overflow:hidden;padding:9px 12px;border-radius:9px;color:var(--action-on-primary);background:var(--action-primary);font-size:var(--fs-sm);line-height:1.6;overflow-wrap:anywhere}
+#team-role-tip div{display:flex;justify-content:space-between;gap:10px}
+#team-role-tip span{flex:none}
+#team-role-tip p{margin:3px 0 0;opacity:.9}
+.team-roster{display:grid;gap:4px}
+.team-roster header,.team-roster>button,.team-roster>div{width:100%;box-sizing:border-box;border-radius:7px;gap:8px;padding:6px 9px;font-size:var(--fs-md);text-align:start}
+.team-roster header{justify-content:space-between;background:var(--surface-subtle);font-weight:500;min-height:32px;color:var(--text-secondary);margin-bottom:4px}
+.team-roster header button{color:var(--accent-default);font-size:var(--fs-sm)}
+.team-roster strong,.team-assignment strong{font-weight:500}
+.team-roster svg{margin-left:auto}
+.team-roster svg,.team-assignment>svg{height:12px;width:12px;flex:none;color:var(--text-muted)}
+.team-roster>button:hover,.team-assignment:hover{background:var(--surface-subtle)}
+.team-assignment{gap:8px;width:100%;min-height:50px;text-align:start;padding:5px 8px;border-radius:8px;box-sizing:border-box}
+.team-assignment>.av{height:28px;width:28px}
+.team-assignment>span:nth-child(2){display:grid;flex:1;min-width:0;gap:1px;font-size:var(--fs-md);line-height:1.5}
+.team-assignment>span>span{font-size:var(--fs-sm);color:var(--text-muted)}
+.team-badge,.team-admin{font-size:var(--fs-xs);line-height:18px;flex:none;border-radius:6px;padding:1px 6px;background:var(--surface-subtle);color:var(--text-muted)}
+.team-admin,.team-badge[data-state=working]{color:var(--accent-default);background:var(--accent-subtle)}
+.team-badge:is([data-state=answer],[data-state=partial],[data-state=failed]){color:var(--status-warning);background:var(--status-warning-bg)}
+.team-badge[data-state=done]{color:var(--status-success);background:var(--status-success-bg)}
+.team-questions{display:grid;gap:12px}
+.team-question p{font-size:var(--fs-md);line-height:1.6}
+.team-question summary{cursor:pointer;font-size:var(--fs-sm);color:var(--text-muted)}
+.team-options{display:grid;gap:8px}
+.team-options label{display:flex;align-items:center;gap:8px;min-height:40px;border:1px solid var(--border-default);border-radius:8px;padding:6px 12px;font-size:var(--fs-sm);cursor:pointer;overflow-wrap:anywhere}
+.team-options label:has(:checked){border-color:var(--accent-default);background:var(--accent-subtle)}
+.team-options input{margin:0;flex:none}
+.team-questions .team-brief-foot{justify-content:flex-end;gap:8px}
+@container team-board (max-width:615px){
+ .team-toolbar,.team-grid-scroll{padding-inline:14px}
+ .team-filters{gap:6px}
+ .team-toolbar .team-filters button{padding-inline:10px}
+}
+@container team-board (max-width:475px){
+ .team-toolbar{padding-block:10px;gap:5px}
+ .team-card{padding-inline:11px}
+ .team-roles{gap:8px}
+ .team-position{max-width:calc((100% - 16px)/3)}
+}
+
+@container team-card (max-width:210px){.team-role-name{display:none}}
+
 .team-dock-composer{display:flex;flex-direction:column}
 .team-dock-input{display:block;width:100%;box-sizing:border-box;min-height:calc(1.6em + 22px);max-height:200px;padding:12px 20px 10px 16px;border:0;outline:0;resize:none;background:transparent;color:var(--ink);font:inherit;font-size:14px;line-height:1.6}
 .team-dock-input::placeholder{color:var(--faint)}

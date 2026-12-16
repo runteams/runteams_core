@@ -12,7 +12,7 @@ _QUESTION = re.compile(r'^/api/teams/questions/([1-9][0-9]*)/answer$')
 _RESUME = re.compile(r'^/api/teams/goals/([1-9][0-9]*)/resume$')
 _PAUSE = re.compile(r'^/api/teams/goals/([1-9][0-9]*)/pause$')
 _FILE = re.compile(r'^/api/teams/goals/([1-9][0-9]*)/file$')
-_TEAM = re.compile(r'^/api/teams/t/([a-z][a-z0-9-]{0,79})(?:/(delete|source|automations|export))?$')
+_TEAM = re.compile(r'^/api/teams/t/([a-z][a-z0-9-]{0,79})(?:/(delete|source|automations|export|models))?$')
 
 
 def handles(path):
@@ -26,6 +26,8 @@ def get(path, query, *, wake=lambda: None):
         if path == '/api/teams':
             return {'teams': team_runtime.services().catalog.list()}, 200
         match = _TEAM.fullmatch(path)
+        if match and match.group(2) == 'models':
+            return team_runtime.services().catalog.models(match.group(1)), 200
         if match and match.group(2) == 'automations':
             automations = team_runtime.services().automations
             templates, added = automations.templates(match.group(1))
@@ -44,7 +46,7 @@ def get(path, query, *, wake=lambda: None):
             return work.workspace.read(goal_id, (query.get('path') or [''])[0]), 200
         if path == '/api/teams/goals':
             team = (query.get('team') or [None])[0]
-            return {'goals': work.goals(team)}, 200
+            return {'goals': work.goals(team, board=bool(team))}, 200
         match = _TASK.fullmatch(path)
         if match and not match.group(2):
             task_id = int(match.group(1))
@@ -71,6 +73,12 @@ def post(path, body, *, wake=lambda: None):
         if path == '/api/teams':
             return catalog.create(body.get('definition'), operation_id=body.get('operation_id')), 200
         match = _TEAM.fullmatch(path)
+        if match and match.group(2) == 'models':
+            if not {'role', 'revision', 'selection', 'expected'} <= body.keys():
+                raise ContractError('请先读取岗位模型设置。')
+            selection = team_runtime.model_choice(body['selection'])
+            return catalog.save_model(match.group(1), body['role'], selection, revision=body['revision'],
+                                      expected=body['expected']), 200
         if match and match.group(2) == 'delete':
             result = catalog.delete(match.group(1))
             from runteams_core.teams import team_source_sync

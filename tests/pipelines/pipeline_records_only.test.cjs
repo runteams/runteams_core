@@ -116,7 +116,7 @@ test('sidebar keeps installed-team status on its own row and labels each group',
     referenceKey: ref => ref?.source_id, sidebarPins: () => [], catalogFailure: () => null,
     pageRoute: () => '/pipelines/1ateam00', document: {getElementById: () => null},
     RunTeamsHost: {}, esc: String, ICON: () => '',
-    RunTeamsLocale: {formatNumber: String, t: (_key, {count}, fallback) => fallback.replace('{count}', count)},
+    RunTeamsLocale: {register() {}, formatNumber: String, t: (_key, {count}, fallback) => count===undefined ? fallback : fallback.replace('{count}', count)},
   });
   context.window = context;
   vm.runInContext(fs.readFileSync('web/ui/work-status.js', 'utf8'), context);
@@ -129,7 +129,7 @@ test('sidebar keeps installed-team status on its own row and labels each group',
   assert.doesNotMatch(view, /data-status-notice/);
   assert.match(context.sidebarStatus('status', {running: 1, failed: 1, interrupted: 2}), /data-work-status-icon="blocked"/);
   assert.match(context.sidebarStatus('status', {needs_human: 1}), /data-work-status-icon="blocked"/);
-  assert.match(context.sidebarStatus('status', {blocked: 1, interrupted: 2, running: 1}), /title="3 项暂时无法继续 · 1 项进行中"/);
+  assert.match(context.sidebarStatus('status', {blocked: 1, interrupted: 2, running: 1}), /title="3 项需要协助, 1 项进行中"/);
   assert.match(context.sidebarStatus('status', {interrupted: 1, running: 1}), /data-work-status-icon="blocked"/);
   assert.match(context.sidebarStatus('status', {running: 1, ready: 1}), /data-work-status-icon="running"/);
   assert.match(context.sidebarStatus('status', {ready: 1}), /data-work-status-icon="ready"/);

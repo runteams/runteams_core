@@ -109,6 +109,9 @@ class TeamCatalog:
             stored = loads(row['definition_json'])
             if stored.get('market') is not None:
                 raise ContractError('从市场安装的团队不能直接修改。')
+            overrides = self.role_models(connection, team_key)
+            for key in overrides.keys() - kept - {'lead'}:
+                connection.execute('DELETE FROM role_models WHERE team_key=? AND role=?', (team_key, key))
             previous = stored.get('source')
             if previous is not None:
                 definition['source'] = previous  # the saved source stays the base of the next one
@@ -116,6 +119,41 @@ class TeamCatalog:
                                (dumps(definition), utc_now(), team_key))
             event(connection, None, 'team.updated', {'team': team_key})
             return {'team': team_key, 'revision': revision + 1}
+
+    @staticmethod
+    def role_models(connection, team_key):
+        # Optional device-local preferences. Never serialize these into a team definition or export.
+        if not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='role_models'").fetchone():
+            return {}
+        return {row['role']: loads(row['choice']) for row in connection.execute(
+            'SELECT role,choice FROM role_models WHERE team_key=?', (team_key,))}
+
+    def models(self, team_key):
+        with self.store.read() as connection:
+            row = connection.execute('SELECT revision FROM teams WHERE key=?', (team_key,)).fetchone()
+            if not row:
+                raise ContractError('团队不存在。')
+            return {'revision': row['revision'], 'models': self.role_models(connection, team_key)}
+
+    def save_model(self, team_key, role, selection, *, revision, expected):
+        with self.store.write() as connection:
+            row = connection.execute('SELECT * FROM teams WHERE key=?', (team_key,)).fetchone()
+            if not row or type(revision) is not int or revision != row['revision']:
+                raise ContractError('团队已被修改，请刷新后再保存。')
+            if role != 'lead':
+                team_definition.member(loads(row['definition_json']), role)
+            if self.role_models(connection, team_key).get(role) != expected:
+                raise ContractError('模型已被修改，请刷新后再保存。')
+            connection.execute(
+                'CREATE TABLE IF NOT EXISTS role_models('
+                'team_key TEXT NOT NULL REFERENCES teams(key) ON DELETE CASCADE, role TEXT NOT NULL, '
+                'choice TEXT NOT NULL CHECK(json_valid(choice)), PRIMARY KEY(team_key,role))')
+            if selection is None:
+                connection.execute('DELETE FROM role_models WHERE team_key=? AND role=?', (team_key, role))
+            else:
+                connection.execute('INSERT OR REPLACE INTO role_models VALUES(?,?,?)',
+                                   (team_key, role, dumps(selection)))
+            return {'revision': revision, 'selection': selection}
 
     def attach_market(self, team_key, origin):
         """Record which market listing a team was installed from and how long the rental lasts."""

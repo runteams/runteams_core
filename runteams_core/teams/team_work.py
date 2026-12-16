@@ -176,7 +176,8 @@ class TeamWork:
                 self._set(connection, task_id, status='pending', finished_at=None)
                 if row['owner_kind'] == 'member' and row['parent_id']:
                     self._add_waiting(connection, row['parent_id'], task_id)
-            if goal.get('paused') and row['owner_kind'] == 'lead':
+            if row['owner_kind'] == 'lead' and (goal.get('paused') or goal.get('progress_summary')):
+                goal.pop('progress_summary', None)
                 goal['paused'] = None
                 self._set(connection, goal_id, goal=goal)
             self._wake(connection, task_id, 'message', {'text': text, 'from': 'user'})
@@ -249,10 +250,12 @@ class TeamWork:
             self._after_child_settled(connection, task_row(connection, row['parent_id']), row)
 
     # -- lead operations ---------------------------------------------------
-    def plan(self, run_id, *, acceptance=None, playbook=None):
+    def plan(self, run_id, *, acceptance=None, playbook=None, summary=None):
         with self.store.write() as connection:
             _, task = self._active_run(connection, run_id, owner_kind='lead')
             goal = loads(task['goal_json'])
+            if summary is not None:
+                goal['progress_summary'] = ' '.join(_text(summary, 'summary').split())[:200]
             if acceptance is not None:
                 if (not isinstance(acceptance, list) or len(acceptance) > 30
                         or not all(isinstance(item, str) and 0 < len(item.strip()) <= 500 for item in acceptance)):
@@ -265,11 +268,13 @@ class TeamWork:
             event(connection, task['id'], 'goal.planned', {'acceptance': goal['acceptance'], 'playbook': goal['playbook']})
             return {'acceptance': goal['acceptance'], 'playbook': goal['playbook']}
 
-    def delegate(self, run_id, tasks, *, operation_id=None):
+    def delegate(self, run_id, tasks, *, operation_id=None, summary=None):
         if not isinstance(tasks, list) or not 1 <= len(tasks) <= 30:
             raise ContractError('一次派出 1–30 个任务。')
         operation_id = _operation(operation_id)
         key = {'op': 'delegate', 'run_id': run_id, 'tasks': tasks}
+        if summary is not None:
+            key['summary'] = ' '.join(_text(summary, 'summary').split())[:200]
         with self.store.write() as connection:
             previous = self._replay(connection, operation_id, key)
             if previous is not None:
@@ -315,6 +320,10 @@ class TeamWork:
                 event(connection, task_id, 'task.delegated', {'member': member['key'], 'parent_id': lead['id']})
                 if self._dependencies_done(connection, depends):
                     self._wake(connection, task_id, 'assigned', {})
+            if summary is not None:
+                goal = loads(lead['goal_json'])
+                goal['progress_summary'] = key['summary']
+                self._set(connection, lead['id'], goal=goal)
             return self._remember(connection, operation_id, key, {'tasks': created})
 
     def _dependencies_done(self, connection, depends):
@@ -347,13 +356,20 @@ class TeamWork:
             self._cancel(connection, task_id, _text(reason, 'feedback'))
             return {'task_id': task_id}
 
-    def ask_user(self, run_id, questions):
+    def ask_user(self, run_id, questions, *, task_id=None):
         if (not isinstance(questions, list) or not 1 <= len(questions) <= 8
                 or not all(isinstance(item, dict) and isinstance(item.get('prompt'), str) and item['prompt'].strip()
                            for item in questions)):
             raise ContractError('一次提出 1–8 个问题，每个问题都要有 prompt。')
         with self.store.write() as connection:
             _, lead = self._active_run(connection, run_id, owner_kind='lead')
+            if task_id is not None:
+                if type(task_id) is not int or task_row(connection, task_id)['parent_id'] != lead['id']:
+                    raise ContractError('问题只能关联当前目标下的成员任务。')
+            questions = [{k: v for k, v in q.items() if k != 'member_task_id'} for q in questions]
+            if task_id is not None:
+                for question in questions:
+                    question['member_task_id'] = task_id
             question_id = connection.execute(
                 'INSERT INTO questions(task_id,questions_json,created_at) VALUES(?,?,?)',
                 (lead['id'], dumps(questions), utc_now())).lastrowid
@@ -384,29 +400,56 @@ class TeamWork:
                     'report': None if report is None else report_view(report),
                     'workspace': self.workspace.index(goal_id)}
 
-    def goals(self, team_key=None, limit=100):
+    def goals(self, team_key=None, limit=100, *, board=False):
         """Goal rows for the team page: progress, what it waits for and open questions."""
         with self.store.read() as connection:
             rows = connection.execute(
                 'SELECT * FROM tasks WHERE parent_id IS NULL AND (? IS NULL OR team_key=?) ORDER BY id DESC LIMIT ?',
-                (team_key, team_key, int(limit))).fetchall()
+                (team_key, team_key, -1 if board and team_key else int(limit))).fetchall()
+            # Three reads per refresh, independent of the number of visible goals.
+            ids = dumps([row['id'] for row in rows])
+            children, reports, questions = {}, {}, {}
+            for item in connection.execute(
+                    'SELECT t.id,t.parent_id,t.owner_kind,t.owner_key,t.title,t.status,t.chat_id,t.updated_at, '
+                    't.depends_on_json,t.waiting_json,r.outcome,substr(r.summary,1,200) AS summary, '
+                    'CASE WHEN t.parent_id IS NULL THEN r.outputs_json END AS outputs_json '
+                    'FROM tasks t LEFT JOIN reports r ON r.id=('
+                    "SELECT max(id) FROM reports WHERE task_id=t.id AND t.status='done') "
+                    'WHERE t.goal_id IN (SELECT value FROM json_each(?)) ORDER BY t.id', (ids,)):
+                if item['parent_id'] is None:
+                    if item['outcome']:
+                        reports[item['id']] = item
+                    continue
+                child = {key: item[key] for key in ('id', 'owner_kind', 'owner_key', 'title', 'status',
+                                                     'outcome', 'chat_id', 'updated_at')}
+                child.update(depends_on=loads(item['depends_on_json'], []), waiting=loads(item['waiting_json']),
+                             summary=item['summary'] or '')
+                children.setdefault(item['parent_id'], []).append(child)
+            for item in connection.execute(
+                    'SELECT task_id, questions_json FROM questions WHERE answer_json IS NULL '
+                    'AND task_id IN (SELECT value FROM json_each(?)) ORDER BY id', (ids,)):
+                questions.setdefault(item['task_id'], []).append(loads(item['questions_json'])[0])
             items = []
             for row in rows:
-                counts = {state: 0 for state in ('pending', 'working', 'waiting', 'done', 'canceled')}
-                children = []
-                for child in connection.execute(
-                        'SELECT t.*, (SELECT outcome FROM reports r WHERE r.task_id=t.id ORDER BY r.id DESC LIMIT 1) '
-                        'AS outcome FROM tasks t WHERE t.parent_id=? ORDER BY t.id', (row['id'],)):
+                goal_id = row['id']
+                tasks = children.get(goal_id, [])
+                counts = dict.fromkeys(('pending', 'working', 'waiting', 'done', 'canceled'), 0)
+                for child in tasks:
                     counts[child['status']] += 1
-                    view = task_view(child)
-                    children.append({key: view[key] for key in ('id', 'owner_kind', 'owner_key', 'title', 'status',
-                                                                'depends_on', 'waiting', 'chat_id')}
-                                    | {'outcome': child['outcome']})
-                open_questions = connection.execute(
-                    'SELECT COUNT(*) FROM questions WHERE task_id=? AND answer_json IS NULL', (row['id'],)).fetchone()[0]
                 goal = loads(row['goal_json'])
-                items.append({**task_view(row), 'progress': counts, 'children': children,
-                              'open_questions': open_questions,
+                pending = questions.get(goal_id, [])
+                report = reports.get(goal_id)
+                outputs = loads(report['outputs_json'], []) if report else []
+                result = task_view(row)
+                if board:
+                    # The drawer fetches the brief and the full goal only when opened.
+                    for field in ('brief', 'goal', 'check', 'depends_on'):
+                        result.pop(field)
+                items.append({**result, 'progress': counts, 'children': tasks, 'open_questions': len(pending),
+                              'question': pending[0]['prompt'][:200] if pending else '',
+                              'question_task_ids': [q['member_task_id'] for q in pending if q.get('member_task_id')],
+                              'progress_summary': report['summary'] if report else goal.get('progress_summary', ''),
+                              'delivery': outputs[0] if outputs else '',
                               'paused': goal.get('paused'), 'rounds': goal['rounds'], 'max_rounds': goal['max_rounds'],
                               'tokens': goal['tokens'], 'budget_tokens': goal['budget_tokens']})
             return items

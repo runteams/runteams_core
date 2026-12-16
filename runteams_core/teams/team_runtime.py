@@ -135,8 +135,24 @@ def instructions(context):
     return team_prompts.member_instructions(definition, team_definition.member(definition, task['owner_key']))
 
 
-def _workspace_chat(context):
+def model_choice(selection):
+    if selection is None:
+        return None
+    from runteams_core.employees import source_employee_runtime
+    if (not isinstance(selection, dict) or type(selection.get('channel_id')) is not int
+            or not isinstance(selection.get('model'), str) or not selection['model'].strip()
+            or not isinstance(selection.get('effort'), str)):
+        raise ContractError('岗位模型选择无效。')
+    runtime = source_employee_runtime.resolve_runtime({}, selection=selection)
+    return {key: runtime[key] for key in ('channel_id', 'model', 'effort')}
+
+
+def _workspace_chat(context, selection=None):
     from runteams_core.storage import product_store as store
+    if selection:
+        choice = model_choice(selection)
+        return store.create_chat(channel_id=choice['channel_id'], model=choice['model'],
+                                 reasoning_effort=choice['effort'], extensions_enabled=True, context=context)
     channels = store.list_channels()
     if not channels:
         raise ContractError('还没有可用的模型渠道。')
@@ -144,9 +160,9 @@ def _workspace_chat(context):
                              context=context)
 
 
-def _employee_chat(ref, title, context):
+def _employee_chat(ref, title, context, selection=None):
     from runteams_core.employees import source_employee_runtime
-    package = source_employee_runtime.prepare(ref, str(uuid.uuid4()))
+    package = source_employee_runtime.prepare(ref, str(uuid.uuid4()), runtime_selection=selection)
     return source_employee_runtime.create_chat(package, title=title, work_context=context)
 
 
@@ -165,10 +181,12 @@ def ensure_chat(work, task):
         member = team_definition.member(definition, task['owner_key'])
         name, employee = member['name'], member['employee']
     title = '{} · {}'.format(name, task['title'])[:80]
+    with work.store.read() as connection:
+        selection = TeamCatalog.role_models(connection, task['team_key']).get(task['owner_key'])
     if employee is not None:
-        chat_id = _employee_chat(employee, title, context)
+        chat_id = _employee_chat(employee, title, context, selection)
     else:
-        chat_id = _workspace_chat(context)
+        chat_id = _workspace_chat(context, selection)
         store.set_chat_channel_title(chat_id, title)
     goal_dir = work.workspace.prepare(task['goal_id'], task['id'])
     bind_team_task_directory(chat_id, str(goal_dir.resolve()), task['id'])

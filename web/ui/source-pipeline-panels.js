@@ -1252,24 +1252,24 @@ function positionRuntimeHeader(s,key){
  });
  return `<span class="node-position-runtime" title="${esc(positionRuntimeTitle(p))}">${picker}${retryButton}</span>`;
 }
-function roleModels(){
- const s=current();
- if(!s?.data||s.recovering||s.errorKey)return;
- const revision=s.data.source_revision;
+function roleModels(team=null){
+ const s=team?null:current();
+ if(!team&&(!s?.data||s.recovering||s.errorKey))return;
+ const revision=s?.data.source_revision;
  const owners=new Set();
- const rows=columns(s,true).filter(column=>{
+ const rows=(team?.columns||columns(s,true).filter(column=>{
   if(column.kind!=='employee')return false;
   const owner=modelOwner(s,column);
   if(owners.has(owner))return false;
   owners.add(owner);return true;
- }).map((column,index)=>({column,index,loading:true}));
+ })).map((column,index)=>({column,index,loading:true}));
  if(!rows.length)return;
  const dialog=openDialog({className:'pipeline-models',scrimClass:'pipeline-models-overlay',
   attrs:'role="dialog" tabindex="-1" aria-modal="true" aria-label="员工模型" data-app-i18n-aria-label="pipelineRuntime.roles"',
   body:'',footer:'',closeOnScrim:false});
  const panel=dialog.querySelector('.pipeline-models'),body=dialog.querySelector('.mb'),footer=dialog.querySelector('.mf');
- const active=()=>dialog.isConnected&&owned(s);
- const stale=()=>!active()||s.data?.source_revision!==revision||s.recovering||s.errorKey;
+ const active=()=>dialog.isConnected&&(team?team.active():owned(s));
+ const stale=()=>!active()||(team?team.stale():s.data?.source_revision!==revision||s.recovering||s.errorKey);
  const pickerId=row=>'pipeline_role_model_'+(row?.index??'all');
  const selected=()=>rows.filter(row=>row.checked);
  // A null draft clears an override. An absent draft leaves the saved choice alone.
@@ -1347,7 +1347,7 @@ function roleModels(){
     const same=choice&&targets.every(r=>value(r)?.effort===choice.effort);
     return {models:runtimeModelListItems(available),preview:true,disabled:!targets.length||saving,
      value:choice?choice.channel_id+'::'+choice.model:'',modelLabel:choice?.model,
-     modelLabelKey:choice?'':!row?'pipelineRuntime.bulk':row.draft===null?'pipelineRuntime.default':'runtimeSelector.chooseModel',
+     modelLabelKey:choice?'':!row?'pipelineRuntime.bulk':team||row.draft===null?'pipelineRuntime.default':'runtimeSelector.chooseModel',
      status:entry?'ready':choice?'removed':'empty',efforts:same?runtimeEffortListItems(entry?.efforts):[],
      effort:same?choice.effort:'',defaultEffort:entry?.default_effort};
    },
@@ -1369,7 +1369,7 @@ function roleModels(){
    `<button type="button" class="btn ghost" data-retry="${index}" data-app-i18n="pipelineRuntime.retry">重试读取</button>`:picker(row);
   return `<div class="pipeline-model-row"${changed(row)?' data-edited':''}>
    <label><input type="checkbox" id="role_check_${index}" data-row="${index}" ${checked?'checked':''} ${loading||error||saving?'disabled':''}>
-    ${columnAvatar(column)}<span title="${esc(column.name)}">${esc(column.name)}</span></label>
+    ${team?team.avatar(column):columnAvatar(column)}<span title="${esc(column.name)}">${esc(column.name)}</span></label>
    <div class="pipeline-model-choice">${control}</div>
    ${issue?`<span class="pipeline-model-error" role="alert">${esc(RunTeamsLocale.errorText(issue))}</span>`:''}
   </div>`;
@@ -1391,7 +1391,7 @@ function roleModels(){
   const all=body.querySelector('#role_check_all');
   all.checked=count>0&&count===ready.length;
   all.indeterminate=count>0&&!all.checked;
-  footer.innerHTML=`<span role="status">${stale()?text('changed'):saving?text('saving'):failed?text('unconfirmed',{count:failed}):text('future')}</span>
+  footer.innerHTML=`<span role="status">${stale()?text('changed'):saving?text('saving'):failed?text('unconfirmed',{count:failed}):team?esc(team.hint):text('future')}</span>
    <button type="button" class="btn pri" id="role_save" ${saving||loading||!dirty||stale()?'disabled':''}>${text('save')}</button>`;
   RunTeamsLocale.apply(dialog);
   body.querySelector('.pipeline-model-list').scrollTop=scroll;
@@ -1401,8 +1401,13 @@ function roleModels(){
   }
  }
  async function load(row){
-  const p=positionRuntimeState(s,row.column.key);
   try{
+   if(team){
+    row.data=await team.load(row.column.key);
+    row.error='';row.unconfirmed=false;
+    return;
+   }
+   const p=positionRuntimeState(s,row.column.key);
    if(p.loading)await p.promise;
    if(!active())return;
    if(p.saving)throw Error(positionRuntimeText('saving'));
@@ -1427,8 +1432,11 @@ function roleModels(){
   for(const row of rows.filter(changed)){
    if(stale())break;
    try{
-    row.data=await writePositionRuntime(s,row.column.key,row.data,row.draft);
-    sync(row);
+    if(team)row.data=await team.save(row.column.key,row.data,row.draft);
+    else{
+     row.data=await writePositionRuntime(s,row.column.key,row.data,row.draft);
+     sync(row);
+    }
    }catch(error){
     row.error=error.message||positionRuntimeText('retry');row.unconfirmed=true;row.checked=false;
    }

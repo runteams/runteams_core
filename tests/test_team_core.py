@@ -66,6 +66,46 @@ class TeamCoreTest(unittest.TestCase):
     def member_tool(self, run_id, **arguments):
         return team_tools.member(self.work, run_id, arguments)
 
+    def test_board_keeps_member_activity_and_only_attributes_explicit_questions(self):
+        goal = self.work.create_goal('claude-seo', 'Check links', operation_id=op())['goal_id']
+        run = self.claim()[goal]['run_id']
+        result = self.lead_tool(run, operation='delegate', summary='Found 36 projects. Checking links.',
+                                operation_id=op(), tasks=[
+                                    {'member': 'technical', 'title': 'Check links', 'brief': 'Check all URLs'},
+                                    {'member': 'content', 'title': 'Review', 'brief': 'Read the pages'}])
+        child = result['tasks'][0]['task_id']
+        with self.assertRaises(ContractError):
+            self.lead_tool(run, operation='ask_user', task_id=goal, questions=[{'prompt': 'Keep it?'}])
+        question = self.lead_tool(run, operation='ask_user', task_id=child, questions=[{'prompt': 'Keep it?'}])
+        team_dispatch.finish(self.work, run)
+        self.claim()
+        row, = self.work.goals('claude-seo', board=True)
+        self.assertNotIn('brief', row)
+        self.assertEqual(row['progress_summary'], 'Found 36 projects. Checking links.')
+        self.assertEqual(row['question'], 'Keep it?')
+        self.assertEqual(row['question_task_ids'], [child])
+        self.assertEqual(row['progress']['working'], 2)
+        self.work.answer(question['question_id'], {'0': 'Yes'}, operation_id=op())
+        row, = self.work.goals('claude-seo')
+        self.assertEqual((row['question'], row['question_task_ids']), ('', []))
+        self.work.pause_goal(goal)
+        self.assertEqual(self.work.goals('claude-seo')[0]['paused'], 'user')
+
+    def test_scoped_board_includes_older_goals_and_delivery_but_not_after_reopen(self):
+        goal = self.work.create_goal('claude-seo', 'Weekly review', operation_id=op())['goal_id']
+        run = self.claim()[goal]['run_id']
+        path = self.write(goal, 'deliverable/review.md')
+        self.lead_tool(run, operation='complete', summary='Ready', outputs=[path], operation_id=op())
+        team_dispatch.finish(self.work, run)
+        self.work.create_goal('claude-seo', 'Later', operation_id=op())
+        self.assertEqual(len(self.work.goals('claude-seo', limit=1)), 1)
+        rows = self.work.goals('claude-seo', limit=1, board=True)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual((rows[1]['progress_summary'], rows[1]['delivery']), ('Ready', path))
+        self.work.message(goal, 'Add sources', operation_id=op())
+        row = self.work.goals('claude-seo', board=True)[1]
+        self.assertEqual((row['progress_summary'], row['delivery']), ('', ''))
+
     def test_goal_list_carries_member_tasks_for_the_board(self):
         goal = self.work.create_goal('claude-seo', '审计 example.com', operation_id=op())['goal_id']
         lead_run = self.claim()[goal]['run_id']

@@ -1,20 +1,12 @@
-/* Lead-managed teams on the board shell the pipeline workspace used.
- * Columns are people, not stages: the lead's column holds the open goals, each
- * member's column holds the tasks that member is working on, so one goal shows
- * up in several columns at once while members work on it in parallel. Finished
- * goals collect in the last column. Cards and column heads open goal, task or
- * member detail in the right drawer. The dock at the bottom shows the chosen
- * goal's conversation with the lead and writes to it, or gives a new goal.
- * Data comes from /api/teams/*; nothing here runs work itself. */
+/* Lead-managed teams. One card per goal, with assignments in the detail drawer. */
 (()=>{
  'use strict';
- const POLL_MS=3000,DONE_LIMIT=30;
+ const POLL_MS=3000;
  const L=(key,fallback,vars)=>RunTeamsLocale.t('teamGoals.'+key,vars||{},fallback);
  const tag=(key,fallback)=>`<span data-app-i18n="teamGoals.${key}">${esc(fallback)}</span>`;
  const state={teams:[],teamsLoaded:false,teamsError:'',view:null,poll:null,busy:false,editor:null};
  const STATUS={pending:['statusPending','排队中'],working:['statusWorking','进行中'],waiting:['statusWaiting','等待中'],
   done:['statusDone','已完成'],canceled:['statusCanceled','已取消']};
- const OUTCOME={complete:['outcomeComplete','完成'],partial:['outcomePartial','部分完成'],failed:['outcomeFailed','未完成']};
  const FINISHED=new Set(['done','canceled']);
  const opId=()=>crypto.randomUUID();
  const teamFor=key=>state.teams.find(item=>item.definition.key===key)||null;
@@ -31,24 +23,32 @@
   state.teams=reply.teams||[];state.teamsError='';state.teamsLoaded=true;
  }
  async function readBoard(view){
-  const reply=await api('/api/teams/goals?team='+encodeURIComponent(view.teamKey));
-  if(state.view!==view)return;
+  const read=view.boardRead=Symbol();
+  const reply=await api('/api/teams/goals?team='+encodeURIComponent(view.teamKey),'GET',undefined,{readCurrent:true});
+  if(state.view!==view||view.boardRead!==read)return;
   view.error=reply.error||'';if(!reply.error)view.goals=reply.goals||[];
  }
  // The drawer reads the selected goal or task; the dock reads its goal and the
  // lead's conversation for that goal.
  async function readDetail(view){
+  const token=view.detailRead=Symbol();
   const ids=new Set(),sel=selected();
   if(sel)ids.add(Number(sel.id));
   if(view.dockGoalId)ids.add(view.dockGoalId);
   await Promise.all([...ids].map(async id=>{
-   const reply=await api('/api/teams/tasks/'+id);
-   if(state.view===view)view.details[id]=reply.error?{error:reply.error}:reply;
+   try{
+    const reply=await api('/api/teams/tasks/'+id,'GET',undefined,{readCurrent:true});
+    if(state.view===view&&view.detailRead===token)view.details[id]=reply.error?{error:reply.error}:reply;
+   }catch(error){
+    if(state.view===view&&view.detailRead===token&&error.code!=='request_superseded')view.details[id]={error:error.message};
+   }
   }));
   const chatId=view.dockGoalId&&view.details[view.dockGoalId]?.task?.chat_id;
-  if(!chatId||state.view!==view)return;
-  const session=await readConversationSession(chatId);
-  if(state.view===view&&session&&!session.error)view.chats[chatId]=session;
+  if(!chatId||state.view!==view||view.detailRead!==token)return;
+  try{
+   const session=await readConversationSession(chatId);
+   if(state.view===view&&view.detailRead===token&&session&&!session.error)view.chats[chatId]=session;
+  }catch(error){if(error.code!=='request_superseded'&&view.detailRead===token)view.error=error.message;}
  }
  async function readView(){
   const view=state.view;if(!view||view.kind!=='board')return;
@@ -61,9 +61,9 @@
   const view=state.view;if(!view||view.kind!=='board')return;
   state.poll=setTimeout(async()=>{
    if(state.view!==view||S.surface!=='team-goals')return;
-   const before=JSON.stringify([view.goals,view.details,view.chats]);
+   const before=JSON.stringify([view.goals,view.error,view.details,view.chats]);
    try{await readView();if(state.view===view)await syncDock(view);}catch{}
-   if(state.view===view&&before!==JSON.stringify([view.goals,view.details,view.chats])&&!editing())paint();
+   if(state.view===view&&before!==JSON.stringify([view.goals,view.error,view.details,view.chats])&&!editing())paint();
    schedulePoll();
   },POLL_MS);
  }
@@ -71,14 +71,27 @@
  // edited; paint() carries the dock and drawer fields across a repaint.
  const editing=()=>!!state.nameEdit||[...document.querySelectorAll('.team-questions textarea,.team-questions input:checked')].some(el=>el.type==='radio'||el.value.trim());
  function paint(){
+  hideRole();
+  const filtersLeft=document.querySelector('.team-filters')?.scrollLeft||0;
+  const boardScroll=document.querySelector('.team-grid-scroll')?.scrollTop||0;
   const scroll=document.getElementById('conversation_scroll');
   const stick=!scroll||scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<60,top=scroll?.scrollTop||0,chat=scroll?.dataset.conversationChat||'';
   const active=document.activeElement,focusId=active?.id&&active.closest?.('.team-board-dock,.unified-task-detail-drawer')?active.id:'';
   const range=focusId&&'selectionStart' in active?[active.selectionStart,active.selectionEnd]:null;
   const owner=S.sel?S.sel.type+':'+S.sel.id:'',values={};
+  const picked=new Map([...document.querySelectorAll('.team-questions input:checked')].map(el=>[el.name,el.value]));
   document.querySelectorAll('.unified-task-detail-drawer textarea[id]').forEach(el=>{values[el.id]=el.value;});
   render();
+  const filters=document.querySelector('.team-filters');
+  if(filters&&filtersLeft)filters.scrollLeft=filtersLeft;
+  const list=document.querySelector('.team-grid-scroll');
+  if(list&&boardScroll)list.scrollTop=boardScroll;
   if(owner===(S.sel?S.sel.type+':'+S.sel.id:''))for(const [id,value] of Object.entries(values)){const el=document.getElementById(id);if(el&&!el.value&&value)el.value=value;}
+  document.querySelectorAll('.team-questions').forEach(box=>{
+   box.querySelectorAll('input').forEach(el=>{if(picked.get(el.name)===el.value)el.checked=true;});
+   box.querySelectorAll('details').forEach(el=>{if(el.querySelector('textarea')?.value)el.open=true;});
+   checkAnswer(box);
+  });
   const next=document.getElementById('conversation_scroll');
   if(next)next.scrollTop=stick||next.dataset.conversationChat!==chat?next.scrollHeight:top;
   if(focusId){const el=document.getElementById(focusId);if(el&&document.activeElement!==el){el.focus({preventScroll:true});if(range)try{el.setSelectionRange(...range);}catch{}}}
@@ -92,7 +105,7 @@
   const board=['team','team-goal'].includes(route.kind);
   const previous=state.view;
   const reuse=board&&previous?.kind==='board'&&previous.teamKey===route.teamKey;
-  const view=reuse?previous:{kind:board?'board':route.kind,teamKey:route.teamKey||'',loading:true,error:'',goals:null,details:{},chats:{},file:null,dockGoalId:0,collapsed:false,draft:''};
+  const view=reuse?previous:{kind:board?'board':route.kind,teamKey:route.teamKey||'',loading:true,error:'',goals:null,details:{},chats:{},file:null,dockGoalId:0,collapsed:true,draft:''};
   state.view=view;state.editor=null;
   if(route.kind==='team-new')state.editor=newEditor();
   if(board&&route.goalId){view.dockGoalId=Number(route.goalId);select({type:'team-goal',id:String(route.goalId)},false);}
@@ -107,13 +120,13 @@
   view.loading=false;
   if(state.view===view){paint();schedulePoll();}
  }
- function leave(){stopPolling();state.view=null;state.editor=null;}
+ function leave(){hideRole();stopPolling();state.view=null;state.editor=null;}
  function refreshRail(){if(S.surface!=='team-goals')paint();}
 
  // -- selection (right drawer) ----------------------------------------------
  function select(selection,url=true){
   const view=state.view;if(!view||view.kind!=='board')return;
-  view.file=null;
+  view.detailRead=null;view.file=null;
   if(selection&&selection.type!=='team-overview')selection.workflow={id:Number(selection.id)};
   selectDetailWorkspace(selection);
   if(url)setAppUrl(goalPath(view.teamKey,selection?.type==='team-goal'?selection.id:selection?.goalId||''),true);
@@ -129,11 +142,10 @@
   paint();
  }
  function openRecord(key){const id=Number(String(key).replace(/^goal-/,''));if(id)return openCard('team-goal',id);}
- // A member's column head opens that employee's own configuration drawer,
- // the same one the pipeline board's position heads open.
+
  async function openMember(key){
   const view=state.view,team=teamFor(view?.teamKey);
-  const member=team?.definition.members.find(item=>item.key===key),entry=memberEntry(member);
+  const member=team&&roleOf(team,key),entry=memberEntry(member);
   if(!entry)return toast(L('memberMissing','绑定的员工已不在资料库中，这名成员无法接任务。'),'info');
   try{await RunTeamsEmployeeConfiguration.open(entry);}catch(error){toast(error.message,'err');}
  }
@@ -159,7 +171,6 @@
   await readDetail(view);
   if(state.view===view)paint();
  }
- function cardKeydown(event){if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();event.currentTarget.click();}}
  // Called by the drawer host when a team selection leaves the drawer.
  function drawerLeft(previous,next,reason){
   const view=state.view;
@@ -194,40 +205,12 @@
    controls=RunTeamsShell.headerAction({label:L('backToBoard','返回看板'),labelKey:'teamGoals.backToBoard',icon:ICON('flow'),action:`RunTeamsTeams.go('/teams/${esc(team.definition.key)}')`});
   }else{
    title=team.definition.name;editable=true;
-   const goals=view.goals||[];
-   trailing=`<button data-menu-trigger="quiet" type="button" class="conversation-header-action conversation-employee-session conversation-session-switcher" title="${esc(L('goalHistory','目标对话'))}" aria-label="${esc(L('goalHistory','目标对话'))}" data-app-i18n-title="teamGoals.goalHistory" data-app-i18n-aria-label="teamGoals.goalHistory" aria-haspopup="menu" aria-expanded="false" onclick="RunTeamsTeams.goalMenu(event)">${ICON('message-circle-more')}</button>`+statusMarkup(team,goals)+boardSummary(goals);
-   controls=RunTeamsShell.headerAction({label:L('editTeam','团队设置'),labelKey:'teamGoals.editTeam',icon:ICON('sliders'),action:`RunTeamsTeams.go('/teams/${esc(team.definition.key)}/settings')`})+RunTeamsAssetOverview.trigger(!view.goals);
+   trailing=`<button data-menu-trigger="quiet" type="button" class="conversation-header-action conversation-employee-session conversation-session-switcher" title="${esc(L('goalHistory','目标对话'))}" aria-label="${esc(L('goalHistory','目标对话'))}" data-app-i18n-title="teamGoals.goalHistory" data-app-i18n-aria-label="teamGoals.goalHistory" aria-haspopup="menu" aria-expanded="false" onclick="RunTeamsTeams.goalMenu(event)">${ICON('message-circle-more')}</button>`;
+   controls=RunTeamsShell.headerAction({label:RunTeamsLocale.t('pipelineRuntime.roles'),labelKey:'pipelineRuntime.roles',icon:ICON('sliders'),
+    action:'RunTeamsTeams.models()',className:'pipeline-models-trigger'})+RunTeamsAssetOverview.trigger(!view.goals);
   }
   const attributes=editable?` role="button" tabindex="0" aria-label="${esc(L('renameTeam','{name}，编辑团队名称',{name:title}))}" onclick="RunTeamsTeams.rename(event)" onkeydown="RunTeamsTeams.rename(event)"`:'';
   return RunTeamsShell.pageHeader(icon+RunTeamsShell.workspaceHeading(title,attributes,trailing,editable),`<div class="conversation-panel-controls">${controls}</div>`,true);
- }
- // The header carousel cycles what needs you, then who is working, then what is queued.
- function statusMarkup(team,goals){
-  const rows=[];
-  for(const goal of goals){
-   if(FINISHED.has(goal.status))continue;
-   if(needsUser(goal))rows.push({id:'goal:'+goal.id,state:'attention',title:goal.title,label:goalNeed(goal)||L('needYou','等你处理')});
-   else if(goal.status==='working')rows.push({id:'goal:'+goal.id,state:'running',title:goal.title,label:team.definition.lead.name||L('lead','负责人')});
-   for(const task of goal.children||[]){
-    const state={working:'running',pending:'ready'}[task.status];
-    if(state)rows.push({id:`task:${task.id}:${goal.id}`,state,title:task.title,label:memberName({...task,team_key:team.definition.key})});
-   }
-  }
-  const items=RunTeamsWorkStatus.rotatingTasks(rows).map(row=>({id:row.id,state:RunTeamsWorkStatus.taskStatus(row.state)?.state||row.state,
-   text:row.title,label:`${row.label}：${row.title}`,action:'RunTeamsTeams.openStatus(this.dataset.statusId)'}));
-  return RunTeamsHeaderStatus.markup('team:'+team.definition.key,items);
- }
- function openStatus(id){
-  const [kind,taskId,goalId]=String(id).split(':');
-  if(kind==='goal')return openCard('team-goal',Number(taskId));
-  if(kind==='task')return openCard('team-task',Number(taskId),Number(goalId));
- }
- function boardSummary(goals){
-  const open=goals.filter(goal=>!FINISHED.has(goal.status)),attention=open.filter(needsUser).length;
-  if(!open.length)return '';
-  const parts=[L('openGoals','{count} 个目标进行中',{count:open.length})];
-  if(attention)parts.push(L('attentionCount','{count} 个等你处理',{count:attention}));
-  return `<span class="team-head-summary${attention?' is-attention':''}">${esc(parts.join(' · '))}</span>`;
  }
  // Goals are the team's conversations with the lead: the switcher picks which
  // one the dock shows, and "new" turns the dock back to giving a new goal.
@@ -277,79 +260,165 @@
   return `<div class="source-pipeline-layers"><div class="source-pipeline-board-layer">${board()}</div>${dock()}</div>`;
  }
 
- function needsUser(goal){return !!(goal.open_questions||goal.paused||['user','stalled'].includes(goal.waiting?.kind));}
+ // The board groups goals, never individual assignments. These categories are exclusive.
+ const categories=[
+  ['all','allTasks','全部'],['active','statusWorking','进行中'],['attention','needsYou','需要你处理'],
+  ['paused','paused','已暂停'],['done','statusDone','已完成']
+ ];
+ const orders=[['recent','最近更新'],['oldest','最早创建'],['completion','完成进度'],['byTitle','任务名称']];
+ function category(goal){
+  if(FINISHED.has(goal.status))return goal.status;
+  if(goal.paused==='user')return 'paused';
+  return goal.open_questions||goal.paused||['user','stalled'].includes(goal.waiting?.kind)?'attention':'active';
+ }
  function goalNeed(goal){
-  if(goal.open_questions)return L('needAnswer','等你回答问题');
+  if(FINISHED.has(goal.status))return '';
+  if(goal.paused==='user')return L('paused','已暂停');
+  if(goal.open_questions||goal.waiting?.kind==='user')return goal.question||L('needAnswer','等你回答问题');
   if(goal.paused==='rounds')return L('needRounds','轮数用完，等你决定是否继续');
   if(goal.paused==='budget')return L('needBudget','预算用完，等你决定是否继续');
-  if(goal.paused==='user')return L('needPausedUser','已暂停，等你继续');
   if(goal.waiting?.kind==='stalled')return L('needStalled','负责人停下了，等你给出指示');
   return '';
  }
- // Card status uses the board's shared indicators: queued, running, needs you, done.
- function cardStatus(listState,id){return coreWorkflowCardStatus(listState,'',`team-${id}`,listState==='running'?'running':'');}
- function card({kind,id,goalId,title,fact,listState,attention,extra=''}){
-  const sel=selected(),on=sel&&sel.type===kind&&Number(sel.id)===Number(id);
-  const running=listState==='running';
-  const args=kind==='team-goal'?`'team-goal',${Number(id)}`:`'team-task',${Number(id)},${Number(goalId)}`;
-  return `<div class="card core-workflow-card team-card${fact?'':' title-only'}${running?' run':''}${attention?' attention':''}${on?' sel':''}" role="button" tabindex="0" onclick="RunTeamsTeams.openCard(${args})" oncontextmenu="RunTeamsTeams.cardMenu(event,${args})" onkeydown="RunTeamsTeams.cardKeydown(event)"><div class="card-head">${cardTitleHtml(title,undefined,cardStatus(listState,id))}</div>${fact?`<div class="ex">${esc(fact)}</div>`:''}${extra}</div>`;
- }
- function goalCard(goal){
-  const children=goal.children||[],done=children.filter(child=>FINISHED.has(child.status)).length;
-  const need=goalNeed(goal),attention=!!need;
-  let listState='ready';
-  if(FINISHED.has(goal.status))listState='completed';
-  else if(attention)listState='attention';
-  else if(goal.status==='working'||children.some(child=>child.status==='working'))listState='running';
-  else if(goal.status==='waiting')listState='running';
-  const progress=children.length?L('progress','{done}/{total} 个任务',{done,total:children.length}):'';
-  const fact=need||(goal.status==='canceled'?L('statusCanceled','已取消'):goal.status==='working'&&!children.length?L('leadPlanning','负责人正在拆分任务'):progress);
-  const owners=[...new Set(children.filter(child=>child.owner_kind==='member').map(child=>child.owner_key))];
-  const faces=owners.length?`<div class="team-card-members">${owners.slice(0,6).map(key=>memberAvatar(teamFor(goal.team_key),key)).join('')}${owners.length>6?`<span class="team-card-more">+${owners.length-6}</span>`:''}</div>`:'';
-  return card({kind:'team-goal',id:goal.id,title:goal.title,fact,listState,attention,extra:faces});
- }
- function taskCard(goal,task){
-  const listState={pending:'ready',working:'running',waiting:'ready',done:'completed',canceled:'paused'}[task.status]||'ready';
-  const outcome=task.status==='done'&&task.outcome&&task.outcome!=='complete'?` · ${L(OUTCOME[task.outcome]?.[0]||'outcomeComplete',OUTCOME[task.outcome]?.[1]||'')}`:'';
-  return card({kind:'team-task',id:task.id,goalId:goal.id,title:task.title,fact:goal.title+outcome,listState,attention:task.status==='done'&&task.outcome==='failed'});
- }
  function memberEntry(member){return member?.employee?RunTeamsEmployeeDirectory.entryFor(member.employee):null;}
- function memberAvatar(team,key){
-  const member=team?.definition.members.find(item=>item.key===key),entry=memberEntry(member);
-  const avatar=entry?workerAvatarMarkup(entry.record):`<span class="team-avatar-fallback">${esc((member?.name||key||'?').slice(0,1))}</span>`;
-  return `<span class="team-card-face" title="${esc(member?.name||key)}">${avatar}</span>`;
+ function roleOf(team,key){
+  return key==='lead'?team.definition.lead:team.definition.members.find(item=>item.key===key);
  }
- function column({key,name,avatar,cards,empty,tone='default',status=false,description='',inert=status}){
-  return `<div class="col ${status?'column-status core-state-column':'column-job'} column-color-${tone} core-pipeline-column team-column" data-team-column="${esc(key)}"><div class="col-surface"><div class="chd">${inert?`<div class="column-worker-title" title="${esc(description)}">`:`<button type="button" class="column-worker-title" title="${esc(description)}" data-member="${esc(key)}" onclick="RunTeamsTeams.openMember(this.dataset.member)">`}${avatar}<span class="t">${esc(name)}</span>${cards.length?`<span class="team-column-count">${cards.length}</span>`:''}${inert?'</div>':'</button>'}</div><div class="lane">${cards.join('')||`<p class="source-pipeline-column-empty">${esc(empty)}</p>`}</div></div></div>`;
+ function avatar(member){
+  const entry=memberEntry(member);
+  if(entry)return workerAvatarMarkup(entry.record);
+  // Instruction-only roles don't have an employee profile. Use the built-in portraits.
+  const team=teamFor(state.view?.teamKey);
+  const index=team?.definition.members.findIndex(m=>m.key===member?.key)??-1;
+  const preset=index<0?4:[1,2,7,3,5,6,8,9][index%8];
+  return workerAvatarMarkup({avatar:'preset:colleague:colleague-'+String(preset).padStart(3,'0')});
+ }
+ const jobStates={
+  answer:['awaiting','等你回复'],partial:['outcomePartial','部分完成'],failed:['outcomeFailed','未完成'],
+  working:['statusWorking','进行中'],waiting:['statusWaiting','等待中'],pending:['statusPending','排队中'],
+  paused:['paused','已暂停'],done:['reported','已汇报'],canceled:['statusCanceled','已取消']
+ };
+ const jobLabel=key=>L(...(jobStates[key]||jobStates.pending));
+ function jobState(task,goal){
+  if(goal.paused==='user'&&!FINISHED.has(task.status))return 'paused';
+  if(!FINISHED.has(goal.status)&&goal.question_task_ids?.includes(task.id))return 'answer';
+  const outcome=task.outcome||task.report?.outcome;
+  if(task.status==='done'&&['partial','failed'].includes(outcome))return outcome;
+  return task.status;
+ }
+ function summary(goal){
+  const kind=category(goal),children=goal.children||[];
+  if(kind==='canceled')return L('statusCanceled','已取消');
+  if(kind==='done')return goal.progress_summary||goal.delivery||L('statusDone','已完成');
+  if(kind==='attention')return goalNeed(goal);
+  if(kind==='paused')return goal.progress_summary?L('pausedWith','已暂停，{summary}',{summary:goal.progress_summary}):goalNeed(goal);
+  const issue=children.find(t=>['partial','failed'].includes(jobState(t,goal)));
+  if(issue)return issue.summary||issue.report?.summary||goal.progress_summary||L('issueAt','{name}：{status}',{name:issue.title,status:jobLabel(jobState(issue,goal))});
+  if(goal.progress_summary)return goal.progress_summary;
+  const live=children.filter(t=>t.status==='working');
+  if(live.length)return L('doing','正在处理：{work}',{work:live.map(t=>t.title).join(L('listSeparator','、'))});
+  if(goal.status==='working')return children.length?L('reviewing','负责人正在汇总成员的汇报'):L('leadPlanning','负责人正在拆分任务');
+  return goal.status==='waiting'?waitingText(goal):jobLabel(goal.status);
+ }
+ function roleGroups(goal){
+  const groups=new Map(),rank=Object.keys(jobStates);
+  const add=(key,task,status)=>{
+   const row=groups.get(key)||{key,status,jobs:[]};
+   if(rank.indexOf(status)<rank.indexOf(row.status))row.status=status;
+   row.jobs.push(task);groups.set(key,row);
+  };
+  for(const child of goal.children||[]){
+   const status=jobState(child,goal);
+   if(child.owner_kind==='member'&&!['done','canceled'].includes(status))add(child.owner_key,child,status);
+  }
+  if(!groups.size||goal.status==='working'){
+   const status=category(goal)==='attention'?'answer':goal.paused?'paused':goal.status;
+   add('lead',{title:summary(goal)},status);
+  }
+  return [...groups.values()];
+ }
+ function roleChip(team,row){
+  const member=roleOf(team,row.key),name=member?.name||row.key;
+  const tail=name.split(/[与及和、]/u).at(-1);
+  const short=tail.length>4&&/^[\p{Script=Han}]+[员师]$/u.test(tail)?tail.slice(-3):tail;
+  const concise=short.length>=2&&short.length<=4&&team.definition.members.filter(m=>m.name.endsWith(short)).length===1;
+  const label=jobLabel(row.status),work=row.jobs.map(task=>task.title).join(L('listSeparator','、'));
+  const clickable=!!memberEntry(member);
+  const attrs=clickable?`data-role="${esc(row.key)}" onclick="event.stopPropagation();RunTeamsTeams.openMember(this.dataset.role)"`:'tabindex="0"';
+  const el=clickable?'button':'span';
+  return `<${el} class="team-position" ${attrs} data-state="${row.status}" aria-label="${esc([name,label,work].join(' '))}"
+    onmouseenter="RunTeamsTeams.showRole(this)" onmouseleave="RunTeamsTeams.hideRole()" onfocus="RunTeamsTeams.showRole(this)" onblur="RunTeamsTeams.hideRole()"
+    data-name="${esc(name)}" data-label="${esc(label)}" data-work="${esc(work)}">
+    <span class="team-portrait">${avatar(member)}</span><span class="team-role-name">${esc(concise?short:name)}</span></${el}>`;
+ }
+ function hideRole(){document.getElementById('team-role-tip')?.remove();}
+ function showRole(anchor){
+  hideRole();
+  const tip=document.createElement('div'),{name,label,work}=anchor.dataset;
+  tip.id='team-role-tip';tip.setAttribute('role','tooltip');
+  tip.innerHTML=`<div><strong>${esc(name)}</strong><span>${esc(label)}</span></div><p>${esc(work)}</p>`;
+  anchor.closest('.team-board').appendChild(tip);
+  const rect=anchor.getBoundingClientRect();
+  tip.style.left=Math.max(8,Math.min(innerWidth-tip.offsetWidth-8,rect.left+(rect.width-tip.offsetWidth)/2))+'px';
+  tip.style.top=(rect.bottom+tip.offsetHeight+10>innerHeight?rect.top-tip.offsetHeight-8:rect.bottom+8)+'px';
+ }
+ function goalCard(goal,team){
+  const id=Number(goal.id),kind=category(goal),sel=selected();
+  const on=Number(sel?.goalId||sel?.id)===id,finished=FINISHED.has(goal.status);
+  const marker=kind==='done'?'completed':kind==='active'?(goal.status==='pending'?'ready':'running'):kind;
+  const text=summary(goal),roles=finished?[]:roleGroups(goal);
+  const shown=roles.length>3?roles.slice().sort((a,b)=>Object.keys(jobStates).indexOf(a.status)-Object.keys(jobStates).indexOf(b.status)).slice(0,2):roles;
+  const footer=finished?(kind==='done'?`<span class="team-delivery">${ICON('file')}<span>${esc(goal.delivery?.split('/').pop()||L('taskReport','任务报告'))}</span></span>`:''):
+   shown.map(row=>roleChip(team,row)).join('')+(roles.length>shown.length?`<span class="team-more">+${roles.length-shown.length}</span>`:'');
+  const mark=kind==='canceled'?ICON('x'):coreWorkflowCardStatus(marker,'','team-'+id,marker==='running'?'running':'');
+  return `<article class="team-card${on?' sel':''}" data-kind="${kind}" data-goal="${id}" oncontextmenu="RunTeamsTeams.cardMenu(event,'team-goal',${id})">
+    <button class="team-open" type="button" onclick="RunTeamsTeams.openCard('team-goal',${id})" aria-pressed="${on}">
+      <span class="team-title"><strong title="${esc(goal.title)}">${esc(goal.title)}</strong>${mark}</span>
+      <span class="team-fact" title="${esc(text)}">${esc(text)}</span>
+    </button><div class="team-roles">${footer}</div></article>`;
+ }
+ function filterBoard(filter){
+  const view=state.view;
+  view.filter=filter;paint();
+  const list=document.querySelector('.team-grid-scroll');
+  if(list)list.scrollTop=0;
+  document.querySelector('.team-filters [aria-pressed=true]')?.focus({preventScroll:true});
+ }
+ function orderBoard(anchor){
+  const view=state.view;
+  openMenu(anchor,orders.map(([key,label],index)=>({label:L(key,label),selected:index===(view.order||0),
+   fn:()=>{if(view===state.view){view.order=index;filterBoard(view.filter||'all');}}
+  })),{align:'right'});
  }
  function board(){
   const view=state.view,team=teamFor(view.teamKey);
-  let body;
-  if(!team&&!view.loading)body=`<p class="team-error team-board-note">${view.error?esc(view.error):tag('teamMissing','团队不存在或已删除。')}</p>`;
-  else if(!view.goals)body=view.error?`<p class="team-error team-board-note">${esc(view.error)}</p>`:`<p class="team-muted team-board-note">${tag('loading','正在读取…')}</p>`;
-  if(body)return `<main class="home-workspace source-pipeline-workspace team-board">${body}</main>`;
-  const goals=view.goals,open=goals.filter(goal=>!FINISHED.has(goal.status));
-  const finished=goals.filter(goal=>FINISHED.has(goal.status)).slice(0,DONE_LIMIT);
-  const rank=goal=>needsUser(goal)?0:1;
-  const leadCards=[...open].sort((a,b)=>rank(a)-rank(b)||b.id-a.id).map(goalCard);
-  const definition=team.definition;
-  const lead=column({key:'lead',name:definition.lead.name||L('lead','负责人'),description:definition.lead.instructions||'',
-   avatar:`<span class="column-worker-avatar team-lead-avatar">${ICON('flow')}</span>`,cards:leadCards,
-   empty:L('noGoalsShort','在下方交代目标'),inert:true});
-  const order={working:0,waiting:1,pending:2,done:3,canceled:4};
-  const members=definition.members.map(member=>{
-   const items=[];
-   for(const goal of open)for(const task of goal.children||[])if(task.owner_kind==='member'&&task.owner_key===member.key)items.push([goal,task]);
-   items.sort((a,b)=>(order[a[1].status]??9)-(order[b[1].status]??9)||a[1].id-b[1].id);
-   const entry=memberEntry(member);
-   return column({key:member.key,name:member.name,description:member.description||'',
-    avatar:`<span class="column-worker-avatar">${entry?workerAvatarMarkup(entry.record):ICON('user')}</span>`,
-    cards:items.map(([goal,task])=>taskCard(goal,task)),empty:L('memberIdle','空闲')});
+  const shell=body=>`<main class="home-workspace team-board" aria-label="${esc(L('board','任务看板'))}">${body}</main>`;
+  if(view.error&&!view.goals)return shell(`<div class="team-board-note team-error">${esc(view.error)} <button class="btn" onclick="RunTeamsTeams.retryBoard()">${tag('retryBoard','重试')}</button></div>`);
+  if(!team&&!view.loading)return shell(`<p class="team-error team-board-note">${tag('teamMissing','团队不存在或已删除。')}</p>`);
+  if(!team||!view.goals)return shell(`<p class="team-muted team-board-note">${tag('loading','正在读取…')}</p>`);
+  const filter=view.filter||'all',counts={all:view.goals.length,active:0,attention:0,paused:0,done:0,canceled:0};
+  const goals=view.goals.filter(goal=>{
+   const kind=category(goal);counts[kind]++;
+   return filter==='all'||kind===filter;
   });
-  const done=column({key:'finished',name:L('groupFinished','已完成'),status:true,tone:'green',avatar:'',
-   cards:finished.map(goalCard),empty:L('noFinished','还没有完成的目标')});
-  return `<main class="home-workspace source-pipeline-workspace team-board" aria-label="团队工作区" data-app-i18n-aria-label="pipelineBoard.workspace"><section class="board core-pipeline-board" aria-label="任务看板" data-app-i18n-aria-label="pipelineBoard.taskBoard"><div class="cols">${lead}${members.join('')}${done}</div></section></main>`;
+  const updated=g=>(g.children||[]).reduce((date,t)=>t.updated_at>date?t.updated_at:date,g.updated_at||'');
+  const ratio=g=>g.status==='done'?1:(g.progress?.done||0)/(g.children?.length||1);
+  const compare=[(a,b)=>updated(b).localeCompare(updated(a)),(a,b)=>a.id-b.id,(a,b)=>ratio(b)-ratio(a),(a,b)=>a.title.localeCompare(b.title)];
+  goals.sort((a,b)=>compare[view.order||0](a,b)||b.id-a.id);
+  const chips=categories.map(([key,copy,label])=>`<button type="button" aria-pressed="${filter===key}" onclick="RunTeamsTeams.filterBoard('${key}')">${esc(L(copy,label))}<span>${counts[key]}</span></button>`).join('');
+  const empty=filter==='all'?tag('noGoalsShort','在下方交代目标'):tag('emptyCategory','此分类暂无任务');
+  return shell(`<div class="team-toolbar"><div class="team-filters">${chips}</div>
+    <button class="team-order" type="button" aria-haspopup="menu" onclick="RunTeamsTeams.orderBoard(this)" title="${esc(L(...orders[view.order||0]))}">${tag('sort','排序')}${ICON('chev')}</button></div>
+   ${view.error?`<p role="status" class="team-error">${esc(view.error)}</p>`:''}
+   <div class="team-grid-scroll" onscroll="RunTeamsTeams.hideRole()">${goals.length?`<div class="team-grid">${goals.map(g=>goalCard(g,team)).join('')}</div>`:`<p class="team-muted team-empty">${empty}</p>`}</div>`);
  }
+ async function retryBoard(){
+  const view=state.view;
+  view.loading=true;view.error='';paint();
+  try{await readTeams();await readBoard(view);}catch(error){view.error=error.message;}
+  view.loading=false;if(view===state.view)paint();
+ }
+
  function dockGoal(view){
   const id=view.dockGoalId;if(!id)return null;
   return view.details[id]?.task?view.details[id]:{task:(view.goals||[]).find(goal=>goal.id===id)||null,pending:true};
@@ -448,7 +517,7 @@
  function takeStop(panel){
   if(!ownsPanel(panel)||!state.view.dockGoalId)return false;
   const goalId=state.view.dockGoalId;
-  void act(()=>api(`/api/teams/goals/${goalId}/pause`,'POST',{})).then(refreshAfter);
+  void pause(goalId);
   return true;
  }
  function toggleMessages(){const view=state.view;if(!view)return;view.collapsed=!view.collapsed;paint();}
@@ -471,7 +540,16 @@
  const WORK_STATE={pending:'ready',waiting:'ready',working:'running',done:'completed',canceled:'canceled'};
  // Waiting on members still counts as running: the goal is moving, just not by the lead.
  const workState=item=>item.paused&&item.status!=='done'&&item.status!=='canceled'?'paused':item.status==='waiting'&&item.waiting?.kind==='children'?'running':WORK_STATE[item.status]||'ready';
- const REPORT_STATE={complete:'completed',partial:'completed',failed:'failed'};
+ function reportBadge(report){
+  const outcome=report?.outcome;
+  if(outcome==='partial')return {state:'paused',stateCopy:{key:'teamGoals.outcomePartial',label:jobLabel(outcome)}};
+  return {state:outcome==='failed'?'failed':'completed'};
+ }
+ function taskBadge(work,report){
+  if(work.state!=='completed'||!report)return wr().taskStatus(work,'');
+  const {state,stateCopy}=reportBadge(report);
+  return wr().stateMarkup(state,undefined,{copyOverride:stateCopy});
+ }
  const wr=()=>RunTeamsWorkRecords;
  function drawerView(selection){
   if(S.surface!=='team-goals'||state.view?.kind!=='board')return null;
@@ -495,7 +573,7 @@
  // The saved source is what the market publishes; opening the overview makes sure it matches the team.
  async function loadSource(view){
   const reply=await api('/api/teams/t/'+encodeURIComponent(view.teamKey)+'/source','POST',{});
-  if(state.view===view&&!reply.error){view.source=reply.reference;paint();}
+  if(state.view===view&&!reply.error){view.source=reply.reference;if(S.sel?.type==='team-overview')paint();}
  }
  function publish(){
   const view=state.view,team=view&&teamFor(view.teamKey);
@@ -513,7 +591,7 @@
    body:`<div class="overview-standard markdown-compact">${renderMarkdown(standard)}</div>`,title:'<span data-app-i18n="pipelineSettings.standards">团队规范</span>',
    className:'overview-section overview-team-standard',action:'RunTeamsTeams.toggleStandard'}):'';
   const lead=definition.lead.name||L('lead','负责人');
-  const records=view.goals.map(goal=>({key:'goal-'+goal.id,title:goal.title,summary:goalNeed(goal)||'',state:workState(goal),
+  const records=view.goals.map(goal=>({key:'goal-'+goal.id,title:goal.title,summary:summary(goal),state:workState(goal),
    updated_at:goal.updated_at,created_at:goal.created_at,executionRole:lead}));
   // Tools and third-party settings come from the employees bound to the members.
   const entries=definition.members.map(memberEntry).filter(Boolean);
@@ -523,7 +601,7 @@
   const questions=definition.quick_questions||[];
   return RunTeamsAssetOverview.shell({title:definition.name,description:definition.description||definition.members.map(member=>member.name).join('、'),
    examples:questions.length?RunTeamsAssetOverview.exampleChips(questions,{action:'RunTeamsTeams.insertPlaybook(this)'}):'',
-   avatar:`<span class="column-worker-avatar team-lead-avatar">${ICON('flow')}</span>`,standardSection,records,
+   avatar:`<span class="column-worker-avatar team-lead-avatar">${ICON('flow')}</span>`,standardSection,records,pending:teamRoster(team),
    version:publication?.version||'',publication:publication&&{...publication,action:'RunTeamsTeams.publish()'},
    interfaces:{needs:entries.flatMap(entry=>entry.source?.needs||[])},configuration:fields?`<div class="settings-section-stack">${fields}</div>`:''});
  }
@@ -533,8 +611,8 @@
  async function reload(){const view=state.view;if(!view)return;await readDetail(view);if(state.view===view)paint();}
  function frame(sel,{title,owner='',brief='',actions='',back='',sections}){
   const work={id:Number(sel.id),task:{title,payload_json:{objective:brief}}};
-  const heading=RunTeamsEmployeeDrawerHeader.identity({title,avatar:'',descriptionDetails:wr().taskDescriptionMarkup(work,title)});
-  return wr().taskFrame({heading,actions,back,body:`<div class="source-work-content settings-section-stack">${sections}</div>`,workflowId:Number(sel.id)});
+  const heading=RunTeamsEmployeeDrawerHeader.identity({title,avatar:'',runtime:actions,descriptionDetails:wr().taskDescriptionMarkup(work,title)});
+  return wr().taskFrame({heading,back,body:`<div class="source-work-content settings-section-stack">${sections}</div>`,workflowId:Number(sel.id)});
  }
  const backToGoal=goalId=>`<button type="button" class="run-back" aria-label="${esc(L('backToGoal','返回目标'))}" title="${esc(L('backToGoal','返回目标'))}" onclick="RunTeamsTeams.openCard('team-goal',${Number(goalId)})">${ICON('back')}</button>`;
  const button=(command,key,label,icon,primary=false)=>wr().taskButton(command,{copy:['teamGoals.'+key,L(key,label)],icon,primary});
@@ -544,7 +622,7 @@
   const work={id:task.id,state:mapped};
   const waiting=task.status==='waiting'?waitingText(task):'';
   const content=report?wr().prose(report.summary||''):waiting?`<p>${esc(waiting)}</p>`:'';
-  return wr().taskProgressMarkup(work,{content:content+extra,project:'',actions,status:wr().taskStatus(work,'')});
+  return wr().taskProgressMarkup(work,{content:content+extra,project:'',actions,status:taskBadge(work,report)});
  }
  function waitingText(task){
   const kind=task.waiting?.kind;
@@ -565,14 +643,11 @@
  }
  function historySection(sel,rows,title,key){
   if(!rows)return '';
-  return RunTeamsEmployeeDrawerHeader.section({id:`team-${key}-${sel.id}`,stateKey:key,title:`<span>${esc(title)}</span>`,
-   body:`<div class="work-record-list" role="list">${rows}</div>`,collapsedSections:new Set(),action:'RunTeamsWorkRecords.toggleTaskSection',className:'source-work-group work-execution-section'});
+  return wr().taskSection(sel,key,esc(title),`<div class="work-record-list" role="list">${rows}</div>`);
  }
  function reportRows(task,reports){
   return reports.slice().reverse().map(report=>{
-   const [,text]=OUTCOME[report.outcome]||OUTCOME.complete;
-   return wr().rowMarkup({key:'report-'+report.id,title:L('report','汇报'),summary:report.summary||'',state:REPORT_STATE[report.outcome]||'completed',
-    executionRole:report.outcome==='complete'?undefined:L('outcome_'+report.outcome,text),updated_at:report.created_at},
+   return wr().rowMarkup({key:'report-'+report.id,title:L('report','汇报'),summary:report.summary||'',...reportBadge(report),updated_at:report.created_at},
     'void 0',`data-report="${report.id}"`);
   }).join('');
  }
@@ -586,22 +661,81 @@
    historySection(sel,reports.length>1?reportRows(task,reports.slice(0,-1)):'',L('earlierReportsTitle','较早的汇报'),'reports');
   return frame(sel,{title:task.title,brief:task.brief,back:backToGoal(sel.goalId||task.parent_id),sections});
  }
- function goalDrawer(sel,detail){
-  const goal=detail.goal||{},task=detail.task,open=!FINISHED.has(task.status);
-  const files=[...new Set([...(detail.report?.outputs||[]),...((detail.workspace?.files||[]).filter(path=>path.startsWith('deliverable/')))])];
-  const questions=(detail.questions||[]).filter(item=>!item.answers).map(questionForm).join('');
-  const paused=goal.paused?`<div class="team-callout"><p>${goal.paused==='user'?tag('needPausedUser','已暂停，等你继续'):goal.paused==='budget'?tag('needBudget','预算用完，等你决定是否继续'):tag('needRounds','轮数用完，等你决定是否继续')}</p><button type="button" class="btn pri sm" onclick="RunTeamsTeams.resume(${task.id},'${goal.paused}')">${goal.paused==='user'?tag('resumeNow','继续'):tag('resume','再给 3 轮继续')}</button></div>`:'';
-  const members=(detail.children||[]).map(child=>wr().rowMarkup({key:'task-'+child.id,title:child.title,summary:child.report?.summary||'',
-   state:workState(child),executionRole:memberName(child),updated_at:child.updated_at},
-   `RunTeamsTeams.openCard('team-task',${child.id},${task.id})`,'')).join('');
-  const acceptance=(goal.acceptance||[]).length?`<ol class="team-acceptance">${goal.acceptance.map(item=>`<li>${esc(item)}</li>`).join('')}</ol>`:'';
-  const actions=[button(`RunTeamsTeams.talkToLead(${task.id})`,'talkToLead','和负责人对话','chat',true),
-   task.chat_id?button(`RunTeamsTeams.openChat(${task.chat_id})`,'openLeadChat','查看负责人对话','chat'):'',
-   open?button(`RunTeamsTeams.cancel(${task.id})`,'cancelGoal','取消目标','x'):''].join('');
-  const sections=paused+questions+progress(task,detail.report,acceptance?`<div class="team-acceptance-block">${acceptance}</div>`:'',actions)+filesSection(sel,files)+
-   historySection(sel,members,L('members','成员任务'),'members');
-  return frame(sel,{title:task.title,brief:goal.request||task.brief,sections});
+ // Reuse the pipeline model picker. Selections belong to this team and role only.
+ function models(){
+  const view=state.view,team=teamFor(view?.teamKey);
+  if(!team)return;
+  const url='/api/teams/t/'+encodeURIComponent(view.teamKey)+'/models';
+  const {lead,members}=team.definition;
+  let pending;
+  const read=()=>{
+   if(!pending)pending=api(url,'GET',undefined,{readCurrent:true}).finally(()=>{pending=null;});
+   return pending;
+  };
+  const validate=reply=>{
+   if(reply.error)throw Error(reply.error);
+   if(reply.revision!==team.revision)throw Error(L('reloadModels','团队已更新，请刷新后再试。'));
+   return reply;
+  };
+  RunTeamsSourcePipelinePanels.roleModels({
+   columns:[{...lead,key:'lead'},...members],
+   active:()=>state.view===view,
+   stale:()=>teamFor(view.teamKey)?.revision!==team.revision,
+   avatar,
+   hint:L('futureModels','仅应用于本团队新建的任务对话'),
+   async load(key){
+    const reply=validate(await read());
+    return {selection:reply.models[key]||null,effective:reply.effective?.[key]||null};
+   },
+   async save(key,original,selection){
+    return validate(await api(url,'POST',{role:key,revision:team.revision,expected:original.selection,selection}));
+   }
+  });
  }
+
+ function teamRoster(team){
+  const {definition}=team;
+  const people=[['lead',definition.lead],...definition.members.map(m=>[m.key,m])];
+  const rows=people.map(([key,member])=>{
+   const bound=memberEntry(member);
+   const name=`${avatar(member)}<strong>${esc(member.name)}</strong>${key==='lead'?`<span class="team-admin">${tag('administrator','管理员')}</span>`:''}`;
+   return bound?`<button type="button" data-key="${esc(key)}" onclick="RunTeamsTeams.openMember(this.dataset.key)">${name}${ICON('chev')}</button>`:`<div>${name}</div>`;
+  }).join('');
+  return `<section class="team-roster"><header>${tag('roster','团队成员')}<button type="button" onclick="RunTeamsTeams.go('/teams/${esc(definition.key)}/settings')">${tag('editTeam','团队设置')}</button></header>${rows}</section>`;
+ }
+ function assignment(child,goal,team){
+  const status=jobState(child,goal),label=jobLabel(status);
+  const member=roleOf(team,child.owner_key);
+  return `<button type="button" class="team-assignment" onclick="RunTeamsTeams.openCard('team-task',${Number(child.id)},${Number(goal.id)})">
+   ${avatar(member)}<span><strong>${esc(memberName(child))}</strong><span title="${esc(child.title)}">${esc(child.title)}</span></span>
+   <span class="team-badge" data-state="${status}">${esc(label)}</span>${ICON('chev')}</button>`;
+ }
+ function goalDrawer(sel,detail){
+  const {task,goal={},children=[]}=detail,open=!FINISHED.has(task.status);
+  const team=teamFor(state.view.teamKey);
+  const questions=open?(detail.questions||[]).filter(item=>!item.answers):[];
+  const row={...task,paused:goal.paused,children,progress_summary:goal.progress_summary,
+   open_questions:questions.length,question_task_ids:questions.flatMap(item=>item.questions.map(q=>q.member_task_id))};
+  const files=[...new Set([...(detail.report?.outputs||[]),...((detail.workspace?.files||[]).filter(path=>path.startsWith('deliverable/')))])];
+  const members=team?children.map(child=>assignment(child,row,team)).join(''):'';
+  const history=children.filter(c=>c.report).sort((a,b)=>String(b.report.created_at||'').localeCompare(String(a.report.created_at||'')))
+   .map(child=>wr().rowMarkup({key:'report-'+child.id,title:child.title,summary:child.report.summary||'',
+    ...reportBadge(child.report),executionRole:memberName(child),updated_at:child.report.created_at||child.updated_at},
+    `RunTeamsTeams.openCard('team-task',${child.id},${task.id})`,'')).join('');
+  const acceptance=goal.acceptance?.length?`<ol class="team-acceptance">${goal.acceptance.map(item=>`<li>${esc(item)}</li>`).join('')}</ol>`:'';
+  const actions=`<button class="detail-head-more team-drawer-menu" type="button" aria-label="${esc(L('taskActions','任务操作'))}" onclick="RunTeamsTeams.cardMenu(event,'team-goal',${task.id})">${ICON('more')}</button>`;
+  const controls=!open?'':goal.paused?button(`RunTeamsTeams.resume(${task.id},'${goal.paused}')`,'resumeNow','继续','play',true):
+   open&&!questions.length?button(`RunTeamsTeams.pause(${task.id})`,'pauseTask','暂停','pause'):'';
+  const current={id:task.id,state:workState(row)};
+  const content=detail.report&&task.status==='done'?wr().prose(detail.report.summary||''):`<p>${esc(summary(row))}</p>`;
+  const status=taskBadge(current,detail.report);
+  const sections=(questions.length&&!goal.paused?'':wr().taskProgressMarkup(current,{content,project:'',actions:controls,status}))+
+   questions.map(item=>questionForm(item,task.id)).join('')+
+   historySection(sel,members,L('members','成员任务'),'members')+filesSection(sel,files)+
+   historySection(sel,history,L('records','工作记录'),'reports')+historySection(sel,acceptance,L('criteria','验收标准'),'criteria');
+  return frame(sel,{title:task.title,brief:goal.request||task.brief,sections,actions});
+ }
+
  function memberName(task){
   const team=teamFor(task.team_key||state.view?.teamKey);
   if(task.owner_kind==='lead')return team?.definition.lead.name||L('lead','负责人');
@@ -627,12 +761,18 @@
   view.file=reply.error?{path,error:reply.error}:{path,data:reply};paint();
   document.getElementById('teamFilePreview')?.scrollIntoView({block:'nearest',behavior:'smooth'});
  }
- function questionForm(item){
+ function questionForm(item,goalId){
   const fields=item.questions.map((question,index)=>{
    const options=Array.isArray(question.options)&&question.options.length?`<div class="team-options">${question.options.map(option=>`<label><input type="radio" name="tq${item.id}_${index}" value="${esc(option)}"> ${esc(option)}</label>`).join('')}</div>`:'';
-   return `<div class="team-question"><p>${esc(question.prompt)}</p>${options}<textarea class="ta" rows="2" data-answer="${index}" placeholder="${esc(L('answerPlaceholder','你的回答'))}" data-app-i18n-placeholder="teamGoals.answerPlaceholder"></textarea></div>`;
+   const field=`<textarea class="ta" rows="2" id="answer-${item.id}-${index}" data-answer="${index}" placeholder="${esc(L('answerPlaceholder','你的回答'))}" aria-label="${esc(question.prompt)}"></textarea>`;
+   return `<div class="team-question"><p>${esc(question.prompt)}</p>${options}${options?`<details><summary>${tag('customReply','补充说明')}</summary>${field}</details>`:field}</div>`;
   }).join('');
-  return `<section class="team-callout team-questions" data-question="${item.id}"><h2>${tag('questions','负责人的问题')}</h2>${fields}<div class="team-brief-foot"><span></span><button type="button" class="btn pri sm" onclick="RunTeamsTeams.answer(${item.id})">${tag('answer','回答')}</button></div></section>`;
+  const confirm=wr().taskConfirmButton(`RunTeamsTeams.answer(${item.id})`,{disabled:true});
+  return `<section class="source-work-context source-work-execution is-current team-questions" data-question="${item.id}" oninput="RunTeamsTeams.checkAnswer(this)">${fields}
+   <div class="team-brief-foot">${button(`RunTeamsTeams.talkToLead(${goalId})`,'talkToLead','和负责人对话','chat')}${confirm}</div></section>`;
+ }
+ function checkAnswer(box){
+  box.querySelector('.task-action.pri').disabled=![...box.querySelectorAll('input:checked,textarea')].some(el=>el.value.trim());
  }
 
  // -- editor ----------------------------------------------------------------
@@ -747,7 +887,7 @@
   }
   const reply=await act(()=>api('/api/teams/goals','POST',{team:view.teamKey,request:text,title:text.split('\n')[0].slice(0,80),operation_id:opId()}));
   if(!reply||state.view!==view)return false;
-  view.collapsed=false;view.dockGoalId=Number(reply.goal_id);
+  view.collapsed=false;view.dockGoalId=Number(reply.goal_id);view.filter='all';
   select({type:'team-goal',id:String(reply.goal_id)});
   await refreshAfter(reply);return true;
  }
@@ -768,6 +908,9 @@
   if(!Object.keys(answers).length)return toast(L('needAnswer','等你回答问题'),'err');
   await refreshAfter(await act(()=>api(`/api/teams/questions/${questionId}/answer`,'POST',{answers,operation_id:opId()})));
  }
+ async function pause(goalId){
+  await refreshAfter(await act(()=>api(`/api/teams/goals/${goalId}/pause`,'POST',{})));
+ }
  async function resume(goalId,reason){
   await refreshAfter(await act(()=>api(`/api/teams/goals/${goalId}/resume`,'POST',{extra_rounds:reason==='user'?0:3})));
  }
@@ -777,8 +920,8 @@
  function openChat(chatId){openConversationSession(chatId,'general');}
 
  window.RunTeamsTeams=Object.freeze({openRoute,leave,go,sidebar,ensureTeams,header,workspace,drawerView,drawerLeft,closeDrawer,reload,teamName,repaint:paint,publish,toggleStandard,active,toggleOverview,openRecord,
-  nameEditing:()=>!!state.nameEdit?.isConnected,rename,goalMenu,openStatus,openMember,cardMenu,
-  openCard,cardKeydown,takeSend,takeStop,ownsPanel,toggleMessages,newGoalMode,insertPlaybook,talkToLead:goalId=>focusDock(goalId),
+  nameEditing:()=>!!state.nameEdit?.isConnected,rename,goalMenu,openMember,cardMenu,models,filterBoard,orderBoard,retryBoard,showRole,hideRole,pause,checkAnswer,
+  openCard,takeSend,takeStop,ownsPanel,toggleMessages,newGoalMode,insertPlaybook,talkToLead:goalId=>focusDock(goalId),
   currentKey,exportTeam,importTeam,edit,addMember,removeMember,addPlaybook,removePlaybook,addQuestion,removeQuestion,saveTeam,deleteTeam,
   message,answer,resume,cancel,openChat,openFile});
 })();

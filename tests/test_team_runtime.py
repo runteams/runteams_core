@@ -152,6 +152,40 @@ class TeamCatalogTest(unittest.TestCase):
                 'members': [{'key': key, 'name': key, 'description': key, 'employee': {'source_id': key}}
                             for key in members]}
 
+    def test_model_choices_are_scoped_to_a_team_and_reset_when_a_role_is_removed(self):
+        team = self.catalog.create(self.team('writer', 'analyst'), operation_id=str(uuid.uuid4()))['team']
+        other = self.catalog.create(self.team('writer'), operation_id=str(uuid.uuid4()))['team']
+        choice = {'channel_id': 3, 'model': 'test', 'effort': ''}
+        self.catalog.save_model(team, 'writer', choice, revision=1, expected=None)
+        self.catalog.save_model(team, 'lead', choice, revision=1, expected=None)
+        self.assertEqual(self.catalog.models(team)['models'], {'writer': choice, 'lead': choice})
+        self.assertFalse(self.catalog.models(other)['models'])
+        self.assertNotIn('model', json.dumps(self.catalog.get(team)))
+        with self.assertRaises(team_runtime.ContractError):
+            self.catalog.save_model(team, 'writer', None, revision=1, expected=None)
+        with self.assertRaises(team_runtime.ContractError):
+            self.catalog.save_model(team, 'unknown', choice, revision=1, expected=None)
+        self.catalog.update(team, self.team('analyst'), revision=1)
+        self.assertEqual(self.catalog.models(team)['models'], {'lead': choice})
+        self.catalog.save_model(team, 'lead', None, revision=2, expected=choice)
+        self.assertFalse(self.catalog.models(team)['models'])
+
+    def test_team_model_override_is_used_only_on_chat_creation(self):
+        team = self.catalog.create(self.team('writer'), operation_id=str(uuid.uuid4()))['team']
+        goal = self.work.create_goal(team, 'Write', operation_id=str(uuid.uuid4()))['goal_id']
+        choice = {'channel_id': 2, 'model': 'example', 'effort': 'high'}
+        self.catalog.save_model(team, 'lead', choice, revision=1, expected=None)
+        with mock.patch.object(team_runtime, 'model_choice', return_value=choice), \
+                mock.patch('runteams_core.storage.product_store.create_chat', return_value=321) as create, \
+                mock.patch('runteams_core.storage.product_store.set_chat_channel_title'), \
+                mock.patch('runteams_core.conversations.conversation_folders.bind_team_task_directory'):
+            self.assertEqual(team_runtime.ensure_chat(self.work, self.work.overview(goal)['task']), 321)
+            self.assertEqual(create.call_args.kwargs['model'], 'example')
+            self.assertEqual(create.call_args.kwargs['reasoning_effort'], 'high')
+            self.catalog.save_model(team, 'lead', None, revision=1, expected=choice)
+            self.assertEqual(team_runtime.ensure_chat(self.work, self.work.overview(goal)['task']), 321)
+            create.assert_called_once()
+
     def test_create_replays_and_checks_employees(self):
         operation = str(uuid.uuid4())
         created = self.catalog.create(self.team('writer', 'analyst'), operation_id=operation)
