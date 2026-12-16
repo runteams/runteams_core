@@ -138,6 +138,8 @@ function conversationQueueFinished(surface,owner,completed){
 // All idle send entry points use the same confirmed channel/model metadata.
 function conversationRuntimeReady(surface,panel=null){
   const cfg=surface==='panel'?(panel||S.conversationPanel):S.chatCfg;
+  // The team core picks the models, so a team's panel has no runtime to confirm.
+  if(cfg?.hostRuntime&&!cfg.loading)return true;
   if(!cfg||cfg.loading||cfg.saving||cfg.runtimeSaving||cfg.runtimeUnconfirmed||S.workspaceStartup?.pending||S.workspaceStartup?.channelsPending||S.workspaceStartup?.channelsError||!S.modelCatalogReady)return false;
   if(RunTeamsModelChannels.selectionIssue(S,cfg.channel_id,cfg.model))return false;
   const channel=(S.channels||[]).find(row=>String(row.id)===String(cfg.channel_id)),model=RunTeamsModelChannels.catalog(S,channel).models.find(row=>String(row.value)===String(cfg.model));
@@ -150,6 +152,7 @@ function conversationSendDisabled(surface,busy,value){
   if(!busy&&surface==='panel'&&conversationEmployeeGuidance(owner)?.unconfirmed)return true;
   if(!busy&&surface==='panel'&&typeof conversationEmployeeAssetMissing==='function'&&conversationEmployeeAssetMissing(owner))return true;
   if(!busy&&!conversationRuntimeReady(surface))return true;
+  if(busy&&surface==='panel'&&window.RunTeamsTeams?.ownsPanel(owner))return !hasText;
   if(busy)return (!conversationQueueEnabled()&&!conversationCanSteer(surface))||!!(surface==='panel'?owner?.stopping:S.chatStopping)||(!hasText&&!conversationFolderAttachments(conversationAttachments(surface)).length)||conversationQueueHasAttachments(surface,value);
   return !hasText&&!conversationAttachments(surface).length;
 }
@@ -281,7 +284,8 @@ async function conversationSubmit(surface,send){
   if(conversationSteerMatchesDraft(owner?.steerRequest,conversationInputValue(conversationInputElement(surface)).trim(),conversationAttachments(surface))){if(conversationCanSteer(surface))return conversationSteer(surface,true);return;}
   if(conversationSendDisabled(surface,!!busy,conversationInputValue(conversationInputElement(surface)))){conversationSyncSendState(surface);return;}
   if(panel?.example_materials&&!validateConversationExampleMaterials(panel))return;
-  if(busy){if(conversationQueueEnabled())return conversationQueueEnqueue(surface);if(conversationCanSteer(surface))return conversationSteer(surface);return;}
+  // A message to a team's lead goes straight to the team, not behind the running turn.
+  if(busy&&!(panel&&window.RunTeamsTeams?.ownsPanel(panel))){if(conversationQueueEnabled())return conversationQueueEnqueue(surface);if(conversationCanSteer(surface))return conversationSteer(surface);return;}
   const queue=conversationQueueState(surface);if(queue?.items.length){if(!conversationQueueEnqueue(surface))return;return conversationQueueResume(surface);}
   const messages=panel?(panel.messages||[]):(S.chatMsgs||[]),beforeCount=messages.length,previousFailure=messages.at(-1);
   const text=conversationInputValue(conversationInputElement(surface)),attachments=conversationAttachments(surface).slice(),capabilities=conversationCapabilities(surface).map(item=>({...item}));

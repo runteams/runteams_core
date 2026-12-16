@@ -16,7 +16,28 @@ def _key(reference):
 
 
 def _kind(reference):
+    if isinstance(reference, dict) and reference.get('schema') == 'runteams.local-team-reference/1':
+        return 'team'
     return _key(reference).removesuffix('_source')
+
+
+def _team_available(reference):
+    """The plans of the team this saved source carries, in the shape of portable templates."""
+    from runteams_core.teams import team_runtime
+    services = team_runtime.services()
+    team = next((item['definition'] for item in services.catalog.list()
+                 if (item['definition'].get('source') or {}).get('source_id') == reference['source_id']), None)
+    if team is None:
+        return []
+    result = []
+    for plan in sorted(services.automations.list(team['key']), key=lambda row: -row['id']):
+        fields = {'timezone'} | ({'time'} if plan['schedule_kind'] != 'interval' else set())
+        if plan['schedule_kind'] == 'weekly':
+            fields.add('weekdays')
+        result.append({'id': plan['id'], 'name': plan['name'], 'schedule_kind': plan['schedule_kind'],
+                       'interval_sec': plan['interval_sec'], 'objective': plan['goal'],
+                       'schedule': {key: value for key, value in plan['schedule'].items() if key in fields}})
+    return result
 
 
 def _scope_id(*parts):
@@ -39,6 +60,9 @@ def available(host, reference):
     from runteams_core.employees.employee_references import SOURCE_SCHEMA, checked_reference as employee_check
     from runteams_core.pipelines.pipeline_references import REFERENCE, checked_reference as pipeline_check
 
+    from runteams_core.teams.team_references import REFERENCE as TEAM_REFERENCE
+    if reference.get('schema') == TEAM_REFERENCE:
+        return _team_available(reference)
     kind = _kind(reference)
     schema, check = (SOURCE_SCHEMA, employee_check) if kind == 'employee' else (REFERENCE, pipeline_check)
     if reference.get('schema') != schema:

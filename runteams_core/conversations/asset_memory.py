@@ -40,7 +40,13 @@ def _binding(chat_id):
         return None
     ctx = session['context']
     writable = False
-    if session['subject_type'] == 'workspace' and ctx.get('source_pipeline_workspace'):
+    if ctx.get('team_task'):
+        from runteams_core.teams import team_runtime
+        ref = team_runtime.knowledge_reference(ctx)
+        if ref is None:
+            return None
+        # Team members read the team's saved material; it is maintained in the team's overview.
+    elif session['subject_type'] == 'workspace' and ctx.get('source_pipeline_workspace'):
         ref = current().binding(chat_id)
         writable = True
     elif session['subject_type'] == 'employee':

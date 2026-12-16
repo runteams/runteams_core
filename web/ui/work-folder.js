@@ -81,6 +81,8 @@
   return s.pending;
  }
  function markup(surface,busy=false){
+  // A team's goals run in their own goal workspaces; there is no folder to choose.
+  if(window.RunTeamsTeams?.ownsPanel(owner(surface)))return '';
   const s=state(surface);if(!s)return '';
   if(!s.folder&&!s.pending&&!s.error)queueMicrotask(()=>void ensure(surface));
   const f=s.folder,selected=f?.custom===true,disabled=busy||s.picking;// The first read of a new chat's folder must not grey the button out: opening the menu waits for it.

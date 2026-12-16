@@ -30,6 +30,10 @@ Define starter questions in work.examples in the skill’s runteams.json. Count 
 
 entrypoints.pipelines can reference up to 64 runteams.pipeline-source/3 JSON files. Each includes pipeline and employees. Optional stable keys must be unique within the project. Use entries such as `{"ref":"reviewer","source":"employees/main.json"}` to reference employees in the same project. Use employee_ref and the actual packaged skill_key for a position. Approval positions do not bind an employee. Use positions, states, edges, when, and parameters for routing. Optional pipeline.team_standard is guidance shared across employee positions, with a limit of 12,000 characters.
 
+## Lead-and-members team source
+
+entrypoints.teams can reference up to 64 runteams.team-source/3 JSON files (default none). Each includes `team` (name, description, quick_questions, lead, members with key/name/description/instructions and an optional employee binding, playbooks, limits) and `employees` entries like `{"ref":"reviewer","source":"employees/main.json"}` for members bound to packaged employees. A team has one lead who plans and delegates to members working in parallel; it has no positions, edges or approvals. Call `schema` with kind=team for the exact shape and `create_team` (name, quick_questions, members, optional instructions) to save a new team directly. Team portable assets use runteams.marketplace-team/v1, which also carries avatar, workspace_background, configuration and automation_templates like other source assets; employees with third-party dependencies cannot be bundled into a team.
+
 ### Team starter questions
 
 Choose 2–3 independent assignments for real team scenarios. A multilingual release team could review pre-release translations or prepare multilingual copy for a new feature. Keep steps of one assignment under the same entry. Describe the result in the full prompt and let the user supply materials, direction, and scope. For an empty team without a goal, focus on defining its purpose and configuring work entry points.

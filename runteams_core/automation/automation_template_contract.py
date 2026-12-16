@@ -31,11 +31,11 @@ def _invalid():
 
 def validate_templates(templates, kind):
     """The archive shares only reviewed instructions and recurrence settings."""
-    if kind not in ('employee', 'pipeline') or not isinstance(templates, list) or len(templates) > LIMIT:
+    if kind not in ('employee', 'pipeline', 'team') or not isinstance(templates, list) or len(templates) > LIMIT:
         raise _invalid()
     required = _COMMON | {'id'}
     allowed = ({frozenset(required), frozenset(required | {'skill_key'})}
-               if kind == 'employee' else {frozenset(required | {'start_column_key'})})
+               if kind == 'employee' else {frozenset(required)} if kind == 'team' else {frozenset(required | {'start_column_key'})})
     seen = set()
     for row in templates:
         if not isinstance(row, dict) or frozenset(row) not in allowed or not template_id(row['id']) or row['id'] in seen:
@@ -85,7 +85,7 @@ def _owners(files):
     if not isinstance(entries, dict):
         raise _invalid()
     result = {}
-    for kind in ('employee', 'pipeline'):
+    for kind in ('employee', 'pipeline', 'team'):
         paths = entries.get(kind + 's', [])
         if not isinstance(paths, list) or any(not isinstance(path, str) or path not in files for path in paths):
             raise _invalid()

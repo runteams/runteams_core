@@ -62,6 +62,8 @@ def embedded_profiles(asset, files):
 def apply_names(asset, profiles):
     """Materialize required graph labels without changing position IDs or routing."""
     changed = False
+    if 'pipeline' not in asset:  # a team names its members itself
+        return changed
     for position in asset['pipeline']['positions']:
         if position['kind'] != 'employee':
             continue
@@ -76,7 +78,7 @@ def sync_names(files, names):
     """An embedded employee can serve multiple positions and several teams."""
     if not names:
         return
-    for path in strict_json(files['project.json'])['entrypoints'].get('pipelines', []):
+    for path in strict_json(files['project.json'])['entrypoints'].get('pipelines', []) + strict_json(files['project.json'])['entrypoints'].get('teams', []):
         asset = strict_json(files[path])
         changed = {member['ref']: {'name': names[member['source']]} for member in asset['employees']
                    if member.get('source') in names}

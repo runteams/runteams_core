@@ -114,6 +114,8 @@ def team_catalog(reference):
 
 
 def catalog(reference, chat_id=None):
+    if reference.get('schema') == 'runteams.team-knowledge-owner/1':
+        return {}
     ctx = {}
     employee_chat = False
     if chat_id:

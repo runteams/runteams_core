@@ -5,7 +5,8 @@
  const labels=(key,fallback)=>`<span data-app-i18n="assetOverview.${key}">${esc(fallback)}</span>`;
  const employee=()=>S.sel?.type==='employee-overview';
  const pipeline=()=>S.sel?.type==='source-pipeline'&&S.sel.id==='settings';
- const active=()=>employee()||pipeline();
+ const team=()=>S.sel?.type==='team-overview';
+ const active=()=>employee()||pipeline()||team();
  function toolsSection(interfaces){
   const tools=window.RunTeamsAssetInterfaces?.list(interfaces,{models:false});
   if(!tools?.count)return '';
@@ -111,11 +112,12 @@
  }
  function closed(){
   if(!active())return;
-  remember(pipeline()?'pipeline':'employee',false);manualMotion=true;
+  remember(pipeline()?'pipeline':team()?'team':'employee',false);manualMotion=true;
  }
  function takeManualMotion(){const motion=manualMotion;manualMotion=false;return motion;}
  function toggle(){
   if(requestDetailWorkspaceLeave(toggle))return;
+  if(window.RunTeamsTeams?.active())return RunTeamsTeams.toggleOverview();
   const workspace=RunTeamsSourcePipelines.current(),panel=S.conversationPanel;
   if(!workspace&&(!panel||panel.loading||panel.error))return;
   const expanded=!!S._selKey;
@@ -158,6 +160,7 @@
  function invalidateDeliveries(){deliveriesRevision++;}
  async function load(selection=S.sel,pending){
   if(!active()||S.sel!==selection||selection.overviewLoading)return;
+  if(team()){selection.overviewRecords??=[];RunTeamsTeams.repaint();return;}
   const workspace=RunTeamsSourcePipelines.current(),scope=workspace?null:RunTeamsWorkRecords.scopeForPanel();
   const revision=selection.overviewWorkRevision;
   const deliveries=deliveriesRevision;
@@ -211,6 +214,7 @@
  }
  function openRow(key){
   if(!active())return;
+  if(team())return RunTeamsTeams.openRecord(key);
   rememberOrigin(key);
   if(pipeline()){
    const id=Number(key.replace(/^workflow-/,''))||S.sel.overviewRecords?.find(row=>row.key===key)?.workflow_id;
@@ -234,7 +238,7 @@
    const matched=report?.state===row.state;
    const title=matched&&report.execution_title||row.execution_title||row.title;
    const summary=matched&&report.summary||row.summary||row.objective;
-   return {...row,title,summary,executionRole:RunTeamsWorkRecords.overviewExecutionRole(report||row,workspace?.reference)};
+   return {...row,title,summary,executionRole:team()?row.executionRole:RunTeamsWorkRecords.overviewExecutionRole(report||row,workspace?.reference)};
   });
   if(expanded&&workspace)RunTeamsWorkRecords.activityPreviews(S.sel,workspace,recent);
   const list=recent.map((record,index)=>{
@@ -257,7 +261,7 @@
   const content=failure+(list?`<div class="work-record-list overview-activity-rows work-execution-list" id="overview-activity-records" role="list" ${listAttrs}>${list}</div>`:knownEmpty?RunTeamsEmptyStates.markup('records',{titleKey:'workRecords.noExecutions'}):'');
   const toggle=records.length>previewLimit?RunTeamsEmployeeDrawerHeader.listToggle({expanded,controls:'overview-activity-records',
    action:'RunTeamsAssetOverview.toggleActivity()'}):'';
-  return section(title,toggle+(pipelineOverview?'':overviewReadStatus(readOptions)),content,'overview-activity',{id:'overview-activity-section'});
+  return section(title,toggle+(pipelineOverview||team()?'':overviewReadStatus(readOptions)),content,'overview-activity',{id:'overview-activity-section'});
  }
  function deliveryItems(){
   const items=new Map();
@@ -342,8 +346,8 @@
  function knowledgeState(){
   const sel=S.sel;
   if(!active()||RunTeamsHost.session.workspace(S))return null;
-  const owner=pipeline()?{reference:RunTeamsSourcePipelines.current()?.reference}:{chat:Number(S.conversationPanel?.id)};
-  if(!owner.reference&&!owner.chat)return null;
+  const owner=pipeline()?{reference:RunTeamsSourcePipelines.current()?.reference}:team()?{team:window.RunTeamsTeams?.currentKey()}:{chat:Number(S.conversationPanel?.id)};
+  if(!owner.reference&&!owner.chat&&!owner.team)return null;
   const key=JSON.stringify([workspaceAccountCacheToken(),workspaceDeviceStorageScope(),owner]);
   if(sel.knowledge?.key!==key)sel.knowledge={key,owner,total:null,items:[],request:0,error:''};
   return sel.knowledge;
@@ -827,7 +831,7 @@
    part('knowledge',knowledgeSection(knowledgeState()))+part('standard',standardSection)+
    part('configuration',configuration)+part('extras',extras)+
    part('tools',identityLoading?'':toolsSection(interfaces));
-  return `<aside class="drawer right-detail-drawer asset-overview employee-configuration-drawer ${pipeline()?'source-pipeline-settings-drawer':''}"><div class="right-detail-scroll overview-scroll"><div class="right-detail-body overview-body">${body}</div></div>${part('version',versionFooter||versionToolbar({version,publication,loading:versionLoading}))}</aside>`;
+  return `<aside class="drawer right-detail-drawer asset-overview employee-configuration-drawer ${pipeline()||team()?'source-pipeline-settings-drawer':''}"><div class="right-detail-scroll overview-scroll"><div class="right-detail-body overview-body">${body}</div></div>${part('version',versionFooter||versionToolbar({version,publication,loading:versionLoading}))}</aside>`;
  }
  function employeeConfiguration(panel,entry){
   if(!entry||entry.work?.history_only||panel.loading||panel.error||panel.employee_error||panel.context?.pipeline_work||panel.context?.source_pipeline_workspace)return '';
@@ -868,5 +872,5 @@
    examples:examples||exampleChips(conversationEmployeeExamples(panel)),versionLoading:directoryLoading,
    configuration:employeeConfiguration(panel,entry),pending:conversationQuestionDock('panel','overview'),version,publication,versionFooter});
  }
- window.RunTeamsAssetOverview={pipelineInterfaces,prefetchEmployeeActivity,beginEmployeeActivity,patchDrawer,active,employee,pipeline,employeeEligible,pendingPage,prepare,closed,takeManualMotion,trigger,toggle,section,toggleSection,loadingSection,labels,previewLimit,shell,exampleChips,employeeDrawer,back,backMarkup,openKnowledge,observeKnowledgeImages,knowledgeMenu,toggleKnowledge,retryKnowledge,refreshKnowledgeAfterTurn,uploadKnowledge,exportKnowledge,openDelivery,deliveryMenu,openRow,toggleActivity,openEmployeeActivity,toggleDeliveries,invalidateDeliveries,refreshDrawerAfterTurn,load};
+ window.RunTeamsAssetOverview={preferred,remember,pipelineInterfaces,prefetchEmployeeActivity,beginEmployeeActivity,patchDrawer,active,employee,pipeline,employeeEligible,pendingPage,prepare,closed,takeManualMotion,trigger,toggle,section,toggleSection,loadingSection,labels,previewLimit,shell,exampleChips,employeeDrawer,back,backMarkup,openKnowledge,observeKnowledgeImages,knowledgeMenu,toggleKnowledge,retryKnowledge,refreshKnowledgeAfterTurn,uploadKnowledge,exportKnowledge,openDelivery,deliveryMenu,openRow,toggleActivity,openEmployeeActivity,toggleDeliveries,invalidateDeliveries,refreshDrawerAfterTurn,load};
 })();

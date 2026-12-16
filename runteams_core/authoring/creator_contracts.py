@@ -189,8 +189,9 @@ def _compile_checked_source(files, *, schema_validator=None, source_index=None):
     if project['schema']=='runteams.creator-project/2':
         project={**project,**{k:project.get(k,[]) for k in ('operations','data_models','migrations','connections')}}
         project['entrypoints']={**project['entrypoints'],'pipelines':project['entrypoints'].get('pipelines',[]),
+                                'teams':project['entrypoints'].get('teams',[]),
                                 'ui':project['entrypoints'].get('ui')}
-    references = [*project['entrypoints']['employees'], *project['entrypoints']['pipelines'],
+    references = [*project['entrypoints']['employees'], *project['entrypoints']['pipelines'], *project['entrypoints']['teams'],
                   *([project['entrypoints']['ui']] if project['entrypoints']['ui'] else []), project['dependency_lock'],
                   *project['data_models'], *project['migrations'], *project['connections'],
                   *project['source_access']['public_files']]
@@ -246,8 +247,28 @@ def _compile_checked_source(files, *, schema_validator=None, source_index=None):
         except ContractError as error:
             raise CreatorContractError('invalid_pipeline_definition', str(error)) from error
         pipelines[path] = pipeline
+    teams = {}
+    for path in project['entrypoints']['teams']:
+        from runteams_core.teams import team_source
+        from runteams_core.authoring.creator_definitions import validate_author
+        team = team_source.check(validate_author('team', read(path)))
+        workspace_background_fields(team, files)
+        if 'avatar' in team:
+            from runteams_core.pipelines.pipeline_avatars import source_attachment
+            source_attachment(team['avatar'], files)
+        from runteams_core.authoring.compilation.creator_mcp_source import program_sources
+        for program in program_sources(team):
+            asset(program['source']+'/mcp/manifest.json')
+        refs = team['employees']
+        if (len({r['ref'] for r in refs}) != len(refs) or any('source' not in r for r in refs)
+                or any(relative(r['source']) not in employees for r in refs)):
+            raise CreatorContractError('invalid_team_reference', '团队的员工必须是随源码一起的员工文件。')
+        key = team.get('key')
+        if key and (key in pipeline_keys or key in {item.get('key') for item in teams.values()}):
+            raise CreatorContractError('duplicate_team_key')
+        teams[path] = team
     from runteams_core.assets.native_tools import validate_bundle
-    for definition in (*employees.values(), *pipelines.values()):
+    for definition in (*employees.values(), *pipelines.values(), *teams.values()):
         try:
             validate_bundle(definition, files)
         except ValueError as error:
@@ -328,7 +349,7 @@ def _compile_checked_source(files, *, schema_validator=None, source_index=None):
     # process budget. No source file or request may select this callback.
     schema_validator(schemas)
     result = {'source': source_index if source_index is not None else _source_tree(files), 'project': project, 'dependencies': lock,
-            'employees': employees, 'pipelines': pipelines, 'models': models,
+            'employees': employees, 'pipelines': pipelines, 'teams': teams, 'models': models,
             'operations': operations, 'connections': connections, 'views': registry}
     from runteams_core.pipelines.pipeline_closure_contracts import verify as verify_pipeline_closure
     verify_pipeline_closure(files, result)

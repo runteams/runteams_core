@@ -102,7 +102,7 @@ def _source_entries(store,source_id,revision,sessions,created_at,files,pipeline_
             # A conversation can change the navigation target without changing roster order.
             'updated_at':created_at})
     if pipeline_memberships is not None:
-        _collect_pipeline_memberships(source_id, project['entrypoints'].get('pipelines'), files, pipeline_memberships)
+        _collect_pipeline_memberships(source_id, _group_paths(project['entrypoints']), files, pipeline_memberships)
     return entries
 
 
@@ -118,8 +118,18 @@ def staffing_project(store, source_id):
                 raise ValueError('员工资源身份无效，请在原工程中修正。')
             employees.append([path, employee['name']])
         groups = {}
-        _collect_pipeline_memberships(source_id, paths.get('pipelines'), files, groups)
+        _collect_pipeline_memberships(source_id, _group_paths(paths), files, groups)
     return revision, employees, groups
+
+
+def _group_paths(entrypoints):
+    """Teams and pipelines both group the employees they bundle."""
+    paths = []
+    for kind in ('pipelines', 'teams'):
+        value = entrypoints.get(kind)
+        if isinstance(value, list):
+            paths.extend(value)
+    return paths
 
 
 def _collect_pipeline_memberships(source_id, paths, files, groups):
@@ -133,9 +143,9 @@ def _collect_pipeline_memberships(source_id, paths, files, groups):
         except (ValueError, OSError):
             # A pipeline draft can be incomplete while its employees are available.
             continue
-        if not isinstance(asset, dict) or asset.get('schema') != 'runteams.pipeline-source/3':
+        if not isinstance(asset, dict) or asset.get('schema') not in ('runteams.pipeline-source/3', 'runteams.team-source/3'):
             continue
-        pipeline, members = asset.get('pipeline'), asset.get('employees')
+        pipeline, members = asset.get('pipeline') or asset.get('team'), asset.get('employees')
         name = pipeline.get('name') if isinstance(pipeline, dict) else None
         if not isinstance(name, str) or not name.strip() or not isinstance(members, list):
             continue

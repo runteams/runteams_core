@@ -542,6 +542,11 @@ def drawer(data):
             if not bound or not bound['writable'] or session['subject_type'] != 'employee':
                 raise PermissionError('请在员工的直属对话中打开知识库。')
             ref = bound['reference']
+    elif 'team' in args:
+        from runteams_core.teams import team_references, team_runtime
+        team_key = args.pop('team')
+        team_runtime.services().catalog.get(team_key)
+        ref = team_references.knowledge_owner(team_key)
     else:
         ref = pipeline_references.checked_reference(args.pop('reference', None))
         pipeline_context.current().definition(ref)

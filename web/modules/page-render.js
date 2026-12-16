@@ -93,7 +93,9 @@ function render(){
   const corePipelineLayout=sourcePipelineLayout&&!S.pageTransition;
   const openingEmployeePage=S.surface==="team"&&!S.pageTransition&&!S.conversationPanel&&RunTeamsRoutes.preview(location.href).kind==="employee-work";
   const conversationMainActive=activeRailMode()==="assistant"||openingEmployeePage;
-  const workspacePipelineLayout=corePipelineLayout;
+  const workspacePipelineLayout=corePipelineLayout||inTeams;
+  // Team pages use the board shell the pipeline workspace introduced.
+  const boardShellLayout=sourcePipelineLayout||inTeams;
   const focusConversation=conversationFocusActive();
   // Visibility and content come from the same selected drawer.
   const conversationDrawerUnderHeader=conversationMainActive&&!focusConversation&&!workspacePipelineLayout;
@@ -116,7 +118,7 @@ function render(){
   const drawerContent = detailView?.content()||'';
   const drawerInner = showDrawer ? (anim ? drawerContent.replace('class="drawer"','class="drawer din"') : drawerContent) : "";
   const railH   = rail().replace('class="rail"','class="rail" id="rgRail"');
-  const workspacePipelineHeadH=`<div id="rgPipelineHead">${sourcePipelineLayout?RunTeamsSourcePipelines.header():conversationDrawerUnderHeader?conversationPageHeader():corePipelineLayout&&!conversationMainActive?RunTeamsSourcePipelines.header():""}</div>`;
+  const workspacePipelineHeadH=`<div id="rgPipelineHead">${inTeams?RunTeamsTeams.header():sourcePipelineLayout?RunTeamsSourcePipelines.header():conversationDrawerUnderHeader?conversationPageHeader():corePipelineLayout&&!conversationMainActive?RunTeamsSourcePipelines.header():""}</div>`;
   // Keep an editor's cursor/draft only while that exact editor is still selected.
   // A restored reader may already be B while the DOM still contains A's iframe.
   const editingInPlace=!!(!conversationMainActive&&inDocs&&S.docReader?.richToken&&document.getElementById("rich_document_frame")?.dataset.richToken===S.docReader.richToken);
@@ -145,12 +147,12 @@ function render(){
   app._documentReader=S.docReader;
   const restoreWorkStatus=app._workStatusGeneration===_workspaceBusinessGeneration?RunTeamsWorkStatus.capture(app):null;
   if(!app._sig){
-    const shellClasses=[S.workspaceStartup?.deferChrome&&!S.workspaceStartup.chromeReady&&!S.workspaceStartup.navigationDetached?"conversation-chrome-pending":"",S.railCollapsed?"rail-collapsed":"",workspacePipelineLayout?"pipeline-layout":"",sourcePipelineLayout?"source-pipeline-layout":"",focusConversation?"conversation-focus":"",conversationDrawerUnderHeader?"conversation-drawer-under-header":"",workspaceSwitching?"workspace-switching":"",workspaceTabsVisible?"":"workspace-tabs-empty"].filter(Boolean).join(" ");
+    const shellClasses=[S.workspaceStartup?.deferChrome&&!S.workspaceStartup.chromeReady&&!S.workspaceStartup.navigationDetached?"conversation-chrome-pending":"",S.railCollapsed?"rail-collapsed":"",workspacePipelineLayout?"pipeline-layout":"",boardShellLayout?"source-pipeline-layout":"",focusConversation?"conversation-focus":"",conversationDrawerUnderHeader?"conversation-drawer-under-header":"",workspaceSwitching?"workspace-switching":"",workspaceTabsVisible?"":"workspace-tabs-empty"].filter(Boolean).join(" ");
     app.innerHTML=RunTeamsShell.frame({classes:shellClasses,columns:cols,railEdge,drawerWidth:visibleDrawerWidth,detailOpen:showDrawer,rail:railH,tabs:workspaceTabsShell,head:workspacePipelineHeadH,content:midH,drawer:drawerH,controls:railControlsH});
     app._sig={rail:railH,workspaceTabs:workspaceTabsShell,pipelineHead:workspacePipelineHeadH,mid:midH,drawer:drawerH,drawerKey:selKey,railControls:railControlsH,cols,railEdge}; midNew=true;window.RunTeamsReplyContent?.mountReady?.(g("rgMid"));
   } else {
     const s=app._sig;
-    g("rgBody").classList.toggle("rail-collapsed",S.railCollapsed);g("rgBody").classList.toggle("pipeline-layout",workspacePipelineLayout);g("rgBody").classList.toggle("source-pipeline-layout",sourcePipelineLayout);g("rgBody").classList.toggle("conversation-focus",focusConversation);g("rgBody").classList.toggle("conversation-drawer-under-header",conversationDrawerUnderHeader);g("rgBody").classList.toggle("workspace-switching",workspaceSwitching);if(workspaceSwitching)g("rgBody").style.transition="none";g("rgBody").dataset.drawerWidth=visibleDrawerWidth;g("rgBody").dataset.detailOpen=String(showDrawer);
+    g("rgBody").classList.toggle("rail-collapsed",S.railCollapsed);g("rgBody").classList.toggle("pipeline-layout",workspacePipelineLayout);g("rgBody").classList.toggle("source-pipeline-layout",boardShellLayout);g("rgBody").classList.toggle("conversation-focus",focusConversation);g("rgBody").classList.toggle("conversation-drawer-under-header",conversationDrawerUnderHeader);g("rgBody").classList.toggle("workspace-switching",workspaceSwitching);if(workspaceSwitching)g("rgBody").style.transition="none";g("rgBody").dataset.drawerWidth=visibleDrawerWidth;g("rgBody").dataset.detailOpen=String(showDrawer);
     g("rgBody").classList.toggle("workspace-tabs-empty",!workspaceTabsVisible);
     g("rgBody").classList.toggle("conversation-chrome-pending",!!S.workspaceStartup?.deferChrome&&!S.workspaceStartup.chromeReady&&!S.workspaceStartup.navigationDetached);
     if(s.cols!==cols){ g("rgBody").style.gridTemplateColumns=cols; s.cols=cols; }
@@ -172,7 +174,7 @@ function render(){
       }
     }
     if(s.workspaceTabs!==workspaceTabsShell){RunTeamsShell.patchWindowTabs(g("rgWorkspaceTabs"),workspaceTabsH);s.workspaceTabs=workspaceTabsShell;}
-    if(s.pipelineHead!==workspacePipelineHeadH&&!RunTeamsSourcePipelines.current()?.nameEdit?.isConnected){g("rgPipelineHead").outerHTML=workspacePipelineHeadH;s.pipelineHead=workspacePipelineHeadH;}
+    if(s.pipelineHead!==workspacePipelineHeadH&&!RunTeamsSourcePipelines.current()?.nameEdit?.isConnected&&!RunTeamsTeams.nameEditing()){g("rgPipelineHead").outerHTML=workspacePipelineHeadH;s.pipelineHead=workspacePipelineHeadH;}
     if(s.mid!==midH){ const o=g("rgMid"),oc=o&&o.querySelector(".board"),oldConversationScroll=document.getElementById("conversation_scroll"),conversationScrollTop=oldConversationScroll?.scrollTop||0,conversationFollow=conversationScrollNearBottom(oldConversationScroll),sameMainView=!mainViewChanged,mainPosition=sameMainView?captureMainWorkspacePosition():null,processState=sameMainView&&!animateConversationSwitch?conversationCaptureProcessState(o):null,sx=sameMainView&&oc?oc.scrollLeft:0,laneScrolls=sameMainView&&oc?[...oc.querySelectorAll(".lane[data-node-id]")].map(lane=>[lane.dataset.nodeId,lane.scrollTop]):[];
       if(sameMainView&&!workspaceSwitching&&pipelineWorkspace&&app._workStatusGeneration===_workspaceBusinessGeneration)playCardMoves=RunTeamsSourcePipelines.captureCardMoves(oc);
       const stableTranscript=sameMainView&&!animateConversationSwitch&&conversationMainActive&&!S.conversationPanel?.busy&&oldConversationScroll?.querySelector('.conversation-messages:not(.is-empty)')&&

@@ -80,6 +80,9 @@ def author_schema(kind, *, version='3'):
                             'ref': {'type': 'string', 'pattern': '^[a-z][a-z0-9-]{0,79}$'},
                             'source': {'type': 'string', 'minLength': 1, 'maxLength': 240},
                             'dependency': dependency_schema()}}}}}
+    if kind == 'team':
+        from runteams_core.teams import team_source
+        return team_source.author_schema(version)
     if kind == 'skill':
         # Only the transitive definition closure is exposed to the author.
         wanted, done = {'skill_extension'}, {}
@@ -105,22 +108,25 @@ def _author_validator(kind):
 
 
 def validate_author(kind, value):
-    if kind in ('employee', 'pipeline'):
+    if kind in ('employee', 'pipeline', 'team'):
         from runteams_core.configuration.configuration_schema import current_owner
         value = current_owner(value)
     version = str(value.get('schema', '')).rsplit('/', 1)[-1] if kind != 'skill' else '3'
     if version != '3' or next(_author_validator(kind).iter_errors(value), None) is not None:
         raise CreatorContractError('invalid_' + kind + '_source')
-    if kind in ('employee', 'pipeline') and 'configuration' in value:
+    if kind in ('employee', 'pipeline', 'team') and 'configuration' in value:
         from runteams_core.configuration.configuration_schema import validate_declaration
         try:
             validate_declaration(value['configuration'])
             from runteams_core.configuration.asset_onboarding import check_usage_guide
-            if kind == 'pipeline' and any(step.get('application') and not step.get('member')
+            if kind in ('pipeline', 'team') and any(step.get('application') and not step.get('member')
                                           for step in value['configuration'].get('usage_guide', {}).get('steps', [])):
                 raise ValueError('请为应用连接选择使用它的岗位。')
-            members = {p.get('employee_ref'): None for p in value.get('pipeline', {}).get('positions', [])
-                       if p.get('kind') == 'employee'}
+            if kind == 'team':
+                members = {m.get('employee_ref'): None for m in value['team']['members'] if m.get('employee_ref')}
+            else:
+                members = {p.get('employee_ref'): None for p in value.get('pipeline', {}).get('positions', [])
+                           if p.get('kind') == 'employee'}
             check_usage_guide(value['configuration'], members)
         except ValueError as error:
             raise CreatorContractError('invalid_' + kind + '_configuration', str(error)) from error
@@ -201,8 +207,13 @@ def compile_definitions(files, compiled, *, require=False):
             **({FIELD: templates[path]} if path in templates else {}),
             **({'configuration':copy.deepcopy(pipeline['configuration'])} if 'configuration' in pipeline else {}),
             **({'program_bundles':programs[path]} if path in programs else {})})
+    result_teams = {}
+    from runteams_core.teams import team_source
+    for path, team in compiled.get('teams', {}).items():
+        result_teams[path] = team_source.asset(team, files, {row['ref']: employees[row['source']] for row in team['employees']},
+            templates.get(path), programs.get(path))
     return {'schema': 'runteams.creator-definitions/1', 'source_sha256': compiled['source']['sha256'],
-        'employees': employees, 'pipelines': result_pipelines}
+        'employees': employees, 'pipelines': result_pipelines, **({'teams': result_teams} if result_teams else {})}
 
 
 def definition_artifacts(files, compiled, *, require=False):

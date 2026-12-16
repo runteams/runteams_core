@@ -89,6 +89,24 @@ def _team_files(session_id, name, *, quick_questions=None, ordered=True):
                 **({'quick_questions': quick_questions} if quick_questions is not None else {})}})}
 
 
+def _create_team(arguments):
+    """Create a lead-and-members team in the personal library from instruction members; employees can be bound later in its editor."""
+    import uuid
+    from runteams_core.agents.tools.agent_tool_registry import AgentToolError, AgentToolResult
+    from runteams_core.foundation.contracts import ContractError
+    from runteams_core.teams import team_runtime
+    try:
+        created = team_runtime.services().catalog.create(
+            {'name': arguments['name'].strip(), 'members': arguments.get('members') or [],
+             'quick_questions': arguments['quick_questions'],
+             **({'lead': {'instructions': arguments['instructions']}} if arguments.get('instructions') else {})},
+            operation_id=str(uuid.uuid4()))
+    except (ContractError, PermissionError) as error:
+        raise AgentToolError(str(error)) from error
+    return AgentToolResult('creator_source', '团队已创建。', {'state': 'saved', 'team': created['team'],
+                                                           'name': arguments['name'].strip(), 'published': False})
+
+
 def _save_team(session_id, scope, files, raw, report):
     from runteams_core.foundation import file_locks
     from runteams_core.pipelines.pipeline_references import reference
@@ -131,9 +149,9 @@ def _validate_arguments(arguments, *, bound_pipeline=False):
     if not isinstance(arguments, dict):
         raise AgentToolError('SDK 工具参数必须是对象。')
     action = arguments.get('action')
-    if action == 'create_pipeline':
+    if action in ('create_pipeline', 'create_team'):
         fields = {'action', 'name'}
-        if (not fields <= arguments.keys() <= fields | {'quick_questions'} or not isinstance(arguments['name'], str)
+        if (not fields <= arguments.keys() <= fields | {'quick_questions'} | ({'members', 'instructions'} if action == 'create_team' else set()) or not isinstance(arguments['name'], str)
                 or not 1 <= len(arguments['name'].strip()) <= 80):
             raise AgentToolError('创建智能体团队需要 1 至 80 字的名称。')
         if 'quick_questions' in arguments:
@@ -145,7 +163,7 @@ def _validate_arguments(arguments, *, bound_pipeline=False):
         elif not bound_pipeline:
             raise AgentToolError('创建智能体团队前，请根据团队用途选出 2–3 个双语快捷问题，填入 quick_questions。')
     elif action in ('schema', 'reference'):
-        kinds = ('employee', 'pipeline', 'skill') if action == 'schema' else ('project', 'dependencies', 'authoring')
+        kinds = ('employee', 'pipeline', 'team', 'skill') if action == 'schema' else ('project', 'dependencies', 'authoring')
         if set(arguments) != {'action', 'kind'} or arguments.get('kind') not in kinds:
             raise AgentToolError('{} 必须且只能提供 action、kind；kind 可选 {}。例如 {{"action":"{}","kind":"{}"}}。'
                 .format(action, ' / '.join(kinds), action, kinds[0]))
@@ -250,6 +268,8 @@ def tool(arguments, context):
         source(session).current()
     _validate_arguments(arguments, bound_pipeline=bool((session.get('context') or {}).get('source_pipeline_workspace')))
     action = arguments.get('action')
+    if action == 'create_team':
+        return _create_team(arguments)
     if action == 'schema' and set(arguments) == {'action','kind'}:
         from runteams_core.authoring.creator_definitions import author_schema
         result = {'schema':author_schema(arguments['kind'])}

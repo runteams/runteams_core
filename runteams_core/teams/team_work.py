@@ -20,6 +20,22 @@ _TEXT_LIMITS = {'title': 200, 'brief': 20000, 'summary': 20000, 'findings': 2000
                 'feedback': 20000, 'request': 20000}
 
 
+
+def _require_market_access(definition):
+    """A team rented from the market works only while its rental lasts."""
+    market = definition.get('market')
+    expiry = market and market.get('expires_at')
+    if not expiry:
+        return
+    from datetime import datetime, timezone
+    try:
+        end = datetime.fromisoformat(expiry.replace('Z', '+00:00'))
+        current = end.tzinfo is not None and end > datetime.now(timezone.utc)
+    except ValueError:
+        current = False
+    if not current:
+        raise ContractError('这个团队的租用已到期，请先在市场续租。')
+
 class StaleRun(ContractError):
     """The run that called a tool is no longer the active run of its task."""
 
@@ -116,6 +132,7 @@ class TeamWork:
     # -- user: goals -------------------------------------------------------
     def create_goal(self, team_key, request, *, title=None, operation_id=None):
         definition = self.definitions(team_key)
+        _require_market_access(definition)
         request_text = _text(request, 'request')
         title = _text(title or request_text.splitlines()[0][:80], 'title')
         operation_id = _operation(operation_id)
@@ -197,6 +214,23 @@ class TeamWork:
             self._set(connection, goal_id, goal=goal)
             self._wake(connection, goal_id, 'resumed', {})
             event(connection, goal_id, 'goal.resumed', {'extra_rounds': extra_rounds, 'extra_tokens': extra_tokens})
+
+    def pause_goal(self, goal_id):
+        """The user stops the goal: no new runs start until it is resumed."""
+        with self.store.write() as connection:
+            row = task_row(connection, goal_id)
+            goal = loads(row['goal_json'])
+            if goal is None:
+                raise ContractError('只有目标可以暂停。')
+            if row['status'] in ('done', 'canceled') or goal.get('paused'):
+                return
+            goal['paused'] = 'user'
+            self._set(connection, goal_id, goal=goal)
+            event(connection, goal_id, 'goal.paused', {'reason': 'user'})
+
+    def goal_paused(self, goal_id):
+        with self.store.read() as connection:
+            return bool(loads(task_row(connection, goal_id)['goal_json']).get('paused'))
 
     def cancel(self, task_id, reason=''):
         with self.store.write() as connection:
@@ -359,16 +393,35 @@ class TeamWork:
             items = []
             for row in rows:
                 counts = {state: 0 for state in ('pending', 'working', 'waiting', 'done', 'canceled')}
-                for child in connection.execute('SELECT status, COUNT(*) AS n FROM tasks WHERE parent_id=? '
-                                                'GROUP BY status', (row['id'],)):
-                    counts[child['status']] = child['n']
+                children = []
+                for child in connection.execute(
+                        'SELECT t.*, (SELECT outcome FROM reports r WHERE r.task_id=t.id ORDER BY r.id DESC LIMIT 1) '
+                        'AS outcome FROM tasks t WHERE t.parent_id=? ORDER BY t.id', (row['id'],)):
+                    counts[child['status']] += 1
+                    view = task_view(child)
+                    children.append({key: view[key] for key in ('id', 'owner_kind', 'owner_key', 'title', 'status',
+                                                                'depends_on', 'waiting', 'chat_id')}
+                                    | {'outcome': child['outcome']})
                 open_questions = connection.execute(
                     'SELECT COUNT(*) FROM questions WHERE task_id=? AND answer_json IS NULL', (row['id'],)).fetchone()[0]
                 goal = loads(row['goal_json'])
-                items.append({**task_view(row), 'progress': counts, 'open_questions': open_questions,
+                items.append({**task_view(row), 'progress': counts, 'children': children,
+                              'open_questions': open_questions,
                               'paused': goal.get('paused'), 'rounds': goal['rounds'], 'max_rounds': goal['max_rounds'],
                               'tokens': goal['tokens'], 'budget_tokens': goal['budget_tokens']})
             return items
+
+    def record_prompt(self, run_id, prompt):
+        """Keep the turn text a run sent, so the task conversation can show it in user terms."""
+        with self.store.write() as connection:
+            connection.execute("UPDATE runs SET wake_json=json_set(wake_json,'$.prompt',?) WHERE id=?",
+                               (str(prompt), run_id))
+
+    def runs(self, task_id):
+        """Runs of one task, oldest first, with the wake items and prompt each one started from."""
+        with self.store.read() as connection:
+            rows = connection.execute('SELECT id, wake_json FROM runs WHERE task_id=? ORDER BY id', (task_id,))
+            return [{'id': row['id'], **loads(row['wake_json'])} for row in rows]
 
     def report(self, task_id):
         with self.store.read() as connection:

@@ -59,7 +59,7 @@ def packages(files, compiled):
                 raw=package_files(files,directory)
                 if raw is not None:result[directory]=raw
             if directory in result:MCPBundle.inspect(result[directory]).verify_credential_configuration(employee.get('configuration',{'groups':[]}))
-    for pipeline in compiled['pipelines'].values():
+    for pipeline in (*compiled['pipelines'].values(), *compiled.get('teams', {}).values()):
         for program in program_sources(pipeline):
             directory=program['source']
             if directory not in result:
@@ -87,7 +87,7 @@ def program_sources(pipeline):
 def pipeline_programs(files,compiled):
     """Freeze complete MCPB bytes, with exactly the source-declared ownership."""
     result={};raw_by_source={};encoded={}
-    for path,pipeline in compiled['pipelines'].items():
+    for path,pipeline in (*compiled['pipelines'].items(), *compiled.get('teams', {}).items()):
         values=[]
         for program in program_sources(pipeline):
             directory=program['source']

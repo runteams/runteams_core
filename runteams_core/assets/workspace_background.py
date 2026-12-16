@@ -83,7 +83,8 @@ def validate_sources(files):
     project = strict_json(files['project.json'])
     entrypoints = project['entrypoints']
     pipelines = entrypoints.get('pipelines')
-    for path in (*entrypoints['employees'], *(pipelines if isinstance(pipelines, list) else ())):
+    teams = entrypoints.get('teams')
+    for path in (*entrypoints['employees'], *(pipelines if isinstance(pipelines, list) else ()), *(teams if isinstance(teams, list) else ())):
         if not isinstance(path, str) or path not in files:
             continue
         try:

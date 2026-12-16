@@ -53,6 +53,14 @@ def check_creation(directory):
                 create({**request, 'quick_questions': [questions[0]] * 2})
             with self.assertRaisesRegex(ValueError, '译文'):
                 create({**request, 'quick_questions': [questions[0], {**questions[1], 'translations': {}}]})
+            made = create({**request, 'action': 'create_team', 'name': '新团队', 'members': [{'key': 'writer', 'name': '写手', 'description': '写稿', 'instructions': '写稿'}]})
+            self.assertEqual((made['state'], made['name']), ('saved', '新团队'))
+            from runteams_core.teams import team_runtime
+            definition = team_runtime.services().catalog.get(made['team'])
+            self.assertEqual((definition['name'], [m['key'] for m in definition['members']], len(definition['quick_questions'])), ('新团队', ['writer'], 2))
+            with self.assertRaisesRegex(ValueError, '快捷问题'):
+                create({'action': 'create_team', 'name': '新团队'})
+            self.assertIn('properties', create({'action': 'schema', 'kind': 'team'})['schema'])
             receipt = create(request)
             self.assertEqual(create(request), receipt)
             with self.assertRaises(ValueError):
