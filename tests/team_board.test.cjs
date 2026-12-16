@@ -41,7 +41,7 @@ test('one goal per card, one avatar per role and one board read for all summarie
   assert.match(html,/正在核对来源/);
   assert.match(html,/检索项目、查找演示/);
   assert.match(html,/data-name="深挖与正文提取员"/);
-  assert.match(html,/>2 人协作</);
+  assert.match(html,/>2 人正在处理</);
   assert.doesNotMatch(html,/class="team-role-name"/);
   assert.doesNotMatch(html,/\d+\/\d+/);
   assert.deepEqual(calls,['/api/teams','/api/teams/goals?team=news']);
@@ -88,20 +88,22 @@ test('the stack includes all twelve portraits with questions and failures first'
   assert.doesNotMatch(html,/team-more/);
 });
 
-test('multi-role captions show the most important state and count only affected roles',async()=>{
+test('captions count working roles and incomplete assignments independently',async()=>{
   const job={owner_kind:'member',status:'working',title:'核对来源'};
   const goal={id:100,title:'周报',status:'waiting'};
   const children=[{...job,id:1,owner_key:'read'},{...job,id:2,owner_key:'find'}];
   const failed={...children[0],status:'done',outcome:'failed'};
   const partial={...children[1],status:'done',outcome:'partial'};
   for(const [example,caption] of [
-    [{children},'2 人协作'],
+    [{children},'2 人正在处理'],
     [{children,paused:'user'},'已暂停'],
     [{children,open_questions:1},'等你回复'],
-    [{children:children.map(x=>({...x,status:'pending'}))},'排队中'],
-    [{children:children.map(x=>({...x,status:'waiting'}))},'等待中'],
-    [{children:[failed,children[1],{...failed,id:3}]},'1 人遇阻'],
-    [{children:[failed,partial]},'2 人遇阻']
+    [{children:children.map(x=>({...x,status:'pending'}))},'等待开始'],
+    [{children:children.map(x=>({...x,status:'waiting'}))},'等待结果'],
+    [{children:[children[0],{...children[1],status:'waiting'}]},'1 人正在处理'],
+    [{children:[failed,children[1]]},'1 项未完成'],
+    [{children:[failed,children[1],{...failed,id:3}]},'2 项未完成'],
+    [{children:[failed,partial]},'2 项未完成']
   ]){
     const {ui}=await board([{...goal,...example}]);
     assert.ok(ui.workspace().includes(`class="team-role-count">${caption}</span>`),caption);

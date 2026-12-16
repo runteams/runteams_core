@@ -391,22 +391,24 @@
    }
   });
  }
- function roleCaption(status,roles){
+ function roleCaption(status,roles,goal){
   if(status==='paused'||status==='answer')return jobLabel(status);
-  const issues=roles.filter(row=>['partial','failed'].includes(row.status)).length;
-  if(issues)return L('membersBlocked','{count} 人遇阻',{count:issues});
-  if(roles.every(row=>row.status==='pending'))return jobLabel('pending');
-  if(roles.every(row=>row.status==='waiting'))return jobLabel('waiting');
-  return '';
+  if(status==='partial'||status==='failed'){
+   const count=goal.children.filter(task=>task.owner_kind==='member'&&['partial','failed'].includes(jobState(task,goal))).length;
+   return L('incompleteTasks','{count} 项未完成',{count});
+  }
+  if(status==='pending')return L('queuedCaption','等待开始');
+  if(status==='waiting')return L('waitingCaption','等待结果');
+  const count=roles.filter(row=>row.status==='working').length;
+  return L('workingCount','{count} 人正在处理',{count});
  }
  function roleStack(team,goal){
   const roles=roleGroups(goal);
   if(roles.length===1)return roleChip(team,roles[0]);
   const status=goal.paused==='user'?'paused':goal.open_questions||goal.waiting?.kind==='user'?'answer':roles[0].status;
   const avatars=roles.map((row,i)=>roleChip(team,row,roles.length-i)).join('');
-  const caption=roleCaption(status,roles);
-  const label=caption||L('collaborators','{count} 人协作',{count:roles.length});
-  return `<rt-team-avatars data-state="${status}" style="--total:${roles.length}"${caption?'':' data-count'}>
+  const label=roleCaption(status,roles,goal);
+  return `<rt-team-avatars data-state="${status}" style="--total:${roles.length}"${status==='working'?' data-count':''}>
     <span class="team-portrait bot-list-group-avatars">${avatars}</span><span class="team-overflow"></span>
     <span class="team-role-count">${esc(label)}</span></rt-team-avatars>`;
  }
