@@ -361,7 +361,7 @@
   const [stack,more,caption]=row.children;
   if(!caption||!row.clientWidth)return;
   const total=stack.childElementCount;
-  const diameter=24,minStep=10,maxStep=14;
+  const diameter=24,minStep=10,maxStep=12;
   const minimum=diameter+(total-1)*minStep;
   let room=row.clientWidth-caption.offsetWidth-8;
   // An overflow count can replace a people count, never a requested action.

@@ -92,7 +92,7 @@ rt-team-avatars{display:flex;align-items:center;flex:1;min-width:0}
 rt-team-avatars .team-portrait{isolation:isolate}
 rt-team-avatars .team-portrait::after{z-index:calc(var(--total) + 2)}
 .team-card .bot-list-group-avatars .bot-list-group-avatar{z-index:var(--layer)}
-.team-card .bot-list-group-avatars .bot-list-group-avatar+.bot-list-group-avatar{margin-inline-start:calc(var(--step,14px) - 24px)}
+.team-card .bot-list-group-avatars .bot-list-group-avatar+.bot-list-group-avatar{margin-inline-start:calc(var(--step,12px) - 24px)}
 .team-card .bot-list-group-avatars .bot-list-group-avatar[hidden]{display:none}
 .team-card .bot-list-group-avatars .bot-list-group-avatar:is(:hover,:focus-visible){z-index:calc(var(--total) + 1)}
 .team-overflow:not(:empty){margin-inline-start:6px;font-size:var(--fs-xs);color:var(--text-muted);pointer-events:none}
