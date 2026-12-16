@@ -335,21 +335,33 @@
    const status=category(goal)==='attention'?'answer':goal.paused?'paused':goal.status;
    add('lead',{title:summary(goal)},status);
   }
-  return [...groups.values()];
+  return [...groups.values()].sort((a,b)=>rank.indexOf(a.status)-rank.indexOf(b.status));
  }
- function roleChip(team,row){
-  const member=roleOf(team,row.key),name=member?.name||row.key;
+ function roleName(team,name){
   const tail=name.split(/[与及和、]/u).at(-1);
   const short=tail.length>4&&/^[\p{Script=Han}]+[员师]$/u.test(tail)?tail.slice(-3):tail;
   const concise=short.length>=2&&short.length<=4&&team.definition.members.filter(m=>m.name.endsWith(short)).length===1;
+  return concise?short:name;
+ }
+ function roleChip(team,row,stacked){
+  const member=roleOf(team,row.key),name=member?.name||row.key;
   const label=jobLabel(row.status),work=row.jobs.map(task=>task.title).join(L('listSeparator','、'));
   const clickable=!!memberEntry(member);
   const attrs=clickable?`data-role="${esc(row.key)}" onclick="event.stopPropagation();RunTeamsTeams.openMember(this.dataset.role)"`:'tabindex="0"';
   const el=clickable?'button':'span';
-  return `<${el} class="team-position" ${attrs} data-state="${row.status}" aria-label="${esc([name,label,work].join(' '))}"
+  const portrait=avatar(member);
+  const content=stacked?portrait:`<span class="team-portrait">${portrait}</span><span class="team-role-name">${esc(roleName(team,name))}</span>`;
+  return `<${el} class="team-position${stacked?' bot-list-group-avatar':''}" ${attrs} data-state="${row.status}" aria-label="${esc([name,label,work].join(' '))}"
     onmouseenter="RunTeamsTeams.showRole(this)" onmouseleave="RunTeamsTeams.hideRole()" onfocus="RunTeamsTeams.showRole(this)" onblur="RunTeamsTeams.hideRole()"
     data-name="${esc(name)}" data-label="${esc(label)}" data-work="${esc(work)}">
-    <span class="team-portrait">${avatar(member)}</span><span class="team-role-name">${esc(concise?short:name)}</span></${el}>`;
+    ${content}</${el}>`;
+ }
+ function roleStack(team,goal){
+  const roles=roleGroups(goal);
+  if(roles.length===1)return roleChip(team,roles[0],false);
+  const count=L('collaborators','{count} 人协作',{count:roles.length});
+  return `<span class="team-portrait bot-list-group-avatars" data-state="${roles[0].status}">${roles.slice(0,3).map(row=>roleChip(team,row,true)).join('')}</span>
+    <span class="team-role-count">${esc(count)}</span>`;
  }
  function hideRole(){document.getElementById('team-role-tip')?.remove();}
  function showRole(anchor){
@@ -366,10 +378,9 @@
   const id=Number(goal.id),kind=category(goal),sel=selected();
   const on=Number(sel?.goalId||sel?.id)===id,finished=FINISHED.has(goal.status);
   const marker=kind==='done'?'completed':kind==='active'?(goal.status==='pending'?'ready':'running'):kind;
-  const text=summary(goal),roles=finished?[]:roleGroups(goal);
-  const shown=roles.length>3?roles.slice().sort((a,b)=>Object.keys(jobStates).indexOf(a.status)-Object.keys(jobStates).indexOf(b.status)).slice(0,2):roles;
+  const text=summary(goal);
   const footer=finished?(kind==='done'?`<span class="team-delivery">${ICON('file')}<span>${esc(goal.delivery?.split('/').pop()||L('taskReport','任务报告'))}</span></span>`:''):
-   shown.map(row=>roleChip(team,row)).join('')+(roles.length>shown.length?`<span class="team-more">+${roles.length-shown.length}</span>`:'');
+   roleStack(team,goal);
   const mark=kind==='canceled'?ICON('x'):coreWorkflowCardStatus(marker,'','team-'+id,marker==='running'?'running':'');
   return `<article class="team-card${on?' sel':''}" data-kind="${kind}" data-goal="${id}" oncontextmenu="RunTeamsTeams.cardMenu(event,'team-goal',${id})">
     <button class="team-open" type="button" onclick="RunTeamsTeams.openCard('team-goal',${id})" aria-pressed="${on}">

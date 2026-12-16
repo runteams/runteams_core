@@ -306,7 +306,7 @@ test('reply indicators appear beside the name while the previous description sta
  const context = {
   esc: String,
   ICON: glyph => `<svg data-glyph="${glyph}"/>`,
-  RunTeamsLocale: {t: (_key,_vars,fallback) => fallback},
+  RunTeamsLocale: {register() {}, t: (_key,_vars,fallback) => fallback},
   RunTeamsEmployeeDirectory: {recentText: () => recent},
   RunTeamsChatActivity: {runningMarkup: () => '<spinner/>', waitingMarkup: () => '<question/>'},
  };

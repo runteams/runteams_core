@@ -15,7 +15,7 @@ async function board(goals) {
     render:noop, clearTimeout:noop, setTimeout:noop, esc:String, ICON:()=>'', workerAvatarMarkup:()=>'',
     coreWorkflowCardStatus:()=>'', railConversation:()=>'', newRailConversationPanel:()=>({}),
     RunTeamsEmployeeDirectory:{refresh:async()=>{}}, RunTeamsAssetOverview:{preferred:()=>false},
-    RunTeamsLocale:{t:(_key,_vars,label)=>label},
+    RunTeamsLocale:{t:(_key,vars,label)=>label.replace('{count}',vars.count)},
     api:async path=>{
       calls.push(path);
       if(path==='/api/teams')return {teams:[{definition,revision:1}]};
@@ -29,7 +29,7 @@ async function board(goals) {
   return {ui,calls};
 }
 
-test('one goal per card, one chip per role and one board read for all summaries',async()=>{
+test('one goal per card, one avatar per role and one board read for all summaries',async()=>{
   const job = {owner_kind:'member',owner_key:'find',status:'working'};
   const {ui,calls} = await board([{id:1,title:'周报',status:'waiting',progress_summary:'正在核对来源',children:[
     {...job,id:10,title:'检索项目'}, {...job,id:11,title:'查找演示'},
@@ -37,10 +37,12 @@ test('one goal per card, one chip per role and one board read for all summaries'
   ]}]);
   const html = ui.workspace();
   assert.equal(html.match(/data-goal=/g).length,1);
-  assert.equal(html.match(/class="team-position"/g).length,2);
+  assert.equal(html.match(/class="team-position bot-list-group-avatar"/g).length,2);
   assert.match(html,/正在核对来源/);
   assert.match(html,/检索项目、查找演示/);
-  assert.match(html,/>提取员</);
+  assert.match(html,/data-name="深挖与正文提取员"/);
+  assert.match(html,/>2 人协作</);
+  assert.doesNotMatch(html,/class="team-role-name"/);
   assert.doesNotMatch(html,/\d+\/\d+/);
   assert.deepEqual(calls,['/api/teams','/api/teams/goals?team=news']);
 });
@@ -60,4 +62,28 @@ test('paused and completed goals take precedence over open questions, member iss
     if(kind==='active')assert.match(html,/缺少原文.*data-state="partial"/s);
     if(kind==='done')assert.match(html,/weekly\.md/);
   }
+});
+
+test('a single role keeps its label without a stack or a count',async()=>{
+  const {ui}=await board([{id:1,title:'周报',status:'waiting',children:[
+    {id:2,owner_kind:'member',owner_key:'read',status:'working',title:'提取原文'}
+  ]}]);
+  const html=ui.workspace();
+  assert.match(html,/>提取员</);
+  assert.doesNotMatch(html,/bot-list-group-avatars|team-role-count/);
+});
+
+test('the stack shows three portraits, prioritizing questions and failures while counting all participants',async()=>{
+  const children=Array.from({length:12},(_,i)=>({
+    id:i+1,title:'核查资料',owner_kind:'member',owner_key:'role-'+i,status:'working'
+  }));
+  children[10].status='done';
+  children[10].outcome='failed';
+  const {ui}=await board([{id:100,title:'周报',status:'waiting',children,question_task_ids:[12],open_questions:1}]);
+  const html=ui.workspace();
+  assert.equal(html.match(/class="team-position bot-list-group-avatar"/g).length,3);
+  assert.match(html,/bot-list-group-avatars" data-state="answer"/);
+  assert.deepEqual([...html.matchAll(/data-name="([^"]+)"/g)].map(match=>match[1]),['role-11','role-10','role-0']);
+  assert.match(html,/>12 人协作</);
+  assert.doesNotMatch(html,/team-more/);
 });
