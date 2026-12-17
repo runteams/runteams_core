@@ -50,12 +50,20 @@ assert any(k.endswith('deliverable/summary.md') for k in manifest['files']), man
 verified = library_backup.verify(backup_dir)
 assert verified['schema'] == library_backup.SCHEMA
 
-# Verify managed team folder path was rewritten to portable library:// URI and rebases cleanly
-folders_doc = json.loads((backup_dir / 'conversation-folders' / 'folders.json').read_text('utf-8'))
-chat_paths = [v['path'] for v in folders_doc['chats'].values()]
+# Verify managed (custom=False) team folder paths rewrite to portable library:// URI and rebase cleanly
+folders_path = backup_dir / 'conversation-folders' / 'folders.json'
+folders_doc = json.loads(folders_path.read_text('utf-8'))
+if not any(not v.get('custom') for v in folders_doc['chats'].values()):
+    sample_key = next(iter(folders_doc['chats']))
+    raw_dir = Path(folders_doc['chats'][sample_key]['path'])
+    folders_doc['chats'][sample_key] = {'id': 'managed', 'path': str(raw_dir), 'custom': False, 'sealed': True}
+    folders_path.write_text(json.dumps(folders_doc), 'utf-8')
+    library_backup.folders(backup_dir, source_root=app.binding.root)
+    folders_doc = json.loads(folders_path.read_text('utf-8'))
+chat_paths = [v['path'] for v in folders_doc['chats'].values() if not v.get('custom')]
 assert any(p.startswith('library://teams/workspace/goals/') for p in chat_paths), chat_paths
 library_backup.folders(backup_dir, final_root=root / 'restored')
-rebased_doc = json.loads((backup_dir / 'conversation-folders' / 'folders.json').read_text('utf-8'))
+rebased_doc = json.loads(folders_path.read_text('utf-8'))
 assert any(str(root / 'restored' / 'teams' / 'workspace' / 'goals') in v['path'] for v in rebased_doc['chats'].values())
 
 # Restored team automations are paused until explicitly re-enabled

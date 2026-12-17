@@ -1133,7 +1133,7 @@
  function openChat(chatId){openConversationSession(chatId,'general');}
 
  window.RunTeamsTeams=Object.freeze({openRoute,leave,go,sidebar,railMenu,ensureTeams,refreshCatalog,ensurePublishSources,items:()=>state.teams,catalogState:()=>({ready:state.teamsLoaded,failed:!!state.teamsError}),header,editIcon,workspace,drawerView,drawerLeft,closeDrawer,reload,teamName,repaint:paint,publish,guideWorkspace,authoringSelection,openMarketListing,uninstall,readSource,toggleStandard,active,toggleOverview,openRecord,
-  nameEditing:()=>!!state.nameEdit?.isConnected,rename,goalMenu,openMember,currentMember,openEmployee,memberMenu,toggleRoster,cardMenu,models,filterBoard,orderBoard,scrollBoard,retryBoard,showRole,hideRole,pause,checkAnswer,
+  nameEditing:()=>!!state.nameEdit?.isConnected,rename,goalMenu,openMember,memberMenu,toggleRoster,cardMenu,models,filterBoard,orderBoard,scrollBoard,retryBoard,showRole,hideRole,pause,checkAnswer,
   openCard,takeSend,takeStop,ownsPanel,toggleMessages,newGoalMode,insertPlaybook,talkToLead:goalId=>focusDock(goalId),
   currentKey,exportTeam,importTeam,edit,addMember,removeMember,addPlaybook,removePlaybook,addQuestion,removeQuestion,saveTeam,deleteTeam,
   message,answer,resume,cancel,openChat,openFile});
