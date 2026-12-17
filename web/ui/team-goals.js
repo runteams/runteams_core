@@ -204,7 +204,7 @@
    title=team.definition.name;
    controls=RunTeamsShell.headerAction({label:L('backToBoard','返回看板'),labelKey:'teamGoals.backToBoard',icon:ICON('flow'),action:`RunTeamsTeams.go('/teams/${esc(team.definition.key)}')`});
   }else{
-   title=team.definition.name;editable=true;
+   title=team.definition.name;editable=!team.definition.market;
    trailing=`<button data-menu-trigger="quiet" type="button" class="conversation-header-action conversation-employee-session conversation-session-switcher" title="${esc(L('goalHistory','目标对话'))}" aria-label="${esc(L('goalHistory','目标对话'))}" data-app-i18n-title="teamGoals.goalHistory" data-app-i18n-aria-label="teamGoals.goalHistory" aria-haspopup="menu" aria-expanded="false" onclick="RunTeamsTeams.goalMenu(event)">${ICON('message-circle-more')}</button>`;
    controls=RunTeamsShell.headerAction({label:RunTeamsLocale.t('pipelineRuntime.roles'),labelKey:'pipelineRuntime.roles',icon:ICON('sliders'),
     action:'RunTeamsTeams.models()',className:'pipeline-models-trigger'})+RunTeamsAssetOverview.trigger(!view.goals);
