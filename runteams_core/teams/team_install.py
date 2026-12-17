@@ -158,12 +158,13 @@ def update(asset, team_key, catalog, *, market):
     from runteams_core.authoring.source.creator_source_import import inspect_source
     from runteams_core.employees import employee_references
     from runteams_core.storage import device_data
-    from runteams_core.teams import team_references, team_source, team_source_sync
+    from runteams_core.teams import team_references, team_runtime, team_source, team_source_sync
 
     asset = portable_team.verified_team_asset(asset)
     previous = catalog.get(team_key)
     if (previous.get('market') or {}).get('listing_id') != market['listing_id']:
         raise ContractError('这个团队不是从该市场条目安装的。')
+    previous_templates = team_source_sync.templates(previous)
     files = project_files(asset, team_key)
     source_id = tree(files)['sha256']
     store = current_store(device_data.identity()['cache_scope'])
@@ -175,6 +176,9 @@ def update(asset, team_key, catalog, *, market):
         source, team_key, lambda ref: employee_references.source_reference(source_id, paths[ref]))
     reference = team_references.reference(source_id, team_project.TEAM_PATH)
     result = catalog.replace_market(team_key, definition, source=reference, market=market)
+    # Templates are named afresh in each release; plans made from the old ones stay tied to their successors.
+    team_runtime.services().automations.rebind_templates(
+        team_key, previous_templates, team_source_sync.templates(catalog.get(team_key)))
     old = previous.get('source')
     if old and old['source_id'] != source_id:
         team_source_sync.discard_revision(old['source_id'])

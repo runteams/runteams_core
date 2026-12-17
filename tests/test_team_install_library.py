@@ -172,7 +172,9 @@ def _a_market_team_updates_in_place(check, catalog):
     # The user adds a file to the team's knowledge that the release does not know about.
     asset_sources.drawer({'team': key, 'name': 'own.md', 'replace': False, 'data': base64.b64encode(b'mine').decode()})
 
-    second = _release('Update Crew 2', [daily, weekly], [('guide.md', b'version two')])
+    # A release names its templates afresh: the same plan comes back under a new id.
+    daily_again = _template('9c3d2e4f-7e83-4e5d-9f20-9c2f6d7b4c33', 'Daily')
+    second = _release('Update Crew 2', [daily_again, weekly], [('guide.md', b'version two')])
     second['team']['members'][1]['description'] = 'Checks everything twice'
     newer = {**market, 'version': '1.1.0'}
 
@@ -209,7 +211,8 @@ def _a_market_team_updates_in_place(check, catalog):
     check.assertEqual([p['id'] for p in automations.list(key)], [plan['id']])
     templates, added = automations.templates(key)
     check.assertEqual(sorted(t['name'] for t in templates), ['Daily', 'Weekly'])
-    check.assertEqual(len(added), 1)
+    # The plan made from the earlier release's template stays tied to the template of this release.
+    check.assertEqual(added, [daily_again['id']])
     # The finished goal is still the team's goal.
     check.assertEqual([g['id'] for g in work.goals(key)], [goal])
     # Updating again with the same release changes nothing.

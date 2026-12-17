@@ -5,6 +5,7 @@ from the plan and the due time, so a crash between firing and bookkeeping never
 creates the same goal twice. A plan whose previous goal is still open skips the
 firing instead of piling up work.
 """
+import json
 import uuid
 from datetime import datetime, timezone
 
@@ -87,6 +88,21 @@ class TeamAutomations:
             rows = connection.execute('SELECT template_id FROM automations WHERE team_key=? AND template_id IS NOT NULL',
                                       (team_key,)).fetchall()
         return templates, [row['template_id'] for row in rows]
+
+    def rebind_templates(self, team_key, old_templates, new_templates):
+        """Keep plans made from a template tied to the same template in a newer release.
+
+        A release names its templates afresh, so a plan added from a template of the previous release would
+        otherwise look as if its template had never been added. Templates are matched by what they say.
+        """
+        content = lambda row: tuple(json.dumps(row[key], sort_keys=True) for key in ('name', 'objective', 'schedule_kind', 'interval_sec', 'schedule'))
+        newer = {content(row): row['id'] for row in new_templates}
+        with self.store.write() as connection:
+            for row in old_templates:
+                target = newer.get(content(row))
+                if target is not None and target != row['id']:
+                    connection.execute('UPDATE automations SET template_id=? WHERE team_key=? AND template_id=?',
+                                       (target, team_key, row['id']))
 
     def import_template(self, team_key, template_id):
         """Add one template as a paused plan; the user reviews it before turning it on."""
