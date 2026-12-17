@@ -1,7 +1,7 @@
 # 新架构团队资产闭环清单
 
 范围：团队（负责人 + 并行成员）作为市场资产的完整生命周期，含云端。不含生产环境部署，不含旧流水线代码删除。
-更新日期：2026-12-16（C 组离线部分已完成，见各项备注）。状态：✅ 已验证（真机或离线测试）　⚠️ 代码已写、未验证　❌ 未做。
+更新日期：2026-12-17（P0 全部闭环，runteams_dev 云端迁移台账与员工资产逐个校验已完成）。状态：✅ 已验证（真机、云端或离线测试）　⚠️ 代码已写、未验证　❌ 未做。
 
 ## 已闭环
 - ✅ 创建：团队页、对话里的 `create_team`
@@ -10,8 +10,10 @@
 - ✅ 租期到期后不能再建目标；市场安装的团队不可编辑、不可再导出
 - ✅ 知识库和自动化随包、已装团队更新、第二次发布、下架／重新上架／改上架信息（2026-12-17 真机，用新建的干净测试团队走完；真机发现发布窗口原先不提交团队的知识库选择，已修复）
 
+- ✅ 云端迁移台账对齐、遗留测试商品清理与团队内部员工资产逐个校验（2026-12-17 `runteams_dev` 实库验证通过）
+
 ## 数据位置（便于排查）
-- 数据库迁移：`runteams-official/supabase/migrations/202612160001_market_teams.sql`（已在 runteams_dev 应用，未登记到迁移记录表）
+- 数据库迁移：`runteams-official/supabase/migrations/202612160001_market_teams.sql`、`202612170001_market_team_validation.sql`（均已在 `runteams_dev` 应用并登记到 `supabase_migrations.schema_migrations`，`202612130001`～`202612170001` 共 8 条记录与仓库完全对齐）
 - 边缘函数：`market-api`、`market-public`、`sdk-asset-api`（已部署 runteams_dev）
 - 官方客户端：`marketplace/team_market.py`（发布、下载安装、安装管理动作）、`authoring/publication/team_publication.py`（发布页的描述与提交）
 - 核心：`teams/portable_team.py`（资产格式，含 `knowledge`、`automation_templates`）、`teams/team_install.py`、`teams/team_catalog.py`（`market` 字段）、`teams/team_work.py`（租期门槛）
@@ -24,7 +26,7 @@
 5. ✅ 租期同步：核心 `team_work._require_market_access` 已接入宿主 `check_team_market_access` 钩子（`AccountStorage` → `team_market.require_current_lease`），建目标前直接核对账户最新租用回执（续租立即生效、取消／过期立即阻断），详情页与库存读取也会同步写回租期快照；离线测试已覆盖。
 6. ✅ 已装页与库存页：详情页、侧栏“未获取／已到期”入口（`marketRows('team')`）、账户资产清单（`device_asset_inventory.read/remember`）、账户租用与财务账单页（`account.js`）、作品管理与版本发布页（`market-publisher.js`）、商店卡片与筛选（`market_views.js` / `market-catalog.js`）以及已装／过期归档页 `apply()`、`restoreWorkspace()` 均已完整支持 `team` 并通过离线测试。
 7. ✅ 下架、重新上架、修改上架信息：团队真机已验证，入口在发布者管理页。
-8. ❌ 迁移历史登记：迁移是在 SQL 编辑器手工应用的，没写入 Supabase 迁移记录表，之后用 CLI 推送可能冲突。需补登记或重做基线。**任何新的数据库改动之前先处理。**
+8. ✅ 迁移历史登记：`runteams_dev` 的 `supabase_migrations.schema_migrations` 已清理压扁前的旧版本号并完整对齐 `202612130001`～`202612170001`（同时补应用了此前漏跑的 `202612150001_market_local_translation` 与 `202612150002_asset_package_sizes`）。
 
 ## P1：功能完整性
 9. ⚠️ 使用指南：发布页 “Usage guide” 对团队未测，写入前的校验未验证。
@@ -40,11 +42,11 @@
 
 ## P2：云端与质量
 19. ⚠️ 大资产：知识库 16 MiB 与数据库字段、边缘函数、分片下载的上限未用大文件测。
-20. ❌ 云端校验：目前只验格式与大小，不逐个验证内部员工资产；没有内容审核（上架直接 approved）。（逐个校验在数据库函数 `market_team` 里，要改数据库，须等 A2 迁移登记之后，本轮没动。）
+20. ✅ 云端资产逐个校验（内容审核策略待 A8 产品决策）：`202612170001_market_team_validation.sql` 新增 `app.verify_market_team_asset` 并在 `api.market_team` 发布入口强制执行，逐个校验团队成员引用一致性、内部员工资产结构、头像路径与附件哈希、技能包 `SKILL.md` 及每个文件的大小／SHA-256／目录树摘要、随附知识库体积与哈希，拒绝本机路径头像、`native_tools` 与 `program_bundles`，同时将 `api.market_team` 与 `api.market_team_delivery` 对齐 `202612150002` 分片规则；已在本地 PostgreSQL 17 与 `runteams_dev` 实库通过正反向校验。上架是否维持直接 `approved` 仍由 A8 产品决策决定。
 21. ❌ 云端备份与多设备：团队数据是否纳入账号备份和换设备同步，需先定设计。
-22. ❌ Supabase 账单：控制台提示 “Grace period is over”，会影响云端可用。
-23. ⚠️ 测试补齐：官方侧新增 `tests/test_team_publication.py`、`tests/test_team_market.py`，前端新增团队更新测试；核心新增更新、回读、卸载影响、发布限制的测试；`local_read_recovery`（断言里的分隔符过期）已修好；`css_discipline` 的失败来自 `team-goals.css` 的硬编码圆角，随团队页样式改动一并修复。仍缺：可重复跑的端到端脚本；官方 `test_market_installations_frontend.py` 里另有 7 个与团队无关的既有失败（按钮文案改成“获取”后断言未跟上），未动。
-24. ❌ 开发市场清理：两条测试上架（`team-508209b235ffc4e6b834b100`、`team-5a56a4de8c63d7deb571a8d4`）待下架。
+22. ❌ Supabase 账单：2026-12-17 核查 `paliacci's Org`（Free 套餐）顶部仍提示 “Grace period is over · Your projects will not be able to serve requests when you use up your quota”，需账户所有者在 Billing 页面处理配额或套餐。
+23. ⚠️ 测试补齐：官方侧新增 `tests/test_team_publication.py`、`tests/test_team_market.py`、`tests/test_team_market_validation_sql.py`（PostgreSQL 17 实库验证 `202612130001`～`202612170001` 全迁移链与篡改拒绝），前端新增团队更新与侧栏付费安装测试；核心新增更新、回读、卸载影响、发布限制、宿主租期校验的测试；`local_read_recovery`（断言里的分隔符过期）已修好；`css_discipline` 的失败来自 `team-goals.css` 的硬编码圆角，随团队页样式改动一并修复。仍缺：可重复跑的端到端脚本；官方 `test_market_installations_frontend.py` 里另有 7 个与团队无关的既有失败（按钮文案改成“获取”后断言未跟上），未动。
+24. ✅ 开发市场清理：两条遗留测试上架（`team-508209b235ffc4e6b834b100`、`team-5a56a4de8c63d7deb571a8d4`）及本轮测试上架均已在 `runteams_dev` 下架（当前在架测试团队数为 0）。
 25. ⚠️ 本文件与 `team-collaboration-core.md`：本轮的进展已写入；最终状态待 A 组真机验证后再收。
 
 ## 建议顺序（按"谁来做"重排，2026-12-16 调整）
