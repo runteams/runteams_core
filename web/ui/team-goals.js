@@ -212,6 +212,16 @@
   const attributes=editable?` role="button" tabindex="0" aria-label="${esc(L('renameTeam','{name}，编辑团队名称',{name:title}))}" onclick="RunTeamsTeams.rename(event)" onkeydown="RunTeamsTeams.rename(event)"`:'';
   return RunTeamsShell.pageHeader(icon+RunTeamsShell.workspaceHeading(title,attributes,trailing,editable),`<div class="conversation-panel-controls">${controls}</div>`,true);
  }
+ async function refreshCatalog(){await readTeams();refreshRail();}
+ async function ensurePublishSources(){
+  await readTeams();
+  if(state.teamsError)throw Error(state.teamsError);
+  await Promise.all(state.teams.filter(item=>!item.definition.market).map(async item=>{
+   const reply=await api('/api/teams/t/'+encodeURIComponent(item.definition.key)+'/source','POST',{});
+   if(!reply.error&&reply.reference)item.definition.source=reply.reference;
+  }));
+  refreshRail();
+ }
  // Goals are the team's conversations with the lead: the switcher picks which
  // one the dock shows, and "new" turns the dock back to giving a new goal.
  function goalMenu(event){
@@ -1029,8 +1039,8 @@
  }
  function openChat(chatId){openConversationSession(chatId,'general');}
 
- window.RunTeamsTeams=Object.freeze({openRoute,leave,go,sidebar,ensureTeams,header,workspace,drawerView,drawerLeft,closeDrawer,reload,teamName,repaint:paint,publish,toggleStandard,active,toggleOverview,openRecord,
-  nameEditing:()=>!!state.nameEdit?.isConnected,rename,goalMenu,openMember,memberMenu,toggleRoster,cardMenu,models,filterBoard,orderBoard,scrollBoard,retryBoard,showRole,hideRole,pause,checkAnswer,
+ window.RunTeamsTeams=Object.freeze({openRoute,leave,go,sidebar,ensureTeams,refreshCatalog,ensurePublishSources,items:()=>state.teams,catalogState:()=>({ready:state.teamsLoaded,failed:!!state.teamsError}),header,workspace,drawerView,drawerLeft,closeDrawer,reload,teamName,repaint:paint,publish,toggleStandard,active,toggleOverview,openRecord,
+  nameEditing:()=>!!state.nameEdit?.isConnected,rename,goalMenu,openMember,currentMember,openEmployee,memberMenu,toggleRoster,cardMenu,models,filterBoard,orderBoard,scrollBoard,retryBoard,showRole,hideRole,pause,checkAnswer,
   openCard,takeSend,takeStop,ownsPanel,toggleMessages,newGoalMode,insertPlaybook,talkToLead:goalId=>focusDock(goalId),
   currentKey,exportTeam,importTeam,edit,addMember,removeMember,addPlaybook,removePlaybook,addQuestion,removeQuestion,saveTeam,deleteTeam,
   message,answer,resume,cancel,openChat,openFile});

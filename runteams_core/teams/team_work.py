@@ -22,9 +22,20 @@ _TEXT_LIMITS = {'title': 200, 'brief': 20000, 'summary': 20000, 'findings': 2000
 
 
 def _require_market_access(definition):
-    """A team rented from the market works only while its rental lasts."""
+    """A team rented from the market works only while its rental lasts.
+
+    A host that knows the account's current rental decides (its receipt supersedes the end date frozen at
+    installation, so a renewal works at once and a cancellation stops work); otherwise the frozen end date holds.
+    """
     market = definition.get('market')
-    expiry = market and market.get('expires_at')
+    if not market:
+        return
+    from runteams_core.storage.storage_context import current_provider
+    host_check = getattr(current_provider(), 'check_team_market_access', None)
+    if host_check is not None:
+        host_check(market)
+        return
+    expiry = market.get('expires_at')
     if not expiry:
         return
     from datetime import datetime, timezone

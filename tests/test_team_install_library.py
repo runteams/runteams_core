@@ -55,6 +55,7 @@ def check_directory(directory):
         _deleting_a_team_removes_its_source(check, catalog)
         _a_market_team_updates_in_place(check, catalog)
         _a_team_follows_its_source_edited_elsewhere(check, catalog)
+        _the_host_decides_whether_the_rental_holds(check, catalog)
         check.assertEqual(len([t for t in catalog.list() if t['definition']['key'] == first['team']]), 1)
 
 
@@ -234,6 +235,52 @@ class check_raises:
         self.check.assertTrue(issubclass(kind, ContractError), repr(error))
         self.check.assertIn(self.text, str(error))
         return True
+
+
+def _the_host_decides_whether_the_rental_holds(check, catalog):
+    import uuid
+    from runteams_core.storage import storage_context
+    from runteams_core.teams import team_runtime
+    daily = _template('6f1f0c0e-5c61-4c3b-9d0e-7a0d4b5f2a11', 'Daily')
+    asset = _release('Lease Crew', [daily])
+    key = team_install.install(asset, catalog, operation_id=str(uuid.uuid4()))['team']
+    market = {'listing_id': 'lease-crew', 'version': '1.0.0', 'author_id': 'a', 'expires_at': '2020-01-01T00:00:00+00:00'}
+    catalog.attach_market(key, market)
+    work = team_runtime.service()
+
+    def goal():
+        return work.create_goal(key, 'work', operation_id=str(uuid.uuid4()))['goal_id']
+
+    class Host:
+        """The provider of the library plus a host that knows the account's current rental."""
+        def __init__(self, inner, verdict):
+            self.inner, self.check_team_market_access = inner, verdict
+
+        def __getattr__(self, name):
+            return getattr(self.inner, name)
+
+    # Without a host that knows the account, the end date frozen at installation holds.
+    with check_raises(check, '租用已到期'):
+        goal()
+    seen = []
+
+    def renewed(origin):
+        seen.append(origin['listing_id'])
+
+    def cancelled(origin):
+        raise PermissionError('这个团队的租用已到期，请先在市场续租。')
+
+    inner = storage_context.current_provider()
+    # The host's receipt supersedes the frozen date: a renewal works at once.
+    with storage_context.using(Host(inner, renewed)):
+        goal()
+    check.assertEqual(seen, ['lease-crew'])
+    # ...and a cancellation stops a team whose frozen date has not passed.
+    catalog.attach_market(key, {**market, 'expires_at': None})
+    with storage_context.using(Host(inner, cancelled)):
+        with check.assertRaises(PermissionError):
+            goal()
+    goal()  # no host again: no end date, no limit
 
 
 def _a_team_follows_its_source_edited_elsewhere(check, catalog):
