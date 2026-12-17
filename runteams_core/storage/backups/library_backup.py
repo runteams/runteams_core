@@ -126,16 +126,21 @@ def folders(directory, *, source_root=None, final_root=None):
                 if not Path(item['path']).is_absolute():raise ValueError('外部工作目录引用无效。')
                 continue
             employee='library://employee-workspaces/'+key
+            from runteams_core.teams.team_backup import portable_folder, resolve_portable_folder
             if source_root is not None:
                 selected = Path(item['path'])
                 if not selected.is_absolute() or '..' in selected.parts:
                     raise ValueError('托管工作目录不属于当前资料库，未自动改选目录。')
                 selected, root = storage_path(selected), storage_path(source_root)
+                team_portable = portable_folder(selected, root) if group_name=='chats' else None
                 if selected==root/'workspaces/assistant':portable=PORTABLE_WORKSPACE
                 elif group_name=='chats' and selected==root/'employee-workspaces'/key:portable=employee
+                elif team_portable is not None:portable=team_portable
                 else:raise ValueError('托管工作目录不属于当前资料库，未自动改选目录。')
             else:portable=item['path']
+            team_rel = resolve_portable_folder(portable) if group_name=='chats' else None
             if portable==PORTABLE_WORKSPACE:relative=Path('workspaces/assistant')
+            elif team_rel is not None:relative=team_rel
             elif group_name=='chats' and portable==employee:
                 try:
                     if str(uuid.UUID(key))!=key:raise ValueError()
@@ -181,7 +186,8 @@ def verify_payload(directory, manifest, *, portable=True):
         with closing(disk.readonly_database(path)) as connection:verify_connection_calls(connection,scope,directory)
     from runteams_core.automation.device_employee_schedules import verify as verify_schedules
     from runteams_core.automation.source_pipeline_schedules import verify as verify_pipeline_schedules
-    verify_schedules(directory,scope);verify_pipeline_schedules(directory,scope)
+    from runteams_core.teams.team_backup import verify as verify_teams
+    verify_schedules(directory,scope);verify_pipeline_schedules(directory,scope);verify_teams(directory,scope)
     return manifest
 
 
@@ -196,7 +202,7 @@ def verify(directory):
     if not isinstance(directories,list) or directories!=actual:raise ValueError('备份目录不完整。')
     for name in directories:disk.safe_name(name)
     allowed=set(DATABASES)|{'manifest.json'}
-    if any(name.split('/')[0] not in allowed|set(TREES)|set(SCHEDULES)|{'work','creator-sources'} for name in [*manifest['files'],*directories]):raise ValueError('备份包含不支持的资料。')
+    if any(name.split('/')[0] not in allowed|set(TREES)|set(SCHEDULES)|{'work','creator-sources','teams'} for name in [*manifest['files'],*directories]):raise ValueError('备份包含不支持的资料。')
     return verify_payload(directory,manifest)
 
 
@@ -219,7 +225,7 @@ def _snapshot_payload(binding,destination,check):
     from runteams_core.work import device_work
     check()
     source=binding.root;scope=binding.scope
-    allowed=set(DATABASES)|set(TREES)|set(SCHEDULES)|{'work','creator-sources'}|IGNORED|{n+s for n in DATABASES for s in ('-wal','-shm')}
+    allowed=set(DATABASES)|set(TREES)|set(SCHEDULES)|{'work','creator-sources','teams'}|IGNORED|{n+s for n in DATABASES for s in ('-wal','-shm')}
     if any(p.name not in allowed for p in source.iterdir()):raise ValueError('免费版含有尚未接通的资料，未省略任何内容。')
     destination.mkdir(mode=0o700)
     if not (source/'personal.sqlite3').is_file():raise ValueError('免费版尚无已保存资料。')
@@ -238,7 +244,9 @@ def _snapshot_payload(binding,destination,check):
     from runteams_core.authoring.compilation.creator_build_backup import snapshot as build_snapshot
     from runteams_core.automation.device_employee_schedules import snapshot as schedule_snapshot
     from runteams_core.automation.source_pipeline_schedules import snapshot as pipeline_schedule_snapshot
+    from runteams_core.teams.team_backup import snapshot as team_snapshot
     schedule_snapshot(source,destination,scope,check);pipeline_schedule_snapshot(source,destination,scope,check)
+    team_snapshot(source,destination,scope,check)
     source_snapshot(source,destination,scope,check)
     build_snapshot(source,destination,scope,check)
     work=source/'work'

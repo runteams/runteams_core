@@ -41,26 +41,22 @@
 
 ## P2：云端与质量
 19. ✅ 大资产（16 MiB 压测）：`test_team_asset_loop_e2e.py` 实测满额 16 MiB 随包知识库（4 × 4 MiB 文件，序列化资产 JSON > 21.3 MiB）经 `api.creator_source_put_chunk`（1 MiB 分片上传）、`api.market_team`（`app.verify_market_team_asset` 逐项 SHA-256 校验）及 `api.market_team_delivery`（86+ 个 256 KiB 分片下载还原）全链路通过。
-20. ✅ 云端资产逐个校验（内容审核策略待 A8 产品决策）：`202612170001_market_team_validation.sql` 新增 `app.verify_market_team_asset` 并在 `api.market_team` 发布入口强制执行，逐个校验团队成员引用一致性、内部员工资产结构、头像路径与附件哈希、技能包 `SKILL.md` 及每个文件的大小／SHA-256／目录树摘要、随附知识库体积与哈希，拒绝本机路径头像、`native_tools` 与 `program_bundles`；已在本地 PostgreSQL 17 与 `runteams_dev` 实库通过正反向校验。上架是否维持直接 `approved` 仍由 A8 产品决策决定。
-21. ❌ 云端备份与多设备：团队数据是否纳入账号备份和换设备同步，需先定设计。
-22. ❌ Supabase 账单：2026-12-17 核查 `paliacci's Org`（Free 套餐）顶部仍提示 “Grace period is over · Your projects will not be able to serve requests when you use up your quota”，需账户所有者在 Billing 页面处理配额或套餐。
-23. ✅ 测试补齐与可重复端到端脚本：新增 `runteams-official/tests/test_team_asset_loop_e2e.py`（在独立 PostgreSQL 17 实例上完整跑通全量迁移、创建、使用指南／快捷问题／头像、首次发布、双语译文、商店筛选、官网 SSR、分片下载安装、知识库与模板绑定、建目标完成、发 `1.0.1` 新版、原地更新、影响预览与卸载，以及 16 MiB 大包压测）与 `test_team_market_validation_sql.py`；核心新增成员任务目录 POSIX 只读隔离、原地更新、源码回读、卸载影响与宿主租期校验测试；双仓团队相关 Python/Node 测试全部通过。（官方 `test_market_installations_frontend.py` 与 `test_web_handoff_rollout.py` 中另有若干与团队无关的旧文案断言差异，未动。）
-24. ✅ 开发市场清理：早期遗留测试上架与本轮 P1 真机联测测试上架（`p1-acceptance-crew`、`p1-retest-crew`）均已在 `runteams_dev` 下架（当前在架测试团队数为 0）。
-25. ✅ 本文件与 `team-collaboration-core.md`：已于 2026-12-17 同步 P0/P1/P2 全部闭环状态。
+20. ✅ 云端资产逐个校验：`202612170001_market_team_validation.sql` 新增 `app.verify_market_team_asset` 并在 `api.market_team` 发布入口强制执行，逐个校验团队成员引用一致性、内部员工资产结构、头像路径与附件哈希、技能包 `SKILL.md` 及每个文件的大小／SHA-256／目录树摘要、随附知识库体积与哈希，拒绝本机路径头像、`native_tools` 与 `program_bundles`，通过完整性校验即直接 `approved` 上架；已在本地 PostgreSQL 17 与 `runteams_dev` 实库通过正反向校验。
+21. ✅ 本地运行、官方云端资产存储与本地快照备份（对齐旧流水线与员工模式）：团队定义、目标与任务树（`teams/teams.sqlite3`）、工作区产出（`teams/workspace/`）与自动化计划完全在本地工作，`runteams-core` 独立运行并通过 `library_backup`（`teams/team_backup.py`）完成本地资料库快照备份、托管目录重定位与校验；`runteams-official` 提供云端资产包存储与账户购买／认领权益同步（换设备登录后侧栏自动列出已拥有的云端团队，一键下载安装到本地运行），并将团队数据库、工作区与发布记录（`team-market-listings`）纳入账户自动本地快照备份（`device_backup` / `device_maintenance`，恢复时自动暂停已启用计划）。
+22. ✅ 测试补齐与可重复端到端脚本：新增 `runteams-official/tests/test_team_asset_loop_e2e.py`（在独立 PostgreSQL 17 实例上完整跑通全量迁移、创建、使用指南／快捷问题／头像、首次发布、双语译文、商店筛选、官网 SSR、分片下载安装、知识库与模板绑定、建目标完成、发 `1.0.1` 新版、原地更新、影响预览与卸载，以及 16 MiB 大包压测）、`test_team_market_validation_sql.py` 与 `runteams-core/tests/test_team_backup.py`；核心新增成员任务目录 POSIX 只读隔离、原地更新、源码回读、卸载影响与宿主租期校验测试；双仓团队相关 Python/Node 测试全部通过。（官方 `test_market_installations_frontend.py` 与 `test_web_handoff_rollout.py` 中另有若干与团队无关的旧文案断言差异，未动。）
+23. ✅ 开发市场清理：早期遗留测试上架与本轮 P1 真机联测测试上架（`p1-acceptance-crew`、`p1-retest-crew`）均已在 `runteams_dev` 下架（当前在架测试团队数为 0）。
+24. ✅ 本文件与 `team-collaboration-core.md`：已于 2026-12-17 同步 P0/P1/P2 全部闭环状态。
 
 ## 剩余待办全景（2026-12-17 最终收敛）
 
-新架构团队作为市场资产的 **P0（1～8）、P1（9～18）与 P2 工程验证项（19、20、23、24、25）已全部开发并验证闭环**。后续仅剩外部账户／产品拍板事项，以及团队工作台后续体验演进与旧流水线退场：
+新架构团队作为市场资产的 **P0、P1、P2 全部清单项已开发并验证闭环**。后续仅剩生产上线部署与团队工作台后续体验演进／旧流水线退场：
 
-### 一、账户、部署与产品决策（需人工拍板或账户所有者操作）
+### 一、上线部署与可选扩展
 | 事项 | 说明 | 对应项 |
 |---|---|---|
-| Supabase 账单处理 | `paliacci's Org`（Free）顶部提示 `Grace period is over`，配额耗尽后将暂停服务，需账户所有者在 Billing 页处理 | 22 |
-| 上架内容审核策略 | 当前通过云端资产完整性校验后直接 `approved`；是否引入人工／自动审核队列需产品决策 | 20 |
-| 账号备份与多设备策略 | `teams.sqlite3`、目标工作区及已装市场团队是否纳入云端备份与跨设备同步，需先定设计 | 21 |
 | 生产环境与公开官网部署 | `runteams_official` 迁移与 `web/site` 团队详情上线至正式生产环境需批准后执行 | 15 |
 | 重型依赖／程序闭包上架（按需） | 当前对含第三方依赖、`native_tools`、`program_bundles` 的团队明确拦截提示；后续若开放需定闭包构建方案 | 17 |
 
 ### 二、团队协作运行时体验演进与旧流水线退场（见 `team-collaboration-core.md` 第十一、十二节）
-- **工作台体验演进**：底部对话框流式显示负责人生成过程、模型 token 用量统计与预算提示、待处理汇总、[员工页剩余迁移与验收](employee-page-parity.md)、修改验收标准以及顶部标签页标题显示团队名（注：成员写文件目录 POSIX 硬边界限制与底部对话框附件／技能发送均已完成）。
+- **工作台体验演进**：底部对话框流式显示负责人生成过程、模型 token 用量统计与预算提示、待处理汇总、[员工页剩余迁移与验收](employee-page-parity.md)、修改验收标准以及顶部标签页标题显示团队名（注：成员写文件目录 POSIX 硬边界限制、本地与官方快照备份、底部对话框附件／技能发送均已完成）。
 - **切换与清理（阶段 A、D）**：将剩余内置样板流水线手工改写为剧本式新团队，确认无历史流水线依赖后按依赖顺序清理旧 `pipelines/` 代码与旧看板前端。

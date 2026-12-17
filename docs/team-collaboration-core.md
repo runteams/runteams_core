@@ -322,7 +322,7 @@ Claude SEO 的全站审计（`seo-audit`）实际是这样做的：
 1. ~~成员写文件的范围没有强制限制~~（**已完成**：成员任务会话 `cwd` 已绑定各自 `tasks/<task_id>/`，且 `TeamWorkspace.guard_run` 在成员轮次执行期间将目标根目录、`shared/`、`deliverable/` 及其他成员任务目录收紧为 POSIX 只读，`test_team_runtime.py` 已验证越界写拒绝）。
 2. 底部对话框里看不到负责人正在生成的回复，只有"正在处理"提示，回复完成后才显示；也还不能附带文件。
 3. 还没有 token 用量统计，预算目前只靠轮次。
-4. 备份还没包含 `teams.sqlite3` 和团队工作区。
+4. ~~备份还没包含 `teams.sqlite3` 和团队工作区~~（**已完成**：对齐旧流水线与员工模式——资产与任务数据完全本地工作，`runteams-core` 的 `library_backup` 与 `runteams-official` 的 `device_backup` 均已纳入 `teams/teams.sqlite3`、`teams/workspace`、托管工作目录重定位与 `team-market-listings`，`official` 云端负责资产包分发存储与跨设备权益拉取）。
 5. 顶部标签页标题在团队页仍显示"工作区"。
 6. 删除团队后，它已完成的目标只能通过链接打开。
 7. 还没做：待处理汇总、员工页"跨目标的任务"、改验收标准。
