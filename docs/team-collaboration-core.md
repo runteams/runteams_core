@@ -319,7 +319,7 @@ Claude SEO 的全站审计（`seo-audit`）实际是这样做的：
 
 ### 已知问题与下一步
 
-1. 成员写文件的范围没有强制限制，只在登记产出时检查。实测有成员在目标根目录建了文件夹。需要在对话工作目录的写权限上限制。
+1. ~~成员写文件的范围没有强制限制~~（**已完成**：成员任务会话 `cwd` 已绑定各自 `tasks/<task_id>/`，且 `TeamWorkspace.guard_run` 在成员轮次执行期间将目标根目录、`shared/`、`deliverable/` 及其他成员任务目录收紧为 POSIX 只读，`test_team_runtime.py` 已验证越界写拒绝）。
 2. 底部对话框里看不到负责人正在生成的回复，只有"正在处理"提示，回复完成后才显示；也还不能附带文件。
 3. 还没有 token 用量统计，预算目前只靠轮次。
 4. 备份还没包含 `teams.sqlite3` 和团队工作区。
@@ -379,3 +379,4 @@ Claude SEO 的全站审计（`seo-audit`）实际是这样做的：
   - ① **真机全生命周期验证**：新建干净团队完成首次发布（`1.0.0`）→ 免费认领安装 → 建目标跑通 → 第二次发版（`1.0.1`，版本号从市场在架版本续算并完整回填定价、简介、系统／模型声明与样例）→ 详情页原地更新（保留团队 key、已有目标、已建计划与模型选择；修复了发布窗口未提交团队知识库勾选的问题 `market-publish.js`，以及发版后模板 UUID 重新生成导致已添加计划与新版模板脱钩的问题 `team_automation.rebind_templates`）→ 发布者管理页下架、重新上架、改上架信息。市场安装的团队已禁止改名。
   - ② **付费订阅、租期与过期恢复全链路对齐旧流水线**：核心 `team_work._require_market_access` 接入宿主 `AccountStorage.check_team_market_access`（`team_market.require_current_lease` 实时核对有效租期）；官方侧补齐订阅定价发布、结账与续订回调（`renewWorkspace='team'`）、侧栏“未获取／已到期”占位与一键安装（`marketRows('team')`）、账户库存／租用／账单／作品管理页对 `team` 的识别，以及到期只读归档页（展示历史目标与对话并提供续订恢复原团队入口）。
   - ③ **云端迁移台账对齐、遗留清理与内部员工逐个校验（`runteams_dev`）**：`supabase_migrations.schema_migrations` 已完整对齐仓库 `202612130001`～`202612170001`（含补跑 `202612150001` 本地译文与 `202612150002` 包体积规则），两条早期测试上架（`team-508209b235ffc4e6b834b100`、`team-5a56a4de8c63d7deb571a8d4`）已下架；新增并应用 `202612170001_market_team_validation.sql`（`app.verify_market_team_asset`），在 `api.market_team` 发布入库前逐个校验内部员工结构、头像路径与附件哈希、技能包 `SKILL.md` 与逐文件 SHA-256／目录树摘要及随附知识库，拒绝 `native_tools` 与 `program_bundles`，已通过本地 PostgreSQL 17 单测与 `runteams_dev` 正反向实测。
+  - ④ **P1 市场功能完整性、成员写边界硬锁与 P2 大包端到端压测收口（2026-12-17）**：打通团队使用指南成员配置／连接聚合、AI 引导草稿与安装后首次欢迎弹窗及概览「查看引导」；打通团队快捷问题发布页编辑、AI 市场文案草稿与发版后中英译文自动回写（`market_author_translation`）；开放团队自定义图标上传与随包上架展示（`avatar_url`）；扩展商店「探索团队／仅团队」筛选（同时包含 `pipeline` 与 `team`）及公开官网 `web/site` 团队详情与唤醒回跳；补齐已装市场团队侧栏／概览／对话卸载入口与 `uninstall_preview` 影响确认弹窗；补齐自建团队侧栏「从源码同步」回读入口及含本机工具（如 `ffprobe`）／第三方依赖团队的清晰中文发布拦截提示；加固成员任务目录 POSIX 只读隔离（`TeamWorkspace.guard_run`）；新增可重复端到端回归与 16 MiB 随包知识库分片压测脚本 `runteams-official/tests/test_team_asset_loop_e2e.py`，全部真机与自动化回归通过。

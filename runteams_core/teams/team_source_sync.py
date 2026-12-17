@@ -25,11 +25,18 @@ def _cuts(store, definition):
     return cuts
 
 
+def latest_files(store, source_id):
+    """Read the head revision of `source_id` so edits saved via `Revisions` are never lost."""
+    from runteams_core.authoring.source.creator_source_revisions import Revisions
+    with Revisions(store, source_id).current_snapshot() as (_, files):
+        return dict(files)
+
+
 def _carried(store, base, files):
     """Keep what was added to the saved source (knowledge, samples, guide, automation) when the definition changes."""
     if not base:
         return files
-    old = store.files(base['source_id'])
+    old = latest_files(store, base['source_id'])
     old_team = strict_json(old[team_project.TEAM_PATH])
     generated = set(files)
     vendored = tuple(prefix + '/' for prefix in strict_json(old.get('dependencies.sources.json') or b'{}').values())
@@ -74,7 +81,7 @@ def definition_from_source(reference, key):
     store = current_store(device_data.identity()['cache_scope'])
     if not store._directory(reference['source_id']).exists():
         raise ContractError('团队源码不存在。')
-    files = store.files(reference['source_id'])
+    files = latest_files(store, reference['source_id'])
     if reference['team_source'] not in (strict_json(files['project.json']).get('entrypoints') or {}).get('teams', []):
         raise ContractError('团队源码里没有这个团队。')
     source = strict_json(files[reference['team_source']])
@@ -104,7 +111,63 @@ def templates(definition):
     store = current_store(device_data.identity()['cache_scope'])
     if not base or not store._directory(base['source_id']).exists():
         return []
-    return automation_template_contract.read(store.files(base['source_id']), base['team_source'])
+    return automation_template_contract.read(latest_files(store, base['source_id']), base['team_source'])
+
+
+def source_extras(definition):
+    """Return `(avatar, avatar_src, usage_guide, quick_questions)` from the team's saved source."""
+    from runteams_core.pipelines import pipeline_avatars
+    base = definition.get('source')
+    if not base:
+        return '', '', None, None
+    try:
+        store = current_store(device_data.identity()['cache_scope'])
+        if not store._directory(base['source_id']).exists():
+            return '', '', None, None
+        files = latest_files(store, base['source_id'])
+        source = strict_json(files.get(base['team_source'], b'{}'))
+        guide = (source.get('configuration') or {}).get('usage_guide')
+        questions = source.get('quick_questions') or None
+        if 'avatar' not in source:
+            return '', '', guide, questions
+        fields = pipeline_avatars.source_fields(source, files)
+        return source['avatar'], pipeline_avatars.image_src(fields), guide, questions
+    except Exception:
+        return '', '', None, None
+
+
+def avatar_info(definition):
+    """Return `(avatar, avatar_src)` from the team's saved source, or `('', '')` when unset."""
+    avatar, src, _, _ = source_extras(definition)
+    return avatar, src
+
+
+def set_avatar(definition, avatar_choice, *, operation_key=None):
+    """Save a chosen preset or uploaded picture into the team's saved source."""
+    import uuid
+    from runteams_core.authoring.source.creator_source_revisions import Revisions
+    from runteams_core.foundation.contracts import ContractError
+    from runteams_core.pipelines import pipeline_avatars
+    if definition.get('market') is not None:
+        raise ContractError('从市场安装的团队不能直接修改。')
+    reference = ensure(definition)
+    store = current_store(device_data.identity()['cache_scope'])
+    revisions = Revisions(store, reference['source_id'])
+    with revisions.current_snapshot() as (base_rev, files):
+        files = dict(files)
+        source = strict_json(files[reference['team_source']])
+        if isinstance(avatar_choice, str) and avatar_choice.startswith(pipeline_avatars.PREFIX):
+            if not pipeline_avatars.preset_src(avatar_choice):
+                raise ContractError('预设图标不存在。')
+            next_source = {**source, 'avatar': avatar_choice}
+        else:
+            path, picture = pipeline_avatars.prepare_picture(avatar_choice)
+            files[path] = picture
+            next_source = {**source, 'avatar': path}
+        files[reference['team_source']] = canonical(next_source)
+    revisions.commit(files, base_rev, operation_key or ('avatar-' + uuid.uuid4().hex))
+    _, src = avatar_info({**definition, 'source': reference})
+    return reference, src
 
 
 def ensure(definition):

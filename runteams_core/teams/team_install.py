@@ -46,18 +46,50 @@ def _employee_files(member_key, ref, asset):
 _UNSUPPORTED = (('native_tools', '随团队发布的本机工具'), ('program_bundles', '随团队发布的程序'))
 
 
-def distribution_blocker(asset, files=None):
+def distribution_blocker(asset=None, files=None):
     """Why this team cannot travel through the market yet, in words for its author; None when it can.
 
     A team installs without third-party packages, native tools or program attachments, so the author side
     refuses exactly what the install side would refuse. `files` is the team's saved source, when known.
     """
     from runteams_core.authoring.creator_contracts import strict_json
-    if files is not None and strict_json(files[strict_json(files['project.json'])['dependency_lock']])['dependencies']:
-        return '团队里的成员依赖第三方程序包，本机可以使用，但暂不能发布到市场。'
-    for field, label in _UNSUPPORTED:
-        if field in asset:
-            return '团队含{}，暂不能发布到市场。'.format(label)
+    if files is not None:
+        project = strict_json(files['project.json'])
+        if strict_json(files[project['dependency_lock']])['dependencies']:
+            return '团队里的成员依赖第三方程序包，本机可以使用，但暂不能发布到市场。'
+        entries = [*(project.get('entrypoints', {}).get('teams') or ()),
+                   *(project.get('entrypoints', {}).get('employees') or ())]
+        tools = []
+        has_programs = False
+        for entry in entries:
+            if entry not in files:
+                continue
+            doc = strict_json(files[entry])
+            for pin in doc.get('native_tools') or ():
+                name = str(pin).split('@', 1)[0].strip()
+                if name and name not in tools:
+                    tools.append(name)
+            if doc.get('programs'):
+                has_programs = True
+        if tools:
+            return '团队含随团队发布的本机工具（{}），暂不能发布到市场。'.format('、'.join(tools))
+        if has_programs:
+            return '团队含随团队发布的程序，暂不能发布到市场。'
+    if asset is not None:
+        for field, label in _UNSUPPORTED:
+            if field in asset:
+                return '团队含{}，暂不能发布到市场。'.format(label)
+        member_tools = []
+        for row in asset.get('employees') or ():
+            emp = (row.get('asset') or {}).get('employee') or {}
+            for pin in emp.get('native_tools') or ():
+                name = str(pin).split('@', 1)[0].strip()
+                if name and name not in member_tools:
+                    member_tools.append(name)
+            if (row.get('asset') or {}).get('program_bundles'):
+                return '团队含随团队发布的程序，暂不能发布到市场。'
+        if member_tools:
+            return '团队含随团队发布的本机工具（{}），暂不能发布到市场。'.format('、'.join(member_tools))
     return None
 
 
@@ -219,7 +251,7 @@ def export(definition):
     if not any(member.get('employee') for member in definition['members']):
         raise ContractError('团队里至少要有一名完整的员工（员工源和技能的工作声明）才能上架。')
     reference = team_source_sync.ensure(definition)
-    files = current_store(device_data.identity()['cache_scope']).files(reference['source_id'])
+    files = team_source_sync.latest_files(current_store(device_data.identity()['cache_scope']), reference['source_id'])
     try:
         asset = compile_definitions(files, compile_source(files), require=True)['teams'][reference['team_source']]
     except KeyError:

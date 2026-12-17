@@ -63,7 +63,7 @@ async function openWorkerAvatarPicker(event,assetTarget){
   event?.preventDefault();event?.stopPropagation();const anchor=event?.currentTarget||document.getElementById('worker_avatar');if(!anchor)return;
   if(_workerAvatarTarget){const same=_workerAvatarAnchor===anchor&&workerAvatarTargetCurrent(_workerAvatarTarget);closeWorkerAvatarPicker();if(same)return;}
   const entry=assetTarget?null:workerAvatarEditableEntry();if(!assetTarget&&!entry)return;
-  const scope=_employeeBusinessScopeSequence,owner=S.conversationPanel,pipeline=assetTarget?.kind==='pipeline';
+  const scope=_employeeBusinessScopeSequence,owner=S.conversationPanel,pipeline=assetTarget?.kind==='pipeline'||assetTarget?.kind==='team';
   const target=assetTarget||{
     current:()=>scope===_employeeBusinessScopeSequence&&owner===S.conversationPanel&&workerAvatarEditableEntry()?.key===entry.key,
     identity:()=>RunTeamsEmployeeDirectory.entryFor(entry.key)?.record,

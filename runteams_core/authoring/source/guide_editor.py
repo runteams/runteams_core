@@ -17,12 +17,15 @@ def describe(files, identity, revision, kind, entry):
     asset = source['pipeline'] if kind == 'pipeline' else source['team'] if kind == 'team' else source
     definition = source.get('configuration', EMPTY)
     owners = [{'id': '', 'name': asset['name'], **_declarations(definition)}]
-    if kind == 'pipeline':
+    if kind in ('pipeline', 'team'):
         # Application bindings belong to an employee, never to the board.
         owners[0].pop('application_requirements', None)
         for member in source['employees']:
-            names = [p['name'] for p in asset['positions']
-                     if p.get('kind') == 'employee' and p['employee_ref'] == member['ref']]
+            if kind == 'pipeline':
+                names = [p['name'] for p in asset['positions']
+                         if p.get('kind') == 'employee' and p['employee_ref'] == member['ref']]
+            else:
+                names = [m['name'] for m in asset['members'] if m.get('employee_ref') == member['ref']]
             if not names:
                 continue
             if 'dependency' in member:

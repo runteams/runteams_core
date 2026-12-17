@@ -280,7 +280,7 @@
    try{
     result=this.saveSource?await this.saveSource(body):
      await RunTeamsHost.employeeConfiguration.request('/api/creator-source/drafts/'+id+'/questions','POST',
-      {...body,selection:conversationAuthoringSelection(kind,id,entry)},this.token);
+      {...body,selection:(kind==='team'?globalThis.RunTeamsTeams?.authoringSelection?.(id,entry):null)||conversationAuthoringSelection(kind,id,entry)},this.token);
     if(!result?.revision)throw Error();
    }catch(error){
     this.busy=false;

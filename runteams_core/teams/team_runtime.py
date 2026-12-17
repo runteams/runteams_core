@@ -189,7 +189,8 @@ def ensure_chat(work, task):
         chat_id = _workspace_chat(context, selection)
         store.set_chat_channel_title(chat_id, title)
     goal_dir = work.workspace.prepare(task['goal_id'], task['id'])
-    bind_team_task_directory(chat_id, str(goal_dir.resolve()), task['id'])
+    directory = goal_dir if role == 'lead' else work.workspace.task(task['goal_id'], task['id'])
+    bind_team_task_directory(chat_id, str(directory.resolve()), task['id'])
     with work.store.write() as connection:
         current = task_row(connection, task['id'])
         if current['chat_id']:
@@ -313,7 +314,8 @@ class TeamExecutor:
                 prompt = team_prompts.wake_message(work, claimed)
                 work.record_prompt(claimed['run_id'], prompt)
             operation = 'team-run:{}'.format(claimed['run_id'])
-            state, text = self.run_turn(chat_id, prompt, cancel, operation)
+            with work.workspace.guard_run(task):
+                state, text = self.run_turn(chat_id, prompt, cancel, operation)
             if state != 'completed':
                 error = '{}：{}'.format(state, text or '')
         except Exception as exc:

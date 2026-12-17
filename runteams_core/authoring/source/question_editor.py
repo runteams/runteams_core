@@ -22,11 +22,13 @@ def _translate(text, target, selection):
 
 def _groups(files, kind, entry):
     entries = strict_json(files['project.json'])['entrypoints']
-    if kind not in ('pipeline', 'employee') or entry not in entries.get(kind + 's', []):
+    if kind not in ('pipeline', 'employee', 'team') or entry not in entries.get(kind + 's', []):
         raise ValueError('请重新打开资产。')
     source = strict_json(files[entry])
     if kind == 'pipeline':
         return [(entry, source, source['pipeline'].setdefault('quick_questions', []), True)]
+    if kind == 'team':
+        return [(entry, source, source.setdefault('quick_questions', []), True)]
     shared = {directory for other in entries['employees'] if other != entry
               for directory in strict_json(files[other])['skill_dirs']}
     groups = []
@@ -137,7 +139,7 @@ def _apply(files, body):
         peers = (item.get('translations', {}).get(lang, item) for item in questions if item is not row)
         if any(peer[key].strip() == text[key].strip() for peer in peers for key in ('title', 'prompt')):
             row.pop('translations')
-    if kind == 'pipeline':
+    if kind in ('pipeline', 'team'):
         validate_quick_questions(questions)
     else:
         for lang in ('zh-CN', 'en'):

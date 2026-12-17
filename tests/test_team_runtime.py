@@ -229,3 +229,26 @@ class TeamWorkspaceReadTest(unittest.TestCase):
             for bad in ('../../secret.txt', str(Path(directory) / 'secret.txt'), 'deliverable/missing.md'):
                 with self.assertRaises(team_runtime.ContractError):
                     workspace.read(7, bad)
+
+    def test_member_run_is_sealed_to_its_own_task_folder(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = TeamWorkspace(Path(directory) / 'w')
+            base = workspace.prepare(7, 11)
+            workspace.prepare(7, 12)
+            (base / 'shared' / 'corpus.txt').write_text('shared facts', encoding='utf-8')
+            (workspace.task(7, 12) / 'peer.txt').write_text('peer note', encoding='utf-8')
+            member_task = {'id': 11, 'goal_id': 7, 'owner_kind': 'member'}
+            with workspace.guard_run(member_task):
+                # Readable across the goal workspace:
+                self.assertEqual((base / 'shared' / 'corpus.txt').read_text(encoding='utf-8'), 'shared facts')
+                self.assertEqual((workspace.task(7, 12) / 'peer.txt').read_text(encoding='utf-8'), 'peer note')
+                # Writable inside its own task folder:
+                (workspace.task(7, 11) / 'findings.md').write_text('mine', encoding='utf-8')
+                self.assertEqual(workspace.check_output(member_task, 'findings.md'), 'tasks/11/findings.md')
+                # OS kernel blocks writes to goal root, shared/, deliverable/, and sibling task folders:
+                for forbidden in (base / 'stray.txt', base / 'shared' / 'tamper.txt',
+                                  base / 'deliverable' / 'final.md', workspace.task(7, 12) / 'tamper.txt'):
+                    with self.assertRaises(PermissionError):
+                        forbidden.write_text('nope', encoding='utf-8')
+            # Restored after the turn so the lead and cleanup can write freely:
+            (base / 'deliverable' / 'final.md').write_text('done', encoding='utf-8')

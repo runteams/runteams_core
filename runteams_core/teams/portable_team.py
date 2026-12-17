@@ -54,8 +54,16 @@ def verified_team_asset(value):
         from runteams_core.assets import workspace_background
         workspace_background.image_src(value)
     if 'configuration' in value:
+        from runteams_core.configuration.asset_onboarding import check_usage_guide
         from runteams_core.configuration.configuration_schema import validate_declaration
-        validate_declaration(current_owner(value)['configuration'])
+        checked_configuration = current_owner(value)['configuration']
+        validate_declaration(checked_configuration)
+        try:
+            check_usage_guide(checked_configuration, {
+                row['ref']: current_owner(row['asset']['employee']).get('configuration', {'groups': []})
+                for row in rows if row['ref'] in bound})
+        except ValueError as error:
+            raise ContractError(str(error)) from error
     if 'program_bundles' in value:
         from runteams_core.authoring.compilation.creator_mcp_source import verify_pipeline_programs
         try:

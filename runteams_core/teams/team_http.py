@@ -12,7 +12,7 @@ _QUESTION = re.compile(r'^/api/teams/questions/([1-9][0-9]*)/answer$')
 _RESUME = re.compile(r'^/api/teams/goals/([1-9][0-9]*)/resume$')
 _PAUSE = re.compile(r'^/api/teams/goals/([1-9][0-9]*)/pause$')
 _FILE = re.compile(r'^/api/teams/goals/([1-9][0-9]*)/file$')
-_TEAM = re.compile(r'^/api/teams/t/([a-z][a-z0-9-]{0,79})(?:/(delete|source|read-source|automations|export|models))?$')
+_TEAM = re.compile(r'^/api/teams/t/([a-z][a-z0-9-]{0,79})(?:/(delete|source|read-source|avatar|automations|export|models))?$')
 
 
 def handles(path):
@@ -107,6 +107,15 @@ def post(path, body, *, wake=lambda: None):
             if not {'source', 'revision'} <= body.keys():
                 raise ContractError('请指明要读回的团队源码和团队版本。')
             return team_source_sync.adopt(catalog, match.group(1), body['source'], revision=body['revision']), 200
+        if match and match.group(2) == 'avatar':
+            from runteams_core.teams import team_source_sync
+            if 'avatar' not in body:
+                raise ContractError('请选择要保存的团队图标。')
+            definition = catalog.get(match.group(1))
+            reference, avatar_src = team_source_sync.set_avatar(
+                definition, body['avatar'], operation_key=body.get('operation_id'))
+            catalog.attach_source(match.group(1), reference)
+            return {'reference': reference, 'avatar_src': avatar_src}, 200
         if match and match.group(2) == 'source':
             from runteams_core.teams import team_source_sync
             definition = catalog.get(match.group(1))

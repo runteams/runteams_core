@@ -260,20 +260,24 @@ function run(f){
  paint();
 }
 function targetFor(which){
+ if(which==='team')return window.RunTeamsTeams?.guideWorkspace?.();
  if(which==='pipeline')return window.RunTeamsSourcePipelines?.taskWorkspace?.();
  return S.conversationPanel;
 }
 function contextFor(subject){
- const pipeline=!!subject?.reference&&subject===targetFor('pipeline');
+ const team=!!subject?.teamKey&&subject===targetFor('team');
+ const pipeline=!team&&!!subject?.reference&&subject===targetFor('pipeline');
  if(!subject||RunTeamsHost.session.readOnly(S))return;
  if(pipeline&&(!subject.data||subject.data.ui?.mode==='creator'||subject.recovering))return;
- const entry=pipeline?null:RunTeamsEmployeeConfiguration.workTarget(subject);
- if(!pipeline&&!entry)return;
- const ref=pipeline?subject.reference:entry.reference,token=scope();
- const kind=pipeline?'pipeline':'employee';
- const identity=pipeline?RunTeamsSourcePipelines.referenceKey?.(ref):RunTeamsEmployeeDirectory.referenceKey(ref);
+ if(team&&!subject.team)return;
+ const entry=pipeline||team?null:RunTeamsEmployeeConfiguration.workTarget(subject);
+ if(!pipeline&&!team&&!entry)return;
+ const ref=team?subject.teamKey:pipeline?subject.reference:entry.reference,token=scope();
+ const kind=team?'team':pipeline?'pipeline':'employee';
+ const identity=team?subject.teamKey+':'+(subject.team.definition?.market?.version||subject.team.revision||0):
+  pipeline?RunTeamsSourcePipelines.referenceKey?.(ref):RunTeamsEmployeeDirectory.referenceKey(ref);
  const id=JSON.stringify([kind,identity||ref]);
- const current=()=>scope()===token&&targetFor(kind)===subject&&(pipeline?subject.reference===ref:RunTeamsEmployeeConfiguration.workTarget(subject)?.key===entry.key);
+ const current=()=>scope()===token&&targetFor(kind)===subject&&(team?subject.teamKey===ref:pipeline?subject.reference===ref:RunTeamsEmployeeConfiguration.workTarget(subject)?.key===entry.key);
  return {subject,entry,kind,current,scope:token,key:'runteams.usageGuide.'+id};
 }
 function deviceKey(key){
@@ -321,6 +325,13 @@ async function readInfo(c){
   name=c.entry.record.name||appEntry?.record?.name||'';
   owners=[await loadOwner({id:'',name},c.entry,appEntry)];
   if(typeof workerAvatarMarkup==='function')avatar=workerAvatarMarkup({...appEntry?.record,...s.employee_binding});
+ }else if(c.kind==='team'){
+  const item=s.team,def=item.definition;
+  name=def.name;
+  avatar=s.avatarMarkup||'';
+  const base={id:'',name,groups:[],application_requirements:[],target:null,base:{},values:{},states:{},revision:item.revision||0,definition_sha256:def.key,connected:new Map(),usage_guide:item.usage_guide};
+  const members=(s.memberEntries||[]).filter(m=>m.entry);
+  owners=[base,...await Promise.all(members.map(m=>loadOwner({id:m.member.key,name:m.member.name},m.entry,m.entry)))];
  }else{
   const snapshot=await RunTeamsSourcePipelines.request('settings',{reference:s.reference,include_configuration:true});
   if(!c.current())return;
@@ -392,13 +403,13 @@ async function load(subject,auto=false,action=''){
  if(action){enter(state,action==='review'||!state.count);return true;}
  // On wide screens the board opens its overview by default. Keep explicit
  // work, position and activity views free of automatic dialogs.
- const overview=state.kind==='pipeline'&&window.RunTeamsAssetOverview?.pipeline()&&!S.sel.activityExpanded;
+ const overview=(state.kind==='pipeline'&&window.RunTeamsAssetOverview?.pipeline()&&!S.sel.activityExpanded)||(state.kind==='team'&&S.sel?.type==='team-overview');
  if(auto&&state.d.enabled&&!readLocal(state.key)&&!subject.busy&&!subject.messages?.length&&(!S.sel||overview)&&
   !document.querySelector('dialog[open],#modalHost,#childModalHost'))enter(state,false);
  if(state.current())render();
 }
 function refresh(){
- const subject=targetFor('pipeline')||targetFor('employee');
+ const subject=targetFor('team')||targetFor('pipeline')||targetFor('employee');
  const state=sessions.get(subject);
  if(state?.current()&&!active?.open)void load(subject);
 }
@@ -417,7 +428,7 @@ function section(subject){
  return `<div class="ug-section"><b>${esc(t('title'))}</b><button type="button" class="btn ghost" data-guide-open="${c.kind}" data-review>${esc(t('open'))}${ICON('chev')}</button></div>`;
 }
 function home(panel,composer){
- const subject=panel?.context?.source_pipeline_workspace?targetFor('pipeline'):panel;
+ const subject=panel?.context?.source_pipeline_workspace?targetFor('pipeline'):(S.surface==='team-goals'?targetFor('team'):null)||panel;
  const c=sessions.get(subject);
  if(!c?.info||!c.current()||!c.d.enabled||!c.count)return '';
  const {title,description:notice}=c.d;

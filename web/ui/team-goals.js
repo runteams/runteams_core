@@ -118,7 +118,7 @@
    await readView();
   }catch(error){view.error=error.message;}
   view.loading=false;
-  if(state.view===view){paint();schedulePoll();}
+  if(state.view===view){paint();schedulePoll();if(board&&guideWorkspace())void globalThis.RunTeamsUsageGuide?.load(view,!view.goals?.length);}
  }
  function leave(){hideRole();stopPolling();state.view=null;state.editor=null;}
  function refreshRail(){if(S.surface!=='team-goals')paint();}
@@ -180,15 +180,38 @@
  }
 
  // -- sidebar ---------------------------------------------------------------
+ function teamIcon(item,head=false){
+  const cls=head?'team-head-icon':'team-rail-icon';
+  return item?.avatar_src?`<span class="${cls} av has-image"><img src="${esc(item.avatar_src)}" alt=""></span>`:`<span class="${cls}">${ICON('flow')}</span>`;
+ }
  function sidebar(){
   const active=S.surface==='team-goals'?state.view?.teamKey:'';
-  const rows=state.teams.map(item=>{
+  const rows=state.teams.filter(item=>!globalThis.RunTeamsHost?.assets?.placeholderPipeline?.({asset_type:'team',listing_id:item.definition.market?.listing_id})).map(item=>{
    const team=item.definition,on=team.key===active;
    const badge=item.open_goals?`<span class="team-rail-count">${item.open_goals}</span>`:'';
-   return `<div class="rl rail-source-pipeline-row"><a class="pl${on?' on':''}" aria-current="${on?'page':'false'}" href="/teams/${esc(team.key)}" onclick="event.preventDefault();RunTeamsTeams.go('/teams/${esc(team.key)}')"><span class="rail-pipeline-main"><span class="team-rail-icon">${ICON('flow')}</span><span class="nm rail-marquee"><span class="rail-marquee-text">${esc(team.name)}</span></span></span>${badge}</a></div>`;
-  }).join('');
+   const more=`<button type="button" class="rail-source-pipeline-more" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(team.name)}" onclick="RunTeamsTeams.railMenu(event,'${esc(team.key)}')">${ICON('more')}</button>`;
+   return `<div class="rl rail-source-pipeline-row" data-team-row="${esc(team.key)}" oncontextmenu="RunTeamsTeams.railMenu(event,'${esc(team.key)}')"><a class="pl${on?' on':''}" aria-current="${on?'page':'false'}" href="/teams/${esc(team.key)}" onclick="event.preventDefault();RunTeamsTeams.go('/teams/${esc(team.key)}')"><span class="rail-pipeline-main">${teamIcon(item)}<span class="nm rail-marquee"><span class="rail-marquee-text">${esc(team.name)}</span></span></span>${badge}</a>${more}</div>`;
+  }).join('')+(globalThis.RunTeamsHost?.assets?.marketRows?.('team')||'');
   const creating=S.surface==='team-goals'&&state.view?.kind==='team-new';
   return rows+`<div class="rl rail-source-pipeline-row"><a class="pl team-rail-new${creating?' on':''}" href="/teams/new" onclick="event.preventDefault();RunTeamsTeams.go('/teams/new')"><span class="rail-pipeline-main"><span class="team-rail-icon">${ICON('plus')}</span><span class="nm">${tag('newTeam','新建团队')}</span></span></a></div>`;
+ }
+ function railMenu(event,teamKey){
+  event.preventDefault();event.stopPropagation();
+  const item=teamFor(teamKey);if(!item)return;
+  const team=item.definition,items=[];
+  if(team.market){
+   items.push({label:L('openListing','查看商店详情'),labelKey:'teamGoals.openListing',icon:'store',fn:()=>RunTeamsHost.teams.openListing?.(team.market.listing_id)});
+   const extra=globalThis.RunTeamsHost?.assets?.uninstallAction?.('team',team,false);
+   if(extra)items.push({divider:true},extra);
+  }else{
+   items.push({label:L('teamSettings','团队设置'),labelKey:'teamGoals.teamSettings',icon:'sliders',fn:()=>go('/teams/'+team.key+'/settings')});
+   if(team.source||state.view?.teamKey===team.key&&state.view?.source)
+    items.push({label:L('readSource','从源码同步'),labelKey:'teamGoals.readSource',icon:'refresh',fn:()=>readSource(team.key)});
+   items.push({label:L('exportTeam','导出团队'),labelKey:'teamGoals.exportTeam',icon:'download',fn:()=>exportTeam(team.key)});
+  }
+  const anchor=event.currentTarget?.closest?.('[data-team-row]')?.querySelector('.rail-source-pipeline-more')||event.currentTarget;
+  const options=event.type==='contextmenu'?{at:{x:event.clientX,y:event.clientY}}:{align:'right'};
+  openMenu(anchor,items,{variant:'railItem',dismissOnScroll:'#rgRail .railmid',...options});
  }
  async function ensureTeams(){if(state.teamsLoaded)return;try{await readTeams();}catch{}refreshRail();}
 
@@ -196,7 +219,9 @@
  function header(){
   const view=state.view;if(!view)return '';
   const team=teamFor(view.teamKey);
-  const icon=`<span class="conversation-panel-context-icon bot"><span class="team-head-icon">${ICON('flow')}</span></span>`;
+  const canEditIcon=!!(team&&!team.definition.market&&typeof openWorkerAvatarPicker==='function');
+  const icon=canEditIcon?`<button type="button" class="conversation-panel-context-icon bot worker-avatar-button" aria-label="${esc(L('changeIcon','更换团队图标'))}" aria-haspopup="dialog" aria-expanded="false" onclick="RunTeamsTeams.editIcon(event)">${teamIcon(team,true)}</button>`:
+   `<span class="conversation-panel-context-icon bot">${teamIcon(team,true)}</span>`;
   let title,controls='',trailing='',editable=false;
   if(view.kind==='team-new')title=L('newTeam','新建团队');
   else if(!team)title=L('teams','团队');
@@ -206,7 +231,7 @@
   }else{
    title=team.definition.name;editable=!team.definition.market;
    trailing=`<button data-menu-trigger="quiet" type="button" class="conversation-header-action conversation-employee-session conversation-session-switcher" title="${esc(L('goalHistory','目标对话'))}" aria-label="${esc(L('goalHistory','目标对话'))}" data-app-i18n-title="teamGoals.goalHistory" data-app-i18n-aria-label="teamGoals.goalHistory" aria-haspopup="menu" aria-expanded="false" onclick="RunTeamsTeams.goalMenu(event)">${ICON('message-circle-more')}</button>`;
-   controls=RunTeamsShell.headerAction({label:RunTeamsLocale.t('pipelineRuntime.roles'),labelKey:'pipelineRuntime.roles',icon:ICON('sliders'),
+   controls=(guideWorkspace()&&globalThis.RunTeamsUsageGuide?.trigger(view)||'')+RunTeamsShell.headerAction({label:RunTeamsLocale.t('pipelineRuntime.roles'),labelKey:'pipelineRuntime.roles',icon:ICON('sliders'),
     action:'RunTeamsTeams.models()',className:'pipeline-models-trigger'})+RunTeamsAssetOverview.trigger(!view.goals);
   }
   const attributes=editable?` role="button" tabindex="0" aria-label="${esc(L('renameTeam','{name}，编辑团队名称',{name:title}))}" onclick="RunTeamsTeams.rename(event)" onkeydown="RunTeamsTeams.rename(event)"`:'';
@@ -232,6 +257,21 @@
    titleFor:goal=>goal.title,
    select:goal=>focusDock(goal.id),
    create:()=>newGoalMode()
+  });
+ }
+ function editIcon(event){
+  const view=state.view,team=teamFor(view?.teamKey);
+  if(!team||team.definition.market||typeof openWorkerAvatarPicker!=='function')return;
+  return openWorkerAvatarPicker(event,{
+   kind:'team',
+   current:()=>state.view===view&&!!teamFor(view.teamKey)&&!teamFor(view.teamKey).definition.market,
+   identity:()=>{const cur=teamFor(view.teamKey);return {avatar:cur?.avatar||'',avatar_src:cur?.avatar_src||''};},
+   async save(avatar){
+    const reply=await api('/api/teams/t/'+encodeURIComponent(view.teamKey)+'/avatar','POST',{avatar,operation_id:'avatar-'+opId().replace(/-/g,'')});
+    if(reply.error)throw Error(reply.error);
+    if(state.view===view&&reply.reference)view.source=reply.reference;
+    await readTeams();refreshRail();if(state.view===view)paint();
+   }
   });
  }
  function rename(event){
@@ -527,7 +567,7 @@
   return `${target}<button type="button" class="pipeline-messages-toggle" aria-expanded="${expanded}" aria-controls="conversation_scroll" aria-label="${label}" title="${label}" data-app-i18n-aria-label="${key}" data-app-i18n-title="${key}" onclick="RunTeamsTeams.toggleMessages()">${ICON('chev')}</button>`;
  }
  function dockChips(){
-  const definition=teamFor(state.view.teamKey)?.definition,questions=definition?.quick_questions||[];
+  const team=teamFor(state.view.teamKey),definition=team?.definition,questions=team?.quick_questions||definition?.quick_questions||[];
   if(state.view.dockGoalId||(questions.length&&S.sel?.type==='team-overview'))return '';
   const playbooks=(definition?.playbooks||[]).filter(item=>item.name).map(item=>({title:item.name,prompt:L('usePlaybook','按「{name}」：',{name:item.name})}));
   const items=questions.length?questions:playbooks;
@@ -658,8 +698,14 @@
  // team's goals as work records. A team has no configuration form or version yet.
  // The saved source is what the market publishes; opening the overview makes sure it matches the team.
  async function loadSource(view){
-  const reply=await api('/api/teams/t/'+encodeURIComponent(view.teamKey)+'/source','POST',{});
-  if(state.view===view&&!reply.error){view.source=reply.reference;if(S.sel?.type==='team-overview')paint();}
+  const [reply,modelsReply]=await Promise.all([
+   api('/api/teams/t/'+encodeURIComponent(view.teamKey)+'/source','POST',{}),
+   api('/api/teams/t/'+encodeURIComponent(view.teamKey)+'/models','GET',undefined,{readCurrent:true}).catch(()=>null),
+  ]);
+  if(state.view===view){
+   if(modelsReply&&!modelsReply.error)view.modelsReply=modelsReply;
+   if(!reply.error){view.source=reply.reference;if(S.sel?.type==='team-overview')paint();}
+  }
  }
  function publish(){
   const view=state.view,team=view&&teamFor(view.teamKey);
@@ -685,12 +731,59 @@
   const configuration=RunTeamsEmployeeConfiguration;
   requestAnimationFrame(()=>{if(S.sel===sel&&state.view===view)configuration.mountGroup(entries,sel,undefined,false);});
   const fields=entries.map(entry=>configuration.groupParts(entry.key,{...entry.record,qualifyGroups:entries.length>1})).join('');
-  const questions=definition.quick_questions||[];
+  const questions=team.quick_questions||definition.quick_questions||[];
+  const guideSection=guideWorkspace()&&globalThis.RunTeamsUsageGuide?.section(view)||'';
+  const uninstall=definition.market&&globalThis.RunTeamsHost?.assets?.uninstallAction?.('team',definition,false);
+  const marketFooter=definition.market?`<div class="team-brief-foot" style="margin-top:8px"><button type="button" class="btn sm" onclick="RunTeamsTeams.openMarketListing()">${tag('openListing','查看商店详情')}</button>${uninstall?`<button type="button" class="btn sm" onclick="RunTeamsTeams.uninstall()">${tag('uninstallTeam','移除')}</button>`:''}</div>`:'';
   return RunTeamsAssetOverview.shell({title:definition.name,description:definition.description||definition.members.map(member=>member.name).join('、'),
    examples:questions.length?RunTeamsAssetOverview.exampleChips(questions,{action:'RunTeamsTeams.insertPlaybook(this)'}):'',
-   avatar:`<span class="column-worker-avatar team-lead-avatar">${ICON('flow')}</span>`,standardSection,records,pending:teamRoster(team),
+   avatar:teamIcon(team,true),standardSection,records,pending:guideSection+teamRoster(team)+marketFooter,
    version:publication?.version||'',publication:publication&&{...publication,action:'RunTeamsTeams.publish()'},
    interfaces:{needs:entries.flatMap(entry=>entry.source?.needs||[])},configuration:fields?`<div class="settings-section-stack">${fields}</div>`:''});
+ }
+ function guideWorkspace(){
+  const view=state.view,team=view?.kind==='board'&&teamFor(view.teamKey);
+  if(!team)return null;
+  view.team=team;
+  view.avatarMarkup=teamIcon(team,false);
+  view.memberEntries=team.definition.members.map(member=>({member,entry:memberEntry(member)})).filter(m=>m.entry);
+  return view;
+ }
+ function authoringSelection(sourceId,entry){
+  const view=state.view,team=teamFor(view?.teamKey)||state.teams.find(t=>t.definition.source?.source_id===sourceId);
+  const src=team?.definition.source||(team&&view?.teamKey===team.definition.key?view?.source:null);
+  if(!team||src?.source_id!==sourceId||(entry&&src?.team_source&&src.team_source!==entry))return null;
+  const lead=view?.teamKey===team.definition.key&&(view.modelsReply?.effective?.lead||view.modelsReply?.models?.lead);
+  if(lead?.channel_id&&lead?.model){
+   const ch=(S.channels||[]).find(c=>Number(c.id)===Number(lead.channel_id));
+   if(!ch||typeof modelChannelAvailable!=='function'||modelChannelAvailable(ch))
+    return {channel_id:Number(lead.channel_id),model:String(lead.model),effort:String(lead.effort||lead.reasoning_effort||'')};
+  }
+  const ch=typeof preferredModelChannel==='function'?preferredModelChannel(S.chatModelPrefs?.channel_id):null;
+  const model=ch&&typeof latestFlagshipModel==='function'?latestFlagshipModel(ch):'';
+  if(!ch||!model)return null;
+  const effort=typeof defaultEffort==='function'?(defaultEffort(ch,model)||''):'';
+  return {channel_id:Number(ch.id),model:String(model),effort:String(effort)};
+ }
+ function openMarketListing(){
+  const team=teamFor(state.view?.teamKey);
+  if(team?.definition.market?.listing_id)RunTeamsHost.teams.openListing?.(team.definition.market.listing_id);
+ }
+ function uninstall(teamKey){
+  const team=teamFor(teamKey||state.view?.teamKey);
+  if(!team?.definition.market)return;
+  globalThis.RunTeamsHost?.assets?.uninstallAction?.('team',team.definition,false)?.fn?.();
+ }
+ async function readSource(teamKey){
+  const item=teamFor(teamKey||state.view?.teamKey);
+  if(!item||item.definition.market)return;
+  const source=item.definition.source||(state.view?.teamKey===item.definition.key?state.view?.source:null);
+  if(!source)return toast(L('noSavedSource','尚未生成团队源码。'),'info');
+  const reply=await act(()=>api('/api/teams/t/'+encodeURIComponent(item.definition.key)+'/read-source','POST',{source,revision:item.revision}));
+  if(!reply)return;
+  await Promise.all([readTeams(),RunTeamsEmployeeDirectory.refresh()]);
+  refreshRail();if(state.view)await readView();paint();
+  toast(L('sourceSynced','已从源码同步团队定义。'),'ok');
  }
  function currentKey(){return state.view?.teamKey||'';}
  function teamName(key){return teamFor(key)?.definition.name||'';}
@@ -1039,7 +1132,7 @@
  }
  function openChat(chatId){openConversationSession(chatId,'general');}
 
- window.RunTeamsTeams=Object.freeze({openRoute,leave,go,sidebar,ensureTeams,refreshCatalog,ensurePublishSources,items:()=>state.teams,catalogState:()=>({ready:state.teamsLoaded,failed:!!state.teamsError}),header,workspace,drawerView,drawerLeft,closeDrawer,reload,teamName,repaint:paint,publish,toggleStandard,active,toggleOverview,openRecord,
+ window.RunTeamsTeams=Object.freeze({openRoute,leave,go,sidebar,railMenu,ensureTeams,refreshCatalog,ensurePublishSources,items:()=>state.teams,catalogState:()=>({ready:state.teamsLoaded,failed:!!state.teamsError}),header,editIcon,workspace,drawerView,drawerLeft,closeDrawer,reload,teamName,repaint:paint,publish,guideWorkspace,authoringSelection,openMarketListing,uninstall,readSource,toggleStandard,active,toggleOverview,openRecord,
   nameEditing:()=>!!state.nameEdit?.isConnected,rename,goalMenu,openMember,currentMember,openEmployee,memberMenu,toggleRoster,cardMenu,models,filterBoard,orderBoard,scrollBoard,retryBoard,showRole,hideRole,pause,checkAnswer,
   openCard,takeSend,takeStop,ownsPanel,toggleMessages,newGoalMode,insertPlaybook,talkToLead:goalId=>focusDock(goalId),
   currentKey,exportTeam,importTeam,edit,addMember,removeMember,addPlaybook,removePlaybook,addQuestion,removeQuestion,saveTeam,deleteTeam,

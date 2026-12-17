@@ -37,6 +37,7 @@ class TeamCatalog:
         return loads(row['definition_json'])
 
     def list(self):
+        from runteams_core.teams import team_source_sync
         with self.store.read() as connection:
             rows = connection.execute('SELECT * FROM teams ORDER BY created_at, key').fetchall()
             items = []
@@ -45,8 +46,17 @@ class TeamCatalog:
                 open_goals = connection.execute(
                     'SELECT COUNT(*) FROM tasks WHERE team_key=? AND parent_id IS NULL AND status IN (?,?,?)',
                     (row['key'], *OPEN_STATES)).fetchone()[0]
-                items.append({'definition': definition, 'revision': row['revision'],
-                              'open_goals': open_goals, 'updated_at': row['updated_at']})
+                avatar, avatar_src, usage_guide, quick_questions = team_source_sync.source_extras(definition)
+                entry = {'definition': definition, 'revision': row['revision'],
+                         'open_goals': open_goals, 'updated_at': row['updated_at']}
+                if avatar_src:
+                    entry['avatar'] = avatar
+                    entry['avatar_src'] = avatar_src
+                if usage_guide:
+                    entry['usage_guide'] = usage_guide
+                if quick_questions:
+                    entry['quick_questions'] = quick_questions
+                items.append(entry)
             return items
 
     def _checked(self, value):
