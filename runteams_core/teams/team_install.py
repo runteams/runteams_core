@@ -43,12 +43,30 @@ def _employee_files(member_key, ref, asset):
     return prefix + 'employee.json', files
 
 
+_UNSUPPORTED = (('native_tools', '随团队发布的本机工具'), ('program_bundles', '随团队发布的程序'))
+
+
+def distribution_blocker(asset, files=None):
+    """Why this team cannot travel through the market yet, in words for its author; None when it can.
+
+    A team installs without third-party packages, native tools or program attachments, so the author side
+    refuses exactly what the install side would refuse. `files` is the team's saved source, when known.
+    """
+    from runteams_core.authoring.creator_contracts import strict_json
+    if files is not None and strict_json(files[strict_json(files['project.json'])['dependency_lock']])['dependencies']:
+        return '团队里的成员依赖第三方程序包，本机可以使用，但暂不能发布到市场。'
+    for field, label in _UNSUPPORTED:
+        if field in asset:
+            return '团队含{}，暂不能发布到市场。'.format(label)
+    return None
+
+
 def project_files(asset, key):
     """The local project for a verified team asset; `key` is the new project and team key."""
     asset = portable_team.verified_team_asset(asset)
     if not _KEY.fullmatch(key):
         raise ContractError('团队 key 无效。')
-    for unsupported, label in (('native_tools', '随团队发布的本机工具'), ('program_bundles', '随团队发布的程序')):
+    for unsupported, label in _UNSUPPORTED:
         if unsupported in asset:
             raise ContractError('暂不能安装含{}的团队。'.format(label))
     team = asset['team']
@@ -125,6 +143,58 @@ def install(asset, catalog, *, operation_id):
     return {'team': key, 'source': definition['source']}
 
 
+def update(asset, team_key, catalog, *, market):
+    """Replace an installed market team with its newer release, in place.
+
+    The team keeps its key, goals, plans and model choices. What the release carries changes as follows:
+    the definition and bundled employees follow the release; a shipped knowledge file replaces the file of the same
+    name (files the user added stay); automation templates arrive with the new source, so templates the release
+    adds show up as new, and plans already made from earlier templates stay as they are.
+    A team with an open goal is not updated.
+    """
+    from runteams_core.authoring.creator_contracts import strict_json, tree
+    from runteams_core.authoring.source.creator_local_source import current_store
+    from runteams_core.authoring.source.creator_source_archive import pack
+    from runteams_core.authoring.source.creator_source_import import inspect_source
+    from runteams_core.employees import employee_references
+    from runteams_core.storage import device_data
+    from runteams_core.teams import team_references, team_source, team_source_sync
+
+    asset = portable_team.verified_team_asset(asset)
+    previous = catalog.get(team_key)
+    if (previous.get('market') or {}).get('listing_id') != market['listing_id']:
+        raise ContractError('这个团队不是从该市场条目安装的。')
+    files = project_files(asset, team_key)
+    source_id = tree(files)['sha256']
+    store = current_store(device_data.identity()['cache_scope'])
+    if not store._directory(source_id).exists():
+        store.save(pack(files), source_id, inspect_source)
+    source = strict_json(files[team_project.TEAM_PATH])
+    paths = {row['ref']: row['source'] for row in source['employees']}
+    definition = team_source.to_definition(
+        source, team_key, lambda ref: employee_references.source_reference(source_id, paths[ref]))
+    reference = team_references.reference(source_id, team_project.TEAM_PATH)
+    result = catalog.replace_market(team_key, definition, source=reference, market=market)
+    old = previous.get('source')
+    if old and old['source_id'] != source_id:
+        team_source_sync.discard_revision(old['source_id'])
+    _restore_knowledge(asset, team_key)
+    return {'team': team_key, 'source': reference, 'revision': result['revision']}
+
+
+def removal_impact(catalog, team_key):
+    """What uninstalling or deleting a team affects: goals, plans and the team's own knowledge files."""
+    from runteams_core.conversations.asset_memory import bank_for
+    from runteams_core.storage import device_data
+    from runteams_core.teams.team_references import knowledge_owner
+    impact = catalog.footprint(team_key)
+    with device_data.connect(readonly=True) as connection:
+        impact['knowledge_files'] = connection.execute(
+            'SELECT COUNT(*) FROM asset_sources WHERE bank=?', (bank_for(knowledge_owner(team_key)),)).fetchone()[0]
+    impact['blocked'] = impact['open_goals'] > 0
+    return impact
+
+
 def _restore_knowledge(asset, key):
     """Files the author shipped go into the team's own knowledge, where its chats read them."""
     from runteams_core.conversations import asset_sources
@@ -146,11 +216,12 @@ def export(definition):
         raise ContractError('团队里至少要有一名完整的员工（员工源和技能的工作声明）才能上架。')
     reference = team_source_sync.ensure(definition)
     files = current_store(device_data.identity()['cache_scope']).files(reference['source_id'])
-    from runteams_core.authoring.creator_contracts import strict_json
-    if strict_json(files[strict_json(files['project.json'])['dependency_lock']])['dependencies']:
-        raise ContractError('团队里的成员依赖第三方程序包，本机可以使用，但暂不能导出为可分发资产。')
     try:
         asset = compile_definitions(files, compile_source(files), require=True)['teams'][reference['team_source']]
     except KeyError:
         raise ContractError('团队源码里没有可发布的团队。') from None
-    return portable_team.verified_team_asset(asset), reference
+    asset = portable_team.verified_team_asset(asset)
+    blocker = distribution_blocker(asset, files)
+    if blocker:
+        raise ContractError(blocker)
+    return asset, reference

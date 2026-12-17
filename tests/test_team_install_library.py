@@ -53,6 +53,8 @@ def check_directory(directory):
         _knowledge_reaches_team_chats(check, catalog, first['team'])
         _templates_become_paused_plans(check, catalog)
         _deleting_a_team_removes_its_source(check, catalog)
+        _a_market_team_updates_in_place(check, catalog)
+        _a_team_follows_its_source_edited_elsewhere(check, catalog)
         check.assertEqual(len([t for t in catalog.list() if t['definition']['key'] == first['team']]), 1)
 
 
@@ -114,6 +116,176 @@ def _deleting_a_team_removes_its_source(check, catalog):
     catalog.delete(installed['team'])
     team_source_sync.discard(installed['team'])
     check.assertNotIn(reference['source_id'], store.identities())
+
+
+def _release(name, templates, knowledge=()):
+    """A published release of the `TeamAssetFieldsTests` team with its own name, plans and reference files."""
+    import base64
+    import hashlib
+    from runteams_core.authoring.creator_contracts import canonical, strict_json
+    from runteams_core.automation.automation_template_contract import put
+    from tests.test_team_install import TeamAssetFieldsTests
+    files = put(TeamAssetFieldsTests().files(), 'teams/crew.json', templates)
+    team = strict_json(files['teams/crew.json'])
+    team['team']['name'] = name
+    files['teams/crew.json'] = canonical(team)
+    asset = compile_definitions(files, compile_source(files))['teams']['teams/crew.json']
+    if knowledge:
+        asset['knowledge'] = [{'name': n, 'sha256': hashlib.sha256(b).hexdigest(), 'size': len(b),
+                               'data_base64': base64.b64encode(b).decode('ascii')} for n, b in knowledge]
+    return asset
+
+
+def _template(identifier, name):
+    return {'id': identifier, 'name': name, 'objective': 'Report', 'schedule_kind': 'daily',
+            'interval_sec': 3600, 'schedule': {'timezone': 'UTC', 'time': '09:00'}}
+
+
+def _knowledge(team):
+    from runteams_core.conversations.asset_memory import bank_for
+    from runteams_core.storage import device_data
+    from runteams_core.teams.team_references import knowledge_owner
+    with device_data.connect(readonly=True) as connection:
+        return {row[0]: bytes(row[1]) for row in connection.execute(
+            'SELECT name, original FROM asset_sources WHERE bank=?', (bank_for(knowledge_owner(team)),))}
+
+
+def _a_market_team_updates_in_place(check, catalog):
+    import base64
+    import uuid
+    from runteams_core.authoring.source.creator_local_source import current_store
+    from runteams_core.conversations import asset_sources
+    from runteams_core.storage import device_data
+    from runteams_core.teams import team_runtime
+    daily = _template('6f1f0c0e-5c61-4c3b-9d0e-7a0d4b5f2a11', 'Daily')
+    weekly = _template('7a2b1d1f-6d72-4d4c-8e1f-8b1e5c6a3b22', 'Weekly')
+    market = {'listing_id': 'update-crew', 'version': '1.0.0', 'author_id': 'author', 'expires_at': None}
+    first = _release('Update Crew', [daily], [('guide.md', b'version one')])
+    installed = team_install.install(first, catalog, operation_id=str(uuid.uuid4()))
+    key = installed['team']
+    catalog.attach_market(key, market)
+    store = current_store(device_data.identity()['cache_scope'])
+    old_source = catalog.get(key)['source']['source_id']
+    automations = team_runtime.services().automations
+    automations.import_template(key, automations.templates(key)[0][0]['id'])
+    plan, = automations.list(key)
+    # The user adds a file to the team's knowledge that the release does not know about.
+    asset_sources.drawer({'team': key, 'name': 'own.md', 'replace': False, 'data': base64.b64encode(b'mine').decode()})
+
+    second = _release('Update Crew 2', [daily, weekly], [('guide.md', b'version two')])
+    second['team']['members'][1]['description'] = 'Checks everything twice'
+    newer = {**market, 'version': '1.1.0'}
+
+    # A copy of some other listing is never replaced by this release.
+    with check_raises(check, '不是从该市场条目安装'):
+        team_install.update(second, key, catalog, market={**newer, 'listing_id': 'someone-else'})
+    # An open goal holds the update back; once it is cancelled the update goes through.
+    work = team_runtime.service()
+    goal = work.create_goal(key, 'busy', operation_id=str(uuid.uuid4()))['goal_id']
+    with check_raises(check, '进行中的目标'):
+        team_install.update(second, key, catalog, market=newer)
+    check.assertEqual(catalog.get(key)['name'], 'Update Crew')
+    # Removing the team would take its plan and files with it, and is held back by the same open goal.
+    check.assertEqual(team_install.removal_impact(catalog, key), {
+        'goals': 1, 'open_goals': 1, 'automations': 1, 'enabled_automations': 0, 'knowledge_files': 2, 'blocked': True})
+    work.cancel(goal)
+    check.assertEqual(team_install.removal_impact(catalog, key)['blocked'], False)
+    revision = [i for i in catalog.list() if i['definition']['key'] == key][0]['revision']
+    result = team_install.update(second, key, catalog, market=newer)
+    definition = catalog.get(key)
+    check.assertEqual(definition['key'], key)
+    check.assertEqual(definition['name'], 'Update Crew 2')
+    check.assertEqual(definition['market'], newer)
+    check.assertEqual(definition['members'][1]['description'], 'Checks everything twice')
+    check.assertEqual(definition['source'], result['source'])
+    check.assertNotEqual(result['source']['source_id'], old_source)
+    check.assertNotIn(old_source, store.identities())
+    check.assertIn(result['source']['source_id'], store.identities())
+    check.assertGreater(result['revision'], revision)
+    # Files the release ships are replaced, the user's own stay.
+    check.assertEqual(_knowledge(key), {'guide.md': b'version two', 'own.md': b'mine'})
+    # The plan made from the earlier template is untouched; the release's new template is offered.
+    automations = team_runtime.services().automations
+    check.assertEqual([p['id'] for p in automations.list(key)], [plan['id']])
+    templates, added = automations.templates(key)
+    check.assertEqual(sorted(t['name'] for t in templates), ['Daily', 'Weekly'])
+    check.assertEqual(len(added), 1)
+    # The finished goal is still the team's goal.
+    check.assertEqual([g['id'] for g in work.goals(key)], [goal])
+    # Updating again with the same release changes nothing.
+    again = team_install.update(second, key, catalog, market=newer)
+    check.assertEqual(again['source'], result['source'])
+
+
+class check_raises:
+    """`with check_raises(check, text)`: the block must raise a ContractError whose message holds `text`."""
+    def __init__(self, check, text):
+        self.check, self.text = check, text
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, error, traceback):
+        from runteams_core.foundation.contracts import ContractError
+        self.check.assertIsNotNone(kind, 'expected a ContractError')
+        self.check.assertTrue(issubclass(kind, ContractError), repr(error))
+        self.check.assertIn(self.text, str(error))
+        return True
+
+
+def _a_team_follows_its_source_edited_elsewhere(check, catalog):
+    import uuid
+    from runteams_core.authoring.creator_contracts import canonical, strict_json, tree
+    from runteams_core.authoring.source.creator_local_source import current_store
+    from runteams_core.authoring.source.creator_source_archive import pack
+    from runteams_core.authoring.source.creator_source_import import inspect_source
+    from runteams_core.storage import device_data
+    from runteams_core.teams import team_source_sync
+    first = _release('Edited Crew', [_template('6f1f0c0e-5c61-4c3b-9d0e-7a0d4b5f2a11', 'Daily')])
+    first['team']['name'] = 'Edited Crew'
+    key = team_install.install(first, catalog, operation_id=str(uuid.uuid4()))['team']
+    # The team is the author's own: forget where it came from.
+    from runteams_core.teams import team_runtime
+    with team_runtime.services().catalog.store.write() as connection:
+        from runteams_core.teams.team_store import dumps, loads
+        row = connection.execute('SELECT definition_json FROM teams WHERE key=?', (key,)).fetchone()
+        value = loads(row['definition_json'])
+        value.pop('market', None)
+        connection.execute('UPDATE teams SET definition_json=? WHERE key=?', (dumps(value), key))
+    store = current_store(device_data.identity()['cache_scope'])
+    reference = catalog.get(key)['source']
+    files = dict(store.files(reference['source_id']))
+    body = strict_json(files['teams/team.json'])
+    body['team']['name'] = 'Renamed outside'
+    body['team']['members'][1]['description'] = 'Checks it outside'
+    files['teams/team.json'] = canonical(body)
+    digest = tree(files)['sha256']
+    store.save(pack(files), digest, inspect_source)
+    edited = {**reference, 'source_id': digest}
+    revision = [i for i in catalog.list() if i['definition']['key'] == key][0]['revision']
+    from runteams_core.teams import team_http
+    stale, status = team_http.post('/api/teams/t/' + key + '/read-source', {'source': edited, 'revision': revision + 5})
+    check.assertEqual(status, 400)
+    check.assertIn('已被修改', stale['error'])
+    check.assertEqual(catalog.get(key)['name'], 'Edited Crew')
+    check.assertEqual(team_http.post('/api/teams/t/' + key + '/read-source', {'source': edited})[1], 400)
+    result, status = team_http.post('/api/teams/t/' + key + '/read-source', {'source': edited, 'revision': revision})
+    check.assertEqual((status, result['revision']), (200, revision + 1))
+    definition = catalog.get(key)
+    check.assertEqual((definition['name'], definition['members'][1]['description']), ('Renamed outside', 'Checks it outside'))
+    check.assertEqual(definition['source'], edited)
+    check.assertEqual(definition['members'][0]['employee']['source_id'], digest)
+    # A copy installed from the market is not edited by reading a source back into it.
+    catalog.attach_market(key, {'listing_id': 'edited-crew', 'version': '1.0.0', 'author_id': 'a', 'expires_at': None})
+    revision = [i for i in catalog.list() if i['definition']['key'] == key][0]['revision']
+    refused, status = team_http.post('/api/teams/t/' + key + '/read-source', {'source': edited, 'revision': revision})
+    check.assertEqual(status, 400)
+    check.assertIn('不能直接修改', refused['error'])
+    # A reference to a source that is not saved, or to a file that is no team, is refused.
+    with check_raises(check, '团队源码不存在'):
+        team_source_sync.definition_from_source({**reference, 'source_id': 'f' * 64}, key)
+    with check_raises(check, '没有这个团队'):
+        team_source_sync.definition_from_source({**edited, 'team_source': 'teams/other.json'}, key)
 
 
 if __name__ == '__main__':

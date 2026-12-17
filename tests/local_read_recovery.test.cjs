@@ -20,10 +20,10 @@ test('each sidebar section holds its own failure and retry regardless of the oth
  const catalog={title:'无法读取智能体团队。',titleKey:'pipelineBoard.catalogUnavailable'};
  c.S.chatDirectoryError='offline';
  const recent=c.railRecentReadStatus(true),teams=c.railPipelineReadStatus(catalog);
- assert.match(recent,/title="重新加载 · 最近对话暂未更新/);
+ assert.match(recent,/title="重新加载: 最近对话暂未更新/);
  assert.match(recent,/data-read-retry="rail-recent".+refreshChatDirectory\(\)/);
  assert.doesNotMatch(recent,/refreshPipelineAssets|智能体团队/);
- assert.match(teams,/title="重新加载 · 无法读取智能体团队/);
+ assert.match(teams,/title="重新加载: 无法读取智能体团队/);
  assert.match(teams,/data-read-retry="rail-pipelines".+refreshPipelineAssets\(\{force:true\}\)/);
  assert.doesNotMatch(teams,/refreshChatDirectory|最近对话/);
  assert.match(c.railRecentReadStatus(false),/无法读取最近对话/);
@@ -62,7 +62,7 @@ test('pending tasks survive a failed refresh within the same scope and empty req
  assert.match(sidebar.markup(),/确认项目背景/);
  response={error:'offline'};await sidebar.refresh(true);
  assert.match(sidebar.markup(),/确认项目背景/);
- assert.match(sidebar.markup(),/title="重新加载 · 待处理事项暂未更新。 · 仍显示上次读取的待处理事项。"/);
+ assert.match(sidebar.markup(),/title="重新加载: 待处理事项暂未更新。: 仍显示上次读取的待处理事项。"/);
  assert.doesNotMatch(sidebar.markup(),/暂无待处理事项/);
  sidebar.openItem('device-work:4');assert.deepEqual(opened,[4,'device']);
 

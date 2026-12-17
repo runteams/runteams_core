@@ -57,6 +57,46 @@ def discard(team_key):
             shutil.rmtree(store._directory(identity))
 
 
+def discard_revision(source_id):
+    """Remove one saved source revision of a team that has moved on to a newer one."""
+    import shutil
+    store = current_store(device_data.identity()['cache_scope'])
+    if store._directory(source_id).exists():
+        shutil.rmtree(store._directory(source_id))
+
+
+def definition_from_source(reference, key):
+    """The runtime definition a saved team source describes: the source edited elsewhere, read back."""
+    from runteams_core.employees import employee_references
+    from runteams_core.foundation.contracts import ContractError
+    from runteams_core.teams import team_source
+    reference = team_references.checked_reference(reference)
+    store = current_store(device_data.identity()['cache_scope'])
+    if not store._directory(reference['source_id']).exists():
+        raise ContractError('团队源码不存在。')
+    files = store.files(reference['source_id'])
+    if reference['team_source'] not in (strict_json(files['project.json']).get('entrypoints') or {}).get('teams', []):
+        raise ContractError('团队源码里没有这个团队。')
+    source = strict_json(files[reference['team_source']])
+    paths = {}
+    for row in source['employees']:
+        if 'source' not in row:
+            raise ContractError('团队依赖第三方员工包，暂不能读回团队定义。')
+        paths[row['ref']] = row['source']
+    return team_source.to_definition(
+        source, key, lambda ref: employee_references.source_reference(reference['source_id'], paths[ref]))
+
+
+def adopt(catalog, team_key, reference, *, revision):
+    """Make a team follow its saved source after the source was changed outside the app.
+
+    The definition is read back from the source and saved through the catalog, so every rule of editing a team
+    (open work, market copies, member checks) applies. Plans, knowledge and model choices belong to the team and stay.
+    """
+    definition = definition_from_source(reference, team_key)
+    return catalog.update(team_key, definition, revision=revision, source=reference)
+
+
 def templates(definition):
     """Automation templates saved in the team's source (empty when it has none)."""
     from runteams_core.automation import automation_template_contract

@@ -113,5 +113,28 @@ class TeamAssetFieldsTests(unittest.TestCase):
             self.assertIn('暂不能安装', str(error.exception)) if field else None
 
 
+class TeamDistributionBlockerTests(unittest.TestCase):
+    """The author side refuses what the install side cannot take, and says why."""
+
+    def test_a_plain_team_has_no_blocker(self):
+        files = source()
+        asset = compile_definitions(files, compile_source(files))['teams']['teams/crew.json']
+        self.assertIsNone(team_install.distribution_blocker(asset, files))
+        self.assertIsNone(team_install.distribution_blocker(asset))
+
+    def test_local_tools_and_programs_block_publication(self):
+        files = source()
+        asset = compile_definitions(files, compile_source(files))['teams']['teams/crew.json']
+        for field, text in (('native_tools', '本机工具'), ('program_bundles', '程序')):
+            self.assertIn(text, team_install.distribution_blocker({**asset, field: []}))
+
+    def test_third_party_packages_block_publication(self):
+        files = source()
+        files['dependencies.lock.json'] = canonical({'schema': 'runteams.dependencies/2', 'root': 'crew',
+            'runtime': {'protocol': 'mcp', 'managed_node': '24'}, 'dependencies': [{'name': 'x'}]})
+        asset = compile_definitions(source(), compile_source(source()))['teams']['teams/crew.json']
+        self.assertIn('第三方程序包', team_install.distribution_blocker(asset, files))
+
+
 if __name__ == '__main__':
     unittest.main()

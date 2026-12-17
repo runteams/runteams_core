@@ -89,7 +89,18 @@ class TeamCatalog:
                                (operation_id, dumps({'create_team': definition['key']}), dumps(result)))
             return result
 
-    def update(self, team_key, value, *, revision):
+    @staticmethod
+    def _release_busy_members(connection, team_key, kept):
+        """A member with open work cannot leave the team: its task keeps executing under that definition."""
+        busy = connection.execute(
+            "SELECT DISTINCT owner_key FROM tasks WHERE team_key=? AND owner_kind='member' "
+            'AND status IN (?,?,?)', (team_key, *OPEN_STATES)).fetchall()
+        removed = sorted(row['owner_key'] for row in busy if row['owner_key'] not in kept)
+        if removed:
+            raise ContractError('这些成员还有未完成的任务，不能移出团队：{}'.format('、'.join(removed)))
+
+    def update(self, team_key, value, *, revision, source=None):
+        """Save an edited definition. `source`, when given, is the saved source the definition was read back from."""
         if type(revision) is not int:
             raise ContractError('团队版本无效。')
         definition = self._checked({**(value or {}), 'key': team_key})
@@ -100,21 +111,17 @@ class TeamCatalog:
             if row['revision'] != revision:
                 raise ContractError('团队已被修改，请刷新后再保存。')
             kept = {item['key'] for item in definition['members']}
-            busy = connection.execute(
-                "SELECT DISTINCT owner_key FROM tasks WHERE team_key=? AND owner_kind='member' "
-                'AND status IN (?,?,?)', (team_key, *OPEN_STATES)).fetchall()
-            removed = sorted(row_['owner_key'] for row_ in busy if row_['owner_key'] not in kept)
-            if removed:
-                raise ContractError('这些成员还有未完成的任务，不能移出团队：{}'.format('、'.join(removed)))
+            self._release_busy_members(connection, team_key, kept)
             stored = loads(row['definition_json'])
             if stored.get('market') is not None:
                 raise ContractError('从市场安装的团队不能直接修改。')
             overrides = self.role_models(connection, team_key)
             for key in overrides.keys() - kept - {'lead'}:
                 connection.execute('DELETE FROM role_models WHERE team_key=? AND role=?', (team_key, key))
-            previous = stored.get('source')
+            previous = stored.get('source') if source is None else source
             if previous is not None:
-                definition['source'] = previous  # the saved source stays the base of the next one
+                from runteams_core.teams import team_references
+                definition['source'] = team_references.checked_reference(previous)  # the base of the next source
             connection.execute('UPDATE teams SET definition_json=?, revision=revision+1, updated_at=? WHERE key=?',
                                (dumps(definition), utc_now(), team_key))
             event(connection, None, 'team.updated', {'team': team_key})
@@ -168,6 +175,37 @@ class TeamCatalog:
                 connection.execute('UPDATE teams SET definition_json=? WHERE key=?', (dumps(definition), team_key))
             return origin
 
+    def replace_market(self, team_key, value, *, source, market):
+        """Swap an installed market team for its newer release, keeping the team itself.
+
+        The team keeps its key, its goals, its plans and its device-local model choices. A member that still has
+        open work cannot leave, and while any goal is open nothing is replaced, so no running task changes the
+        definition it executes under.
+        """
+        origin = _checked_market(market)
+        definition = self._checked({**(value or {}), 'key': team_key})
+        from runteams_core.teams import team_references
+        definition['source'] = team_references.checked_reference(source)
+        definition['market'] = origin
+        with self.store.write() as connection:
+            row = connection.execute('SELECT * FROM teams WHERE key=?', (team_key,)).fetchone()
+            if row is None:
+                raise ContractError('团队不存在：{}'.format(team_key))
+            stored = loads(row['definition_json'])
+            if (stored.get('market') or {}).get('listing_id') != origin['listing_id']:
+                raise ContractError('这个团队不是从该市场条目安装的。')
+            if connection.execute('SELECT 1 FROM tasks WHERE team_key=? AND parent_id IS NULL AND status IN (?,?,?) LIMIT 1',
+                                  (team_key, *OPEN_STATES)).fetchone():
+                raise ContractError('团队还有进行中的目标，请先完成或取消后再更新。')
+            kept = {item['key'] for item in definition['members']}
+            self._release_busy_members(connection, team_key, kept)
+            for role in self.role_models(connection, team_key).keys() - kept - {'lead'}:
+                connection.execute('DELETE FROM role_models WHERE team_key=? AND role=?', (team_key, role))
+            connection.execute('UPDATE teams SET definition_json=?, revision=revision+1, updated_at=? WHERE key=?',
+                               (dumps(definition), utc_now(), team_key))
+            event(connection, None, 'team.updated', {'team': team_key})
+            return {'team': team_key, 'revision': row['revision'] + 1}
+
     def attach_source(self, team_key, reference):
         """Remember which saved source currently carries this team; the definition itself is unchanged."""
         with self.store.write() as connection:
@@ -179,6 +217,18 @@ class TeamCatalog:
                 definition['source'] = reference
                 connection.execute('UPDATE teams SET definition_json=? WHERE key=?', (dumps(definition), team_key))
             return reference
+
+    def footprint(self, team_key):
+        """What removing the team takes with it, in counts a person can weigh before confirming."""
+        with self.store.read() as connection:
+            if connection.execute('SELECT 1 FROM teams WHERE key=?', (team_key,)).fetchone() is None:
+                raise ContractError('团队不存在：{}'.format(team_key))
+            goals, open_goals = connection.execute(
+                'SELECT COUNT(*), COALESCE(SUM(status IN (?,?,?)), 0) FROM tasks WHERE team_key=? AND parent_id IS NULL',
+                (*OPEN_STATES, team_key)).fetchone()
+            plans, active = connection.execute(
+                'SELECT COUNT(*), COALESCE(SUM(enabled), 0) FROM automations WHERE team_key=?', (team_key,)).fetchone()
+            return {'goals': goals, 'open_goals': open_goals, 'automations': plans, 'enabled_automations': active}
 
     def delete(self, team_key):
         with self.store.write() as connection:

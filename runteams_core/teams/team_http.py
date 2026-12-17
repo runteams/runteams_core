@@ -12,7 +12,7 @@ _QUESTION = re.compile(r'^/api/teams/questions/([1-9][0-9]*)/answer$')
 _RESUME = re.compile(r'^/api/teams/goals/([1-9][0-9]*)/resume$')
 _PAUSE = re.compile(r'^/api/teams/goals/([1-9][0-9]*)/pause$')
 _FILE = re.compile(r'^/api/teams/goals/([1-9][0-9]*)/file$')
-_TEAM = re.compile(r'^/api/teams/t/([a-z][a-z0-9-]{0,79})(?:/(delete|source|automations|export|models))?$')
+_TEAM = re.compile(r'^/api/teams/t/([a-z][a-z0-9-]{0,79})(?:/(delete|source|read-source|automations|export|models))?$')
 
 
 def handles(path):
@@ -102,6 +102,11 @@ def post(path, body, *, wake=lambda: None):
             asset, reference = team_install.export(catalog.get(match.group(1)))
             catalog.attach_source(match.group(1), reference)
             return {'asset': asset, 'reference': reference}, 200
+        if match and match.group(2) == 'read-source':
+            from runteams_core.teams import team_source_sync
+            if not {'source', 'revision'} <= body.keys():
+                raise ContractError('请指明要读回的团队源码和团队版本。')
+            return team_source_sync.adopt(catalog, match.group(1), body['source'], revision=body['revision']), 200
         if match and match.group(2) == 'source':
             from runteams_core.teams import team_source_sync
             definition = catalog.get(match.group(1))
