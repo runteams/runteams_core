@@ -26,7 +26,7 @@
   const read=view.boardRead=Symbol();
   const reply=await api('/api/teams/goals?team='+encodeURIComponent(view.teamKey),'GET',undefined,{readCurrent:true});
   if(state.view!==view||view.boardRead!==read)return;
-  view.error=reply.error||'';if(!reply.error)view.goals=reply.goals||[];
+  view.error=reply.error||'';if(!reply.error){view.goals=reply.goals||[];view.usage=reply.usage||{};}
  }
  // The drawer reads the selected goal or task; the dock reads its goal and the
  // lead's conversation for that goal.
@@ -340,7 +340,6 @@
   if(goal.paused==='user')return L('paused','已暂停');
   if(goal.open_questions||goal.waiting?.kind==='user')return goal.question||L('needAnswer','等你回答问题');
   if(goal.paused==='rounds')return L('needRounds','轮数用完，等你决定是否继续');
-  if(goal.paused==='budget')return L('needBudget','预算用完，等你决定是否继续');
   if(goal.waiting?.kind==='stalled')return L('needStalled','负责人停下了，等你给出指示');
   return '';
  }
@@ -837,7 +836,7 @@
   const files=[...new Set([...(latest?.outputs||[]),...((detail.workspace?.files||[]).filter(path=>path.startsWith('tasks/'+task.id+'/')))])];
   const actions=[task.chat_id?button(`RunTeamsTeams.openChat(${task.chat_id})`,'openChat','查看对话','chat'):'',
    open?button(`RunTeamsTeams.cancel(${task.id})`,'cancelTask','取消任务','x'):''].join('');
-  const sections=progress(task,latest,'',actions)+filesSection(sel,files)+
+  const sections=progress(task,latest,'',actions+tokenBadge(task.tokens))+filesSection(sel,files)+
    historySection(sel,reports.length>1?reportRows(task,reports.slice(0,-1)):'',L('earlierReportsTitle','较早的汇报'),'reports');
   return frame(sel,{title:task.title,brief:task.brief,back:backToGoal(sel.goalId||task.parent_id),sections});
  }
@@ -900,6 +899,12 @@
   openMenu(anchor,[{label:action,labelKey:actionKey,icon:'x',danger:true,fn:remove}],
    {variant:'workerAction',at:{x:event.clientX,y:event.clientY},dismissOnScroll:'.overview-scroll',keyboardReturn:()=>anchor});
  }
+ // Model tokens without the part served from the prompt cache.
+ const tokenText=count=>L('tokensValue','{count} tokens',{count:RunTeamsLocale.formatNumber(count,{notation:'compact',maximumFractionDigits:1})});
+ function tokenBadge(count){
+  if(!count)return '';
+  return `<span class="team-admin" title="${esc(L('tokensHint','模型用量，不含缓存读取'))}">${esc(tokenText(count))}</span>`;
+ }
  function teamRoster(team){
   const {definition}=team;
   const people=[['lead',definition.lead],...definition.members.map(m=>[m.key,m])];
@@ -907,7 +912,7 @@
   const toggle=people.length>limit?RunTeamsEmployeeDrawerHeader.listToggle({expanded,controls,action:'RunTeamsTeams.toggleRoster()'}):'';
   const rows=(expanded?people:people.slice(0,limit)).map(([key,member])=>{
    const bound=memberEntry(member);
-   const name=`${avatar(member)}<strong>${esc(member.name)}</strong>${key==='lead'?`<span class="team-admin">${tag('administrator','管理员')}</span>`:''}`;
+   const name=`${avatar(member)}<strong>${esc(member.name)}</strong>${key==='lead'?`<span class="team-admin">${tag('administrator','管理员')}</span>`:''}${tokenBadge(state.view?.usage?.[key])}`;
    const menu=key==='lead'||definition.market?'':' oncontextmenu="RunTeamsTeams.memberMenu(event)"';
    const attrs=`data-key="${esc(key)}"${menu}`;
    return bound?`<button type="button" ${attrs} onclick="RunTeamsTeams.openMember(this.dataset.key)">${name}${ICON('chev')}</button>`:
@@ -920,8 +925,19 @@
   const status=jobState(child,goal),label=jobLabel(status);
   const member=roleOf(team,child.owner_key);
   return `<button type="button" class="team-assignment" onclick="RunTeamsTeams.openCard('team-task',${Number(child.id)},${Number(goal.id)})">
-   ${avatar(member)}<span><strong>${esc(memberName(child))}</strong><span title="${esc(child.title)}">${esc(child.title)}</span></span>
+   ${avatar(member)}<span><strong>${esc(memberName(child))}</strong><span title="${esc(child.title)}">${esc([child.tokens?tokenText(child.tokens):'',child.title].filter(Boolean).join(L('listSeparator','、')))}</span></span>
    <span class="team-badge" data-state="${status}">${esc(label)}</span>${ICON('chev')}</button>`;
+ }
+ // Who spent how much on this goal, the lead first.
+ function usageSection(sel,detail,team){
+  if(!detail.tokens||!team)return '';
+  const spent=new Map();
+  for(const task of [detail.task,...detail.children])spent.set(task.owner_key,(spent.get(task.owner_key)||0)+task.tokens);
+  const rows=[...spent].filter(([,count])=>count).map(([key,count])=>{
+   const member=roleOf(team,key);
+   return `<div>${avatar(member)}<strong>${esc(member?.name||key)}</strong>${tokenBadge(count)}</div>`;
+  }).join('');
+  return wr().taskSection(sel,'usage',`${esc(L('usage','模型用量'))} ${tokenBadge(detail.tokens)}`,`<div class="team-roster">${rows}</div>`);
  }
  function goalDrawer(sel,detail){
   const {task,goal={},children=[]}=detail,open=!FINISHED.has(task.status);
@@ -945,7 +961,7 @@
   const sections=(questions.length&&!goal.paused?'':wr().taskProgressMarkup(current,{content,project:'',actions:controls,status}))+
    questions.map(item=>questionForm(item,task.id)).join('')+
    historySection(sel,members,L('members','成员任务'),'members')+filesSection(sel,files)+
-   historySection(sel,history,L('records','工作记录'),'reports')+historySection(sel,acceptance,L('criteria','验收标准'),'criteria');
+   historySection(sel,history,L('records','工作记录'),'reports')+historySection(sel,acceptance,L('criteria','验收标准'),'criteria')+usageSection(sel,detail,team);
   return frame(sel,{title:task.title,brief:goal.request||task.brief,sections,actions});
  }
 
@@ -992,7 +1008,7 @@
  const memberKey=()=>'member-'+Math.random().toString(16).slice(2,10);
  function newEditor(){return {key:'',revision:0,name:'',lead:{name:L('lead','负责人'),instructions:''},standard:'',description:'',quick_questions:[],members:[],playbooks:[],limits:{max_parallel:4,max_rounds:5}};}
  function editorFor(item){const d=item.definition;return {key:d.key,revision:item.revision,name:d.name,lead:{name:d.lead.name,instructions:d.lead.instructions},standard:d.standard,description:d.description||'',quick_questions:(d.quick_questions||[]).map(q=>({...q})),
-  members:d.members.map(m=>({...m})),playbooks:d.playbooks.map(p=>({...p})),limits:{max_parallel:d.limits.max_parallel,max_rounds:d.limits.max_rounds}};}
+  members:d.members.map(m=>({...m})),playbooks:d.playbooks.map(p=>({...p})),limits:{...d.limits}};}
  const refKey=ref=>RunTeamsEmployeeDirectory.referenceKey(ref);
  function candidates(){
   return RunTeamsEmployeeDirectory.current().filter(entry=>!entry.team&&entry.source?.reference?.schema==='runteams.local-employee-reference/1');

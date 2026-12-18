@@ -58,7 +58,6 @@
 
 1. **团队工作台剩余交互体验补齐**（详见 [team-collaboration-core.md](team-collaboration-core.md) 第十一节）：
    - 底部对话框流式显示负责人生成中的回复；
-   - 模型 token 用量统计与预算提示（替代仅按轮次计预算）；
    - 待处理汇总、运行时修改验收标准、顶部标签页标题显示团队名、删除团队后已完成目标的归档访问入口，以及 [员工页剩余迁移与验收](employee-page-parity.md)。
 2. **样板团队剧本化迁移与旧流水线代码退场**（详见 [team-collaboration-core.md](team-collaboration-core.md) 第十二节阶段 A、D）：
    - **阶段 A**：将现有内置样板流水线（全网数据采集、功能演示视频等）手工改写为剧本式新团队，并迁移 Claude SEO 团队资产；切换新建入口不再创建旧流水线。

@@ -8,12 +8,14 @@ conversation. The executor starts turns through the host's existing chat
 runner, so adapters, permissions and transcripts stay the same as elsewhere.
 """
 import contextlib
+import json
 import logging
 import os
 import subprocess
 import threading
 import uuid
 
+from runteams_core.agents import turn_usage
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.storage import device_data
 from runteams_core.teams import team_definition, team_dispatch, team_prompts, team_tools
@@ -218,6 +220,21 @@ def call_tool(name, arguments, context):
     return handler(work, run['id'], arguments)
 
 
+# -- usage ------------------------------------------------------------------
+def _last_message(chat_id):
+    with device_data.connect(readonly=True) as connection:
+        return connection.execute('SELECT COALESCE(MAX(id),0) FROM chat_messages WHERE chat_id=?',
+                                  (chat_id,)).fetchone()[0]
+
+
+def _tokens_since(chat_id, message_id):
+    """Tokens recorded with the replies of one run, including failed and stopped ones."""
+    with device_data.connect(readonly=True) as connection:
+        rows = connection.execute("SELECT metadata FROM chat_messages WHERE chat_id=? AND id>? AND role='bot'",
+                                  (chat_id, message_id)).fetchall()
+    return sum(turn_usage.tokens(json.loads(row[0] or '{}').get('usage')) for row in rows)
+
+
 # -- executor ---------------------------------------------------------------
 class TeamExecutor:
     """Claims runnable tasks and drives one conversation turn per run.
@@ -305,7 +322,7 @@ class TeamExecutor:
                         cancel.set()
 
     def _run(self, work, claimed, cancel):
-        error = None
+        error, spent = None, lambda: 0
         try:
             task = claimed['task']
             with self.enter():
@@ -313,6 +330,8 @@ class TeamExecutor:
                 # Role rules travel as conversation scope on every turn (see instructions()).
                 prompt = team_prompts.wake_message(work, claimed)
                 work.record_prompt(claimed['run_id'], prompt)
+                seen = _last_message(chat_id)
+                spent = lambda: _tokens_since(chat_id, seen)
             operation = 'team-run:{}'.format(claimed['run_id'])
             with work.workspace.guard_run(task):
                 state, text = self.run_turn(chat_id, prompt, cancel, operation)
@@ -326,7 +345,13 @@ class TeamExecutor:
             self.goal_of.pop(claimed['run_id'], None)
             try:
                 with self.enter():
-                    team_dispatch.finish(work, claimed['run_id'], error=error)
+                    try:
+                        tokens = spent()
+                    except Exception:
+                        # A missing count must never leave the run open.
+                        _log.exception('Token usage of team run %s could not be read', claimed['run_id'])
+                        tokens = 0
+                    team_dispatch.finish(work, claimed['run_id'], error=error, tokens=tokens)
             except Exception:
                 _log.exception('Team run %s could not be settled', claimed['run_id'])
             self.workers.pop(claimed['run_id'], None)

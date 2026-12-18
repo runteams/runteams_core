@@ -11,20 +11,20 @@ from unittest.mock import patch
 from runteams_core.agents.tools import agent_tool_registry
 from runteams_core.application.local_application import LocalApplication
 from runteams_core.authoring.creator_contracts import canonical, strict_json
-from runteams_core.authoring.source.creator_source_tool import _team_files
 from runteams_core.pipelines import source_pipeline_workspace, source_pipeline_settings
 from runteams_core.foundation.contracts import ContractError
 from runteams_core.pipelines.pipeline_definition import normalize_pipeline_definition
 from runteams_core.pipelines.pipeline_avatars import image_src, preset_items, prepare_picture
 from runteams_core.pipelines.portable_pipeline import _validator as portable_validator, portable_definition
 from runteams_core.storage import device_data, product_store
+from tests.pipeline_source_fixture import team_files
 
 
 class ChatPipelineCreationTests(unittest.TestCase):
     def test_empty_team_is_visible_and_retry_keeps_the_same_discussion(self):
         with TemporaryDirectory() as directory:
             subprocess.run([sys.executable, '-B', '-c',
-                'import runpy,sys;runpy.run_path(sys.argv[1])["check_creation"](sys.argv[2])',
+                'import runpy,sys;sys.path.insert(0,".");runpy.run_path(sys.argv[1])["check_creation"](sys.argv[2])',
                 __file__, directory], check=True, timeout=40,
                 env={**os.environ, 'RUNTEAMS_DATA': directory, 'RUNTEAMS_AUTOMATION_DISPATCH': '0'})
 
@@ -44,16 +44,20 @@ def check_creation(directory):
                 {'title': '配置首个工作入口', 'prompt': '根据我提供的业务需求，规划团队应该从哪项工作开始。',
                  'translations': {'en': {'title': 'Set up the first work entry', 'prompt': 'Use my requirements to plan where the team should start.'}}},
             ]
-            request = {'action': 'create_pipeline', 'name': '项目组', 'quick_questions': questions}
+            request = {'action': 'create_team', 'name': '新团队', 'quick_questions': questions, 'members': [
+                {'key': 'writer', 'name': '写手', 'description': '写稿', 'instructions': '写稿'}]}
+            def source(name, quick_questions=questions):
+                return {'action': 'submit', 'files': {path: base64.b64encode(body).decode() for path, body in
+                    team_files(chat_id, name, quick_questions=quick_questions).items()}}
             def create(payload):
                 return agent_tool_registry.dispatch('runteams_creator_source', payload, context).data
-            with self.assertRaisesRegex(ValueError, '快捷问题'):
-                create({'action': 'create_pipeline', 'name': '项目组'})
+            with self.assertRaises(ValueError):
+                create({'action': 'create_pipeline', 'name': '项目组', 'quick_questions': questions})
             with self.assertRaisesRegex(ValueError, '不能重复'):
                 create({**request, 'quick_questions': [questions[0]] * 2})
             with self.assertRaisesRegex(ValueError, '译文'):
                 create({**request, 'quick_questions': [questions[0], {**questions[1], 'translations': {}}]})
-            made = create({**request, 'action': 'create_team', 'name': '新团队', 'members': [{'key': 'writer', 'name': '写手', 'description': '写稿', 'instructions': '写稿'}]})
+            made = create(request)
             self.assertEqual((made['state'], made['name']), ('saved', '新团队'))
             from runteams_core.teams import team_runtime
             definition = team_runtime.services().catalog.get(made['team'])
@@ -61,10 +65,10 @@ def check_creation(directory):
             with self.assertRaisesRegex(ValueError, '快捷问题'):
                 create({'action': 'create_team', 'name': '新团队'})
             self.assertIn('properties', create({'action': 'schema', 'kind': 'team'})['schema'])
-            receipt = create(request)
-            self.assertEqual(create(request), receipt)
+            receipt = create(source('项目组'))
+            self.assertEqual(create(source('项目组')), receipt)
             with self.assertRaises(ValueError):
-                create({**request, 'name': '其他团队'})
+                create(source('其他团队'))
             reference = receipt['reference']
             core = app.runtime.work_core()
             self.assertEqual([item['reference'] for item in source_pipeline_workspace.catalog(core)['items']], [reference])
@@ -149,7 +153,7 @@ def check_creation(directory):
                     app.runtime.start(chat_id, turn)
 
             submit_chat = product_store.create_chat()
-            files = _team_files(submit_chat, '审批团队')
+            files = team_files(submit_chat, '审批团队')
             path = 'pipelines/team.json'
             submission = strict_json(files[path])
             submission['pipeline'] = {**graph_without_questions, 'name': '审批团队'}

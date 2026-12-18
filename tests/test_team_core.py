@@ -383,13 +383,18 @@ class TeamCoreTest(unittest.TestCase):
         team_dispatch.recover(self.work)
         self.assertEqual(self.claim()[goal]['items'][0]['kind'], 'retry')
 
-    def test_budget_pauses_new_runs(self):
-        definition = dict(SEO, limits=dict(SEO['limits'], budget_tokens=1000))
-        self.work.definitions = lambda key: definition
+    def test_tokens_are_recorded_per_task_and_member(self):
         goal = self.work.create_goal('claude-seo', 'r', operation_id=op())['goal_id']
-        team_dispatch.finish(self.work, self.claim()[goal]['run_id'], tokens=1200)
-        self.assertEqual(self.work.overview(goal)['goal']['paused'], 'budget')
-        self.assertEqual(self.claim(), {})
+        lead = self.claim()[goal]['run_id']
+        members = [item['key'] for item in SEO['members'][:2]]
+        self.work.delegate(lead, [{'member': key, 'title': key, 'brief': 'b'} for key in members])
+        team_dispatch.finish(self.work, lead, tokens=1000)
+        for count, claimed in enumerate(sorted(self.claim().values(), key=lambda item: item['task']['id']), 1):
+            team_dispatch.finish(self.work, claimed['run_id'], tokens=count * 100)
+        overview = self.work.overview(goal)
+        self.assertEqual((overview['tokens'], overview['task']['tokens']), (1300, 1000))
+        self.assertEqual([child['tokens'] for child in overview['children']], [100, 200])
+        self.assertEqual(self.work.member_tokens('claude-seo'), {'lead': 1000, members[0]: 100, members[1]: 200})
 
     def test_definition_rejects_duplicates_and_bad_limits(self):
         with self.assertRaisesRegex(ContractError, '重复'):

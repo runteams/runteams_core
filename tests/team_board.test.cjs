@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const test = require('node:test');
 
-async function board(goals) {
+async function board(goals, detail) {
   const noop = () => {};
   const definition = {key:'news', lead:{name:'林舟'}, members:[
     {key:'find', name:'检索员'}, {key:'read', name:'深挖与正文提取员'}
@@ -17,11 +17,12 @@ async function board(goals) {
     render:noop, clearTimeout:noop, setTimeout:noop, esc:String, ICON:()=>'', workerAvatarMarkup:()=>'',
     coreWorkflowCardStatus:()=>'', railConversation:()=>'', newRailConversationPanel:()=>({}),
     RunTeamsEmployeeDirectory:{refresh:async()=>{}}, RunTeamsAssetOverview:{preferred:()=>false},
-    RunTeamsLocale:{t:(_key,vars,label)=>label.replace('{count}',vars.count)},
+    RunTeamsLocale:{t:(_key,vars,label)=>label.replace('{count}',vars?.count),formatNumber:(value,options)=>new Intl.NumberFormat('zh-CN',options).format(value)},
     api:async path=>{
       calls.push(path);
       if(path==='/api/teams')return {teams:[{definition,revision:1}]};
       if(path==='/api/teams/goals?team=news')return {goals};
+      if(detail&&path==='/api/teams/tasks/1')return detail;
       throw Error(path);
     }
   });
@@ -36,7 +37,7 @@ test('the roster removes only the confirmed member and preserves the team revisi
     {owner_kind:'member',owner_key:'find',status:'waiting'},
     {owner_kind:'member',owner_key:'read',status:'done'}
   ]}]);
-  definition.limits={max_parallel:3,budget_tokens:1200};
+  definition.limits={max_parallel:3,max_rounds:8};
   definition.members[0].instructions='核对出处';
   context.S.sel={type:'team-overview',id:'news'};
   let confirm,notice;
@@ -172,4 +173,23 @@ test('captions count working roles and incomplete assignments independently',asy
     const {ui}=await board([{...goal,...example}]);
     assert.ok(ui.workspace().includes(`class="team-role-count">${caption}</span>`),caption);
   }
+});
+
+test('the goal drawer shows tokens per task and adds them up per member',async()=>{
+  const child={owner_kind:'member',team_key:'news',status:'done',title:'检索',report:null};
+  const detail={task:{id:1,team_key:'news',owner_kind:'lead',owner_key:'lead',title:'周报',status:'done',tokens:205608},goal:{},
+    tokens:421842,questions:[],reports:[],report:null,workspace:{files:[]},children:[
+      {...child,id:2,owner_key:'find',tokens:100000},{...child,id:3,owner_key:'find',tokens:116234},{...child,id:4,owner_key:'read',tokens:0}]};
+  const {ui,context}=await board([{id:1,title:'周报',status:'done'}],detail);
+  const sections={};
+  context.RunTeamsWorkRecords={taskDescriptionMarkup:()=>'',taskFrame:({body})=>body,taskProgressMarkup:()=>'',taskStatus:()=>'',prose:String,
+    taskSection:(_sel,key,title,body)=>{sections[key]={title,body};return title+body;}};
+  context.RunTeamsEmployeeDrawerHeader={identity:()=>''};
+  context.selectDetailWorkspace=selection=>{context.S.sel=selection;};context.setAppUrl=()=>{};
+  await ui.openCard('team-goal',1);
+  ui.drawerView(context.S.sel).content();
+  assert.match(sections.members.body,/>10万 tokens、检索</);
+  assert.match(sections.usage.title,/42\.2万 tokens/);
+  assert.deepEqual([...sections.usage.body.matchAll(/<strong>([^<]+)<\/strong><span[^>]*>([^<]+)</g)].map(m=>m.slice(1,3)),
+    [['林舟','20.6万 tokens'],['检索员','21.6万 tokens']]);
 });

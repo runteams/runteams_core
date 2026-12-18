@@ -17,7 +17,7 @@ from runteams_core.foundation.process_tree import stop as _stop_process
 from runteams_core.agents.adapters.adapter_codex import CodexAdapter
 from runteams_core.agents.models import model_channels
 from runteams_core.agents.adapters.adapter_base import AGENT_AUTHORITY_PROFILES, EXECUTION_INTERNAL_ANALYSIS, validate_execution_profile
-from runteams_core.agents import agent_stream
+from runteams_core.agents import agent_stream, turn_usage
 from runteams_core.agents.tools import agent_tool_registry
 from runteams_core.agents import codex_processes
 from runteams_core.foundation.errors import Cancelled
@@ -211,7 +211,7 @@ def run_turn(channel, thread_id, message, developer_instructions, *, model="", e
     native_idle = False
     async_question_items = {}
     official_title = ""
-    final_text, usage = "", {}
+    final_text, usage, spent = "", {}, turn_usage.CodexTurn()
     # Persistent user-facing conversations now return ordinary text. Product
     # interactions travel through native tool calls instead of a JSON wrapper.
     reply_stream = agent_stream.ReplyDeltaStream(on_activity)
@@ -779,6 +779,9 @@ def run_turn(channel, thread_id, message, developer_instructions, *, model="", e
                     turn_error = str(error.get("message") or params.get("message") or "Codex 运行失败")
             elif method == "thread/tokenUsage/updated":
                 usage = params.get("tokenUsage") or params.get("usage") or usage
+                # A resumed thread first repeats the totals of its earlier turns.
+                if not turn_id or params.get("turnId") in (None, turn_id):
+                    spent.update(usage)
             elif method == "turn/completed" and (not turn_id or event_turn.get("id") == turn_id):
                 status = event_turn.get("status")
                 broker = getattr(cancel_event, 'questions', None)
@@ -912,6 +915,7 @@ def run_turn(channel, thread_id, message, developer_instructions, *, model="", e
         CodexAdapter().classify_error(blob, True, process.poll() or 1)
         raise
     finally:
+        turn_usage.report(on_activity, spent.counts())
         broker = getattr(cancel_event, 'questions', None)
         if broker:
             for key in [*deferred_questions.values(), *async_question_items.values(),

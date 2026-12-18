@@ -367,7 +367,7 @@ class LocalRuntime:
         return {'type': 'result', **withdrawal_payload(rows[0])} if rows else None
 
     def finish(self, chat_id, operation, text='', *, stopped=False, failed=False, system_notice=None,
-               events=None, document_result=None, knowledge_reads=None):
+               events=None, document_result=None, knowledge_reads=None, usage=None):
         from runteams_core.agents.agent_stream import present_trace_events
         if not self.completed(chat_id, operation):
             if document_result is None:
@@ -378,6 +378,7 @@ class LocalRuntime:
                 'trace': {'complete': not stopped, 'cancelled': stopped, 'failed': failed,
                           'events': present_trace_events(events or []),
                           **({'knowledge_reads': knowledge_reads} if knowledge_reads is not None else {})},
+                **({'usage': usage} if usage else {}),
                 **({'system_notice': system_notice} if system_notice else {})})
         return self.completed(chat_id, operation)
 
@@ -814,7 +815,8 @@ class LocalRuntime:
             def run():
                 from runteams_core.foundation.contracts import InvalidWorkInputEnvelope, PipelineIntakeContractChanged
                 from runteams_core.foundation.errors import Cancelled
-                knowledge_reads = []
+                from runteams_core.agents import turn_usage
+                knowledge_reads, usage = [], {}
                 chat_context = chat.get('context') or {}
                 ordinary_chat = (work_id is None and not (employee or authoring)
                                  and chat.get('kind') == 'general'
@@ -825,6 +827,8 @@ class LocalRuntime:
                     def record_knowledge_read(self, evidence):
                         if len(knowledge_reads) < 100 and evidence not in knowledge_reads:
                             knowledge_reads.append(evidence)
+                    def record_usage(self, values):
+                        turn_usage.add(usage, values)
                     def __call__(self, *args): pass
                     def request_user_input(self, questions):
                         return turn['cancel'].questions.ask(questions, self.on_event)
@@ -862,7 +866,7 @@ class LocalRuntime:
                         notice['code'] = 'response_generation_stopped'
                     return self.finish(chat_id, operation, turn['reply'], stopped=True, document_result=document_result or {},
                         system_notice=notice,
-                        knowledge_reads=knowledge_reads, events=[e for e in turn['events'] if e['type'] == 'agent_event'])
+                        knowledge_reads=knowledge_reads, usage=usage, events=[e for e in turn['events'] if e['type'] == 'agent_event'])
                 try:
                     with self.scope():
                         if working_folder() != workspace:
@@ -895,7 +899,7 @@ class LocalRuntime:
                         turn['cancel'].questions.close()
                         final = self.finish(chat_id, operation, text, failed=incomplete, system_notice=system_notice,
                             document_result=activity.document_result,
-                            knowledge_reads=knowledge_reads,
+                            knowledge_reads=knowledge_reads, usage=usage,
                             events=[e for e in turn['events'] if e['type'] == 'agent_event'])
                         self.schedule_employee_work(activity.document_result.get('run_cards',[]))
                 except Cancelled:
@@ -918,7 +922,7 @@ class LocalRuntime:
                             notice['code'] = 'invalid_work_input_envelope'
                         final = finish_stopped() if turn.get('withdraw_requested') else self.finish(chat_id, operation, failed=True,
                             system_notice=notice,
-                            knowledge_reads=knowledge_reads,
+                            knowledge_reads=knowledge_reads, usage=usage,
                             events=[e for e in turn['events'] if e['type'] == 'agent_event'])
                 finally:
                     turn['cancel'].questions.close()

@@ -46,7 +46,7 @@ def get(path, query, *, wake=lambda: None):
             return work.workspace.read(goal_id, (query.get('path') or [''])[0]), 200
         if path == '/api/teams/goals':
             team = (query.get('team') or [None])[0]
-            return {'goals': work.goals(team, board=bool(team))}, 200
+            return {'goals': work.goals(team, board=bool(team)), 'usage': work.member_tokens(team) if team else {}}, 200
         match = _TASK.fullmatch(path)
         if match and not match.group(2):
             task_id = int(match.group(1))
@@ -149,8 +149,7 @@ def post(path, body, *, wake=lambda: None):
             return {'goal_id': int(match.group(1))}, 200
         match = _RESUME.fullmatch(path)
         if match:
-            work.resume_goal(int(match.group(1)), extra_rounds=int(body.get('extra_rounds') or 0),
-                             extra_tokens=int(body.get('extra_tokens') or 0))
+            work.resume_goal(int(match.group(1)), extra_rounds=int(body.get('extra_rounds') or 0))
             wake()
             return {'goal_id': int(match.group(1))}, 200
     except PermissionError as error:

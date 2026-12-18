@@ -1,4 +1,6 @@
+import contextlib
 import json
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -35,6 +37,13 @@ class TeamExecutorTest(unittest.TestCase):
         self.chats = {}
         self.turns = []
         self.done = threading.Event()
+        self.messages = sqlite3.connect(':memory:', isolation_level=None, check_same_thread=False)
+        self.messages.execute('CREATE TABLE chat_messages(id INTEGER PRIMARY KEY, chat_id, role, metadata)')
+        connect = mock.patch.object(team_runtime.device_data, 'connect',
+                                    lambda **_: contextlib.nullcontext(self.messages))
+        connect.start()
+        self.addCleanup(self.messages.close)
+        self.addCleanup(connect.stop)
 
     def tearDown(self):
         self.directory.cleanup()
@@ -93,6 +102,25 @@ class TeamExecutorTest(unittest.TestCase):
         self.assertEqual(self.work.overview(goal)['task']['status'], 'done')
         self.assertEqual([kind for _, kind, _ in self.turns], ['lead', 'member', 'member', 'lead'])
         self.assertEqual(self.work.report(goal)[-1]['outcome'], 'complete')
+
+    def test_tokens_of_each_run_are_recorded(self):
+        goal = self.work.create_goal('seo', 'audit', operation_id=str(uuid.uuid4()))['goal_id']
+
+        def failing(chat_id, prompt, cancel, operation):
+            self.messages.execute('INSERT INTO chat_messages(chat_id,role,metadata) VALUES(?,?,?)', (chat_id, 'bot', json.dumps(
+                {'usage': {'input_tokens': 1000, 'cached_input_tokens': 900, 'output_tokens': 20}})))
+            self.done.set()
+            return 'failed', 'stopped'
+
+        # An earlier run of the same conversation is not counted twice.
+        self.messages.execute('INSERT INTO chat_messages(chat_id,role,metadata) VALUES(?,?,?)',
+                              (1000 + goal, 'bot', json.dumps({'usage': {'output_tokens': 5000}})))
+        executor = team_runtime.TeamExecutor(failing, service_factory=lambda: self.work)
+        claimed = team_dispatch.claim(self.work)[0]
+        with mock.patch.object(team_runtime, 'ensure_chat', self.ensure_chat):
+            executor._run(self.work, claimed, threading.Event())
+        overview = self.work.overview(goal)
+        self.assertEqual((overview['task']['tokens'], overview['tokens']), (120, 120))
 
     def test_executor_reports_a_failed_turn_as_a_retry(self):
         goal = self.work.create_goal('seo', 'audit', operation_id=str(uuid.uuid4()))['goal_id']
@@ -252,3 +280,34 @@ class TeamWorkspaceReadTest(unittest.TestCase):
                         forbidden.write_text('nope', encoding='utf-8')
             # Restored after the turn so the lead and cleanup can write freely:
             (base / 'deliverable' / 'final.md').write_text('done', encoding='utf-8')
+
+    def test_lead_turn_leaves_finished_member_folders_read_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = TeamWorkspace(Path(directory) / 'w')
+            base = workspace.prepare(7, 7)
+            for task_id in (11, 12):
+                workspace.prepare(7, task_id)
+            report = workspace.task(7, 12) / 'report.md'
+            report.write_text('verified', encoding='utf-8')
+            with workspace.guard_run({'id': 7, 'goal_id': 7, 'owner_kind': 'lead'}):
+                with workspace.guard_run({'id': 11, 'goal_id': 7, 'owner_kind': 'member'}):
+                    (base / 'shared' / 'corpus.txt').write_text('x', encoding='utf-8')
+                    (workspace.task(7, 11) / 'work.md').write_text('x', encoding='utf-8')
+                    with self.assertRaises(PermissionError):
+                        report.write_text('tampered', encoding='utf-8')
+                # A task delegated during the run still gets its folder.
+                workspace.prepare(7, 13)
+                (base / 'deliverable' / 'final.md').write_text('x', encoding='utf-8')
+            self.assertTrue(workspace.task(7, 13).is_dir())
+            report.write_text('reopened', encoding='utf-8')
+
+    def test_folders_locked_by_a_stopped_process_are_writable_again(self):
+        with tempfile.TemporaryDirectory() as directory:
+            stopped = TeamWorkspace(Path(directory) / 'w')
+            base = stopped.prepare(7, 11)
+            stopped._active[7] = {11: False}
+            stopped._sync_permissions(7)
+            with self.assertRaises(PermissionError):
+                (base / 'shared' / 'a.txt').write_text('x')
+            TeamWorkspace(Path(directory) / 'w').prepare(7, 12)
+            (base / 'shared' / 'a.txt').write_text('x')

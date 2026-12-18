@@ -1204,11 +1204,11 @@ register(AgentTool(name='runteams_audit_public_website', display_label='检查�
 
 
 register(AgentTool(name='runteams_creator_source',
-    description='Before creating an employee or team, read reference(kind=authoring) and use its naming and topic guidance to choose 2–3 starter questions with optional translations. Create a team with create_team (name, quick_questions, members as {key,name,description,instructions}, optional lead instructions; bind employees later in the team editor) or an old pipeline with create_pipeline, name and quick_questions. For defined positions, submit a complete SDK project with one team entry and pipeline.quick_questions. Use schema with kind=employee|pipeline|skill and reference with kind=project|dependencies|authoring. import uses the current chat’s saved folder attachment_id, reads its snapshot, and never executes packaged code. For submit, encode actual source bytes with file or terminal tools as relative-path to base64 mappings. Do not construct base64 by hand. Fix validation diagnostics and resubmit. A valid source is saved and bound to the current conversation. Edit that SDK project with native file tools. This tool cannot submit derived definitions, publish, install, or authorize.',
+    description='Before creating an employee or team, read reference(kind=authoring) and use its naming and topic guidance to choose 2–3 starter questions with optional translations. Create a team with create_team (name, quick_questions, members as {key,name,description,instructions}, optional lead instructions; bind employees later in the team editor). Put a required working order in the lead instructions. Use schema with kind=employee|pipeline|skill and reference with kind=project|dependencies|authoring. import uses the current chat’s saved folder attachment_id, reads its snapshot, and never executes packaged code. For submit, encode actual source bytes with file or terminal tools as relative-path to base64 mappings. Do not construct base64 by hand. Fix validation diagnostics and resubmit. A valid source is saved and bound to the current conversation. Edit that SDK project with native file tools. This tool cannot submit derived definitions, publish, install, or authorize.',
     input_schema={'type':'object','properties':{
-        'action':{'enum':['schema','reference','submit','import','create_pipeline','create_team']},
+        'action':{'enum':['schema','reference','submit','import','create_team']},
         'name':{'type':'string','minLength':1,'maxLength':80,
-                'description':'create_pipeline: save a new empty Agent Team in the current personal workspace.'},
+                'description':'create_team: the team name.'},
         'quick_questions':quick_questions_schema(),
         'members':{'type':'array','minItems':1,'maxItems':12,'description':'create_team: members as {key (lowercase letters, digits, hyphen), name, description (what the lead delegates to them), instructions}.',
                    'items':{'type':'object','properties':{'key':{'type':'string'},'name':{'type':'string'},'description':{'type':'string'},'instructions':{'type':'string'}},
@@ -1220,8 +1220,6 @@ register(AgentTool(name='runteams_creator_source',
         'files':{'type':'object','minProperties':1,'maxProperties':500,'additionalProperties':{'type':'string'}}},
         'required':['action'],'additionalProperties':False,
         'oneOf':[
-            {'properties':{'action':{'enum':['create_pipeline']},'name':{},'quick_questions':{}},
-             'required':['action','name','quick_questions'],'additionalProperties':False},
             {'properties':{'action':{'enum':['create_team']},'name':{},'quick_questions':{},'members':{},'instructions':{}},
              'required':['action','name','quick_questions','members'],'additionalProperties':False},
             {'properties':{'action':{'enum':['schema']},'kind':{'enum':['employee','pipeline','team','skill']}},

@@ -17,6 +17,7 @@ import time
 from dataclasses import dataclass, field
 
 from runteams_core.foundation import process_tree
+from runteams_core.agents import turn_usage
 from runteams_core.agents.environment import cli_compatibility
 from runteams_core.foundation.errors import Cancelled
 from runteams_core.agents.adapters.adapter_base import validate_execution_profile
@@ -225,6 +226,7 @@ def run_agent(adapter, prompt, *, execution_profile, mode="judge", model,
         else:
             _reap(30)
 
+    turn_usage.report(on_activity, meta)
     if killed["cancelled"]:
         raise Cancelled(system_text('stopped', language))
     if killed["timeout"]:

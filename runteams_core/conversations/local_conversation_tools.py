@@ -120,8 +120,8 @@ def run(channel, chat, message, attachments, workspace, activity, cancel, store,
     elif not authoring:
         scope_guidance = ('To create a team, use create_team with name, quick_questions and members '
                           '(key, name, description, instructions): a lead plans and the members work in parallel. '
-                          'Use create_pipeline or submit only when the user explicitly asks for fixed positions and a '
-                          'step-by-step workflow, with a complete SDK project containing one pipeline entry point. Report the result from the save receipt. '
+                          'When the user wants fixed steps or approvals, write that order in the lead instructions. '
+                          'Report the result from the save receipt. '
                           + agent_guidance.PIPELINE_STARTER_INSTRUCTION)
     else:
         scope_guidance = 'Employee, team, and shared business tools are not available from this entry point.'

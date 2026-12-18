@@ -13,7 +13,6 @@ from runteams_core.teams import team_definition
 from runteams_core.teams.team_store import (OPEN_STATES, OUTCOMES, dumps, event, loads, report_view,
                                             task_row, task_view)
 
-BUDGET_WARNING = 0.8
 RUN_RETRY_LIMIT = 2
 CHECK_ATTEMPTS = 2
 _TEXT_LIMITS = {'title': 200, 'brief': 20000, 'summary': 20000, 'findings': 20000, 'assumptions': 8000,
@@ -153,8 +152,8 @@ class TeamWork:
             if previous is not None:
                 return previous
             limits = definition['limits']
-            goal = {'request': request_text, 'acceptance': [], 'playbook': None, 'rounds': 0, 'tokens': 0,
-                    'max_rounds': limits['max_rounds'], 'budget_tokens': limits['budget_tokens'],
+            goal = {'request': request_text, 'acceptance': [], 'playbook': None, 'rounds': 0,
+                    'max_rounds': limits['max_rounds'],
                     'max_parallel': limits['max_parallel'], 'paused': None, 'corrections': {}}
             now = utc_now()
             task_id = connection.execute(
@@ -213,19 +212,17 @@ class TeamWork:
                        {'question_id': question_id, 'questions': loads(row['questions_json']), 'answers': answers})
             return self._remember(connection, operation_id, key, {'question_id': question_id})
 
-    def resume_goal(self, goal_id, *, extra_rounds=0, extra_tokens=0):
+    def resume_goal(self, goal_id, *, extra_rounds=0):
         with self.store.write() as connection:
             row = task_row(connection, goal_id)
             goal = loads(row['goal_json'])
             if goal is None:
                 raise ContractError('只有目标可以继续。')
             goal['max_rounds'] += max(0, int(extra_rounds))
-            if goal['budget_tokens']:
-                goal['budget_tokens'] += max(0, int(extra_tokens))
             goal['paused'] = None
             self._set(connection, goal_id, goal=goal)
             self._wake(connection, goal_id, 'resumed', {})
-            event(connection, goal_id, 'goal.resumed', {'extra_rounds': extra_rounds, 'extra_tokens': extra_tokens})
+            event(connection, goal_id, 'goal.resumed', {'extra_rounds': extra_rounds})
 
     def pause_goal(self, goal_id):
         """The user stops the goal: no new runs start until it is resumed."""
@@ -399,17 +396,28 @@ class TeamWork:
         with self.store.read() as connection:
             row = task_row(connection, task_id)
             goal_id, goal = self._goal(connection, row)
+            spent = dict(connection.execute(
+                'SELECT r.task_id, SUM(r.tokens) FROM runs r JOIN tasks t ON t.id=r.task_id WHERE t.goal_id=? '
+                'GROUP BY r.task_id', (goal_id,)).fetchall())
             children = []
             for child in self._children(connection, row['id']):
                 report = self._latest_report(connection, child['id'])
-                children.append({**task_view(child), 'report': None if report is None else report_view(report)})
+                children.append({**task_view(child), 'tokens': spent.get(child['id'], 0), 'report': None if report is None else report_view(report)})
             questions = [
                 {'id': item['id'], 'questions': loads(item['questions_json']), 'answers': loads(item['answer_json'])}
                 for item in connection.execute('SELECT * FROM questions WHERE task_id=? ORDER BY id', (goal_id,))]
             report = self._latest_report(connection, row['id'])
-            return {'task': task_view(row), 'goal': goal, 'children': children, 'questions': questions,
+            return {'task': {**task_view(row), 'tokens': spent.get(row['id'], 0)}, 'goal': goal,
+                    'tokens': sum(spent.values()), 'children': children, 'questions': questions,
                     'report': None if report is None else report_view(report),
                     'workspace': self.workspace.index(goal_id)}
+
+    def member_tokens(self, team_key):
+        """Tokens each member of a team, and its lead, has spent on all of the team's tasks."""
+        with self.store.read() as connection:
+            return dict(connection.execute(
+                'SELECT t.owner_key, SUM(r.tokens) FROM runs r JOIN tasks t ON t.id=r.task_id WHERE t.team_key=? '
+                'GROUP BY t.owner_key', (team_key,)).fetchall())
 
     def goals(self, team_key=None, limit=100, *, board=False):
         """Goal rows for the team page: progress, what it waits for and open questions."""
@@ -461,8 +469,7 @@ class TeamWork:
                               'question_task_ids': [q['member_task_id'] for q in pending if q.get('member_task_id')],
                               'progress_summary': report['summary'] if report else goal.get('progress_summary', ''),
                               'delivery': outputs[0] if outputs else '',
-                              'paused': goal.get('paused'), 'rounds': goal['rounds'], 'max_rounds': goal['max_rounds'],
-                              'tokens': goal['tokens'], 'budget_tokens': goal['budget_tokens']})
+                              'paused': goal.get('paused'), 'rounds': goal['rounds'], 'max_rounds': goal['max_rounds']})
             return items
 
     def record_prompt(self, run_id, prompt):

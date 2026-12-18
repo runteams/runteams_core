@@ -6,7 +6,7 @@ model turn lives outside this module.
 """
 from runteams_core.storage.repository import utc_now
 from runteams_core.teams.team_store import OPEN_STATES, dumps, event, loads, task_row, task_view
-from runteams_core.teams.team_work import BUDGET_WARNING, RUN_RETRY_LIMIT
+from runteams_core.teams.team_work import RUN_RETRY_LIMIT
 
 DEFAULT_PARALLEL = 4
 
@@ -76,12 +76,6 @@ def finish(work, run_id, *, error=None, tokens=0):
         task = task_row(connection, run['task_id'])
         goal_row = task_row(connection, task['goal_id'])
         goal = loads(goal_row['goal_json'])
-        goal['tokens'] += int(tokens or 0)
-        if goal['budget_tokens'] and goal['tokens'] >= goal['budget_tokens'] and not goal.get('paused'):
-            work._set(connection, goal_row['id'], goal=goal)
-            _pause(work, connection, goal_row['id'], goal, 'budget')
-        else:
-            work._set(connection, goal_row['id'], goal=goal)
         event(connection, task['id'], 'run.finished', {'run_id': run_id, 'error': bool(error), 'tokens': tokens})
         task = task_row(connection, task['id'])
         if task['status'] not in OPEN_STATES:
@@ -166,10 +160,3 @@ def recover(work):
         ids = [row['id'] for row in connection.execute("SELECT id FROM runs WHERE state='running'")]
     for run_id in ids:
         finish(work, run_id, error='应用退出时执行中断')
-
-
-def budget_state(goal):
-    if not goal.get('budget_tokens'):
-        return 'unlimited'
-    used = goal['tokens'] / goal['budget_tokens']
-    return 'exhausted' if used >= 1 else 'warning' if used >= BUDGET_WARNING else 'ok'

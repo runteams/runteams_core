@@ -5,8 +5,8 @@ import re
 from runteams_core.foundation.contracts import ContractError
 
 _KEY = re.compile(r'^[a-z][a-z0-9-]{0,79}$')
-DEFAULT_LIMITS = {'max_parallel': 4, 'max_rounds': 5, 'budget_tokens': 0}
-_LIMIT_RANGES = {'max_parallel': (1, 16), 'max_rounds': (1, 20), 'budget_tokens': (0, 10**10)}
+DEFAULT_LIMITS = {'max_parallel': 4, 'max_rounds': 5}
+_LIMIT_RANGES = {'max_parallel': (1, 16), 'max_rounds': (1, 20)}
 
 
 def _text(value, label, limit, required=True):

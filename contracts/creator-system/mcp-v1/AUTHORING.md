@@ -38,7 +38,7 @@ entrypoints.teams can reference up to 64 runteams.team-source/3 JSON files (defa
 
 Choose 2–3 independent assignments for real team scenarios. A multilingual release team could review pre-release translations or prepare multilingual copy for a new feature. Keep steps of one assignment under the same entry. Describe the result in the full prompt and let the user supply materials, direction, and scope. For an empty team without a goal, focus on defining its purpose and configuring work entry points.
 
-Use the same title, prompt, translations, and optional icon contract as employees. Within each language, titles and prompts should be distinct. Pass quick_questions to create_pipeline. For SDK source, write pipeline.quick_questions. Clicking fills a draft in the team conversation.
+Use the same title, prompt, translations, and optional icon contract as employees. Within each language, titles and prompts should be distinct. Pass quick_questions to create_team. For SDK source, write pipeline.quick_questions. Clicking fills a draft in the team conversation.
 
 ### Routing and delivery
 

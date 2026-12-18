@@ -145,8 +145,7 @@ PIPELINE_STARTER_INSTRUCTION = (
     'task status, and authorization to the user. For an explicitly requested empty team without a defined '
     'purpose, focus the questions on setting the goal and configuring the work entry point. Store the original '
     'in title and prompt and the other language in translations.en or translations["zh-CN"]. Choose an icon from '
-    'the schema when appropriate. Pass quick_questions to create_team or create_pipeline. For SDK projects with positions, '
-    'store them in pipeline.quick_questions. '
+    'the schema when appropriate. Pass quick_questions to create_team. '
 ) + STARTER_MATERIALS
 
 EMPLOYEE_CHAT_WORK = (

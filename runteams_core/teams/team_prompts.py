@@ -5,8 +5,6 @@ policy chooses the output language (see docs/language-policy.md).
 """
 import json
 
-from runteams_core.teams.team_dispatch import budget_state
-
 LEAD_TOOL = 'runteams_team_lead'
 MEMBER_TOOL = 'runteams_team_task'
 
@@ -31,7 +29,7 @@ LEAD_POLICY = (
     'verified part and state the gap.\n'
     '- Write the final deliverable under deliverable/, then complete the goal with a summary and its outputs. '
     'A useful partial result is better than no result.\n'
-    '- Respect the round and budget limits shown in each wake message; when they run low, wrap up.')
+    '- Respect the round limit shown in each wake message; when it runs low, wrap up.')
 
 MEMBER_POLICY = (
     'TEAM MEMBER — you own exactly one task of a larger goal.\n'
@@ -49,14 +47,6 @@ MEMBER_POLICY = (
 
 def _json(value):
     return json.dumps(value, ensure_ascii=False, indent=1)
-
-
-def _goal_line(goal):
-    parts = ['round {}/{}'.format(goal['rounds'], goal['max_rounds'])]
-    state = budget_state(goal)
-    if state != 'unlimited':
-        parts.append('budget {} of {} tokens used ({})'.format(goal['tokens'], goal['budget_tokens'], state))
-    return '; '.join(parts)
 
 
 def lead_instructions(definition):
@@ -89,7 +79,7 @@ def wake_message(work, claimed):
     base = work.workspace.goal(task['goal_id'])
     lines = ['Goal workspace: {}'.format(base), 'Your task folder: {}'.format(base / 'tasks' / str(task['id']))]
     if task['owner_kind'] == 'lead':
-        lines.append('Limits: ' + _goal_line(goal))
+        lines.append('Limits: round {}/{}'.format(goal['rounds'], goal['max_rounds']))
         if goal['acceptance']:
             lines.append('Acceptance:\n' + '\n'.join('- ' + item for item in goal['acceptance']))
     for item in items:

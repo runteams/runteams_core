@@ -17,6 +17,7 @@ from runteams_core.authoring.source.creator_source_revisions import Revisions
 from runteams_core.authoring.source.employee_starters import validate_edit
 from runteams_core.employees.employee_directory import source_entries
 from runteams_core.storage import product_store
+from tests.pipeline_source_fixture import team_files
 
 
 STARTERS = [
@@ -191,7 +192,7 @@ class DrawerQuestions(unittest.TestCase):
         translated = {'title': 'Find files', 'prompt': 'Find all reports'}
         for kind, entry, files in [
                 ('employee', 'employee.json', project(questions)),
-                ('pipeline', 'pipelines/team.json', creator_source_tool._team_files(5, 'Test', quick_questions=questions))]:
+                ('pipeline', 'pipelines/team.json', team_files(5, 'Test', quick_questions=questions))]:
             with self.subTest(kind=kind), TemporaryDirectory() as directory, patch.object(
                     question_editor, '_translate', return_value=translated) as translate:
                 store = LocalSources(Path(directory).resolve())
@@ -240,7 +241,7 @@ class DrawerQuestions(unittest.TestCase):
 
     def test_empty_pipeline_requires_a_pair(self):
         from runteams_core.authoring.source import question_editor
-        files = creator_source_tool._team_files(4, 'Empty')
+        files = team_files(4, 'Empty')
         data = {'kind': 'pipeline', 'entry': 'pipelines/team.json', 'action': 'add', 'language': 'en',
                 'index': -1, 'values': [{'title': 'Review', 'prompt': 'Review my work', 'icon': 'doc'}]}
         with self.assertRaises(ValueError):
